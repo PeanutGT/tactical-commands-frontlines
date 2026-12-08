@@ -16,10 +16,15 @@ static func passable(map: GameMap, cell: Vector2i, vehicle: bool) -> bool:
 	return Terrain.VEHICLE_OK[t] if vehicle else Terrain.INFANTRY_OK[t]
 
 
-## Terrain speed multiplier of `cell` (1.0 = plain).
+## Terrain speed multiplier of `cell` (1.0 = plain); barbed wire slows
+## infantry further (FieldWorks).
 static func terrain_speed(map: GameMap, cell: Vector2i, vehicle: bool) -> float:
-	var t: int = map.terrain_at(cell)
-	return Terrain.SPEED_VEHICLE[t] if vehicle else Terrain.SPEED_INFANTRY[t]
+	var i: int = map.index_of(cell)
+	var t: int = map.terrain[i]
+	if vehicle:
+		return Terrain.SPEED_VEHICLE[t]
+	var s: float = Terrain.SPEED_INFANTRY[t]
+	return s * FieldWorks.WIRE_INFANTRY_SPEED if map.works[i] == Works.Type.WIRE else s
 
 
 ## Whether a unit may step from `from` to the neighbouring cell `to`. Diagonal

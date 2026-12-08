@@ -25,6 +25,10 @@ var _img: Image
 var _tex: ImageTexture
 var _fog_revision: int = -1
 var _map_revision: int = -1
+## Terrain and heights the ground image was drawn from; works-only changes
+## (trenches, wire) do not show on the minimap and skip the redraw.
+var _terrain_copy: PackedByteArray = PackedByteArray()
+var _elevation_copy: PackedByteArray = PackedByteArray()
 var _dragging: bool = false
 
 
@@ -43,8 +47,11 @@ func _process(_delta: float) -> void:
 		return
 	if _sim.map_revision != _map_revision:
 		_map_revision = _sim.map_revision
-		_build_ground()
-		_fog_revision = -1
+		if _sim.map.terrain != _terrain_copy or _sim.map.elevation != _elevation_copy:
+			_terrain_copy = _sim.map.terrain.duplicate()
+			_elevation_copy = _sim.map.elevation.duplicate()
+			_build_ground()
+			_fog_revision = -1
 	if _sim.vision.revision != _fog_revision:
 		_fog_revision = _sim.vision.revision
 		_apply_fog()

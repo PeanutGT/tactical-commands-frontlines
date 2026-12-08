@@ -206,6 +206,9 @@ func _spots(viewer: SimUnit, t: SimUnit) -> bool:
 		return false
 	if map.elevation_at(c) - map.elevation_at(viewer.cell()) >= HIGH_GROUND_LEVELS and d > map.meters_to_cells(HIGH_GROUND_REVEAL_M):
 		return false
+	# Infantry down in a trench is picked out only from closer (FieldWorks).
+	if t.type.kind == UnitType.Kind.INFANTRY and map.works[map.index_of(c)] == Works.Type.TRENCH 			and d > sight_cells(viewer) * FieldWorks.TRENCH_SPOT:
+		return false
 	return true
 
 

@@ -4,7 +4,10 @@ extends Node2D
 ## Shift adds, right-click moves (or attacks the enemy under the cursor),
 ## Ctrl+right-click force-attacks any unit, right-click on an own transport
 ## boards the selected infantry, H toggles hold position, X stops, R retreats,
-## U unloads, B sets engineers to blow up or rebuild a bridge. Control groups:
+## U unloads, B sets engineers to blow up or rebuild a bridge (or, away from
+## bridges, to cut the barbed wire around them). T / Y with engineers
+## selected: drag a line with the left button to dig a trench / lay wire
+## along it (right-click or Esc calls it off). Control groups:
 ## Ctrl+1..9 saves the selection, 1..9 recalls it (twice quickly also centres
 ## the camera on it), Shift+1..9 adds it to the selection. Z / C / V give the
 ## selection a line / wedge / column formation for later moves (same key again
@@ -25,6 +28,9 @@ const GROUP_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7,
 const FORMATION_KEYS: Dictionary = {
 	KEY_Z: Formation.Shape.LINE, KEY_C: Formation.Shape.WEDGE, KEY_V: Formation.Shape.COLUMN,
 }
+## Field works an engineer line order builds, per key.
+const BUILD_KEYS: Dictionary = {KEY_T: Works.Type.TRENCH, KEY_Y: Works.Type.WIRE}
+const BUILD_NAMES: Dictionary = {Works.Type.TRENCH: "挖戰壕", Works.Type.WIRE: "拉鐵絲網"}
 
 var side: int = GameMap.Side.PLAYER
 ## Converts between the screen and the map; set by setup.
@@ -42,6 +48,11 @@ var _marker_left: float = 0.0
 var _groups: ControlGroups = ControlGroups.new()
 ## Unit id -> Formation.Shape it moves in; missing = free.
 var _formation: Dictionary = {}
+## Works.Type the next left drag lays out, NONE when not placing works.
+var _build_kind: int = Works.Type.NONE
+## Line being dragged out (cells); _line_from.x < 0 before the press.
+var _line_from: Vector2i = Vector2i(-1, -1)
+var _line_to: Vector2i = Vector2i(-1, -1)
 
 
 func setup(sim: Simulation, layer: UnitLayer, style: StylePack, p_view: WorldView) -> void:
@@ -69,6 +80,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
+		if _build_kind != Works.Type.NONE and _build_click(mb):
+			get_viewport().set_input_as_handled()
+			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed and not Input.is_physical_key_pressed(KEY_SPACE):
 				_pressing = true
@@ -96,6 +110,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_order_move(world)
 			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _build_kind != Works.Type.NONE:
+		var mm_build: InputEventMouseMotion = event
+		_line_to = _cell_at(mm_build.position)
+		queue_redraw()
 	elif event is InputEventMouseMotion and _pressing:
 		var mm: InputEventMouseMotion = event
 		if not _boxing and mm.position.distance_to(_press_screen) >= DRAG_THRESHOLD:
@@ -113,6 +131,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		var ids: PackedInt32Array = selected_ids()
+		if BUILD_KEYS.has(key.physical_keycode):
+			_start_build(BUILD_KEYS[key.physical_keycode])
+			get_viewport().set_input_as_handled()
+			return
+		if key.physical_keycode == KEY_ESCAPE and _build_kind != Works.Type.NONE:
+			_end_build()
+			get_viewport().set_input_as_handled()
+			return
 		if FORMATION_KEYS.has(key.physical_keycode):
 			_set_formation(ids, FORMATION_KEYS[key.physical_keycode])
 			get_viewport().set_input_as_handled()
@@ -158,6 +184,59 @@ func _on_group_key(group: int, key: InputEventKey) -> void:
 		_focus_selection()
 
 
+## Engineers among the selected units.
+func _engineer_ids() -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	for id: int in selected_ids():
+		var u: SimUnit = _sim.unit(id)
+		if u != null and u.type.id == &"engineer":
+			out.append(id)
+	return out
+
+
+## T / Y: the next left drag lays out a line of `kind` for the selected engineers.
+func _start_build(kind: int) -> void:
+	if _engineer_ids().is_empty():
+		order_note.emit("要先選工兵")
+		return
+	_build_kind = kind
+	_line_from = Vector2i(-1, -1)
+	_line_to = _cell_at(get_viewport().get_mouse_position())
+	order_note.emit("%s：按住左鍵拖出一條線（最長 %d m；右鍵或 Esc 取消）" % [BUILD_NAMES[kind], int(FieldWorks.LINE_MAX_M)])
+	queue_redraw()
+
+
+## Mouse buttons while placing works; true when the click was used.
+func _build_click(mb: InputEventMouseButton) -> bool:
+	if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+		_end_build()
+		return true
+	if mb.button_index != MOUSE_BUTTON_LEFT or Input.is_physical_key_pressed(KEY_SPACE):
+		return false
+	var c: Vector2i = _cell_at(mb.position)
+	if mb.pressed:
+		_line_from = c
+		_line_to = c
+	elif _line_from.x >= 0:
+		_line_to = c
+		var ids: PackedInt32Array = _engineer_ids()
+		if not ids.is_empty() and _sim.map.in_bounds(_line_from):
+			_sim.issue(SimCommand.build(side, ids, _line_from, _line_to, _build_kind))
+		_end_build()
+	queue_redraw()
+	return true
+
+
+func _end_build() -> void:
+	_build_kind = Works.Type.NONE
+	_line_from = Vector2i(-1, -1)
+	queue_redraw()
+
+
+func _cell_at(screen: Vector2) -> Vector2i:
+	return Vector2i((_to_world(screen) / float(_style.cell_px)).floor())
+
+
 ## Gives `ids` the formation `shape`, or frees them when they all have it.
 func _set_formation(ids: PackedInt32Array, shape: Formation.Shape) -> void:
 	if ids.is_empty():
@@ -188,6 +267,9 @@ func _process(delta: float) -> void:
 	if _marker_left > 0.0:
 		_marker_left -= delta
 		queue_redraw()
+	elif _build_kind != Works.Type.NONE:
+		# The camera may pan under the line being laid out.
+		queue_redraw()
 
 
 ## Drawn in this node's canvas, whichever view is showing: screen points are
@@ -200,12 +282,35 @@ func _draw() -> void:
 		fill.a = 0.12
 		draw_rect(rect, fill)
 		draw_rect(rect, _style.selection, false, 1.0)
+	if _build_kind != Works.Type.NONE:
+		_draw_build_line(inv)
 	if _marker_left > 0.0:
 		var t: float = _marker_left / MARKER_SEC
 		var c: Color = _style.order_marker
 		c.a = t
 		var k: float = view.screen_scale() / get_canvas_transform().get_scale().x
 		draw_arc(inv * view.world_to_screen(_marker_pos), float(_style.cell_px) * (0.3 + 0.5 * t) * k, 0.0, TAU, 24, c, 2.0, true)
+
+
+## The cells the dragged line will cover: filled where works can go,
+## outlined where they cannot.
+func _draw_build_line(inv: Transform2D) -> void:
+	var cells: Array[Vector2i] = []
+	if _line_from.x >= 0:
+		cells = _sim.works_line(_line_from, _line_to)
+	elif _sim.map.in_bounds(_line_to):
+		cells = [_line_to]
+	var k: float = view.screen_scale() / get_canvas_transform().get_scale().x
+	var half: float = float(_style.cell_px) * 0.35 * k
+	var col: Color = Color(0.85, 0.62, 0.25) if _build_kind == Works.Type.TRENCH else Color(0.85, 0.85, 0.85)
+	for c: Vector2i in cells:
+		var at: Vector2 = inv * view.world_to_screen((Vector2(c) + Vector2(0.5, 0.5)) * float(_style.cell_px))
+		var rect: Rect2 = Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0)
+		if FieldWorks.can_build(_sim.map, c):
+			var fill: Color = col
+			fill.a = 0.45
+			draw_rect(rect, fill)
+		draw_rect(rect, col, false, 1.5)
 
 
 func _to_world(screen: Vector2) -> Vector2:

@@ -68,6 +68,8 @@ var _view_2d: View2D
 var _cursor: Vector2i = Vector2i(-1, -1)
 var _tick_time: float = 0.0
 var _map_revision: int = 0
+## The map changed while the 2D ground was hidden.
+var _terrain_2d_stale: bool = false
 ## 運補車隊 dropped and waiting for its destination: [slot, card, start cell].
 var _convoy: Array = []
 
@@ -151,8 +153,11 @@ func _process(delta: float) -> void:
 			_hud.set_match(sim.time_left_sec(), [sim.hq_hp(0), sim.hq_hp(1)] as Array[float])
 			if sim.map_revision != _map_revision:
 				_map_revision = sim.map_revision
-				_terrain.build(sim.map, style)
-				_battle3d.terrain.refresh()
+				# The 2D ground is rebaked only when it shows (or when F9 shows it).
+				_terrain_2d_stale = true
+				if not is_3d:
+					_rebuild_terrain_2d()
+				_battle3d.refresh_ground()
 			if sim.winner != Simulation.NO_WINNER:
 				_show_result()
 		if ticks == MAX_TICKS_PER_FRAME:
@@ -181,6 +186,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			set_view_3d(not is_3d)
 
 
+func _rebuild_terrain_2d() -> void:
+	_terrain_2d_stale = false
+	_terrain.build(sim.map, style)
+
+
 func _show_result() -> void:
 	var r: String = RESULT_TEXT[sim.winner] if sim.winner != Simulation.DRAW else RESULT_TEXT[2]
 	_hud.show_result("%s\n%s｜%d：%d" % [r, END_TEXT[sim.end_reason], sim.score[0], sim.score[1]], sim.winner if sim.winner != Simulation.DRAW else -1)
@@ -199,6 +209,8 @@ func set_view_3d(on: bool) -> void:
 	for n: CanvasItem in [_terrain, _units, _fog] as Array[CanvasItem]:
 		n.visible = not on
 	_grid.visible = _grid.visible and not on
+	if not on and _terrain_2d_stale:
+		_rebuild_terrain_2d()
 	_path_decals.active = on
 	_camera.enabled = not on
 	_camera.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT

@@ -63,21 +63,54 @@ func set_decals(tex: Texture2D) -> void:
 func refresh() -> Array[Vector2i]:
 	var changed: Array[Vector2i] = ViewMath3D.changed_cells(_terrain_copy, _map.terrain, _map.width)
 	changed.append_array(ViewMath3D.changed_cells(_elevation_copy, _map.elevation, _map.width))
-	changed.append_array(ViewMath3D.changed_cells(_works_copy, _map.works, _map.width))
-	last_rebuilt = ViewMath3D.dirty_chunks(changed, _map.width, _map.height)
+	# Works (trenches, wire) change only the mesh: no corner heights or ground
+	# texture to redo, which keeps a dug cell to one chunk rebuild.
+	var ground_changed: bool = not changed.is_empty()
+	var works_changed: Array[Vector2i] = ViewMath3D.changed_cells(_works_copy, _map.works, _map.width)
+	if ground_changed:
+		changed.append_array(works_changed)
+		last_rebuilt = ViewMath3D.dirty_chunks(changed, _map.width, _map.height)
+	else:
+		changed = works_changed
+		last_rebuilt = _works_chunks(works_changed)
 	if changed.is_empty():
 		return changed
-	var lo: Vector2i = changed[0]
-	var hi: Vector2i = changed[0]
-	for c: Vector2i in changed:
-		lo = lo.min(c)
-		hi = hi.max(c)
-	field.refresh(Rect2i(lo - Vector2i.ONE, hi - lo + Vector2i(3, 3)))
-	_cells_tex.update(TerrainLayer.cell_image(_map))
+	if ground_changed:
+		var lo: Vector2i = changed[0]
+		var hi: Vector2i = changed[0]
+		for c: Vector2i in changed:
+			lo = lo.min(c)
+			hi = hi.max(c)
+		field.refresh(Rect2i(lo - Vector2i.ONE, hi - lo + Vector2i(3, 3)))
+		_cells_tex.update(TerrainLayer.cell_image(_map))
 	for k: Vector2i in last_rebuilt:
 		_build_chunk(k)
 	_keep_copy()
 	return changed
+
+
+## Chunks to rebuild for works-only changes: those of cells where a trench
+## was dug or filled in, and
+## of neighbouring trench cells whose groove now runs on (or stops) towards them.
+func _works_chunks(cells: Array[Vector2i]) -> Array[Vector2i]:
+	var count: Vector2i = ViewMath3D.chunk_count(_map.width, _map.height)
+	var seen: Dictionary[int, Vector2i] = {}
+	for c: Vector2i in cells:
+		# Wire is drawn by Works3D, not the ground mesh.
+		var i: int = _map.index_of(c)
+		if _works_copy[i] != Works.Type.TRENCH and _map.works[i] != Works.Type.TRENCH:
+			continue
+		for d: Vector2i in [Vector2i.ZERO] + Pathfinder.DIRS:
+			var n: Vector2i = c + d
+			if d == Vector2i.ZERO or (field.has(n) and field.is_trench(n)):
+				var k: Vector2i = ViewMath3D.chunk_of(n)
+				seen[ViewMath3D.chunk_index(k, count)] = k
+	var keys: Array[int] = seen.keys()
+	keys.sort()
+	var out: Array[Vector2i] = []
+	for i: int in keys:
+		out.append(seen[i])
+	return out
 
 
 func _build_chunk(k: Vector2i) -> void:

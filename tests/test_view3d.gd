@@ -146,3 +146,47 @@ func test_terrain_mesher_walls_only_at_cliffs() -> void:
 	# Two cells, each: a wall to the west (the cliff), plus map-edge skirts
 	# east and on its outer north/south edge.
 	check_eq(cliff_verts, 2 * 3 * 6, "cliff walls on the high side")
+
+
+func _works_map(cells: Array[Vector2i], kind: int) -> GameMap:
+	var map: GameMap = map_from_rows(["......", "......", "......", "......"])
+	for c: Vector2i in cells:
+		map.works[map.index_of(c)] = kind
+	return map
+
+
+func test_trench_groove_parts() -> void:
+	var lone: HeightField = HeightField.new(_works_map([Vector2i(2, 1)] as Array[Vector2i], Works.Type.TRENCH))
+	check(TerrainMesher.dug(lone, Vector2i(2, 1), 1, 1), "a lone trench is dug in the middle")
+	check(not TerrainMesher.dug(lone, Vector2i(2, 1), 2, 1), "but not towards plain ground")
+	check(not TerrainMesher.dug(lone, Vector2i(3, 1), 1, 1), "plain cells are never dug")
+	var run: HeightField = HeightField.new(_works_map([Vector2i(1, 1), Vector2i(2, 1)] as Array[Vector2i], Works.Type.TRENCH))
+	check(TerrainMesher.dug(run, Vector2i(1, 1), 2, 1), "the groove runs on to the next trench cell")
+	check(TerrainMesher.dug(run, Vector2i(2, 1), 0, 1), "and meets it from the other side")
+	var diag: HeightField = HeightField.new(_works_map([Vector2i(1, 1), Vector2i(2, 2)] as Array[Vector2i], Works.Type.TRENCH))
+	check(TerrainMesher.dug(diag, Vector2i(1, 1), 2, 2), "diagonal: corner part dug")
+	check(TerrainMesher.dug(diag, Vector2i(1, 1), 2, 1), "diagonal: the edge parts join it to the middle")
+	check(not TerrainMesher.dug(diag, Vector2i(1, 1), 0, 0), "the far corner stays")
+
+
+func test_trench_cell_mesh_has_groove_faces() -> void:
+	var field: HeightField = HeightField.new(_works_map([Vector2i(2, 1)] as Array[Vector2i], Works.Type.TRENCH))
+	var arrays: Array = TerrainMesher.build(field, Rect2i(2, 1, 1, 1))
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var lowest: float = INF
+	var trench_faces: int = 0
+	for i: int in verts.size():
+		if roundi(colors[i].r * 255.0) == TerrainMesher.Kind.TRENCH:
+			trench_faces += 1
+			lowest = minf(lowest, verts[i].y)
+	# Floor (6) plus four walls (6 each) around the lone middle part.
+	check_eq(trench_faces, 30, "groove floor and its four walls")
+	check(is_equal_approx(lowest, -TerrainMesher.TRENCH_DEPTH), "dug TRENCH_DEPTH down")
+
+
+func test_wire_turns_along_its_run() -> void:
+	var across: GameMap = _works_map([Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1)] as Array[Vector2i], Works.Type.WIRE)
+	check(is_equal_approx(Works3D.wire_angle(across, Vector2i(2, 1)), 0.0), "left-right run")
+	var down: GameMap = _works_map([Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, 2)] as Array[Vector2i], Works.Type.WIRE)
+	check(is_equal_approx(Works3D.wire_angle(down, Vector2i(2, 1)), PI * 0.5), "up-down run")

@@ -46,6 +46,16 @@ func is_building(cell: Vector2i) -> bool:
 	return _map.terrain[cell.y * width + cell.x] == Terrain.Type.BUILDING
 
 
+## A dug trench (field works) runs through the cell.
+func is_trench(cell: Vector2i) -> bool:
+	return _map.works[cell.y * width + cell.x] == Works.Type.TRENCH
+
+
+## Whether `cell` is on the map.
+func has(cell: Vector2i) -> bool:
+	return cell.x >= 0 and cell.y >= 0 and cell.x < width and cell.y < height
+
+
 func is_bridge(cell: Vector2i) -> bool:
 	return _map.terrain[cell.y * width + cell.x] == Terrain.Type.BRIDGE
 

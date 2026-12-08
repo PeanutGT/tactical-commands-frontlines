@@ -34,6 +34,9 @@ uniform bool has_decals = false;
 uniform vec4 cliff_color : source_color = vec4(0.42, 0.37, 0.30, 1.0);
 uniform vec4 wall_color : source_color = vec4(0.55, 0.53, 0.50, 1.0);
 uniform vec4 deck_side_color : source_color = vec4(0.30, 0.24, 0.18, 1.0);
+// Colour of dug earth: trench floors and trench walls (TerrainMesher.Kind
+// TRENCH). Mottled with noise and darker on the walls' lower half.
+uniform vec4 trench_color : source_color = vec4(0.36, 0.27, 0.18, 1.0);
 
 varying flat int kind;
 varying vec3 world_pos;
@@ -164,6 +167,12 @@ void fragment() {
 		} else {
 			col = vec3(0.16);
 		}
+	} else if (kind == 5) {
+		// Trench: floor and walls share the dug-earth colour; the floor is
+		// darker (in shadow between the walls), walls fade darker downwards.
+		float n = 0.8 + 0.35 * value_noise(UV * 5.0);
+		bool floor_face = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y > 0.7;
+		col = trench_color.rgb * n * (floor_face ? 0.5 : mix(0.85, 1.2, fract(-UV.y * 4.0)));
 	} else {
 		// Walls: a flat colour with a little noise, darker towards the foot.
 		vec3 base = kind == 1 ? cliff_color.rgb : (kind == 3 ? wall_color.rgb : deck_side_color.rgb);

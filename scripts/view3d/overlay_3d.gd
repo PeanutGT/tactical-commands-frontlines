@@ -62,7 +62,7 @@ func _draw() -> void:
 		if not u.passengers.is_empty():
 			_draw_passengers(u, p, s)
 		if u.work != SimUnit.Work.NONE:
-			var total: int = Bridges.PLANT_TICKS if u.work == SimUnit.Work.DEMOLISH else Bridges.REPAIR_TICKS
+			var total: int = Simulation.work_total_ticks(u)
 			var done: float = 1.0 - float(u.work_ticks) / total
 			draw_arc(p, 0.75 * s, -PI * 0.5, -PI * 0.5 + TAU * done, 32, UnitLayer.WORK, 2.5, true)
 		if u.aps_ticks > 0 or u.boost_ticks > 0:

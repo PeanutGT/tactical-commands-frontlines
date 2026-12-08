@@ -65,6 +65,9 @@ static func dirty_chunks(cells: Array[Vector2i], width: int, height: int) -> Arr
 ## Cells whose byte differs between two row-major grids of the same size.
 static func changed_cells(before: PackedByteArray, after: PackedByteArray, width: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
+	# Most refreshes change one of the grids only; equal grids compare natively.
+	if before == after:
+		return out
 	for i: int in mini(before.size(), after.size()):
 		if before[i] != after[i]:
 			out.append(Vector2i(i % width, i / width))

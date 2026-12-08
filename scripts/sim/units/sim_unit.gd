@@ -5,8 +5,9 @@ extends RefCounted
 
 ## Section 9 hold position: 4 s to dig in, 2 s to get out, no moving meanwhile.
 enum Hold { NONE, ENTERING, HELD, LEAVING }
-## Engineer work on a bridge (section 4.4): planting a charge or repairing.
-enum Work { NONE, DEMOLISH, REPAIR }
+## Engineer work: on a bridge (section 4.4) planting a charge or repairing,
+## or on field works (FieldWorks) building or cutting the cell works_queue[0].
+enum Work { NONE, DEMOLISH, REPAIR, BUILD }
 ## convoy_goal of a unit that is not a supply truck, and of one driving to its HQ.
 const NOT_CONVOY: int = -2
 const GOAL_HQ: int = -1
@@ -75,6 +76,10 @@ var work_ticks: int = 0
 var work_bridge: int = -1
 ## Tick the work started; a hit after it calls the work off.
 var work_since: int = 0
+## Field works cells still to do, in order, and what to make of them
+## (a Works.Type; NONE cuts wire).
+var works_queue: Array[Vector2i] = []
+var works_kind: int = 0
 
 
 func cell() -> Vector2i:

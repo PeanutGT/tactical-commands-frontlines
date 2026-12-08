@@ -143,6 +143,7 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 			if (Vector2(u.pos) / Simulation.SUBCELL).distance_to(at) <= r:
 				sim.support_strike(e.side, u, ARTILLERY_DAMAGE, ARTILLERY_PEN, ARTILLERY_SUP, false, Simulation.cell_center(e.cell))
 		sim.damage_bridges_near(at, r, ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE)
+		sim.damage_works_near(at, r, ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE)
 		sim.add_blast(e.side, Simulation.cell_center(e.cell), r)
 		return
 	var half: float = sim.std_cells(BARRAGE_LENGTH) * 0.5
@@ -159,6 +160,13 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 			sim.add_blast(e.side, Vector2i((p * Simulation.SUBCELL).round()), w)
 	for b: int in hit:
 		sim.damage_bridge(b, BARRAGE_DAMAGE * Simulation.DAMAGE_SCALE)
+	var reach: float = half + w + 1.0
+	var works: Array[Vector2i] = []
+	for y: int in range(floori(at.y - reach), ceili(at.y + reach) + 1):
+		for x: int in range(floori(at.x - reach), ceili(at.x + reach) + 1):
+			if _line_distance(Vector2(x, y) + Vector2(0.5, 0.5), at, e.dir, half) <= w:
+				works.append(Vector2i(x, y))
+	sim.damage_works_cells(works, BARRAGE_DAMAGE * Simulation.DAMAGE_SCALE)
 
 
 static func _finish(sim: Simulation, e: SupportEffect) -> void:

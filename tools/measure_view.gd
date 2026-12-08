@@ -62,8 +62,7 @@ func _process(_delta: float) -> bool:
 		_main._battle3d.units.capture_tick()
 		if _sim.map_revision != _main._map_revision:
 			_main._map_revision = _sim.map_revision
-			_main._terrain.build(_sim.map, _main.style)
-			_main._battle3d.terrain.refresh()
+			_main._battle3d.refresh_ground()
 		_main._selection.prune_dead()
 		_tick_us = Time.get_ticks_usec() - t0
 		_ticks_ms.append(_tick_us / 1000.0)
@@ -133,7 +132,27 @@ func _run_checks() -> bool:
 	_main._terrain.build(_sim.map, _main.style)
 	var t3: int = Time.get_ticks_usec()
 	print("bridge break: sim %.1f ms; 3d refresh %.1f ms (%d cells, chunks %s); 2d rebuild %.1f ms" % [(t1 - t0) / 1000.0, (t2 - t1) / 1000.0, changed.size(), str(_main._battle3d.terrain.last_rebuilt), (t3 - t2) / 1000.0])
+	_check_works()
 	return true
+
+
+## One trench cell and one wire cell finished, as an engineer would: the sim
+## change and the 3D refresh it costs.
+func _check_works() -> void:
+	var at: Vector2i = Vector2i(_sim.map.width / 2, _sim.map.height / 2)
+	for off: Vector2i in Simulation.slot_offsets(64):
+		if FieldWorks.can_build(_sim.map, at + off) and FieldWorks.can_build(_sim.map, at + off + Vector2i(1, 0)):
+			at += off
+			break
+	for kind: int in [Works.Type.TRENCH, Works.Type.WIRE]:
+		var c: Vector2i = at if kind == Works.Type.TRENCH else at + Vector2i(1, 0)
+		var t0: int = Time.get_ticks_usec()
+		_sim.change_cells([c] as Array[Vector2i], Simulation.KEEP, kind)
+		var t1: int = Time.get_ticks_usec()
+		var changed: Array[Vector2i] = _main._battle3d.refresh_ground()
+		var t2: int = Time.get_ticks_usec()
+		print("works %s at %s: sim %.2f ms; 3d refresh %.1f ms (%d cells, chunks %s, wire %d)" % [Works.Type.keys()[kind], c, (t1 - t0) / 1000.0,
+			(t2 - t1) / 1000.0, changed.size(), str(_main._battle3d.terrain.last_rebuilt), _main._battle3d.works.wire_count()])
 
 
 func _take_shots() -> bool:

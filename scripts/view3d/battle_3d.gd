@@ -24,6 +24,8 @@ const DECAL_PX_PER_CELL: int = 8
 
 var view: View3D
 var map: GameMap
+## Barbed wire on the ground (trenches are part of the terrain mesh).
+var works: Works3D
 
 
 func _ready() -> void:
@@ -34,6 +36,11 @@ func _ready() -> void:
 func setup_map(p_map: GameMap, style: StylePack) -> void:
 	map = p_map
 	terrain.build(map, style)
+	if works == null:
+		works = Works3D.new()
+		works.name = "Works"
+		add_child(works)
+	works.setup(map, terrain.field)
 	view = View3D.new(camera, terrain.field, style.cell_px)
 	camera.setup(Vector2(map.width, map.height), ViewMath3D.LEVEL_H, style.cell_px)
 	_decals.world_2d = get_viewport().world_2d
@@ -47,6 +54,14 @@ func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StyleP
 	units.setup(sim, layer, style, terrain.field)
 	overlay.setup(sim, layer, units, view, style, selection)
 	terrain.set_fog(fog.texture)
+
+
+## The map changed under us (sim.map_revision): rebuild the ground chunks
+## and the wire that the changed cells touch. Returns the changed cells.
+func refresh_ground() -> Array[Vector2i]:
+	var changed: Array[Vector2i] = terrain.refresh()
+	works.refresh(changed)
+	return changed
 
 
 ## Shows or hides the 3D view; hidden, it neither draws nor updates.

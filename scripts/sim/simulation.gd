@@ -411,13 +411,16 @@ func shot_damage(u: SimUnit, t: SimUnit) -> float:
 	return dmg
 
 
-## Fraction of incoming damage `t` takes.
+## Fraction of incoming damage `t` takes: holding position (more in cover)
+## or infantry in a trench, whichever is better; they do not stack.
 func damage_taken(t: SimUnit) -> float:
-	if not t.is_held():
-		return 1.0
-	var m: float = HOLD_DAMAGE_TAKEN
-	if _in_cover(t.cell()):
-		m *= COVER_DAMAGE_TAKEN
+	var m: float = 1.0
+	if t.is_held():
+		m = HOLD_DAMAGE_TAKEN
+		if _in_cover(t.cell()):
+			m *= COVER_DAMAGE_TAKEN
+	if t.type.kind == UnitType.Kind.INFANTRY and t.on_map() and map.works_at(t.cell()) == Works.Type.TRENCH:
+		m = minf(m, FieldWorks.TRENCH_DAMAGE_TAKEN)
 	return m
 
 
@@ -425,7 +428,7 @@ func damage_taken(t: SimUnit) -> float:
 ## side's supply or cards; for replay checks.
 func state_hash() -> int:
 	var parts: Array = [tick, rng.state, score, points.owner, points.taker, points.progress, points.presence, winner,
-		bridges.hp, bridges.broken, bridges.fuses]
+		bridges.hp, bridges.broken, bridges.fuses, map.works, map.works_hp]
 	for s: SideState in sides:
 		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns])
 	for e: SupportEffect in effects:
@@ -433,7 +436,7 @@ func state_hash() -> int:
 	for u: SimUnit in units:
 		parts.append_array([u.id, u.side, u.pos, u.path_index, u.path, u.hp, u.org, u.routing, u.hold, u.target_id,
 			u.retreating, u.carrier_id, u.board_id, u.unload_ticks, u.convoy_goal, u.convoy_cells, u.aps_ticks,
-			u.boost_ticks, u.shield, u.work, u.work_ticks])
+			u.boost_ticks, u.shield, u.work, u.work_ticks, u.works_queue, u.works_kind])
 	return hash(parts)
 
 
@@ -771,6 +774,8 @@ func _run(cmd: SimCommand) -> void:
 		SimCommand.Kind.ENGINEER:
 			for u: SimUnit in own:
 				_start_work(u)
+		SimCommand.Kind.BUILD:
+			_run_build(own, cmd)
 		SimCommand.Kind.DEPLOY:
 			_run_deploy(cmd)
 		SimCommand.Kind.RETREAT:
@@ -1010,6 +1015,9 @@ func _move(u: SimUnit) -> void:
 		u.clear_path()
 	if u.is_convoy():
 		u.convoy_cells += Vector2(u.pos - u.prev_pos).length() / SUBCELL
+	if u.type.vehicle and u.type.armor >= FieldWorks.CRUSH_ARMOR and u.type.kind == UnitType.Kind.ARMOR \
+			and map.works_at(u.cell()) == Works.Type.WIRE:
+		change_cells([u.cell()] as Array[Vector2i], KEEP, Works.Type.NONE)
 
 
 ## Whether `u` can walk in a straight line from where it stands to `target`
@@ -1138,6 +1146,8 @@ func _fire() -> void:
 					_hit(u, v)
 			if BRIDGE_BREAKERS.has(u.type.id):
 				damage_bridges_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())
+			if u.type.weapon.indirect:
+				damage_works_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())
 		else:
 			_hit(u, h[1])
 
@@ -1425,16 +1435,114 @@ func change_cells(cells: Array[Vector2i], terrain: int = KEEP, works: int = KEEP
 			map.works_hp[i] = works_hp
 		changed.append(c)
 	if not changed.is_empty():
-		_cells_changed(changed)
+		# Works never block sight, so a works-only change keeps the sight cache.
+		_cells_changed(changed, terrain != KEEP)
 
 
 ## Every change to the ground ends here: the pathfinder re-reads the cells,
-## sight cached around them is dropped and the view is told to redraw.
-func _cells_changed(cells: Array[Vector2i]) -> void:
+## sight cached around them is dropped (when the change can affect sight) and
+## the view is told to redraw.
+func _cells_changed(cells: Array[Vector2i], sight: bool = true) -> void:
 	_pathfinder.refresh(cells)
-	vision.invalidate(cells)
-	_vision_dirty = true
+	if sight:
+		vision.invalidate(cells)
+		_vision_dirty = true
 	map_revision += 1
+
+
+## Shells landing at `at` (cells) wear down the works on every cell whose
+## centre is within `r` cells; works at 0 are gone (a trench filled in, wire
+## cut).
+func damage_works_near(at: Vector2, r: float, amount: float) -> void:
+	var cells: Array[Vector2i] = []
+	for y: int in range(floori(at.y - r), ceili(at.y + r) + 1):
+		for x: int in range(floori(at.x - r), ceili(at.x + r) + 1):
+			var c: Vector2i = Vector2i(x, y)
+			if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(at) <= r + 0.5:
+				cells.append(c)
+	damage_works_cells(cells, amount)
+
+
+## Takes `amount` off the works on each of `cells` once.
+func damage_works_cells(cells: Array[Vector2i], amount: float) -> void:
+	var dmg: int = roundi(amount)
+	if dmg <= 0:
+		return
+	var gone: Array[Vector2i] = []
+	for c: Vector2i in cells:
+		if not map.in_bounds(c):
+			continue
+		var i: int = map.index_of(c)
+		if map.works[i] == Works.Type.NONE:
+			continue
+		map.works_hp[i] -= dmg
+		if map.works_hp[i] <= 0:
+			gone.append(c)
+	if not gone.is_empty():
+		change_cells(gone, KEEP, Works.Type.NONE)
+
+
+## Cells of a works line from `a` to `b` (FieldWorks.line).
+func works_line(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	return FieldWorks.line(map, a, b)
+
+
+## Engineers in `group` share out the cells of the line, every n-th cell each,
+## and work through them in order.
+func _run_build(group: Array[SimUnit], cmd: SimCommand) -> void:
+	if not FieldWorks.is_buildable_kind(cmd.works) or not map.in_bounds(cmd.target):
+		return
+	var engineers: Array[SimUnit] = []
+	for u: SimUnit in group:
+		if u.type.id == &"engineer":
+			engineers.append(u)
+	var cells: Array[Vector2i] = works_line(cmd.target, cmd.target2 if map.in_bounds(cmd.target2) else cmd.target)
+	for k: int in engineers.size():
+		var u: SimUnit = engineers[k]
+		u.works_kind = cmd.works
+		u.works_queue = []
+		for i: int in cells.size():
+			if i % engineers.size() == k:
+				u.works_queue.append(cells[i])
+		_ready_for_works(u)
+
+
+## Stops whatever the unit was doing so it can go and work.
+func _ready_for_works(u: SimUnit) -> void:
+	u.clear_path()
+	_drop_target(u)
+	u.pending_dest = Vector2i(-1, -1)
+	if u.hold == SimUnit.Hold.ENTERING:
+		u.hold = SimUnit.Hold.NONE
+	elif u.hold == SimUnit.Hold.HELD:
+		u.hold = SimUnit.Hold.LEAVING
+		u.hold_ticks = HOLD_LEAVE_TICKS
+
+
+## An engineer with field works queued walks next to the first cell still to
+## do and starts on it; cells it cannot reach or that need nothing are
+## skipped.
+func _next_works(u: SimUnit) -> void:
+	while not u.works_queue.is_empty() and not FieldWorks.needs_work(map, u.works_queue[0], u.works_kind):
+		u.works_queue.pop_front()
+	if u.works_queue.is_empty() or not u.can_move() or u.routing:
+		return
+	var c: Vector2i = u.works_queue[0]
+	var d: Vector2i = (u.cell() - c).abs()
+	if maxi(d.x, d.y) <= 1:
+		u.clear_path()
+		u.work = SimUnit.Work.BUILD
+		u.work_ticks = FieldWorks.work_ticks(u.works_kind)
+		u.work_since = tick
+		return
+	if u.is_moving():
+		return
+	_path_to(u, c)
+	var end: Vector2i = u.destination()
+	var e: Vector2i = (end - c).abs()
+	if maxi(e.x, e.y) > 1:
+		u.clear_path()
+		u.works_queue.pop_front()
 
 
 ## 主動防護系統 and 裝甲突擊 wear off.
@@ -1448,7 +1556,11 @@ func _update_buffs(u: SimUnit) -> void:
 ## Engineers (section 4.4): on a standing bridge they plant a charge, next to
 ## a broken one they rebuild it for 3 supply. They stop where they are.
 func _start_work(u: SimUnit) -> void:
-	if u.type.id != &"engineer" or u.work != SimUnit.Work.NONE:
+	if u.type.id != &"engineer":
+		return
+	if u.work == SimUnit.Work.BUILD or not u.works_queue.is_empty():
+		_stop_work(u)
+	if u.work != SimUnit.Work.NONE:
 		return
 	var b: int = bridges.at(u.cell())
 	if b >= 0 and not bridges.broken[b]:
@@ -1456,7 +1568,10 @@ func _start_work(u: SimUnit) -> void:
 		u.work_ticks = Bridges.PLANT_TICKS
 	else:
 		b = bridges.broken_near(u.cell())
-		if b < 0 or sides[u.side].supply < Bridges.REPAIR_COST:
+		if b < 0:
+			_start_wire_cutting(u)
+			return
+		if sides[u.side].supply < Bridges.REPAIR_COST:
 			return
 		sides[u.side].supply -= Bridges.REPAIR_COST
 		u.work = SimUnit.Work.REPAIR
@@ -1468,18 +1583,50 @@ func _start_work(u: SimUnit) -> void:
 	u.pending_dest = Vector2i(-1, -1)
 
 
-## Calls work off; an unfinished repair gives its supply back.
+## Length of the work `u` is doing now, in ticks (for progress rings).
+static func work_total_ticks(u: SimUnit) -> int:
+	match u.work:
+		SimUnit.Work.DEMOLISH:
+			return Bridges.PLANT_TICKS
+		SimUnit.Work.REPAIR:
+			return Bridges.REPAIR_TICKS
+		SimUnit.Work.BUILD:
+			return FieldWorks.work_ticks(u.works_kind)
+	return 1
+
+
+## No bridge to work on: cut the wire on and around the engineer's cell.
+func _start_wire_cutting(u: SimUnit) -> void:
+	var queue: Array[Vector2i] = []
+	for off: Vector2i in slot_offsets(1):
+		if maxi(absi(off.x), absi(off.y)) <= 1 and FieldWorks.needs_work(map, u.cell() + off, Works.Type.NONE):
+			queue.append(u.cell() + off)
+	if queue.is_empty():
+		return
+	u.works_kind = Works.Type.NONE
+	u.works_queue = queue
+	_ready_for_works(u)
+
+
+## Calls work off (field works still queued too); an unfinished repair gives
+## its supply back.
 func _stop_work(u: SimUnit) -> void:
 	if u.work == SimUnit.Work.REPAIR:
 		sides[u.side].gain(Bridges.REPAIR_COST, map.config.supply_cap)
 	u.work = SimUnit.Work.NONE
 	u.work_ticks = 0
 	u.work_bridge = -1
+	u.works_queue = []
 
 
 ## Getting hit or the bridge changing under them calls the work off.
 func _update_work(u: SimUnit) -> void:
 	if u.work == SimUnit.Work.NONE:
+		if not u.works_queue.is_empty():
+			_next_works(u)
+		return
+	if u.work == SimUnit.Work.BUILD:
+		_update_works_cell(u)
 		return
 	var want_broken: bool = u.work == SimUnit.Work.REPAIR
 	if u.last_hit_tick >= u.work_since or u.routing or bridges.broken[u.work_bridge] != want_broken:
@@ -1497,3 +1644,19 @@ func _update_work(u: SimUnit) -> void:
 	u.work = SimUnit.Work.NONE
 	u.work_ticks = 0
 	u.work_bridge = -1
+
+
+## One tick on a field works cell; done, the cell changes and the engineer
+## moves on to the next one.
+func _update_works_cell(u: SimUnit) -> void:
+	if u.last_hit_tick >= u.work_since or u.routing or u.works_queue.is_empty():
+		_stop_work(u)
+		return
+	u.work_ticks -= 1
+	if u.work_ticks > 0:
+		return
+	var c: Vector2i = u.works_queue.pop_front()
+	u.work = SimUnit.Work.NONE
+	u.work_ticks = 0
+	if FieldWorks.needs_work(map, c, u.works_kind):
+		change_cells([c] as Array[Vector2i], KEEP, u.works_kind)
