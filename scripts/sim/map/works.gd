@@ -1,8 +1,7 @@
 class_name Works
 extends RefCounted
 ## Field works dug or built on a cell (trenches, wire, MG nests, observation
-## posts). Reserved for the trench/supply blend (docs/map_3d_plan.md section 7):
-## the map stores them, nothing in the game uses them yet.
+## posts); their rules live in FieldWorks (docs/map_3d_plan.md section 7).
 ##
 ## works.png colour table (one pixel per cell, same size as terrain.png).
 ## Any other colour, black, or a transparent pixel is NONE:

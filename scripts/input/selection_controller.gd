@@ -7,7 +7,8 @@ extends Node2D
 ## U unloads, B sets engineers to blow up or rebuild a bridge (or, away from
 ## bridges, to cut the barbed wire around them). T / Y with engineers
 ## selected: drag a line with the left button to dig a trench / lay wire
-## along it (right-click or Esc calls it off). Control groups:
+## along it; N / O: click a cell for an MG nest / observation post
+## (right-click or Esc calls it off). Control groups:
 ## Ctrl+1..9 saves the selection, 1..9 recalls it (twice quickly also centres
 ## the camera on it), Shift+1..9 adds it to the selection. Z / C / V give the
 ## selection a line / wedge / column formation for later moves (same key again
@@ -29,8 +30,12 @@ const FORMATION_KEYS: Dictionary = {
 	KEY_Z: Formation.Shape.LINE, KEY_C: Formation.Shape.WEDGE, KEY_V: Formation.Shape.COLUMN,
 }
 ## Field works an engineer line order builds, per key.
-const BUILD_KEYS: Dictionary = {KEY_T: Works.Type.TRENCH, KEY_Y: Works.Type.WIRE}
-const BUILD_NAMES: Dictionary = {Works.Type.TRENCH: "挖戰壕", Works.Type.WIRE: "拉鐵絲網"}
+const BUILD_KEYS: Dictionary = {
+	KEY_T: Works.Type.TRENCH, KEY_Y: Works.Type.WIRE, KEY_N: Works.Type.MG_NEST, KEY_O: Works.Type.OBS_POST,
+}
+const BUILD_NAMES: Dictionary = {
+	Works.Type.TRENCH: "挖戰壕", Works.Type.WIRE: "拉鐵絲網", Works.Type.MG_NEST: "築機槍巢", Works.Type.OBS_POST: "搭觀測所",
+}
 
 var side: int = GameMap.Side.PLAYER
 ## Converts between the screen and the map; set by setup.
@@ -202,7 +207,10 @@ func _start_build(kind: int) -> void:
 	_build_kind = kind
 	_line_from = Vector2i(-1, -1)
 	_line_to = _cell_at(get_viewport().get_mouse_position())
-	order_note.emit("%s：按住左鍵拖出一條線（最長 %d m；右鍵或 Esc 取消）" % [BUILD_NAMES[kind], int(FieldWorks.LINE_MAX_M)])
+	if FieldWorks.is_line_kind(kind):
+		order_note.emit("%s：按住左鍵拖出一條線（最長 %d m；右鍵或 Esc 取消）" % [BUILD_NAMES[kind], int(FieldWorks.LINE_MAX_M)])
+	else:
+		order_note.emit("%s：左鍵點一格（右鍵或 Esc 取消）" % BUILD_NAMES[kind])
 	queue_redraw()
 
 
@@ -296,13 +304,15 @@ func _draw() -> void:
 ## outlined where they cannot.
 func _draw_build_line(inv: Transform2D) -> void:
 	var cells: Array[Vector2i] = []
-	if _line_from.x >= 0:
+	if _line_from.x >= 0 and FieldWorks.is_line_kind(_build_kind):
 		cells = _sim.works_line(_line_from, _line_to)
+	elif _line_from.x >= 0:
+		cells = [_line_from]
 	elif _sim.map.in_bounds(_line_to):
 		cells = [_line_to]
 	var k: float = view.screen_scale() / get_canvas_transform().get_scale().x
 	var half: float = float(_style.cell_px) * 0.35 * k
-	var col: Color = Color(0.85, 0.62, 0.25) if _build_kind == Works.Type.TRENCH else Color(0.85, 0.85, 0.85)
+	var col: Color = Color(0.85, 0.85, 0.85) if _build_kind == Works.Type.WIRE else Color(0.85, 0.62, 0.25)
 	for c: Vector2i in cells:
 		var at: Vector2 = inv * view.world_to_screen((Vector2(c) + Vector2(0.5, 0.5)) * float(_style.cell_px))
 		var rect: Rect2 = Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0)

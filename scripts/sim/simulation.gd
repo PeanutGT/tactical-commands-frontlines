@@ -361,11 +361,14 @@ func find_path(from: Vector2i, to: Vector2i, vehicle: bool) -> Array[Vector2i]:
 	return _pathfinder.find_path(from, to, vehicle)
 
 
-## Range of `u` against `t` in cells: hold position +10%, high ground +1 cell.
+## Range of `u` against `t` in cells: hold position +10%, high ground +1 cell,
+## infantry in an MG nest +20%.
 func range_cells(u: SimUnit, t: SimUnit) -> float:
 	var r: float = MapScale.meters_to_cells(u.type.weapon.range_m, map.config.meters_per_cell)
 	if u.is_held():
 		r *= HOLD_RANGE
+	if u.type.kind == UnitType.Kind.INFANTRY and map.works_at(u.cell()) == Works.Type.MG_NEST:
+		r *= FieldWorks.MG_NEST_RANGE
 	if map.elevation_at(u.cell()) > map.elevation_at(t.cell()):
 		r += MapScale.meters_to_cells(HIGH_GROUND_RANGE_M, map.config.meters_per_cell)
 	return r
@@ -1547,7 +1550,9 @@ func _run_build(group: Array[SimUnit], cmd: SimCommand) -> void:
 	for u: SimUnit in group:
 		if u.type.id == &"engineer":
 			engineers.append(u)
-	var cells: Array[Vector2i] = works_line(cmd.target, cmd.target2 if map.in_bounds(cmd.target2) else cmd.target)
+	var cells: Array[Vector2i] = [cmd.target]
+	if FieldWorks.is_line_kind(cmd.works) and map.in_bounds(cmd.target2):
+		cells = works_line(cmd.target, cmd.target2)
 	for k: int in engineers.size():
 		var u: SimUnit = engineers[k]
 		u.works_kind = cmd.works

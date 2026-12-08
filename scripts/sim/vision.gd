@@ -148,7 +148,10 @@ func cached_views() -> int:
 func sight_cells(u: SimUnit) -> float:
 	var mpc: float = map.config.meters_per_cell
 	var bonus_m: float = HEIGHT_BONUS_M * map.elevation_at(u.cell())
-	return MapScale.meters_to_cells(u.type.vision_m * VISION_SCALE + bonus_m, mpc)
+	var r: float = MapScale.meters_to_cells(u.type.vision_m * VISION_SCALE + bonus_m, mpc)
+	if u.type.kind == UnitType.Kind.INFANTRY and map.works_at(u.cell()) == Works.Type.OBS_POST:
+		r *= FieldWorks.OBS_POST_SIGHT
+	return r
 
 
 ## Rebuilds both sides' views from the units on the map, the HQs, the points

@@ -24,6 +24,13 @@ const WIRE_INFANTRY_SPEED: float = 0.4
 const CRUSH_ARMOR: int = 8
 ## Longest trench or wire line one order lays.
 const LINE_MAX_M: float = 200.0
+## Machine-gun nest and observation post: one cell each, built in this long
+## (starting values). Infantry in a nest reaches 20% further; infantry on a
+## post sees 50% further.
+const MG_NEST_SEC: float = 10.0
+const OBS_POST_SEC: float = 8.0
+const MG_NEST_RANGE: float = 1.2
+const OBS_POST_SIGHT: float = 1.5
 
 
 ## Ticks an engineer works on one cell to build `kind`, or to clear wire
@@ -35,6 +42,10 @@ static func work_ticks(kind: int) -> int:
 			sec = TRENCH_SEC
 		Works.Type.WIRE:
 			sec = WIRE_SEC
+		Works.Type.MG_NEST:
+			sec = MG_NEST_SEC
+		Works.Type.OBS_POST:
+			sec = OBS_POST_SEC
 	return roundi(sec * Simulation.TICK_RATE)
 
 
@@ -58,6 +69,11 @@ static func needs_work(map: GameMap, c: Vector2i, kind: int) -> bool:
 
 
 static func is_buildable_kind(kind: int) -> bool:
+	return kind > Works.Type.NONE and kind < Works.COUNT
+
+
+## Trenches and wire go along a line; a nest or a post takes one cell.
+static func is_line_kind(kind: int) -> bool:
 	return kind == Works.Type.TRENCH or kind == Works.Type.WIRE
 
 

@@ -189,3 +189,32 @@ func test_build_order_survives_replay() -> void:
 		_run(s, 600)
 	check_eq(a.state_hash(), b.state_hash(), "same seed, same orders, same result")
 	check_eq(a.map.works_at(Vector2i(7, 4)), Works.Type.WIRE, "wire laid to the end")
+
+
+func test_observation_post_widens_sight() -> void:
+	var sim: Simulation = _sim()
+	var u: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(5, 5))
+	var base: float = sim.vision.sight_cells(u)
+	sim.change_cells([Vector2i(5, 5)] as Array[Vector2i], Simulation.KEEP, Works.Type.OBS_POST)
+	check(is_equal_approx(sim.vision.sight_cells(u), base * FieldWorks.OBS_POST_SIGHT), "+50% sight on the post")
+
+
+func test_mg_nest_extends_infantry_range() -> void:
+	var sim: Simulation = _sim()
+	var u: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(5, 5))
+	var tank: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(6, 6))
+	var t: SimUnit = sim.spawn(UnitType.infantry(), E, Vector2i(12, 5))
+	var base: float = sim.range_cells(u, t)
+	var tank_base: float = sim.range_cells(tank, t)
+	sim.change_cells([Vector2i(5, 5), Vector2i(6, 6)] as Array[Vector2i], Simulation.KEEP, Works.Type.MG_NEST)
+	check(is_equal_approx(sim.range_cells(u, t), base * FieldWorks.MG_NEST_RANGE), "+20% range in the nest")
+	check(is_equal_approx(sim.range_cells(tank, t), tank_base), "only infantry mans it")
+
+
+func test_engineer_builds_a_single_mg_nest() -> void:
+	var sim: Simulation = _sim()
+	var eng: SimUnit = sim.spawn(UnitType.of(&"engineer"), P, Vector2i(5, 5))
+	sim.issue(SimCommand.build(P, _ids(eng), Vector2i(6, 5), Vector2i(9, 5), Works.Type.MG_NEST))
+	_run(sim, FieldWorks.work_ticks(Works.Type.MG_NEST) + 40)
+	check_eq(sim.map.works_at(Vector2i(6, 5)), Works.Type.MG_NEST, "nest on the first cell")
+	check_eq(sim.map.works_at(Vector2i(7, 5)), Works.Type.NONE, "one cell only")
