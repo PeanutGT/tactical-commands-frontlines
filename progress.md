@@ -1,5 +1,24 @@
 # Progress
 
+## P2 3D 骨架（2026-12-08，分支 `feat/p2-3d`，從 `feat/p1-map-192` 開，依 `docs/map_3d_plan.md` 第 3、6 節）
+- 新畫面層 `scripts/view3d/` + `scenes/view3d/battle_3d.tscn`，預設 3D；**F9** 切回舊 2D（同一局即時切換），或命令列 `-- --view=2d`、專案設定 `tcf/view/mode`。預設地圖改成 `maps/hecheng192`（舊圖 `-- --map=hecheng`）
+- 模擬（`scripts/sim`、`scripts/ai`）一行沒動；同種子 2D/3D 跑完 1800 tick 的 `state_hash` 相同
+- 鏡頭 `CameraRig3D`：正交、俯角 60°、不旋轉；WASD／方向鍵、螢幕邊緣、中鍵拖曳、Space+左鍵拖曳平移，滾輪在游標處縮放；最遠剛好看到整張圖（×0.9），不會捲出地圖
+- 地形 `Terrain3D`：每 32×32 格一個 MeshInstance3D（192² = 36 塊）；每格頂面＋懸崖牆＋地圖邊緣裙邊。高差 1（模擬的坡道）做成斜坡、高差 ≥2（懸崖）是垂直牆（`HeightField`：角點取「與本格差不到 2 級」的鄰格平均）。一級高 0.6 格；建築是 0.9 格高的方塊、橋面 0.12 格高的方塊
+- 改地形：不加模擬 hook，`sim.map_revision` 變了就拿地圖跟畫面留的副本比，找出變動格，只重建受影響的區塊（邊界格連鄰塊一起）
+- 地形 shader `shaders/terrain_3d.gdshader`：沿用 2D 的 7 張貼圖、軟邊混合、成對屋頂畫法；迷霧直接取 2D FogLayer 的貼圖；據點環、HQ、橋耐久、出兵區、支援卡範圍、選取單位的行進路線用「地圖貼花」：這些 2D 節點改放在 visibility layer 2，一個共用 2D 世界的 SubViewport（每格 8 px）把它們畫成貼圖，shader 貼到地面上（會順著地形起伏）
+- 單位 `Units3D`：沿用 SVG，平貼在地面的四邊形（車身、砲塔分開，砲塔轉向與後座保留，殘骸淡出保留），位置照樣在 tick 之間內插，高度取地面（坡上會跟著傾斜）。每種圖一個 MultiMesh
+- 螢幕層 `Overlay3D`：血條／組織條、選取框、編組號碼、固守括號、工兵進度、增益圈、乘客、白旗、曳光彈、爆炸、火花，全用 `camera.unproject_position()` 投到螢幕
+- 點選：滑鼠射線對地形高度（屋頂也算）求交點 → 格子，送出的指令跟以前一樣；框選改成比較單位在螢幕上的位置。所有螢幕↔世界轉換集中在 `WorldView`（`View2D`／`View3D`，`ActiveView` 轉給目前顯示的那個），選取、出牌、小地圖都改走它
+- 2D 層的小改動：`SelectionController`／`DeployOverlay`／`Minimap`／`Hud` 改用 `WorldView`；`TerrainLayer` 抽出共用的格子貼圖與 uniform；`UnitLayer` 開放唯讀的後座、曳光彈、火花；`ControlGroups.group_of`
+- 量測（`tools/measure_view.gd`，RTX 3050 筆電、1600×900、垂直同步關、每幀 1 tick、兩邊都是困難 AI）：
+  - 只有 AI（2400 tick，結束時 21 個單位）：渲染每幀 3D 平均 7.2 ms（p95 12.3）、2D 7.0 ms（p95 12.6）；模擬＋兩個 AI 每 tick 3D 平均 2.9／最慢 392 ms、2D 3.1／401 ms（P1 是 316–403）→ 3D 不會讓 AI 尋路頓點更嚴重
+  - 每邊多 40 個單位（86 個，1800 tick）：渲染每幀 3D 13.9 ms（p95 19.6）、2D 14.8 ms（p95 20.9）；但模擬＋AI 每 tick 平均 53 ms（兩種畫面一樣），20 tick/秒跟不上，單位一多瓶頸在模擬不在畫面
+  - 斷一座橋：3D 重建 2 塊 56 ms（大部分是重算整張格子貼圖）、2D 重烤 17 ms、模擬本身 59 ms
+  - 點選來回誤差（世界→螢幕→世界）最大 0.0003 world px
+- 截圖：`docs/screenshots/p2_3d_full.png`、`p2_3d_zoom.png`（對照 `p2_2d_full.png`、`p2_2d_zoom.png`）
+- 測試：203/203（新增 `tests/test_view3d.gd` 17 項：區塊數／索引／裁切、變動格與受影響區塊、格子↔世界、坡道與懸崖角點、建築與橋高、射線點地（平地、牆面、高地格）、鏡頭夾邊與全圖、單位圖朝向、懸崖牆只長在高的一側）
+
 ## P1 放大地圖 192²（2026-12-08，分支 `feat/p1-map-192`，依 `docs/map_3d_plan.md` 第 5–7 節）
 - 新地圖 `maps/hecheng192`：河城 128² 最近鄰放大 1.5 倍成 192²（20 m/格，3.84 km），產生腳本 `tools/make_hecheng192.py`。放大後每格變 1×1～2×2，相鄰關係不變，道路、河、橋、淺灘、懸崖照舊相連
 - 據點 7 → 11：新增 4 個中立點，兩兩中心對稱（東北／西南路口、北淺灘西岸／南淺灘東岸）；開局各方仍是 2 點（離己方出兵區最近的廣場＋高地），中立 7 點；HQ、出兵區照放大位置

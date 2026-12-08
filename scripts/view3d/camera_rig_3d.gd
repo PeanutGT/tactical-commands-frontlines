@@ -1,0 +1,173 @@
+class_name CameraRig3D
+extends Camera3D
+## Fixed-angle camera of the 3D view (docs/map_3d_plan.md section 6.2):
+## orthographic, tilted TILT_DEG down, never rotated. Pan and zoom only, as
+## the 2D CameraController: wheel (or pinch) zooms at the cursor; middle-drag
+## or Space + left-drag pans; WASD / arrow keys and screen-edge scrolling
+## pan. The view stays on the map.
+
+signal zoom_changed(zoom: float)
+
+const TILT_DEG: float = 60.0
+## Screen pixels per cell at the closest zoom (as the 2D view's MAX_ZOOM ×
+## cell_px).
+const MAX_PX_PER_CELL: float = 64.0
+## Zooming out stops a little past "whole map fits".
+const MIN_ZOOM_FACTOR: float = 0.9
+const WHEEL_STEP: float = 1.15
+const KEY_PAN_SPEED: float = 900.0  # screen px per second
+const EDGE_PX: float = 14.0
+const EDGE_PAN_SPEED: float = 800.0
+## How far back the camera sits from the point it looks at (any distance
+## works for an orthographic view; it only has to clear the hills).
+const DISTANCE: float = 60.0
+
+## Map size in cells; ZERO until setup.
+var map_size: Vector2 = Vector2.ZERO
+## Ground point (cells) in the middle of the view.
+var target: Vector2 = Vector2.ZERO
+## Screen pixels per cell; what the 2D view calls zoom × cell_px.
+var px_per_cell: float = 8.0
+## Height the target point sits at.
+var target_y: float = 0.0
+## Cell size of the 2D view, so `zoom_changed` reports the same numbers.
+var cell_px: int = 16
+
+var _dragging: bool = false
+var _mouse_inside: bool = true
+
+
+func _ready() -> void:
+	projection = PROJECTION_ORTHOGONAL
+	rotation_degrees = Vector3(-TILT_DEG, 0.0, 0.0)
+	near = 0.5
+	far = DISTANCE * 2.0 + 20.0
+	get_window().mouse_entered.connect(func() -> void: _mouse_inside = true)
+	get_window().mouse_exited.connect(func() -> void: _mouse_inside = false)
+	get_viewport().size_changed.connect(_on_view_resized)
+
+
+func setup(p_map_size: Vector2, p_target_y: float, p_cell_px: int) -> void:
+	map_size = p_map_size
+	target_y = p_target_y
+	cell_px = p_cell_px
+	fit()
+
+
+func fit() -> void:
+	_apply(_fit_ppc(), map_size * 0.5)
+
+
+func min_px_per_cell() -> float:
+	return _fit_ppc() * MIN_ZOOM_FACTOR
+
+
+## Zoom as the 2D view counts it (screen px per world px).
+func zoom_2d() -> float:
+	return px_per_cell / float(cell_px)
+
+
+## Zooms to `next_ppc` keeping the ground under `screen` where it is.
+func zoom_at(next_ppc: float, screen: Vector2) -> void:
+	var before: Vector3 = ViewMath3D.ray_plane(project_ray_origin(screen), project_ray_normal(screen), target_y)
+	var z: float = clampf(next_ppc, min_px_per_cell(), MAX_PX_PER_CELL)
+	_apply(z, target)
+	var after: Vector3 = ViewMath3D.ray_plane(project_ray_origin(screen), project_ray_normal(screen), target_y)
+	if before != ViewMath3D.NO_HIT and after != ViewMath3D.NO_HIT:
+		_apply(z, target + Vector2(before.x - after.x, before.z - after.z))
+
+
+## Moves the view so `cells` (a ground point) sits in the middle.
+func center_on(cells: Vector2) -> void:
+	_apply(px_per_cell, cells)
+
+
+func pan_screen(delta: Vector2) -> void:
+	var down: float = sin(deg_to_rad(TILT_DEG))
+	_apply(px_per_cell, target - Vector2(delta.x, delta.y / down) / px_per_cell)
+
+
+func _process(delta: float) -> void:
+	if map_size == Vector2.ZERO or not current:
+		return
+	var dir: Vector2 = Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		dir.x -= 1.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		dir.x += 1.0
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		dir.y -= 1.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		dir.y += 1.0
+	var speed: float = KEY_PAN_SPEED
+	if dir == Vector2.ZERO and _mouse_inside and not _dragging and get_window().has_focus():
+		var m: Vector2 = get_viewport().get_mouse_position()
+		var view: Vector2 = _view()
+		if m.x < EDGE_PX:
+			dir.x = -1.0
+		elif m.x > view.x - EDGE_PX:
+			dir.x = 1.0
+		if m.y < EDGE_PX:
+			dir.y = -1.0
+		elif m.y > view.y - EDGE_PX:
+			dir.y = 1.0
+		speed = EDGE_PAN_SPEED
+	if dir != Vector2.ZERO:
+		pan_screen(-dir * speed * delta)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not current:
+		return
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		match mb.button_index:
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				if mb.pressed:
+					var steps: float = mb.factor if mb.factor > 0.0 else 1.0
+					var dir_sign: float = 1.0 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
+					zoom_at(px_per_cell * pow(WHEEL_STEP, dir_sign * steps), mb.position)
+					get_viewport().set_input_as_handled()
+			MOUSE_BUTTON_MIDDLE:
+				_dragging = mb.pressed
+			MOUSE_BUTTON_LEFT:
+				if mb.pressed and Input.is_physical_key_pressed(KEY_SPACE):
+					_dragging = true
+					get_viewport().set_input_as_handled()
+				elif not mb.pressed and _dragging:
+					_dragging = false
+					get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _dragging:
+		pan_screen((event as InputEventMouseMotion).relative)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMagnifyGesture:
+		var g: InputEventMagnifyGesture = event
+		zoom_at(px_per_cell * g.factor, g.position)
+	elif event is InputEventPanGesture:
+		pan_screen(-(event as InputEventPanGesture).delta * 20.0)
+
+
+func _apply(ppc: float, at: Vector2) -> void:
+	var changed: bool = not is_equal_approx(ppc, px_per_cell)
+	px_per_cell = ppc
+	var view: Vector2 = _view()
+	size = view.y / ppc
+	target = ViewMath3D.clamp_target(at, ViewMath3D.footprint(view, size, TILT_DEG), map_size)
+	var look: Vector3 = Vector3(target.x, target_y, target.y)
+	position = look + basis.z * DISTANCE
+	if changed:
+		zoom_changed.emit(zoom_2d())
+
+
+func _fit_ppc() -> float:
+	var view: Vector2 = _view()
+	return view.y / ViewMath3D.fit_size(view, map_size, TILT_DEG)
+
+
+func _view() -> Vector2:
+	return get_viewport().get_visible_rect().size
+
+
+func _on_view_resized() -> void:
+	if map_size != Vector2.ZERO:
+		_apply(maxf(px_per_cell, min_px_per_cell()), target)

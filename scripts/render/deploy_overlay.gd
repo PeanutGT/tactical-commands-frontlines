@@ -48,12 +48,12 @@ func set_convoy(start: Vector2i) -> void:
 	queue_redraw()
 
 
-func _process(_delta: float) -> void:
-	if card == SideState.EMPTY and _convoy == Vector2i(-1, -1):
+## Cell under the mouse (main.gd works it out through the active view).
+func set_cursor(c: Vector2i) -> void:
+	if c == _cursor:
 		return
-	var c: Vector2i = Vector2i((get_global_mouse_position() / float(_style.cell_px)).floor())
-	if c != _cursor:
-		_cursor = c
+	_cursor = c
+	if card != SideState.EMPTY or _convoy != Vector2i(-1, -1):
 		queue_redraw()
 
 

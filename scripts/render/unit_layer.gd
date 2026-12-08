@@ -165,6 +165,22 @@ func capture_tick() -> void:
 			selected.erase(id)
 
 
+## Seconds left of `id`'s gun recoil (0 when it has not just fired).
+func recoil_left(id: int) -> float:
+	return _recoil.get(id, 0.0)
+
+
+## Tracers and blasts still showing: [from, to, splash_px, seconds_left,
+## side], world pixels. Read-only; for the 3D view's overlay.
+func shot_effects() -> Array:
+	return _shots
+
+
+## Bullet strikes still showing: [world_pos, seconds_left, angle].
+func spark_effects() -> Array:
+	return _sparks
+
+
 func _forget(id: int) -> void:
 	_heading.erase(id)
 	_aim.erase(id)
@@ -334,7 +350,7 @@ func _draw_soldiers(n: int, p: Vector2, fill: Color, s: float) -> void:
 func _draw_vehicles(t: UnitType, n: int, fill: Color, s: float) -> void:
 	var fig: Vector2 = vehicle_figure(t)
 	var size: Vector2 = fig * s
-	for off: Vector2 in figure_offsets(n, _vehicles_per_row(t), _vehicle_spacing(fig)):
+	for off: Vector2 in figure_offsets(n, vehicles_per_row(t), vehicle_spacing(fig)):
 		# Rows run across the footprint, so swap axes: columns go nose to tail.
 		var c: Vector2 = Vector2(-off.y, off.x) * s
 		var body: Rect2 = Rect2(c - size * 0.5, size)
@@ -351,20 +367,20 @@ static func vehicle_figure(t: UnitType) -> Vector2:
 ## Faint box under a vehicle formation, sized for its full strength.
 static func vehicle_footprint(t: UnitType) -> Vector2:
 	var fig: Vector2 = vehicle_figure(t)
-	var gap: Vector2 = _vehicle_spacing(fig)
-	var per_row: int = _vehicles_per_row(t)
+	var gap: Vector2 = vehicle_spacing(fig)
+	var per_row: int = vehicles_per_row(t)
 	var rows: int = ceili(float(t.figures) / per_row)
 	var across: int = mini(per_row, t.figures)
 	return Vector2((rows - 1) * gap.y + fig.x, (across - 1) * gap.x + fig.y) + Vector2.ONE * FOOTPRINT_MARGIN
 
 
 ## Platoons drive two abreast, bigger formations three.
-static func _vehicles_per_row(t: UnitType) -> int:
+static func vehicles_per_row(t: UnitType) -> int:
 	return 2 if t.figures <= 4 else 3
 
 
 ## Centre-to-centre spacing, across × along.
-static func _vehicle_spacing(fig: Vector2) -> Vector2:
+static func vehicle_spacing(fig: Vector2) -> Vector2:
 	return Vector2(fig.y + FIGURE_VEHICLE_GAP.x, fig.x + FIGURE_VEHICLE_GAP.y)
 
 
@@ -443,7 +459,7 @@ func _draw_pictured(u: SimUnit, art: UnitArt, p: Vector2, fill: Color, s: float)
 		var fig: Vector2 = vehicle_figure(u.type)
 		box = Vector2.ONE * fig.x * VEHICLE_BOX * s
 		var i: int = 0
-		for off: Vector2 in figure_offsets(n, _vehicles_per_row(u.type), _vehicle_spacing(fig)):
+		for off: Vector2 in figure_offsets(n, vehicles_per_row(u.type), vehicle_spacing(fig)):
 			var sway: float = sin(_time * SWAY_RATE + i * 2.3 + u.id) * SWAY if moving else 0.0
 			var c: Vector2 = Vector2(-off.y, off.x) * s
 			xforms.append(Transform2D(heading + PI * 0.5 + sway, p + c.rotated(heading)))

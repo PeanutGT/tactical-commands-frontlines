@@ -2,17 +2,24 @@ extends Node2D
 ## Map view: loads a map, lets the player build a deck and pick the AI's
 ## difficulty, then runs the simulation and the AI at a fixed tick rate,
 ## builds the render layers and wires input, the hand and the HUD.
+##
+## Two views of the same match: the 3D view (Battle3D, the default) and the
+## flat 2D layers. F9 switches between them; `-- --view=2d` or the project
+## setting `tcf/view/mode` ("2d" / "3d") picks the one to start with. Input
+## code converts positions through `view`, which forwards to the one showing.
 
 signal map_loaded(map: GameMap)
 signal cursor_cell_changed(cell: Vector2i)
 
 ## Map folder; `-- --map=<folder name under res://maps>` on the command line
-## overrides it (e.g. --map=hecheng192).
-@export_dir var map_dir: String = "res://maps/hecheng"
+## overrides it (e.g. --map=hecheng for the old 128² map).
+@export_dir var map_dir: String = "res://maps/hecheng192"
 @export var sim_seed: int = 1
 
 ## Most ticks run in one frame, so a long hitch does not spiral.
 const MAX_TICKS_PER_FRAME: int = 5
+const VIEW_SETTING: String = "tcf/view/mode"
+const TOGGLE_VIEW_KEY: Key = KEY_F9
 const DEPLOY_REFUSED: Dictionary[Simulation.Deploy, String] = {
 	Simulation.Deploy.NOT_IN_HAND: "這張卡已不在手上",
 	Simulation.Deploy.NO_SUPPLY: "補給不足",
@@ -46,12 +53,18 @@ const END_TEXT: Dictionary[Simulation.End, String] = {
 @onready var _hud: Hud = $Hud
 @onready var _hand: HandBar = $Hud/Hand
 @onready var _deck_builder: DeckBuilder = $Hud/DeckBuilder
+@onready var _battle3d: Battle3D = $Battle3D
+@onready var _path_decals: PathDecals = $PathDecals
 
 var map: GameMap
 ## Null until the player has picked a deck.
 var sim: Simulation
 var ai: AiPlayer
 var style: StylePack = StylePack.nato()
+## World <-> screen for input and UI, whichever view is showing.
+var view: ActiveView = ActiveView.new()
+var is_3d: bool = false
+var _view_2d: View2D
 var _cursor: Vector2i = Vector2i(-1, -1)
 var _tick_time: float = 0.0
 var _map_revision: int = 0
@@ -64,10 +77,14 @@ func _ready() -> void:
 	cursor_cell_changed.connect(_hud.set_cursor)
 	_selection.selection_changed.connect(_hud.set_selection)
 	_camera.zoom_changed.connect(_hud.set_zoom)
+	_battle3d.camera.zoom_changed.connect(_hud.set_zoom)
 
+	var want_3d: bool = str(ProjectSettings.get_setting(VIEW_SETTING, "3d")) != "2d"
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--map="):
 			map_dir = "res://maps".path_join(arg.trim_prefix("--map="))
+		elif arg.begins_with("--view="):
+			want_3d = arg.trim_prefix("--view=") != "2d"
 	map = MapLoader.load_map(map_dir)
 	if map == null:
 		return
@@ -81,6 +98,9 @@ func _ready() -> void:
 	_grid.visible = false
 	map_loaded.emit(map)
 	_camera.setup(Vector2(map.width, map.height) * style.cell_px)
+	_view_2d = View2D.new(_camera)
+	_battle3d.setup_map(map, style)
+	set_view_3d(want_3d)
 	_deck_builder.deck_confirmed.connect(start_match)
 	_deck_builder.setup(map.config.deck_size, DeckStore.load_deck(map.config.deck_size))
 
@@ -99,12 +119,14 @@ func start_match(deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> vo
 	_markers.sim = sim
 	_map_revision = sim.map_revision
 	_deploy.setup(sim, style)
-	_selection.setup(sim, _units, style)
+	_selection.setup(sim, _units, style, view)
 	_selection.order_note.connect(_hand.flash)
-	_selection.focus_requested.connect(_camera.center_on)
+	_selection.focus_requested.connect(view.center_on)
 	_hand.setup(sim)
-	_hud.setup_match(sim, _units, _camera, style)
-	_hud.minimap.focus_requested.connect(_camera.center_on)
+	_hud.setup_match(sim, _units, view, style)
+	_hud.minimap.focus_requested.connect(view.center_on)
+	_path_decals.setup(_units, style)
+	_battle3d.start_match(sim, _units, _fog, style, _selection)
 	_hand.drag_changed.connect(_deploy.set_card)
 	_hand.card_dropped.connect(_on_card_dropped)
 
@@ -119,6 +141,7 @@ func _process(delta: float) -> void:
 			sim.step()
 			ai.update()
 			_units.capture_tick()
+			_battle3d.units.capture_tick()
 			_tick_time -= Simulation.TICK_SEC
 			ticks += 1
 		if ticks > 0:
@@ -129,15 +152,17 @@ func _process(delta: float) -> void:
 			if sim.map_revision != _map_revision:
 				_map_revision = sim.map_revision
 				_terrain.build(sim.map, style)
+				_battle3d.terrain.refresh()
 			if sim.winner != Simulation.NO_WINNER:
 				_show_result()
 		if ticks == MAX_TICKS_PER_FRAME:
 			_tick_time = minf(_tick_time, Simulation.TICK_SEC)
 		_units.alpha = _tick_time / Simulation.TICK_SEC
 
-	var cell: Vector2i = Vector2i((get_global_mouse_position() / float(style.cell_px)).floor())
+	var cell: Vector2i = _screen_cell(get_viewport().get_mouse_position())
 	if not map.in_bounds(cell):
 		cell = Vector2i(-1, -1)
+	_deploy.set_cursor(cell)
 	if cell != _cursor:
 		_cursor = cell
 		cursor_cell_changed.emit(cell)
@@ -149,9 +174,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	match key.physical_keycode:
 		KEY_G:
-			_grid.visible = not _grid.visible
+			_grid.visible = not _grid.visible and not is_3d
 		KEY_F, KEY_HOME:
-			_camera.fit()
+			view.fit()
+		TOGGLE_VIEW_KEY:
+			set_view_3d(not is_3d)
 
 
 func _show_result() -> void:
@@ -160,8 +187,27 @@ func _show_result() -> void:
 
 
 func _screen_cell(screen_pos: Vector2) -> Vector2i:
-	var world: Vector2 = get_canvas_transform().affine_inverse() * screen_pos
-	return Vector2i((world / float(style.cell_px)).floor())
+	return Vector2i((view.screen_to_world(screen_pos) / float(style.cell_px)).floor())
+
+
+## Shows the 3D view (true) or the flat 2D layers (false). Both read the same
+## match; selection, orders and the minimap follow through `view`.
+func set_view_3d(on: bool) -> void:
+	is_3d = on
+	view.current = _battle3d.view if on else _view_2d
+	_battle3d.set_active(on)
+	for n: CanvasItem in [_terrain, _units, _fog] as Array[CanvasItem]:
+		n.visible = not on
+	_grid.visible = _grid.visible and not on
+	_path_decals.active = on
+	_camera.enabled = not on
+	_camera.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	if on:
+		get_viewport().canvas_transform = Transform2D.IDENTITY
+		_hud.set_zoom(_battle3d.camera.zoom_2d())
+	else:
+		_camera.make_current()
+		_hud.set_zoom(_camera.zoom.x)
 
 
 ## A card from the hand let go over the map: play it there, or say why not.

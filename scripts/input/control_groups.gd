@@ -29,6 +29,15 @@ func members(n: int, alive: Callable) -> PackedInt32Array:
 	return kept
 
 
+## Lowest group `id` is in, or -1.
+func group_of(id: int) -> int:
+	var best: int = -1
+	for n: int in _groups:
+		if (_groups[n] as PackedInt32Array).has(id) and (best < 0 or n < best):
+			best = n
+	return best
+
+
 ## Records a recall of group `n` at `now_ms`; true when it is the second tap.
 func tap(n: int, now_ms: int) -> bool:
 	var double: bool = n == _last_group and now_ms - _last_ms <= DOUBLE_TAP_MS

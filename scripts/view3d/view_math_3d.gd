@@ -1,0 +1,164 @@
+class_name ViewMath3D
+extends RefCounted
+## Pure maths of the 3D view (docs/map_3d_plan.md section 3): terrain chunk
+## indexing, which chunks a ground change touches, cell <-> 3D world, the 2D
+## view's world pixels <-> cells, ray picking against a height function,
+## camera clamping and 2D figure transforms laid flat on the ground.
+##
+## 3D world units: 1 unit = 1 cell; x = column, z = row (screen down), y =
+## height. Nothing here touches nodes, so all of it is unit-tested.
+
+## Cells per side of one terrain chunk (one MeshInstance3D each).
+const CHUNK: int = 32
+## Height of one elevation level, in cells.
+const LEVEL_H: float = 0.6
+## Roof height of a building above its ground, and of a bridge deck.
+const BUILDING_H: float = 0.9
+const DECK_H: float = 0.12
+## Ray marching step when picking, in cells.
+const PICK_STEP: float = 0.25
+const NO_HIT: Vector3 = Vector3(INF, INF, INF)
+
+
+## Chunks across and down for a `width` × `height` map.
+static func chunk_count(width: int, height: int) -> Vector2i:
+	return Vector2i(ceili(float(width) / CHUNK), ceili(float(height) / CHUNK))
+
+
+static func chunk_of(cell: Vector2i) -> Vector2i:
+	return Vector2i(floori(float(cell.x) / CHUNK), floori(float(cell.y) / CHUNK))
+
+
+## Row-major index of `chunk` among `chunks`.
+static func chunk_index(chunk: Vector2i, chunks: Vector2i) -> int:
+	return chunk.y * chunks.x + chunk.x
+
+
+## Cells covered by `chunk`, clipped to the map.
+static func chunk_rect(chunk: Vector2i, width: int, height: int) -> Rect2i:
+	var r: Rect2i = Rect2i(chunk * CHUNK, Vector2i(CHUNK, CHUNK))
+	return r.intersection(Rect2i(0, 0, width, height))
+
+
+## Chunks whose mesh must be rebuilt when `cells` change: a cell's corners
+## and cliff walls also depend on its eight neighbours, so a change on a
+## chunk border dirties the chunk next door too. Sorted by chunk index.
+static func dirty_chunks(cells: Array[Vector2i], width: int, height: int) -> Array[Vector2i]:
+	var chunks: Vector2i = chunk_count(width, height)
+	var seen: Dictionary[int, Vector2i] = {}
+	for c: Vector2i in cells:
+		for dy: int in range(-1, 2):
+			for dx: int in range(-1, 2):
+				var n: Vector2i = c + Vector2i(dx, dy)
+				if n.x < 0 or n.y < 0 or n.x >= width or n.y >= height:
+					continue
+				var k: Vector2i = chunk_of(n)
+				seen[chunk_index(k, chunks)] = k
+	var keys: Array[int] = seen.keys()
+	keys.sort()
+	var out: Array[Vector2i] = []
+	for i: int in keys:
+		out.append(seen[i])
+	return out
+
+
+## Cells whose byte differs between two row-major grids of the same size.
+static func changed_cells(before: PackedByteArray, after: PackedByteArray, width: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for i: int in mini(before.size(), after.size()):
+		if before[i] != after[i]:
+			out.append(Vector2i(i % width, i / width))
+	return out
+
+
+## Centre of `cell` at height `y`.
+static func cell_to_world(cell: Vector2i, y: float = 0.0) -> Vector3:
+	return Vector3(cell.x + 0.5, y, cell.y + 0.5)
+
+
+static func world_to_cell(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x), floori(p.z))
+
+
+## The 2D view's world pixels (cells × cell_px) to cells, and back.
+static func px_to_cells(px: Vector2, cell_px: int) -> Vector2:
+	return px / float(cell_px)
+
+
+static func cells_to_px(cells: Vector2, cell_px: int) -> Vector2:
+	return cells * float(cell_px)
+
+
+## First point where the ray from `origin` along `dir` meets the surface
+## `height_at(Vector2 cells) -> float`, searched from where the ray comes down
+## to `top` until it is below `bottom`; NO_HIT when it never does (it points
+## up, or misses the ground in that height band).
+static func ray_ground(origin: Vector3, dir: Vector3, height_at: Callable, top: float, bottom: float = -1.0) -> Vector3:
+	if dir.y >= -0.0001:
+		return NO_HIT
+	var d: Vector3 = dir.normalized()
+	# Start where the ray crosses `top` (or at the origin if already below).
+	var t: float = maxf(0.0, (origin.y - top) / -d.y)
+	var t_end: float = (origin.y - bottom) / -d.y
+	var step: float = PICK_STEP / maxf(Vector2(d.x, d.z).length(), 0.25)
+	var prev_t: float = t
+	while t <= t_end:
+		var p: Vector3 = origin + d * t
+		if p.y <= float(height_at.call(Vector2(p.x, p.z))):
+			# Narrow down between the last point above and this one.
+			var lo: float = prev_t
+			var hi: float = t
+			for i: int in 20:
+				var mid: float = (lo + hi) * 0.5
+				var q: Vector3 = origin + d * mid
+				if q.y <= float(height_at.call(Vector2(q.x, q.z))):
+					hi = mid
+				else:
+					lo = mid
+			return origin + d * hi
+		prev_t = t
+		t += step
+	return NO_HIT
+
+
+## Point where the ray meets the flat plane y = `y`; NO_HIT if parallel.
+static func ray_plane(origin: Vector3, dir: Vector3, y: float) -> Vector3:
+	if absf(dir.y) < 0.000001:
+		return NO_HIT
+	return origin + dir * ((y - origin.y) / dir.y)
+
+
+## Keeps a camera looking at `target` (cells on the ground) with a ground
+## footprint of `footprint` cells inside a `map_size` map; on an axis where
+## the footprint is bigger than the map, centres the map instead.
+static func clamp_target(target: Vector2, footprint: Vector2, map_size: Vector2) -> Vector2:
+	var out: Vector2 = target
+	for axis: int in 2:
+		var half: float = footprint[axis] * 0.5
+		if map_size[axis] <= footprint[axis]:
+			out[axis] = map_size[axis] * 0.5
+		else:
+			out[axis] = clampf(target[axis], half, map_size[axis] - half)
+	return out
+
+
+## Ground footprint in cells of an orthographic camera tilted `tilt_deg`
+## down from horizontal, `size` cells tall, on a view of `view` pixels.
+static func footprint(view: Vector2, size: float, tilt_deg: float) -> Vector2:
+	var ppu: float = view.y / size
+	return Vector2(view.x / ppu, size / sin(deg_to_rad(tilt_deg)))
+
+
+## Orthographic size that shows the whole `map_size` on `view` pixels.
+static func fit_size(view: Vector2, map_size: Vector2, tilt_deg: float) -> float:
+	var across: float = map_size.x * view.y / view.x
+	var down: float = map_size.y * sin(deg_to_rad(tilt_deg))
+	return maxf(across, down)
+
+
+## A flat picture drawn by the 2D view with transform `xf` (cells, y down,
+## picture facing -y) in a `box` × `box` square, laid on the ground at
+## height `y`: a 1 × 1 quad facing up is turned and scaled to match.
+static func figure_transform(xf: Transform2D, box: float, y: float) -> Transform3D:
+	var basis: Basis = Basis(Vector3.UP, -xf.get_rotation()).scaled_local(Vector3(box, 1.0, box))
+	return Transform3D(basis, Vector3(xf.origin.x, y, xf.origin.y))

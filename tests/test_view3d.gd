@@ -1,0 +1,148 @@
+extends TestCase
+## Pure helpers of the 3D view (scripts/view3d): chunk maths, which chunks a
+## ground change dirties, cell <-> world, heights and ray picking.
+
+
+func test_chunk_count_rounds_up() -> void:
+	check_eq(ViewMath3D.chunk_count(192, 192), Vector2i(6, 6), "192")
+	check_eq(ViewMath3D.chunk_count(128, 100), Vector2i(4, 4), "128x100")
+	check_eq(ViewMath3D.chunk_count(33, 32), Vector2i(2, 1), "one over")
+
+
+func test_chunk_of_and_index() -> void:
+	check_eq(ViewMath3D.chunk_of(Vector2i(0, 0)), Vector2i(0, 0), "origin")
+	check_eq(ViewMath3D.chunk_of(Vector2i(31, 32)), Vector2i(0, 1), "edges")
+	check_eq(ViewMath3D.chunk_of(Vector2i(191, 64)), Vector2i(5, 2), "far")
+	check_eq(ViewMath3D.chunk_index(Vector2i(5, 2), Vector2i(6, 6)), 17, "row-major")
+
+
+func test_chunk_rect_clipped_to_map() -> void:
+	check_eq(ViewMath3D.chunk_rect(Vector2i(1, 0), 40, 20), Rect2i(32, 0, 8, 20), "partial chunk")
+	check_eq(ViewMath3D.chunk_rect(Vector2i(0, 0), 40, 20), Rect2i(0, 0, 32, 20), "first")
+
+
+func test_dirty_chunks_inside_one_chunk() -> void:
+	var cells: Array[Vector2i] = [Vector2i(10, 10), Vector2i(11, 10)]
+	check_eq(ViewMath3D.dirty_chunks(cells, 192, 192), [Vector2i(0, 0)] as Array[Vector2i], "one chunk")
+
+
+func test_dirty_chunks_border_cell_touches_neighbours() -> void:
+	var cells: Array[Vector2i] = [Vector2i(31, 32)]
+	var want: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
+	check_eq(ViewMath3D.dirty_chunks(cells, 192, 192), want, "corner of four chunks")
+
+
+func test_dirty_chunks_ignores_off_map_and_empty() -> void:
+	var none: Array[Vector2i] = []
+	check_eq(ViewMath3D.dirty_chunks(none, 64, 64), none, "nothing changed")
+	var edge: Array[Vector2i] = [Vector2i(0, 0)]
+	check_eq(ViewMath3D.dirty_chunks(edge, 64, 64), [Vector2i(0, 0)] as Array[Vector2i], "map corner")
+
+
+func test_changed_cells_finds_differences() -> void:
+	var a: PackedByteArray = PackedByteArray([0, 0, 0, 0, 0, 0])
+	var b: PackedByteArray = PackedByteArray([0, 3, 0, 0, 0, 9])
+	check_eq(ViewMath3D.changed_cells(a, b, 3), [Vector2i(1, 0), Vector2i(2, 1)] as Array[Vector2i], "two cells")
+
+
+func test_cell_world_round_trip() -> void:
+	var w: Vector3 = ViewMath3D.cell_to_world(Vector2i(7, 3), 1.2)
+	check_eq(w, Vector3(7.5, 1.2, 3.5), "centre")
+	check_eq(ViewMath3D.world_to_cell(w), Vector2i(7, 3), "back")
+	check_eq(ViewMath3D.world_to_cell(Vector3(-0.1, 0, 2.0)), Vector2i(-1, 2), "floors negatives")
+	check_eq(ViewMath3D.px_to_cells(Vector2(48, 16), 16), Vector2(3, 1), "px to cells")
+	check_eq(ViewMath3D.cells_to_px(Vector2(3, 1), 16), Vector2(48, 16), "cells to px")
+
+
+func test_ramp_is_a_slope_and_cliff_a_step() -> void:
+	var rows: Array[String] = ["....", "....", "...."]
+	var heights: Array[String] = ["0120", "0120", "0120"]
+	var f: HeightField = HeightField.new(TestCase.map_from_rows(rows, heights))
+	var l: float = ViewMath3D.LEVEL_H
+	# Between level 0 and 1 (a ramp) both cells share the edge at half way.
+	check(is_equal_approx(f.corner(Vector2i(0, 1), 1), l * 0.5), "ramp corner on low side")
+	check(is_equal_approx(f.corner(Vector2i(1, 1), 0), l * 0.5), "ramp corner on high side")
+	# Between level 2 and 0 (a cliff) each side keeps its own height.
+	check(is_equal_approx(f.corner(Vector2i(2, 1), 1), l * 2.0), "cliff top stays level")
+	check(is_equal_approx(f.corner(Vector2i(2, 1), 0), l * 1.5), "ramp side of the same cell")
+	check(is_equal_approx(f.corner(Vector2i(3, 1), 0), 0.0), "cliff foot")
+	check(is_equal_approx(f.ground_at(Vector2(1.0, 1.5)), l * 0.5), "ground on the ramp edge")
+
+
+func test_buildings_and_bridges_stand_above_ground() -> void:
+	var rows: Array[String] = [".#b"]
+	var f: HeightField = HeightField.new(TestCase.map_from_rows(rows))
+	check(is_equal_approx(f.surface_at(Vector2(1.5, 0.5)), ViewMath3D.BUILDING_H), "roof is what the mouse hits")
+	check(is_equal_approx(f.stand_at(Vector2(2.5, 0.5)), ViewMath3D.DECK_H), "units stand on the deck")
+	check(is_equal_approx(f.stand_at(Vector2(0.5, 0.5)), 0.0), "plain ground")
+
+
+func test_ray_ground_hits_flat_ground() -> void:
+	var flat: Callable = func(_p: Vector2) -> float: return 0.5
+	var hit: Vector3 = ViewMath3D.ray_ground(Vector3(4, 10, 2), Vector3(0, -1, 1).normalized(), flat, 3.0)
+	check(hit.is_equal_approx(Vector3(4, 0.5, 11.5)), "hit at height 0.5: %s" % hit)
+
+
+func test_ray_ground_hits_wall_before_the_ground_behind() -> void:
+	# A 2-high block from x = 5 on; a ray coming down towards +x meets its face.
+	var block: Callable = func(p: Vector2) -> float: return 2.0 if p.x >= 5.0 else 0.0
+	var hit: Vector3 = ViewMath3D.ray_ground(Vector3(0, 6, 0), Vector3(1, -1, 0).normalized(), block, 3.0)
+	check(absf(hit.x - 5.0) < 0.01 and hit.y > 0.9 and hit.y < 1.1, "face of the block: %s" % hit)
+	var up: Vector3 = ViewMath3D.ray_ground(Vector3(0, 6, 0), Vector3(0, 1, 0), block, 3.0)
+	check_eq(up, ViewMath3D.NO_HIT, "ray going up misses")
+
+
+func test_ray_picks_cell_through_height_field() -> void:
+	var rows: Array[String] = ["......", "......", "......", "......"]
+	var heights: Array[String] = ["000000", "000000", "000222", "000222"]
+	var f: HeightField = HeightField.new(TestCase.map_from_rows(rows, heights))
+	var dir: Vector3 = Basis(Vector3.RIGHT, deg_to_rad(-60.0)) * Vector3.FORWARD
+	# Aim at the middle of cell (4, 3) on the plateau from far away.
+	var target: Vector3 = Vector3(4.5, f.ground_at(Vector2(4.5, 3.5)), 3.5)
+	var hit: Vector3 = ViewMath3D.ray_ground(target - dir * 50.0, dir, f.surface_at, f.max_height())
+	check_eq(ViewMath3D.world_to_cell(hit), Vector2i(4, 3), "picked cell")
+
+
+func test_clamp_target_keeps_view_on_map() -> void:
+	check_eq(ViewMath3D.clamp_target(Vector2(0, 0), Vector2(40, 20), Vector2(192, 192)), Vector2(20, 10), "top-left corner")
+	check_eq(ViewMath3D.clamp_target(Vector2(500, 100), Vector2(40, 20), Vector2(192, 192)), Vector2(172, 100), "right edge")
+	check_eq(ViewMath3D.clamp_target(Vector2(3, 3), Vector2(300, 20), Vector2(192, 192)), Vector2(96, 10), "wider than map")
+
+
+func test_fit_size_shows_whole_map() -> void:
+	var view: Vector2 = Vector2(1600, 900)
+	var size: float = ViewMath3D.fit_size(view, Vector2(192, 192), 60.0)
+	var fp: Vector2 = ViewMath3D.footprint(view, size, 60.0)
+	check(fp.x >= 192.0 - 0.001 and fp.y >= 192.0 - 0.001, "footprint %s covers the map" % fp)
+	check(is_equal_approx(fp.y, 192.0) or is_equal_approx(fp.x, 192.0), "and just fits")
+
+
+func test_figure_transform_matches_2d_heading() -> void:
+	# A picture facing up (-y) turned to face +x in 2D must face +x on the ground.
+	var xf: Transform2D = Transform2D(PI * 0.5, Vector2(3, 4))
+	var t: Transform3D = ViewMath3D.figure_transform(xf, 2.0, 0.7)
+	check(t.origin.is_equal_approx(Vector3(3, 0.7, 4)), "origin on the ground")
+	var nose: Vector3 = t.basis * Vector3(0, 0, -0.5)
+	check(nose.is_equal_approx(Vector3(1, 0, 0)), "picture top points +x: %s" % nose)
+
+
+func test_terrain_mesher_walls_only_at_cliffs() -> void:
+	var rows: Array[String] = ["...", "..."]
+	var flat: HeightField = HeightField.new(TestCase.map_from_rows(rows, ["000", "000"] as Array[String]))
+	var cliff: HeightField = HeightField.new(TestCase.map_from_rows(rows, ["002", "002"] as Array[String]))
+	var a: Array = TerrainMesher.build(flat, Rect2i(0, 0, 2, 2))
+	var b: Array = TerrainMesher.build(cliff, Rect2i(0, 0, 2, 2))
+	var tops: int = 4 * 6
+	# Flat: the four tops plus skirts on the two outer edges of each edge cell.
+	check_eq((a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), tops + 6 * 6, "flat: tops + map-edge skirts")
+	var n_cliff: int = (b[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	check_eq(n_cliff, (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), "low side of a cliff gets no wall")
+	var high: Array = TerrainMesher.build(cliff, Rect2i(2, 0, 1, 2))
+	var colors: PackedColorArray = high[Mesh.ARRAY_COLOR]
+	var cliff_verts: int = 0
+	for c: Color in colors:
+		if roundi(c.r * 255.0) == TerrainMesher.Kind.CLIFF:
+			cliff_verts += 1
+	# Two cells, each: a wall to the west (the cliff), plus map-edge skirts
+	# east and on its outer north/south edge.
+	check_eq(cliff_verts, 2 * 3 * 6, "cliff walls on the high side")

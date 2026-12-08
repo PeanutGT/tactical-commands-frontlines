@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/render/terrain_layer.gd" id="2_terrain"]
@@ -10,6 +10,8 @@
 [ext_resource type="Script" path="res://scripts/input/selection_controller.gd" id="8_selection"]
 [ext_resource type="Script" path="res://scripts/render/deploy_overlay.gd" id="9_deploy"]
 [ext_resource type="Script" path="res://scripts/render/fog_layer.gd" id="12_fog"]
+[ext_resource type="PackedScene" path="res://scenes/view3d/battle_3d.tscn" id="13_battle3d"]
+[ext_resource type="Script" path="res://scripts/view3d/path_decals.gd" id="14_paths"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -19,6 +21,7 @@ centered = false
 script = ExtResource("2_terrain")
 
 [node name="Markers" type="Node2D" parent="."]
+visibility_layer = 2
 script = ExtResource("3_markers")
 
 [node name="Grid" type="Node2D" parent="."]
@@ -26,6 +29,7 @@ visible = false
 script = ExtResource("4_grid")
 
 [node name="Deploy" type="Node2D" parent="."]
+visibility_layer = 2
 script = ExtResource("9_deploy")
 
 [node name="Units" type="Node2D" parent="."]
@@ -35,10 +39,16 @@ script = ExtResource("7_units")
 centered = false
 script = ExtResource("12_fog")
 
+[node name="PathDecals" type="Node2D" parent="."]
+visibility_layer = 2
+script = ExtResource("14_paths")
+
 [node name="Selection" type="Node2D" parent="."]
 script = ExtResource("8_selection")
 
 [node name="Camera" type="Camera2D" parent="."]
 script = ExtResource("5_camera")
+
+[node name="Battle3D" parent="." instance=ExtResource("13_battle3d")]
 
 [node name="Hud" parent="." instance=ExtResource("6_hud")]

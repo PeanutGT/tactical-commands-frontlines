@@ -27,15 +27,16 @@ const FORMATION_KEYS: Dictionary = {
 }
 
 var side: int = GameMap.Side.PLAYER
+## Converts between the screen and the map; set by setup.
+var view: WorldView
 
 var _sim: Simulation
 var _layer: UnitLayer
 var _style: StylePack
 var _pressing: bool = false
 var _press_screen: Vector2 = Vector2.ZERO
-var _press_world: Vector2 = Vector2.ZERO
 var _boxing: bool = false
-var _drag_world: Vector2 = Vector2.ZERO
+var _drag_screen: Vector2 = Vector2.ZERO
 var _marker_pos: Vector2 = Vector2.ZERO
 var _marker_left: float = 0.0
 var _groups: ControlGroups = ControlGroups.new()
@@ -43,10 +44,16 @@ var _groups: ControlGroups = ControlGroups.new()
 var _formation: Dictionary = {}
 
 
-func setup(sim: Simulation, layer: UnitLayer, style: StylePack) -> void:
+func setup(sim: Simulation, layer: UnitLayer, style: StylePack, p_view: WorldView) -> void:
 	_sim = sim
 	_layer = layer
 	_style = style
+	view = p_view
+
+
+## Control group (0-based) unit `id` belongs to, or -1.
+func group_of(id: int) -> int:
+	return _groups.group_of(id)
 
 
 func selected_ids() -> PackedInt32Array:
@@ -67,13 +74,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				_pressing = true
 				_boxing = false
 				_press_screen = mb.position
-				_press_world = _to_world(mb.position)
-				_drag_world = _press_world
+				_drag_screen = mb.position
 				get_viewport().set_input_as_handled()
 			elif not mb.pressed and _pressing:
 				_pressing = false
 				if _boxing:
-					_select_box(Rect2(_press_world, Vector2.ZERO).expand(_to_world(mb.position)), mb.shift_pressed)
+					_select_box(Rect2(_press_screen, Vector2.ZERO).expand(mb.position), mb.shift_pressed)
 				else:
 					_select_click(_to_world(mb.position), mb.shift_pressed)
 				_boxing = false
@@ -94,7 +100,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mm: InputEventMouseMotion = event
 		if not _boxing and mm.position.distance_to(_press_screen) >= DRAG_THRESHOLD:
 			_boxing = true
-		_drag_world = _to_world(mm.position)
+		_drag_screen = mm.position
 		if _boxing:
 			queue_redraw()
 	elif event is InputEventKey:
@@ -184,9 +190,12 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+## Drawn in this node's canvas, whichever view is showing: screen points are
+## mapped back through the canvas transform.
 func _draw() -> void:
+	var inv: Transform2D = get_canvas_transform().affine_inverse()
 	if _boxing:
-		var rect: Rect2 = Rect2(_press_world, Vector2.ZERO).expand(_drag_world)
+		var rect: Rect2 = Rect2(inv * _press_screen, Vector2.ZERO).expand(inv * _drag_screen)
 		var fill: Color = _style.selection
 		fill.a = 0.12
 		draw_rect(rect, fill)
@@ -195,11 +204,12 @@ func _draw() -> void:
 		var t: float = _marker_left / MARKER_SEC
 		var c: Color = _style.order_marker
 		c.a = t
-		draw_arc(_marker_pos, float(_style.cell_px) * (0.3 + 0.5 * t), 0.0, TAU, 24, c, 2.0, true)
+		var k: float = view.screen_scale() / get_canvas_transform().get_scale().x
+		draw_arc(inv * view.world_to_screen(_marker_pos), float(_style.cell_px) * (0.3 + 0.5 * t) * k, 0.0, TAU, 24, c, 2.0, true)
 
 
 func _to_world(screen: Vector2) -> Vector2:
-	return get_canvas_transform().affine_inverse() * screen
+	return view.screen_to_world(screen)
 
 
 ## Drops dead units from the selection; call after simulation ticks.
@@ -243,11 +253,12 @@ func _select_click(world: Vector2, add: bool) -> void:
 	selection_changed.emit(_layer.selected.size())
 
 
-func _select_box(rect: Rect2, add: bool) -> void:
+## Selects own units whose ground point shows inside the screen rectangle.
+func _select_box(screen_rect: Rect2, add: bool) -> void:
 	if not add:
 		_layer.selected.clear()
 	for u: SimUnit in _sim.units:
-		if u.side == side and _selectable(u) and rect.has_point(_layer.world_pos(u)):
+		if u.side == side and _selectable(u) and screen_rect.has_point(view.world_to_screen(_layer.world_pos(u))):
 			_layer.selected[u.id] = true
 	selection_changed.emit(_layer.selected.size())
 

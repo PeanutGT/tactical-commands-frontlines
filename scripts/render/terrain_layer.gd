@@ -17,7 +17,9 @@ func build(map: GameMap, style: StylePack) -> void:
 		_build_textured(map, style)
 
 
-func _build_textured(map: GameMap, style: StylePack) -> void:
+## One texel per cell for the ground shaders (2D and 3D): R = terrain type
+## painted there, G = height level, B = 1 where a bridge deck runs left-right.
+static func cell_image(map: GameMap) -> Image:
 	var ground: PackedInt32Array = _ground_types(map)
 	var cells: Image = Image.create_empty(map.width, map.height, false, Image.FORMAT_RGB8)
 	for y: int in map.height:
@@ -26,34 +28,43 @@ func _build_textured(map: GameMap, style: StylePack) -> void:
 			var t: int = ground[i]
 			var across: int = 1 if t == Terrain.Type.BRIDGE and _deck_runs_across(ground, map, x, y) else 0
 			cells.set_pixel(x, y, Color8(t, map.elevation[i], across))
-	texture = ImageTexture.create_from_image(cells)
-	centered = false
-	scale = Vector2(style.cell_px, style.cell_px)
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	if _ground == null:
-		_ground = _ground_array(style)
-	var mat: ShaderMaterial = material as ShaderMaterial
-	if mat == null:
-		mat = ShaderMaterial.new()
-		mat.shader = SHADER
-		material = mat
+	return cells
+
+
+## Ground pictures and colours of `style` as the ground shaders' uniforms.
+static func set_style_uniforms(mat: ShaderMaterial, style: StylePack, ground: Texture2DArray) -> void:
 	var layers: PackedInt32Array = PackedInt32Array()
 	var tints: PackedColorArray = PackedColorArray()
 	for t: int in Terrain.COUNT:
 		layers.append(style.terrain_layer[t])
 		tints.append(style.terrain_tints[t])
-	mat.set_shader_parameter("cells", texture)
-	mat.set_shader_parameter("ground", _ground)
-	mat.set_shader_parameter("map_size", Vector2(map.width, map.height))
+	mat.set_shader_parameter("ground", ground)
 	mat.set_shader_parameter("tile_cells", style.terrain_tile_cells)
 	mat.set_shader_parameter("layer_of", layers)
 	mat.set_shader_parameter("tint_of", tints)
+
+
+func _build_textured(map: GameMap, style: StylePack) -> void:
+	texture = ImageTexture.create_from_image(cell_image(map))
+	centered = false
+	scale = Vector2(style.cell_px, style.cell_px)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if _ground == null:
+		_ground = ground_array(style)
+	var mat: ShaderMaterial = material as ShaderMaterial
+	if mat == null:
+		mat = ShaderMaterial.new()
+		mat.shader = SHADER
+		material = mat
+	set_style_uniforms(mat, style, _ground)
+	mat.set_shader_parameter("cells", texture)
+	mat.set_shader_parameter("map_size", Vector2(map.width, map.height))
 	mat.set_shader_parameter("height_shade", PackedFloat32Array(style.height_shade))
 	mat.set_shader_parameter("contour_color", style.contour)
 
 
 ## Ground pictures as one texture array, all converted to the same format.
-static func _ground_array(style: StylePack) -> Texture2DArray:
+static func ground_array(style: StylePack) -> Texture2DArray:
 	var images: Array[Image] = []
 	for tex: Texture2D in style.terrain_textures:
 		var img: Image = tex.get_image()

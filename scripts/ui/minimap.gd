@@ -18,7 +18,7 @@ var view_side: int = GameMap.Side.PLAYER
 
 var _sim: Simulation
 var _units: UnitLayer
-var _camera: Camera2D
+var _view: WorldView
 var _style: StylePack
 var _ground: Image
 var _img: Image
@@ -28,10 +28,10 @@ var _map_revision: int = -1
 var _dragging: bool = false
 
 
-func setup(sim: Simulation, units: UnitLayer, camera: Camera2D, style: StylePack) -> void:
+func setup(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack) -> void:
 	_sim = sim
 	_units = units
-	_camera = camera
+	_view = view
 	_style = style
 	_img = Image.create_empty(sim.map.width, sim.map.height, false, Image.FORMAT_RGB8)
 	_tex = ImageTexture.create_from_image(_img)
@@ -99,12 +99,13 @@ func _draw() -> void:
 			col = UiTheme.TEXT
 		draw_rect(Rect2(p - Vector2.ONE * DOT_PX * 0.5, Vector2.ONE * DOT_PX), col)
 	# Camera view.
-	var inv: Transform2D = _camera.get_canvas_transform().affine_inverse()
-	var view: Vector2 = _camera.get_viewport_rect().size
-	var a: Vector2 = inv * Vector2.ZERO / float(_style.cell_px)
-	var b: Vector2 = inv * view / float(_style.cell_px)
-	var frame: Rect2 = Rect2(area.position + a * k, (b - a) * k).intersection(area)
-	draw_rect(frame, FRAME, false, 1.0)
+	# Camera view: the ground under the four screen corners.
+	var view: Vector2 = get_viewport_rect().size
+	var frame: PackedVector2Array = PackedVector2Array()
+	for corner: Vector2 in [Vector2.ZERO, Vector2(view.x, 0.0), view, Vector2(0.0, view.y), Vector2.ZERO]:
+		var c: Vector2 = _view.screen_to_world(corner) / float(_style.cell_px)
+		frame.append((area.position + c * k).clamp(area.position, area.end))
+	draw_polyline(frame, FRAME, 1.0)
 
 
 ## Square map area inside the panel's border.

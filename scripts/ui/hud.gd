@@ -46,8 +46,8 @@ func set_details(on: bool) -> void:
 
 
 ## The match has started: the minimap and the selection readout go live.
-func setup_match(sim: Simulation, units: UnitLayer, camera: Camera2D, style: StylePack) -> void:
-	minimap.setup(sim, units, camera, style)
+func setup_match(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack) -> void:
+	minimap.setup(sim, units, view, style)
 	_selection_panel.setup(sim, units)
 
 
