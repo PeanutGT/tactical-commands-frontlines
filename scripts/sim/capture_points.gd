@@ -6,9 +6,11 @@ extends RefCounted
 
 const CAPTURE_TICKS: int = 5 * Simulation.TICK_RATE
 ## Units this close to a point's centre count as on it (starting value).
-const RADIUS_CELLS: float = 3.0
+const RADIUS_M: float = 60.0
 
 var map: GameMap
+## RADIUS_M in cells on this map.
+var radius_cells: float = 0.0
 ## GameMap.Side holding each point (map.pois order), or CellGroup.NO_OWNER.
 var owner: Array[int] = []
 ## Side currently taking each point, or CellGroup.NO_OWNER.
@@ -21,6 +23,7 @@ var presence: Array[int] = []
 
 func _init(p_map: GameMap) -> void:
 	map = p_map
+	radius_cells = map.meters_to_cells(RADIUS_M)
 	for i: int in map.pois.size():
 		owner.append(CellGroup.NO_OWNER)
 		taker.append(CellGroup.NO_OWNER)
@@ -45,7 +48,7 @@ func under_attack(i: int, side: int) -> bool:
 ## Routing units, passengers, supply trucks and buildings neither take nor
 ## contest a point.
 func update(units: Array[SimUnit]) -> void:
-	var r: float = RADIUS_CELLS * Simulation.SUBCELL
+	var r: float = radius_cells * Simulation.SUBCELL
 	for i: int in map.pois.size():
 		var centre: Vector2 = map.pois[i].center * Simulation.SUBCELL
 		var present: Array[bool] = [false, false]

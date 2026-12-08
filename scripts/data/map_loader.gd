@@ -11,6 +11,9 @@ static func load_map(dir: String) -> GameMap:
 		push_error("%s: cannot read map.json" % json_path)
 		return null
 	var config: MapConfig = MapConfig.from_dict(parsed)
+	if config.version < 1 or config.version > MapConfig.LATEST_VERSION:
+		push_error("%s: map version %d is not supported (1..%d)" % [json_path, config.version, MapConfig.LATEST_VERSION])
+		return null
 
 	var terrain_img: Image = _read_rgba(dir.path_join(config.terrain_file))
 	if terrain_img == null:
@@ -21,7 +24,15 @@ static func load_map(dir: String) -> GameMap:
 		if height_img == null:
 			return null
 		height_data = height_img.get_data()
-	return GameMap.build(config, terrain_img.get_data(), terrain_img.get_width(), terrain_img.get_height(), height_data)
+	# Version 2: works.png is optional; without it the map has no works.
+	var works_data: PackedByteArray = PackedByteArray()
+	var works_path: String = dir.path_join(config.works_file)
+	if config.works_file != "" and ResourceLoader.exists(works_path):
+		var works_img: Image = _read_rgba(works_path)
+		if works_img == null:
+			return null
+		works_data = works_img.get_data()
+	return GameMap.build(config, terrain_img.get_data(), terrain_img.get_width(), terrain_img.get_height(), height_data, works_data)
 
 
 ## Map PNGs are imported as lossless Image resources (see their .import

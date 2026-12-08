@@ -24,7 +24,7 @@ var _ground: Image
 var _img: Image
 var _tex: ImageTexture
 var _fog_revision: int = -1
-var _bridge_revision: int = -1
+var _map_revision: int = -1
 var _dragging: bool = false
 
 
@@ -41,8 +41,8 @@ func setup(sim: Simulation, units: UnitLayer, camera: Camera2D, style: StylePack
 func _process(_delta: float) -> void:
 	if _sim == null:
 		return
-	if _sim.bridges.revision != _bridge_revision:
-		_bridge_revision = _sim.bridges.revision
+	if _sim.map_revision != _map_revision:
+		_map_revision = _sim.map_revision
 		_build_ground()
 		_fog_revision = -1
 	if _sim.vision.revision != _fog_revision:

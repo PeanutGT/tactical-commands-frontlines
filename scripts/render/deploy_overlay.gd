@@ -73,7 +73,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(c) * s, Vector2(s, s)), ZONE)
 	for i: int in _sim.map.pois.size():
 		if _sim.poi_owner[i] == side and not _sim.points.under_attack(i, side):
-			draw_circle(_sim.map.pois[i].center * s, Simulation.DEPLOY_NEAR_POINT_CELLS * s, ZONE)
+			draw_circle(_sim.map.pois[i].center * s, _sim.std_cells(Simulation.DEPLOY_NEAR_POINT_CELLS) * s, ZONE)
 	if _sim.map.in_bounds(_cursor):
 		var ok: bool = _sim.deploy_cell_ok(side, _cursor, UnitType.of(card).vehicle)
 		draw_rect(Rect2(Vector2(_cursor) * s, Vector2(s, s)), OK if ok else BAD, false, 2.0)
@@ -83,7 +83,7 @@ func _draw_support(s: float) -> void:
 	if card == &"supply_convoy":
 		for i: int in _sim.map.pois.size():
 			if _sim.poi_owner[i] == side and not _sim.points.under_attack(i, side):
-				draw_circle(_sim.map.pois[i].center * s, Simulation.DEPLOY_NEAR_POINT_CELLS * s, ZONE)
+				draw_circle(_sim.map.pois[i].center * s, _sim.std_cells(Simulation.DEPLOY_NEAR_POINT_CELLS) * s, ZONE)
 	if not _sim.map.in_bounds(_cursor):
 		return
 	var at: Vector2 = (Vector2(_cursor) + Vector2(0.5, 0.5)) * s
@@ -101,8 +101,8 @@ func _draw_convoy_goals(s: float) -> void:
 	var from: int = _sim.near_own_point(side, _convoy)
 	for i: int in _sim.map.pois.size():
 		if _sim.poi_owner[i] == side and i != from:
-			draw_arc(_sim.map.pois[i].center * s, CapturePoints.RADIUS_CELLS * s, 0.0, TAU, 48, OK, 3.0, true)
+			draw_arc(_sim.map.pois[i].center * s, _sim.points.radius_cells * s, 0.0, TAU, 48, OK, 3.0, true)
 	var h: SimUnit = _sim.hq[side]
 	if h != null:
-		draw_arc(Vector2(h.pos) / Simulation.SUBCELL * s, Simulation.CONVOY_HQ_REACH_CELLS * s, 0.0, TAU, 48, OK, 3.0, true)
+		draw_arc(Vector2(h.pos) / Simulation.SUBCELL * s, _sim.std_cells(Simulation.CONVOY_HQ_REACH_CELLS) * s, 0.0, TAU, 48, OK, 3.0, true)
 	draw_circle((Vector2(_convoy) + Vector2(0.5, 0.5)) * s, 0.4 * s, OK)

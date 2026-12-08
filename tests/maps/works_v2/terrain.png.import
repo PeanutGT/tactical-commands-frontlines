@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://d4ayh4evdnw24"
+path="res://.godot/imported/terrain.png-a558085232a70e4f38740329f75e5f32.image"
+
+[deps]
+
+source_file="res://tests/maps/works_v2/terrain.png"
+dest_files=["res://.godot/imported/terrain.png-a558085232a70e4f38740329f75e5f32.image"]
+
+[params]
+

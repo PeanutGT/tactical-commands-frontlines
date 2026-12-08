@@ -87,6 +87,9 @@ const VISION_TICKS: int = 4
 ## Section 11: each point held scores this much per second.
 const SCORE_PER_POINT: int = 1
 
+## change_cells: leave this part of the cell as it is.
+const KEEP: int = -1
+
 ## Why a DEPLOY was refused.
 enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE }
 ## How the match was decided (section 11).
@@ -140,6 +143,9 @@ var hq: Array[SimUnit] = [null, null]
 var bridges: Bridges
 ## Support cards in play, both sides.
 var effects: Array[SupportEffect] = []
+## Bumped whenever cells of the map change (bridges, works, terrain), so the
+## view knows to redraw the ground.
+var map_revision: int = 0
 
 var _by_id: Dictionary[int, SimUnit] = {}
 var _next_id: int = 1
@@ -334,6 +340,8 @@ func cells_per_sec(u: SimUnit) -> float:
 
 
 ## Standard cells (20 m, the doc's unit for ranges and radii) on this map.
+## Every *_CELLS distance constant here is in standard cells and goes through
+## this, so it keeps its length in metres on any map.
 func std_cells(cells: float) -> float:
 	return MapScale.meters_to_cells(MapScale.standard_cells_to_meters(cells), map.config.meters_per_cell)
 
@@ -483,7 +491,7 @@ func deploy_cell_ok(side: int, cell: Vector2i, vehicle: bool) -> bool:
 		return true
 	var at: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)
 	for i: int in map.pois.size():
-		if poi_owner[i] == side and not points.under_attack(i, side) and at.distance_to(map.pois[i].center) <= DEPLOY_NEAR_POINT_CELLS:
+		if poi_owner[i] == side and not points.under_attack(i, side) and at.distance_to(map.pois[i].center) <= std_cells(DEPLOY_NEAR_POINT_CELLS):
 			return true
 	return false
 
@@ -551,7 +559,7 @@ func _run_deploy(cmd: SimCommand) -> void:
 func near_own_point(side: int, cell: Vector2i) -> int:
 	var at: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)
 	var best: int = -1
-	var best_d: float = DEPLOY_NEAR_POINT_CELLS
+	var best_d: float = std_cells(DEPLOY_NEAR_POINT_CELLS)
 	for i: int in map.pois.size():
 		var d: float = at.distance_to(map.pois[i].center)
 		if poi_owner[i] == side and d <= best_d:
@@ -566,7 +574,7 @@ func near_own_point(side: int, cell: Vector2i) -> int:
 func convoy_goal_at(side: int, start: Vector2i, dest: Vector2i) -> int:
 	var from: int = near_own_point(side, start)
 	var at: Vector2 = Vector2(dest) + Vector2(0.5, 0.5)
-	if hq[side] != null and at.distance_to(Vector2(hq[side].pos) / SUBCELL) <= CONVOY_HQ_REACH_CELLS:
+	if hq[side] != null and at.distance_to(Vector2(hq[side].pos) / SUBCELL) <= std_cells(CONVOY_HQ_REACH_CELLS):
 		return SimUnit.GOAL_HQ
 	var p: int = near_own_point(side, dest)
 	return p if p >= 0 and p != from else SimUnit.NOT_CONVOY
@@ -608,7 +616,7 @@ func _nearest_convoy_goal(u: SimUnit) -> int:
 
 
 func convoy_arrived(u: SimUnit) -> bool:
-	var reach: float = CONVOY_HQ_REACH_CELLS if u.convoy_goal == SimUnit.GOAL_HQ else CapturePoints.RADIUS_CELLS
+	var reach: float = std_cells(CONVOY_HQ_REACH_CELLS) if u.convoy_goal == SimUnit.GOAL_HQ else points.radius_cells
 	return (Vector2(u.pos) / SUBCELL).distance_to(convoy_goal_centre(u)) <= reach
 
 
@@ -662,7 +670,7 @@ func _update_board(u: SimUnit) -> void:
 		return
 	if not u.can_move():
 		return
-	var reach: float = BOARD_RANGE_CELLS * SUBCELL
+	var reach: float = std_cells(BOARD_RANGE_CELLS) * SUBCELL
 	if float((t.pos - u.pos).length_squared()) <= reach * reach:
 		u.board_id = 0
 		u.clear_path()
@@ -1255,7 +1263,7 @@ func _rout_cell(u: SimUnit, from: Vector2i) -> Vector2i:
 		return Vector2i(home.center.round())
 	var away: Vector2 = Vector2(u.pos - from)
 	away = away.normalized() if away != Vector2.ZERO else Vector2(1.0, 0.0)
-	var c: Vector2i = u.cell() + Vector2i((away * ROUT_FALLBACK_CELLS).round())
+	var c: Vector2i = u.cell() + Vector2i((away * std_cells(ROUT_FALLBACK_CELLS)).round())
 	return Vector2i(clampi(c.x, 0, map.width - 1), clampi(c.y, 0, map.height - 1))
 
 
@@ -1385,7 +1393,7 @@ func _break_bridge(b: int) -> void:
 		if u.on_map() and u.is_alive() and not u.type.structure and bridges.at(u.cell()) == b:
 			on_it.append(u)
 	bridges.set_broken(b)
-	_pathfinder.refresh(map.bridges[b].cells)
+	_cells_changed(map.bridges[b].cells)
 	for u: SimUnit in on_it:
 		_stop_work(u)
 		u.hp = 0.0 if u.type.vehicle else maxf(0.0, u.hp - Bridges.FALL_DAMAGE)
@@ -1396,6 +1404,37 @@ func _break_bridge(b: int) -> void:
 			u.clear_path()
 			_unstick(u, 200)
 	_vision_dirty = true
+
+
+## Changes the ground of `cells` while the match runs: terrain (a
+## Terrain.Type), works (a Works.Type) and their durability, each left as it
+## is when KEEP. New works start at Works.START_HP unless `works_hp` says
+## otherwise. Paths and sight are worked out again for those cells.
+func change_cells(cells: Array[Vector2i], terrain: int = KEEP, works: int = KEEP, works_hp: int = KEEP) -> void:
+	var changed: Array[Vector2i] = []
+	for c: Vector2i in cells:
+		if not map.in_bounds(c):
+			continue
+		var i: int = map.index_of(c)
+		if terrain != KEEP:
+			map.terrain[i] = terrain
+		if works != KEEP:
+			map.works[i] = works
+			map.works_hp[i] = Works.START_HP[works]
+		if works_hp != KEEP:
+			map.works_hp[i] = works_hp
+		changed.append(c)
+	if not changed.is_empty():
+		_cells_changed(changed)
+
+
+## Every change to the ground ends here: the pathfinder re-reads the cells,
+## sight cached around them is dropped and the view is told to redraw.
+func _cells_changed(cells: Array[Vector2i]) -> void:
+	_pathfinder.refresh(cells)
+	vision.invalidate(cells)
+	_vision_dirty = true
+	map_revision += 1
 
 
 ## 主動防護系統 and 裝甲突擊 wear off.
@@ -1454,8 +1493,7 @@ func _update_work(u: SimUnit) -> void:
 		bridges.fuses.append([b, Bridges.FUSE_TICKS])
 	else:
 		bridges.rebuild(b)
-		_pathfinder.refresh(map.bridges[b].cells)
-		_vision_dirty = true
+		_cells_changed(map.bridges[b].cells)
 	u.work = SimUnit.Work.NONE
 	u.work_ticks = 0
 	u.work_bridge = -1

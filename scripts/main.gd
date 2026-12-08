@@ -6,6 +6,8 @@ extends Node2D
 signal map_loaded(map: GameMap)
 signal cursor_cell_changed(cell: Vector2i)
 
+## Map folder; `-- --map=<folder name under res://maps>` on the command line
+## overrides it (e.g. --map=hecheng192).
 @export_dir var map_dir: String = "res://maps/hecheng"
 @export var sim_seed: int = 1
 
@@ -52,7 +54,7 @@ var ai: AiPlayer
 var style: StylePack = StylePack.nato()
 var _cursor: Vector2i = Vector2i(-1, -1)
 var _tick_time: float = 0.0
-var _bridge_revision: int = 0
+var _map_revision: int = 0
 ## 運補車隊 dropped and waiting for its destination: [slot, card, start cell].
 var _convoy: Array = []
 
@@ -63,6 +65,9 @@ func _ready() -> void:
 	_selection.selection_changed.connect(_hud.set_selection)
 	_camera.zoom_changed.connect(_hud.set_zoom)
 
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--map="):
+			map_dir = "res://maps".path_join(arg.trim_prefix("--map="))
 	map = MapLoader.load_map(map_dir)
 	if map == null:
 		return
@@ -92,7 +97,7 @@ func start_match(deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> vo
 	_units.setup(sim, style)
 	_fog.setup(sim, style)
 	_markers.sim = sim
-	_bridge_revision = sim.bridges.revision
+	_map_revision = sim.map_revision
 	_deploy.setup(sim, style)
 	_selection.setup(sim, _units, style)
 	_selection.order_note.connect(_hand.flash)
@@ -121,8 +126,8 @@ func _process(delta: float) -> void:
 			var held: Array[int] = [sim.points_held(GameMap.Side.PLAYER), sim.points_held(GameMap.Side.ENEMY)]
 			_hud.set_score(sim.score, held, sim.ff_penalty[GameMap.Side.PLAYER])
 			_hud.set_match(sim.time_left_sec(), [sim.hq_hp(0), sim.hq_hp(1)] as Array[float])
-			if sim.bridges.revision != _bridge_revision:
-				_bridge_revision = sim.bridges.revision
+			if sim.map_revision != _map_revision:
+				_map_revision = sim.map_revision
 				_terrain.build(sim.map, style)
 			if sim.winner != Simulation.NO_WINNER:
 				_show_result()

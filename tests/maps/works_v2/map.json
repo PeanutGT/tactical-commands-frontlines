@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "id": "works_v2",
+  "name": "works test",
+  "files": { "terrain": "terrain.png" },
+  "metersPerCell": 20,
+  "startPoints": 0
+}

@@ -295,7 +295,7 @@ func _advance(busy: Dictionary[int, bool]) -> void:
 				best = t
 		assigned[best] = assigned.get(best, 0) + 1
 		if _sent.get(u.id, Vector2i(-1, -1)) != best or not u.is_moving():
-			if _cells(u).distance_to(Vector2(best)) > CapturePoints.RADIUS_CELLS - 1.0 or u.is_moving():
+			if _cells(u).distance_to(Vector2(best)) > sim.points.radius_cells - 1.0 or u.is_moving():
 				_order_move(u, best)
 
 

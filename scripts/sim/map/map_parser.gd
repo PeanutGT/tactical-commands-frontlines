@@ -51,6 +51,15 @@ static func parse_height(rgba: PackedByteArray, width: int, height: int) -> Pack
 	return out
 
 
+## works.png pixels to Works.Type per cell (see Works for the colour table).
+static func parse_works(rgba: PackedByteArray, width: int, height: int) -> PackedByteArray:
+	var out: PackedByteArray = PackedByteArray()
+	out.resize(width * height)
+	for i: int in width * height:
+		out[i] = Works.from_rgba(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3])
+	return out
+
+
 ## 4-connected components of cells equal to `value`.
 ## `connectors` are values that join a group once reached from it (e.g. a POI
 ## painted on the middle of a bridge); they become part of the group.

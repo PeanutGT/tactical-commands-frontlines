@@ -113,7 +113,7 @@ func path_cost(from: Vector2i, path: Array[Vector2i], vehicle: bool) -> float:
 
 
 ## Builds the lookup tables for both movement classes now rather than on the
-## first order (about half a second on a 128×128 map).
+## first order (about 1 s on a 128×128 map, 2.3 s on 192×192).
 func prepare() -> void:
 	_ensure_tables(0)
 	_ensure_tables(1)
