@@ -66,6 +66,9 @@ var convoy_goal: int = NOT_CONVOY
 var convoy_from: int = -1
 ## Cells driven so far; the pay-out grows with it.
 var convoy_cells: float = 0.0
+## Waypoint cells of the road the truck takes, from where it set out to its
+## goal (driven part kept on a re-plan); it carries supply (SupplyNet).
+var convoy_route: Array[Vector2i] = []
 ## Support effects on the unit: ticks of 主動防護系統 and 裝甲突擊 left, and
 ## the 附加裝甲 shield soaking up damage first.
 var aps_ticks: int = 0

@@ -20,6 +20,8 @@ signal cursor_cell_changed(cell: Vector2i)
 const MAX_TICKS_PER_FRAME: int = 5
 const VIEW_SETTING: String = "tcf/view/mode"
 const TOGGLE_VIEW_KEY: Key = KEY_F9
+## Shows / hides the supply range overlay (3D view).
+const SUPPLY_KEY: Key = KEY_L
 const DEPLOY_REFUSED: Dictionary[Simulation.Deploy, String] = {
 	Simulation.Deploy.NOT_IN_HAND: "這張卡已不在手上",
 	Simulation.Deploy.NO_SUPPLY: "補給不足",
@@ -182,6 +184,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_grid.visible = not _grid.visible and not is_3d
 		KEY_F, KEY_HOME:
 			view.fit()
+		SUPPLY_KEY:
+			if sim != null:
+				_battle3d.set_supply_overlay(not _battle3d.supply_shown)
+				_hand.flash("補給範圍：%s（藍＝補給內，紅＝補給外：組織度不恢復、火力 -20%%）" % ("顯示" if _battle3d.supply_shown else "隱藏"))
 		TOGGLE_VIEW_KEY:
 			set_view_3d(not is_3d)
 

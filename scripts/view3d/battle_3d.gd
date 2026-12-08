@@ -26,6 +26,16 @@ var view: View3D
 var map: GameMap
 ## Barbed wire on the ground (trenches are part of the terrain mesh).
 var works: Works3D
+## Supply range overlay on the ground (L), for `supply_side`.
+var supply_shown: bool = false
+var supply_side: int = GameMap.Side.PLAYER
+
+## How strongly the supply overlay tints the ground.
+const SUPPLY_OVERLAY_STRENGTH: float = 0.55
+
+var _sim: Simulation
+var _supply_tex: ImageTexture
+var _supply_revision: int = -1
 
 
 func _ready() -> void:
@@ -51,6 +61,8 @@ func setup_map(p_map: GameMap, style: StylePack) -> void:
 
 
 func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StylePack, selection: SelectionController) -> void:
+	_sim = sim
+	_supply_revision = -1
 	units.setup(sim, layer, style, terrain.field)
 	overlay.setup(sim, layer, units, view, style, selection)
 	terrain.set_fog(fog.texture)
@@ -62,6 +74,35 @@ func refresh_ground() -> Array[Vector2i]:
 	var changed: Array[Vector2i] = terrain.refresh()
 	works.refresh(changed)
 	return changed
+
+
+## Shows or hides the supply range overlay.
+func set_supply_overlay(on: bool) -> void:
+	supply_shown = on
+	_supply_revision = -1
+	_update_supply()
+
+
+func _process(_delta: float) -> void:
+	if supply_shown and _sim != null and _sim.supply.revision != _supply_revision:
+		_update_supply()
+
+
+## Copies the shown side's supply table into the overlay texture (only when
+## it was rebuilt).
+func _update_supply() -> void:
+	if _sim == null:
+		return
+	if not supply_shown:
+		terrain.set_supply(_supply_tex, 0.0)
+		return
+	_supply_revision = _sim.supply.revision
+	var img: Image = Image.create_from_data(map.width, map.height, false, Image.FORMAT_L8, _sim.supply.supplied[supply_side])
+	if _supply_tex == null or _supply_tex.get_size() != Vector2(map.width, map.height):
+		_supply_tex = ImageTexture.create_from_image(img)
+	else:
+		_supply_tex.update(img)
+	terrain.set_supply(_supply_tex, SUPPLY_OVERLAY_STRENGTH)
 
 
 ## Shows or hides the 3D view; hidden, it neither draws nor updates.

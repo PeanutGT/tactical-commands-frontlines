@@ -133,6 +133,11 @@ func _run_checks() -> bool:
 	var t3: int = Time.get_ticks_usec()
 	print("bridge break: sim %.1f ms; 3d refresh %.1f ms (%d cells, chunks %s); 2d rebuild %.1f ms" % [(t1 - t0) / 1000.0, (t2 - t1) / 1000.0, changed.size(), str(_main._battle3d.terrain.last_rebuilt), (t3 - t2) / 1000.0])
 	_check_works()
+	var t4: int = Time.get_ticks_usec()
+	for i: int in 10:
+		_sim.supply.mark_dirty()
+		_sim._update_supply()
+	print("supply rebuild (both sides, %d points held): %.2f ms" % [_sim.poi_owner.count(0) + _sim.poi_owner.count(1), (Time.get_ticks_usec() - t4) / 10000.0])
 	return true
 
 

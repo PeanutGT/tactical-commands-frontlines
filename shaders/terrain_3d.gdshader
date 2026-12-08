@@ -30,6 +30,14 @@ uniform sampler2D fog : filter_linear;
 // map, premultiplied by alpha; `has_decals` is false until it exists.
 uniform sampler2D decals : source_color, filter_linear;
 uniform bool has_decals = false;
+// Supply range of the side being shown (SupplyNet), one texel per cell:
+// 1 = in supply, 0 = cut off. Filtered so the edge of the range is soft.
+uniform sampler2D supply : filter_linear;
+// How strongly the supply overlay tints the ground, 0 = hidden (the L key).
+uniform float supply_overlay : hint_range(0.0, 1.0) = 0.0;
+// Tints of ground in supply and out of it, and of the edge line between.
+uniform vec4 supplied_tint : source_color = vec4(0.25, 0.55, 1.0, 1.0);
+uniform vec4 cut_off_tint : source_color = vec4(0.95, 0.25, 0.15, 1.0);
 // Colour of cliff faces, building walls and bridge sides.
 uniform vec4 cliff_color : source_color = vec4(0.42, 0.37, 0.30, 1.0);
 uniform vec4 wall_color : source_color = vec4(0.55, 0.53, 0.50, 1.0);
@@ -182,6 +190,15 @@ void fragment() {
 	if (has_decals) {
 		vec4 d = texture(decals, p / map_size);
 		col = col * (1.0 - d.a) + d.rgb;
+	}
+	if (supply_overlay > 0.0) {
+		float s = texture(supply, p / map_size).r;
+		float inside = smoothstep(0.35, 0.65, s);
+		vec3 tint = mix(cut_off_tint.rgb, supplied_tint.rgb, inside);
+		// Brighter line where the range ends (s near 0.5); cut-off ground is
+		// tinted more lightly than ground in supply so the map stays readable.
+		float edge = 1.0 - smoothstep(0.0, 0.18, abs(s - 0.5));
+		col = mix(col, tint, supply_overlay * (mix(0.22, 0.4, inside) + 0.45 * edge));
 	}
 	float f = texture(fog, p / map_size).a;
 	ALBEDO = col * (1.0 - f);

@@ -58,7 +58,9 @@ func test_units_can_shoot_the_hq() -> void:
 	var tank: SimUnit = sim.spawn(UnitType.tank(), E, Vector2i(9, 1))
 	tank.hp = 100000.0
 	sim.step()
-	check(absf(sim.hq_hp(P) - (2000.0 - 50.0 * Simulation.DAMAGE_SCALE)) < 0.001, "tank shell through the HQ's own block, hp %f" % sim.hq_hp(P))
+	# Deep in enemy ground the tank is out of supply range: 80% firepower.
+	var supply: float = 1.0 if sim.unit_supplied(tank) else Simulation.UNSUPPLIED_FIREPOWER
+	check(absf(sim.hq_hp(P) - (2000.0 - 50.0 * Simulation.DAMAGE_SCALE * supply)) < 0.001, "tank shell through the HQ's own block, hp %f" % sim.hq_hp(P))
 
 
 func test_destroying_the_hq_wins() -> void:

@@ -52,6 +52,13 @@ func set_fog(tex: Texture2D) -> void:
 	_mat.set_shader_parameter("fog", tex)
 
 
+## Supply range texture (one texel per cell, 1 = in supply) and how strongly
+## to tint the ground with it (0 hides the overlay).
+func set_supply(tex: Texture2D, strength: float) -> void:
+	_mat.set_shader_parameter("supply", tex)
+	_mat.set_shader_parameter("supply_overlay", strength)
+
+
 ## Map decals drawn over the ground (premultiplied alpha), or null for none.
 func set_decals(tex: Texture2D) -> void:
 	_mat.set_shader_parameter("decals", tex)

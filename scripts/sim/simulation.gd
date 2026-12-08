@@ -86,6 +86,9 @@ const LOS_SAMPLES: int = 4
 const VISION_TICKS: int = 4
 ## Section 11: each point held scores this much per second.
 const SCORE_PER_POINT: int = 1
+## Out of supply range (SupplyNet): weapons hit at this share (−20%) and
+## organization does not come back.
+const UNSUPPLIED_FIREPOWER: float = 0.8
 
 ## change_cells: leave this part of the cell as it is.
 const KEEP: int = -1
@@ -146,6 +149,8 @@ var effects: Array[SupportEffect] = []
 ## Bumped whenever cells of the map change (bridges, works, terrain), so the
 ## view knows to redraw the ground.
 var map_revision: int = 0
+## Supply range per side.
+var supply: SupplyNet
 
 var _by_id: Dictionary[int, SimUnit] = {}
 var _next_id: int = 1
@@ -157,6 +162,8 @@ var _subcells_per_tick_per_mps: float = 0.0
 var _ff_damage_penalised: Array[int] = [0, 0]
 ## A unit arrived since the last sight pass.
 var _vision_dirty: bool = true
+## Cells of each side's HQ, sources of supply.
+var _hq_cells: Array = [[], []]
 
 
 func _init(p_map: GameMap, seed_value: int = 1) -> void:
@@ -169,7 +176,10 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	points = CapturePoints.new(map)
 	poi_owner = points.owner
 	bridges = Bridges.new(map)
+	supply = SupplyNet.new(map)
 	for g: CellGroup in map.hqs:
+		if (_hq_cells[g.owner] as Array).is_empty():
+			_hq_cells[g.owner] = g.cells
 		if hq[g.owner] == null:
 			var h: SimUnit = spawn(UnitType.hq(), g.owner, Vector2i(g.center.floor()))
 			h.pos = Vector2i((g.center * SUBCELL).round())
@@ -273,6 +283,7 @@ func step() -> void:
 	_separate()
 	_carry()
 	points.update(units)
+	_update_supply()
 	if tick % TICK_RATE == 0:
 		_score_points()
 	for b: int in bridges.tick_fuses():
@@ -401,7 +412,7 @@ func pen_factor(u: SimUnit, t: SimUnit) -> float:
 ## Damage one shot of `u` deals to `t` before `t`'s own reductions; a
 ## formation that has lost figures hits for less.
 func shot_damage(u: SimUnit, t: SimUnit) -> float:
-	var dmg: float = u.type.weapon.damage * DAMAGE_SCALE * u.strength() * pen_factor(u, t)
+	var dmg: float = u.type.weapon.damage * DAMAGE_SCALE * firepower(u) * pen_factor(u, t)
 	var eu: int = map.elevation_at(u.cell())
 	var et: int = map.elevation_at(t.cell())
 	if eu > et:
@@ -436,7 +447,7 @@ func state_hash() -> int:
 	for u: SimUnit in units:
 		parts.append_array([u.id, u.side, u.pos, u.path_index, u.path, u.hp, u.org, u.routing, u.hold, u.target_id,
 			u.retreating, u.carrier_id, u.board_id, u.unload_ticks, u.convoy_goal, u.convoy_cells, u.aps_ticks,
-			u.boost_ticks, u.shield, u.work, u.work_ticks, u.works_queue, u.works_kind])
+			u.boost_ticks, u.shield, u.work, u.work_ticks, u.works_queue, u.works_kind, u.convoy_route])
 	return hash(parts)
 
 
@@ -604,7 +615,42 @@ func _update_convoy(u: SimUnit) -> void:
 		u.convoy_goal = _nearest_convoy_goal(u)
 		u.clear_path()
 	if not u.is_moving() and not convoy_arrived(u) and (tick + u.id) % CHASE_REPATH_TICKS == 0:
-		_path_to(u, Vector2i(convoy_goal_centre(u).floor()))
+		_plan_convoy(u, Vector2i(convoy_goal_centre(u).floor()))
+
+
+## Paths a truck to `dest` and records its route: the part already driven,
+## then the new plan from where it stands. Supply follows the route.
+func _plan_convoy(u: SimUnit, dest: Vector2i) -> void:
+	var driven: int = u.convoy_route.size() - (u.path.size() - u.path_index)
+	var route: Array[Vector2i] = u.convoy_route.slice(0, maxi(driven, 0))
+	_path_to(u, dest)
+	if route.is_empty() or route.back() != u.cell():
+		route.append(u.cell())
+	route.append_array(u.path)
+	u.convoy_route = route
+	supply.mark_dirty()
+
+
+## Rebuilds the supply table when a point changed hands or a convoy route
+## changed (SupplyNet does nothing otherwise).
+func _update_supply() -> void:
+	if not supply.is_stale(poi_owner):
+		return
+	var routes: Array = [[], []]
+	for u: SimUnit in units:
+		if u.is_convoy() and u.is_alive() and not u.convoy_route.is_empty():
+			(routes[u.side] as Array).append(u.convoy_route)
+	supply.rebuild(poi_owner, _hq_cells, routes)
+
+
+## Whether `u` stands within its side's supply range; buildings always are.
+func unit_supplied(u: SimUnit) -> bool:
+	return u.type.structure or supply.in_supply(u.side, u.cell())
+
+
+## Share of full firepower: fewer figures fire less, and out of supply −20%.
+func firepower(u: SimUnit) -> float:
+	return u.strength() * (1.0 if unit_supplied(u) else UNSUPPLIED_FIREPOWER)
 
 
 func _nearest_convoy_goal(u: SimUnit) -> int:
@@ -923,7 +969,7 @@ func _update_hold(u: SimUnit) -> void:
 ## held or in forest, slower on the move (but not while routing). A routing
 ## unit rallies at RALLY_AT and stops where it is.
 func _update_org(u: SimUnit) -> void:
-	if u.org >= u.type.max_org or tick - u.last_hit_tick < ORG_RECOVER_DELAY_TICKS:
+	if u.org >= u.type.max_org or tick - u.last_hit_tick < ORG_RECOVER_DELAY_TICKS or not unit_supplied(u):
 		return
 	var rate: float = ORG_RECOVER_PER_SEC
 	if u.is_held():
@@ -1210,7 +1256,7 @@ func _splash_subcells(w: Weapon) -> int:
 ## suppression. Both shrink with cover and with armour the shot cannot pierce.
 func _hit(src: SimUnit, v: SimUnit) -> void:
 	var w: Weapon = src.type.weapon
-	_strike(src.side, v, shot_damage(src, v), w.suppression * src.strength() * pen_factor(src, v),
+	_strike(src.side, v, shot_damage(src, v), w.suppression * firepower(src) * pen_factor(src, v),
 		w.targets == Weapon.Targets.ARMOR_ONLY, src.pos)
 
 
@@ -1317,8 +1363,12 @@ func _remove_gone() -> void:
 			kept.append(u)
 	for u: SimUnit in deaths:
 		_by_id.erase(u.id)
+		if u.is_convoy():
+			supply.mark_dirty()
 	for u: SimUnit in retreated:
 		_by_id.erase(u.id)
+		if u.is_convoy():
+			supply.mark_dirty()
 	units = kept
 	if deaths.is_empty() and retreated.is_empty():
 		return
@@ -1447,6 +1497,7 @@ func _cells_changed(cells: Array[Vector2i], sight: bool = true) -> void:
 	if sight:
 		vision.invalidate(cells)
 		_vision_dirty = true
+		supply.mark_dirty()
 	map_revision += 1
 
 
