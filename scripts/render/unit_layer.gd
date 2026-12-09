@@ -243,6 +243,7 @@ func _draw() -> void:
 		var r: float = 0.3 * s
 		draw_line(w[0] - Vector2(r, r), w[0] + Vector2(r, r), wc, 2.0)
 		draw_line(w[0] - Vector2(r, -r), w[0] + Vector2(r, -r), wc, 2.0)
+	_draw_arrows(s)
 	for u: SimUnit in sim.units:
 		if not selected.has(u.id):
 			continue
@@ -423,6 +424,47 @@ func _draw_bars(u: SimUnit, p: Vector2, s: float) -> void:
 	if u.shield > 0.0:
 		var stop: Vector2 = top - Vector2(0.0, size.y * 0.5 + 2.0)
 		draw_rect(Rect2(stop, Vector2(size.x * clampf(u.shield / Support.ADDON_SHIELD, 0.0, 1.0), size.y * 0.5)), SHIELD)
+
+
+## Attack arrows of the selected units: a wide arrow from where each group
+## stands to where it is heading.
+func _draw_arrows(s: float) -> void:
+	for g: Array in arrow_lines(s):
+		draw_arrow(self, g[0], g[1], Color(ATTACK_MOVE, 0.35), s * 0.6)
+
+
+## [from, to] in world pixels for each attack arrow among the selected units.
+func arrow_lines(s: float) -> Array:
+	var sums: Dictionary = {}
+	for id: int in selected:
+		var u: SimUnit = sim.unit(id)
+		if u == null or u.arrow_group == 0 or not u.is_moving():
+			continue
+		if not sums.has(u.arrow_group):
+			sums[u.arrow_group] = [Vector2.ZERO, Vector2.ZERO, 0]
+		var e: Array = sums[u.arrow_group]
+		e[0] += world_pos(u)
+		e[1] += (Vector2(u.destination()) + Vector2(0.5, 0.5)) * s
+		e[2] += 1
+	var out: Array = []
+	for k: int in sums:
+		var e: Array = sums[k]
+		out.append([e[0] / float(e[2]), e[1] / float(e[2])])
+	return out
+
+
+## A filled arrow from `a` to `b`, `width` wide, its head twice that.
+static func draw_arrow(c: CanvasItem, a: Vector2, b: Vector2, col: Color, width: float) -> void:
+	var d: Vector2 = b - a
+	var length: float = d.length()
+	if length < width * 2.0:
+		return
+	var dir: Vector2 = d / length
+	var n: Vector2 = Vector2(-dir.y, dir.x)
+	var head: float = minf(width * 2.5, length * 0.5)
+	var neck: Vector2 = b - dir * head
+	c.draw_line(a, neck, col, width)
+	c.draw_colored_polygon(PackedVector2Array([neck + n * width * 1.4, b, neck - n * width * 1.4]), col)
 
 
 func _draw_path(u: SimUnit, s: float) -> void:

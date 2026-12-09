@@ -14,7 +14,8 @@ extends Node2D
 ## selection a line / wedge / column formation for later moves (same key again
 ## turns it off). Q then a click attack-moves there; Shift+right-click (or
 ## Shift with Q) queues the move after the current ones; E cycles the fire
-## stance (free / return fire / hold fire). Double-click selects every own
+## stance (free / return fire / hold fire); Alt+right-click sends the
+## selection forward as one attack arrow. Double-click selects every own
 ## unit of that type on screen; Ctrl+A selects all. HQs and supply trucks cannot be selected. Orders go to the simulation as
 ## commands; selection itself is presentation and never enters the sim.
 
@@ -128,8 +129,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var world: Vector2 = _to_world(mb.position)
 			var t: SimUnit = _unit_at(world, -1 if mb.ctrl_pressed else 1 - side)
 			var ride: SimUnit = null if mb.ctrl_pressed else _unit_at(world, side)
-			if t != null:
+			if t != null and not mb.alt_pressed:
 				_order_attack(t)
+			elif mb.alt_pressed:
+				_order_arrow(world)
 			elif ride != null and ride.type.transport_capacity > 0:
 				_order_board(ride)
 			else:
@@ -474,6 +477,21 @@ func _order_attack(t: SimUnit) -> void:
 	if not unable.is_empty():
 		order_note.emit("、".join(unable))
 	_marker_pos = _layer.world_pos(t)
+	_marker_left = MARKER_SEC
+	_marker_attack = true
+	queue_redraw()
+
+
+## Attack arrow: the selection attack-moves to `world` together.
+func _order_arrow(world: Vector2) -> void:
+	var ids: PackedInt32Array = selected_ids()
+	var cell: Vector2i = Vector2i((world / float(_style.cell_px)).floor())
+	if ids.is_empty() or not _sim.map.in_bounds(cell):
+		return
+	_sim.issue(SimCommand.arrow_move(side, ids, cell))
+	if ids.size() > 1:
+		order_note.emit("攻擊箭頭：%d 個單位一起推進" % ids.size())
+	_marker_pos = (Vector2(cell) + Vector2(0.5, 0.5)) * float(_style.cell_px)
 	_marker_left = MARKER_SEC
 	_marker_attack = true
 	queue_redraw()

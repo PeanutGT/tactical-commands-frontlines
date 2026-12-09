@@ -38,6 +38,7 @@ const AIM_REFUSED: Array[String] = [
 	"要點在己方裝甲單位上",
 ]
 const CONVOY_PROMPT: String = "運補車隊：點另一個己方據點或總部當終點（右鍵取消）"
+const BARRAGE_PROMPT: String = "彈幕射擊：點第二點畫出彈幕線（最長 200 m；右鍵取消）"
 const RESULT_TEXT: Array[String] = ["勝利", "敗北", "平手"]
 const END_TEXT: Dictionary[Simulation.End, String] = {
 	Simulation.End.HQ_DESTROYED: "總部被摧毀",
@@ -252,17 +253,25 @@ func _on_card_dropped(slot: int, card: StringName, screen_pos: Vector2) -> void:
 		_convoy = [slot, card, cell]
 		_hand.set_prompt(CONVOY_PROMPT)
 		_deploy.set_convoy(cell)
+	elif card == &"barrage":
+		_convoy = [slot, card, cell]
+		_hand.set_prompt(BARRAGE_PROMPT)
+		_deploy.set_line(cell)
 	else:
 		sim.issue(SimCommand.deploy(GameMap.Side.PLAYER, slot, card, cell))
 
 
-## While a 運補車隊 waits for its destination, a left click picks it and a
-## right click calls it off.
+## While a 運補車隊 waits for its destination (or a 彈幕射擊 for the far end
+## of its line), a left click picks it and a right click calls it off.
 func _input(event: InputEvent) -> void:
 	var mb: InputEventMouseButton = event as InputEventMouseButton
 	if _convoy.is_empty() or mb == null or not mb.pressed:
 		return
-	if mb.button_index == MOUSE_BUTTON_LEFT:
+	if mb.button_index == MOUSE_BUTTON_LEFT and _convoy[1] == &"barrage":
+		var end: Vector2i = _screen_cell(mb.position)
+		if sim.map.in_bounds(end):
+			sim.issue(SimCommand.deploy(GameMap.Side.PLAYER, _convoy[0], _convoy[1], _convoy[2], end))
+	elif mb.button_index == MOUSE_BUTTON_LEFT:
 		var dest: Vector2i = _screen_cell(mb.position)
 		var r: Simulation.Deploy = sim.can_deploy(GameMap.Side.PLAYER, _convoy[0], _convoy[1], _convoy[2], dest)
 		if r == Simulation.Deploy.OK:
@@ -274,4 +283,5 @@ func _input(event: InputEvent) -> void:
 	_convoy = []
 	_hand.set_prompt("")
 	_deploy.set_convoy(Vector2i(-1, -1))
+	_deploy.set_line(Vector2i(-1, -1))
 	get_viewport().set_input_as_handled()

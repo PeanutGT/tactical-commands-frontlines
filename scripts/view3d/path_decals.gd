@@ -27,6 +27,8 @@ func _draw() -> void:
 		return
 	var s: float = float(_style.cell_px)
 	var c: Color = Color(_style.order_marker, 0.7)
+	for g: Array in _layer.arrow_lines(s):
+		UnitLayer.draw_arrow(self, g[0], g[1], Color(UnitLayer.ATTACK_MOVE, 0.35), s * 0.6)
 	for id: int in _layer.selected:
 		var u: SimUnit = _layer.sim.unit(id)
 		if u == null or not u.is_moving():
