@@ -119,3 +119,12 @@ func test_gaotai_centre_is_cliffed() -> void:
 	check_eq(map.elevation_at(Vector2i(82, 100)), 2, "plateau edge")
 	check_eq(map.elevation_at(Vector2i(81, 100)), 0, "foot of the cliff")
 	check(not Movement.can_step(map, Vector2i(81, 100), Vector2i(82, 100), true), "no driving up the cliff")
+
+
+func test_map_catalog_lists_maps_default_first() -> void:
+	var dirs: Array[String] = []
+	for e: MapCatalog.Entry in MapCatalog.list():
+		dirs.append(e.dir)
+	check_eq(dirs[0], MapCatalog.DEFAULT_DIR, "高台 first")
+	check(dirs.has("res://maps/hecheng192"), "河城（大） listed")
+	check_eq(MapCatalog.list()[0].name, "高台", "name from map.json")

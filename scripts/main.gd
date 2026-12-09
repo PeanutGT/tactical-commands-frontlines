@@ -11,9 +11,10 @@ extends Node2D
 signal map_loaded(map: GameMap)
 signal cursor_cell_changed(cell: Vector2i)
 
-## Map folder; `-- --map=<folder name under res://maps>` on the command line
-## overrides it (e.g. --map=hecheng for the old 128² map).
-@export_dir var map_dir: String = "res://maps/gaotai"
+## Map folder: the one picked last on the deck screen (MapCatalog), else
+## 高台; `-- --map=<folder name under res://maps>` on the command line
+## overrides it (e.g. --map=hecheng192).
+@export_dir var map_dir: String = ""
 @export var sim_seed: int = 1
 
 ## Most ticks run in one frame, so a long hitch does not spiral.
@@ -84,6 +85,8 @@ func _ready() -> void:
 	_battle3d.camera.zoom_changed.connect(_hud.set_zoom)
 
 	var want_3d: bool = str(ProjectSettings.get_setting(VIEW_SETTING, "3d")) != "2d"
+	if map_dir == "":
+		map_dir = MapCatalog.saved_map()
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--map="):
 			map_dir = "res://maps".path_join(arg.trim_prefix("--map="))
@@ -106,13 +109,23 @@ func _ready() -> void:
 	_battle3d.setup_map(map, style)
 	set_view_3d(want_3d)
 	_deck_builder.deck_confirmed.connect(start_match)
-	_deck_builder.setup(map.config.deck_size, DeckStore.load_deck(map.config.deck_size))
+	_deck_builder.map_changed.connect(_on_map_changed)
+	_deck_builder.setup(map.config.deck_size, DeckStore.load_deck(map.config.deck_size),
+		MapCatalog.saved_difficulty(), MapCatalog.list(), map_dir)
+
+
+## Another map picked on the deck screen: remember it and start the scene over.
+func _on_map_changed(dir: String, deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> void:
+	DeckStore.save_deck(deck)
+	MapCatalog.save(dir, difficulty)
+	get_tree().reload_current_scene()
 
 
 ## Starts the match with the player's `deck` against the AI, which plays the
 ## starter deck.
 func start_match(deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> void:
 	DeckStore.save_deck(deck)
+	MapCatalog.save(map_dir, difficulty)
 	sim = Simulation.new(map, sim_seed)
 	sim.setup_side(GameMap.Side.PLAYER, deck)
 	sim.setup_side(GameMap.Side.ENEMY, DeckStore.starter(map.config.deck_size))

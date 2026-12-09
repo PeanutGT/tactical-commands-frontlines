@@ -2,9 +2,11 @@ class_name DeckBuilder
 extends Control
 ## Pre-match screen (section 7): pick the map's deck size of cards from the
 ## whole pool, any mix of factions, each card once. Click a card to add or
-## remove it. Also picks the AI's difficulty (section 12).
+## remove it. Also picks the AI's difficulty (section 12) and the map.
 
 signal deck_confirmed(deck: Array[StringName], difficulty: AiPlayer.Difficulty)
+## Another map was picked; the screen reloads on it, keeping deck and difficulty.
+signal map_changed(map_dir: String, deck: Array[StringName], difficulty: AiPlayer.Difficulty)
 
 var _size: int = 0
 var _deck: Array[StringName] = []
@@ -15,11 +17,15 @@ var _buttons: Dictionary[StringName, Button] = {}
 @onready var _list: Label = %List
 @onready var _start: Button = %Start
 @onready var _difficulty: OptionButton = %Difficulty
+@onready var _map: OptionButton = %Map
+
+var _map_dirs: PackedStringArray = PackedStringArray()
 
 
 ## Fills the screen for a deck of `size` cards, starting from `initial`.
 ## Layout lives in deck_builder.tscn; the card list is built from the pool.
-func setup(size: int, initial: Array[StringName]) -> void:
+func setup(size: int, initial: Array[StringName], difficulty: int = AiPlayer.Difficulty.NORMAL,
+		maps: Array[MapCatalog.Entry] = [], map_dir: String = "") -> void:
 	_size = size
 	_deck = initial.duplicate()
 	for faction: StringName in Card.FACTIONS:
@@ -37,7 +43,14 @@ func setup(size: int, initial: Array[StringName]) -> void:
 	_difficulty.clear()
 	for n: String in AiPlayer.NAMES:
 		_difficulty.add_item(n)
-	_difficulty.select(AiPlayer.Difficulty.NORMAL)
+	_difficulty.select(clampi(difficulty, 0, AiPlayer.NAMES.size() - 1))
+	_map.clear()
+	_map_dirs.clear()
+	for e: MapCatalog.Entry in maps:
+		_map.add_item(e.name)
+		_map_dirs.append(e.dir)
+	_map.select(maxi(0, _map_dirs.find(map_dir)))
+	_map.item_selected.connect(_on_map_selected)
 	_start.pressed.connect(_on_start)
 	_refresh()
 
@@ -86,6 +99,10 @@ func _refresh() -> void:
 	_count.text = "組牌 %d / %d" % [_deck.size(), _size]
 	_list.text = "牌組：" + "、".join(PackedStringArray(_deck.map(func(id: StringName) -> String: return Card.display_name(id))))
 	_start.disabled = Card.validate_deck(_deck, _size) != ""
+
+
+func _on_map_selected(i: int) -> void:
+	map_changed.emit(_map_dirs[i], _deck.duplicate(), _difficulty.selected as AiPlayer.Difficulty)
 
 
 func _on_start() -> void:
