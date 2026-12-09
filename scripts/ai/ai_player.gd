@@ -26,6 +26,19 @@ const DEFEND_REACH_CELLS: float = 25.0
 const CROWD_CELLS: float = 15.0
 ## Infantry on a held point digs in when no other point needs it.
 const GARRISON_CELLS: float = 3.0
+## How often idle engineers look for a point to dig in at.
+const DIG_EVERY_TICKS: int = 8 * Simulation.TICK_RATE
+## Works already around a point that count as dug in.
+const DUG_IN_CELLS: int = 6
+## Trench length each side of the centre, and how far ahead of the point
+## (towards the enemy) it runs.
+const TRENCH_HALF: int = 3
+const TRENCH_AHEAD: float = 2.5
+## Attack arrows: at least this many idle units, within this of each other.
+const ARROW_MIN: int = 3
+const ARROW_SPREAD_CELLS: float = 12.0
+## Longest barrage line the AI draws, cells (Support caps it too).
+const BARRAGE_SPAN_CELLS: float = 8.0
 
 var sim: Simulation
 var side: int = GameMap.Side.ENEMY
@@ -57,7 +70,8 @@ func update() -> void:
 	if sim.winner != Simulation.NO_WINNER or sim.tick % THINK_TICKS != 0:
 		return
 	_play_card()
-	var busy: Dictionary[int, bool] = _defend()
+	var busy: Dictionary[int, bool] = _dig_in()
+	busy.merge(_defend())
 	_advance(busy)
 
 
@@ -177,9 +191,15 @@ func _plan_support(card: StringName, enemies: Array[SimUnit]) -> Array:
 	match card:
 		&"supply_convoy":
 			return _plan_convoy()
-		&"artillery", &"barrage":
+		&"artillery":
 			var c: SimUnit = _densest(enemies, false)
 			return [] if c == null else [c.cell(), none, 20.0]
+		&"barrage":
+			var c: SimUnit = _densest(enemies, false)
+			if c == null:
+				return []
+			var line: Array[Vector2i] = barrage_line_for(enemies, c)
+			return [line[0], line[1], 20.0]
 		&"precision_missile":
 			var best: SimUnit = null
 			for e: SimUnit in enemies:
@@ -241,7 +261,96 @@ func _densest(units: Array, allow_alone: bool) -> SimUnit:
 	return best
 
 
+## Ends of a barrage line laid along the spread of the enemies within 5
+## cells of `c` (their longest axis), centred on them.
+func barrage_line_for(enemies: Array[SimUnit], c: SimUnit) -> Array[Vector2i]:
+	var near: Array[Vector2] = []
+	var mid: Vector2 = Vector2.ZERO
+	for e: SimUnit in enemies:
+		if _cells(e).distance_to(_cells(c)) <= 5.0:
+			near.append(_cells(e))
+			mid += _cells(e)
+	mid /= float(near.size())
+	var far: Vector2 = near[0]
+	for p: Vector2 in near:
+		if p.distance_squared_to(mid) > far.distance_squared_to(mid):
+			far = p
+	var axis: Vector2 = (far - mid).normalized()
+	if axis == Vector2.ZERO:
+		axis = (mid - sim.home_centre(side)).normalized().orthogonal()
+	var half: float = clampf(far.distance_to(mid) + 2.0, 2.0, BARRAGE_SPAN_CELLS * 0.5)
+	return [Vector2i((mid - axis * half).floor()), Vector2i((mid + axis * half).floor())]
+
+
+## The highest open cell within a point's radius of `centre` (nearest the
+## centre among equals): units hold the high ground of a point.
+func stand_cell(centre: Vector2i, vehicle: bool) -> Vector2i:
+	var r: int = maxi(floori(sim.points.radius_cells) - 1, 0)
+	var best: Vector2i = centre
+	var best_h: int = sim.map.elevation_at(centre) if sim.map.in_bounds(centre) else -1
+	var best_d: int = 0
+	for dy: int in range(-r, r + 1):
+		for dx: int in range(-r, r + 1):
+			var c: Vector2i = centre + Vector2i(dx, dy)
+			var d: int = dx * dx + dy * dy
+			if d > r * r or not sim.map.in_bounds(c) or not Movement.passable(sim.map, c, vehicle):
+				continue
+			var h: int = sim.map.elevation_at(c)
+			if h > best_h or (h == best_h and d < best_d):
+				best = c
+				best_h = h
+				best_d = d
+	return best
+
+
 # --- Orders -----------------------------------------------------------------
+
+## Idle engineers dig in at the held point nearest the enemy: a trench across
+## the way the enemy comes, then an MG nest. Returns the engineers sent.
+func _dig_in() -> Dictionary[int, bool]:
+	var busy: Dictionary[int, bool] = {}
+	for u: SimUnit in _army():
+		if u.type.id == &"engineer" and (not u.works_queue.is_empty() or u.work != SimUnit.Work.NONE):
+			busy[u.id] = true
+	if sim.tick % DIG_EVERY_TICKS != 0:
+		return busy
+	var front: int = -1
+	var enemy_hq: Vector2 = Vector2(_enemy_hq_cell())
+	for i: int in sim.map.pois.size():
+		if sim.poi_owner[i] == side and (front < 0 or sim.map.pois[i].center.distance_squared_to(enemy_hq)
+				< sim.map.pois[front].center.distance_squared_to(enemy_hq)):
+			front = i
+	if front < 0:
+		return busy
+	var centre: Vector2 = sim.map.pois[front].center
+	var works: int = 0
+	var trench: int = 0
+	for dy: int in range(-4, 5):
+		for dx: int in range(-4, 5):
+			var c: Vector2i = Vector2i(centre.floor()) + Vector2i(dx, dy)
+			if sim.map.in_bounds(c) and sim.map.works_at(c) != Works.Type.NONE:
+				works += 1
+				if sim.map.works_at(c) == Works.Type.TRENCH:
+					trench += 1
+	if works >= DUG_IN_CELLS + 2:
+		return busy
+	for u: SimUnit in _army():
+		if u.type.id != &"engineer" or busy.has(u.id) or u.target_id != 0 or u.routing:
+			continue
+		if _cells(u).distance_to(centre) > DEFEND_REACH_CELLS:
+			continue
+		var toward: Vector2 = (enemy_hq - centre).normalized()
+		var ahead: Vector2 = centre + toward * TRENCH_AHEAD
+		if trench < TRENCH_HALF * 2:
+			var across: Vector2 = toward.orthogonal() * TRENCH_HALF
+			_send(SimCommand.build(side, PackedInt32Array([u.id]), _clamp_cell(ahead - across), _clamp_cell(ahead + across), Works.Type.TRENCH))
+		else:
+			var spot: Vector2i = _clamp_cell(ahead - toward)
+			_send(SimCommand.build(side, PackedInt32Array([u.id]), spot, spot, Works.Type.MG_NEST))
+		busy[u.id] = true
+		break
+	return busy
+
 
 ## Section 12 rule 3: an attacked point or HQ pulls nearby units back to it.
 ## Returns the units given a defending order.
@@ -266,7 +375,8 @@ func _defend() -> Dictionary[int, bool]:
 			if busy.has(u.id) or u.target_id != 0 or _cells(u).distance_to(p) > DEFEND_REACH_CELLS:
 				continue
 			busy[u.id] = true
-			if _cells(u).distance_to(_cells(threat)) > 4.0:
+			# Chasing stops where the supply range ends.
+			if _cells(u).distance_to(_cells(threat)) > 4.0 and sim.supply.in_supply(side, threat.cell()):
 				_order_move(u, threat.cell())
 	return busy
 
@@ -281,10 +391,16 @@ func _advance(busy: Dictionary[int, bool]) -> void:
 	if attack:
 		targets = [_enemy_hq_cell()]
 	var assigned: Dictionary[Vector2i, int] = {}
+	if attack:
+		_push_arrow(army, busy)
 	for u: SimUnit in army:
-		if busy.has(u.id) or u.forced_target or u.target_id != 0 or u.board_id != 0 or u.routing:
+		if busy.has(u.id) or u.forced_target or u.target_id != 0 or u.board_id != 0 or u.routing or u.arrow_group != 0:
 			continue
 		if not attack and _garrisons(u):
+			continue
+		if not attack and not sim.supply.in_supply(side, u.cell()) and not u.is_moving() and _near_target(u, targets) < 0:
+			# Cut off and not taking a point: fall back into supply.
+			_order_move(u, _nearest_supplied_point(u))
 			continue
 		var best: Vector2i = targets[0]
 		var best_d: float = INF
@@ -294,9 +410,59 @@ func _advance(busy: Dictionary[int, bool]) -> void:
 				best_d = d
 				best = t
 		assigned[best] = assigned.get(best, 0) + 1
-		if _sent.get(u.id, Vector2i(-1, -1)) != best or not u.is_moving():
-			if _cells(u).distance_to(Vector2(best)) > sim.points.radius_cells - 1.0 or u.is_moving():
-				_order_move(u, best)
+		var stand: Vector2i = best if attack else stand_cell(best, u.type.vehicle)
+		if _sent.get(u.id, Vector2i(-1, -1)) != stand or not u.is_moving():
+			if _cells(u).distance_to(Vector2(stand) + Vector2(0.5, 0.5)) > 1.5 or u.is_moving():
+				_order_move(u, stand)
+
+
+func _clamp_cell(p: Vector2) -> Vector2i:
+	return Vector2i(clampi(floori(p.x), 0, sim.map.width - 1), clampi(floori(p.y), 0, sim.map.height - 1))
+
+
+## Index in `targets` of the one whose point `u` stands on, -1 for none.
+func _near_target(u: SimUnit, targets: Array[Vector2i]) -> int:
+	for i: int in targets.size():
+		if _cells(u).distance_to(Vector2(targets[i])) <= sim.points.radius_cells + 1.0:
+			return i
+	return -1
+
+
+## The held point (or the HQ) nearest `u`, where it is back in supply.
+func _nearest_supplied_point(u: SimUnit) -> Vector2i:
+	var best: Vector2 = Vector2(sim.home_centre(side))
+	if sim.hq[side] != null:
+		best = _cells(sim.hq[side])
+	for i: int in sim.map.pois.size():
+		var c: Vector2 = sim.map.pois[i].center
+		if sim.poi_owner[i] == side and _cells(u).distance_squared_to(c) < _cells(u).distance_squared_to(best):
+			best = c
+	return Vector2i(best.floor())
+
+
+## The big push on the enemy HQ goes as one attack arrow: idle units around
+## the army's middle move together at the slowest one's pace.
+func _push_arrow(army: Array[SimUnit], busy: Dictionary[int, bool]) -> void:
+	var idle: Array[SimUnit] = []
+	var mid: Vector2 = Vector2.ZERO
+	for u: SimUnit in army:
+		if busy.has(u.id) or u.target_id != 0 or u.board_id != 0 or u.routing or u.arrow_group != 0 or u.is_moving():
+			continue
+		if u.type.id == &"engineer" or u.type.weapon == null:
+			continue
+		idle.append(u)
+		mid += _cells(u)
+	if idle.size() < ARROW_MIN:
+		return
+	mid /= float(idle.size())
+	var ids: PackedInt32Array = PackedInt32Array()
+	for u: SimUnit in idle:
+		if _cells(u).distance_to(mid) <= ARROW_SPREAD_CELLS:
+			ids.append(u.id)
+			busy[u.id] = true
+			_sent[u.id] = _enemy_hq_cell()
+	if ids.size() >= ARROW_MIN:
+		_send(SimCommand.arrow_move(side, ids, _enemy_hq_cell()))
 
 
 ## Infantry standing on a held point with no other infantry dug in there
