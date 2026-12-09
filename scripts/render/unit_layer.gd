@@ -13,6 +13,8 @@ extends Node2D
 ## under a white flag. Types without pictures (and the dev pack) are drawn as
 ## dots and boxes. All of this is view-only; the simulation is not touched.
 
+## Path colour of an attack-move.
+const ATTACK_MOVE: Color = Color(0.95, 0.42, 0.3)
 const INFANTRY_RADIUS: float = 0.4  # cells, footprint
 const SOLDIER_RADIUS: float = 0.085  # cells
 const SOLDIER_SPACING: float = 0.21  # cells
@@ -427,9 +429,18 @@ func _draw_path(u: SimUnit, s: float) -> void:
 	var pts: PackedVector2Array = PackedVector2Array([world_pos(u)])
 	for i: int in range(u.path_index, u.path.size()):
 		pts.append((Vector2(u.path[i]) + Vector2(0.5, 0.5)) * s)
-	var c: Color = _style.order_marker
+	var c: Color = ATTACK_MOVE if u.attack_move else _style.order_marker
 	c.a = 0.45
 	draw_polyline(pts, c, 1.0)
+	# Queued moves (Shift): straight legs with a dot at each stop.
+	var at: Vector2 = pts[pts.size() - 1]
+	for w: Vector3i in u.waypoints:
+		var next: Vector2 = (Vector2(w.x, w.y) + Vector2(0.5, 0.5)) * s
+		var wc: Color = ATTACK_MOVE if w.z == 1 else _style.order_marker
+		wc.a = 0.45
+		draw_dashed_line(at, next, wc, 1.0, s * 0.4)
+		draw_circle(next, s * 0.12, wc)
+		at = next
 
 
 ## A formation drawn with its pictures. Vehicles keep the column layout of

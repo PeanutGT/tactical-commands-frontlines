@@ -12,7 +12,10 @@ extends Node2D
 ## Ctrl+1..9 saves the selection, 1..9 recalls it (twice quickly also centres
 ## the camera on it), Shift+1..9 adds it to the selection. Z / C / V give the
 ## selection a line / wedge / column formation for later moves (same key again
-## turns it off). HQs and supply trucks cannot be selected. Orders go to the simulation as
+## turns it off). Q then a click attack-moves there; Shift+right-click (or
+## Shift with Q) queues the move after the current ones; E cycles the fire
+## stance (free / return fire / hold fire). Double-click selects every own
+## unit of that type on screen; Ctrl+A selects all. HQs and supply trucks cannot be selected. Orders go to the simulation as
 ## commands; selection itself is presentation and never enters the sim.
 
 signal selection_changed(count: int)
@@ -33,6 +36,7 @@ const FORMATION_KEYS: Dictionary = {
 const BUILD_KEYS: Dictionary = {
 	KEY_T: Works.Type.TRENCH, KEY_Y: Works.Type.WIRE, KEY_N: Works.Type.MG_NEST, KEY_O: Works.Type.OBS_POST,
 }
+const STANCE_NAMES: Array[String] = ["自由開火", "只還擊", "禁止開火"]
 const BUILD_NAMES: Dictionary = {
 	Works.Type.TRENCH: "挖戰壕", Works.Type.WIRE: "拉鐵絲網", Works.Type.MG_NEST: "築機槍巢", Works.Type.OBS_POST: "搭觀測所",
 }
@@ -58,6 +62,11 @@ var _build_kind: int = Works.Type.NONE
 ## Line being dragged out (cells); _line_from.x < 0 before the press.
 var _line_from: Vector2i = Vector2i(-1, -1)
 var _line_to: Vector2i = Vector2i(-1, -1)
+## Q pressed: the next click attack-moves there.
+var _attack_armed: bool = false
+## The left press under way was a double-click.
+var _double: bool = false
+var _marker_attack: bool = false
 
 
 func setup(sim: Simulation, layer: UnitLayer, style: StylePack, p_view: WorldView) -> void:
@@ -88,10 +97,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _build_kind != Works.Type.NONE and _build_click(mb):
 			get_viewport().set_input_as_handled()
 			return
+		if _attack_armed and mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT) \
+				and not Input.is_physical_key_pressed(KEY_SPACE):
+			_order_move(_to_world(mb.position), mb.shift_pressed, true)
+			if not mb.shift_pressed:
+				_attack_armed = false
+			get_viewport().set_input_as_handled()
+			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed and not Input.is_physical_key_pressed(KEY_SPACE):
 				_pressing = true
 				_boxing = false
+				_double = mb.double_click
 				_press_screen = mb.position
 				_drag_screen = mb.position
 				get_viewport().set_input_as_handled()
@@ -99,9 +116,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				_pressing = false
 				if _boxing:
 					_select_box(Rect2(_press_screen, Vector2.ZERO).expand(mb.position), mb.shift_pressed)
+				elif _double:
+					_select_same_type(_to_world(mb.position), mb.shift_pressed)
 				else:
 					_select_click(_to_world(mb.position), mb.shift_pressed)
 				_boxing = false
+				_double = false
 				queue_redraw()
 				get_viewport().set_input_as_handled()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
@@ -113,7 +133,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif ride != null and ride.type.transport_capacity > 0:
 				_order_board(ride)
 			else:
-				_order_move(world)
+				_order_move(world, mb.shift_pressed)
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _build_kind != Works.Type.NONE:
 		var mm_build: InputEventMouseMotion = event
@@ -144,6 +164,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_end_build()
 			get_viewport().set_input_as_handled()
 			return
+		if key.physical_keycode == KEY_ESCAPE and _attack_armed:
+			_attack_armed = false
+			order_note.emit("取消攻擊移動")
+			get_viewport().set_input_as_handled()
+			return
+		if key.physical_keycode == KEY_A and key.is_command_or_control_pressed():
+			_select_all()
+			get_viewport().set_input_as_handled()
+			return
 		if FORMATION_KEYS.has(key.physical_keycode):
 			_set_formation(ids, FORMATION_KEYS[key.physical_keycode])
 			get_viewport().set_input_as_handled()
@@ -169,6 +198,49 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not ids.is_empty():
 					_sim.issue(SimCommand.engineer(side, ids))
 				get_viewport().set_input_as_handled()
+			KEY_Q:
+				if not ids.is_empty():
+					_attack_armed = true
+					order_note.emit("攻擊移動：點目的地（按住 Shift 可排隊；Esc 取消）")
+				get_viewport().set_input_as_handled()
+			KEY_E:
+				_cycle_stance(ids)
+				get_viewport().set_input_as_handled()
+
+
+## Next fire stance after the first selected unit's, for every selected unit.
+func _cycle_stance(ids: PackedInt32Array) -> void:
+	if ids.is_empty():
+		return
+	var first: SimUnit = _sim.unit(ids[0])
+	var next: int = (int(first.stance) + 1) % STANCE_NAMES.size()
+	_sim.issue(SimCommand.set_stance(side, ids, next))
+	order_note.emit("開火姿態：%s" % STANCE_NAMES[next])
+
+
+## Every own selectable unit (Ctrl+A).
+func _select_all() -> void:
+	_layer.selected.clear()
+	for u: SimUnit in _sim.units:
+		if u.side == side and _selectable(u) and _layer.shows(u):
+			_layer.selected[u.id] = true
+	selection_changed.emit(_layer.selected.size())
+
+
+## Double-click: every own unit of the clicked unit's type that shows on screen.
+func _select_same_type(world: Vector2, add: bool) -> void:
+	var picked: SimUnit = _unit_at(world, side)
+	if picked == null or not _selectable(picked):
+		_select_click(world, add)
+		return
+	if not add:
+		_layer.selected.clear()
+	var screen: Rect2 = get_viewport().get_visible_rect()
+	for u: SimUnit in _sim.units:
+		if u.side == side and u.type.id == picked.type.id and _selectable(u) and _layer.shows(u) \
+				and screen.has_point(view.world_to_screen(_layer.world_pos(u))):
+			_layer.selected[u.id] = true
+	selection_changed.emit(_layer.selected.size())
 
 
 func _on_group_key(group: int, key: InputEventKey) -> void:
@@ -294,7 +366,7 @@ func _draw() -> void:
 		_draw_build_line(inv)
 	if _marker_left > 0.0:
 		var t: float = _marker_left / MARKER_SEC
-		var c: Color = _style.order_marker
+		var c: Color = UnitLayer.ATTACK_MOVE if _marker_attack else _style.order_marker
 		c.a = t
 		var k: float = view.screen_scale() / get_canvas_transform().get_scale().x
 		draw_arc(inv * view.world_to_screen(_marker_pos), float(_style.cell_px) * (0.3 + 0.5 * t) * k, 0.0, TAU, 24, c, 2.0, true)
@@ -403,6 +475,7 @@ func _order_attack(t: SimUnit) -> void:
 		order_note.emit("、".join(unable))
 	_marker_pos = _layer.world_pos(t)
 	_marker_left = MARKER_SEC
+	_marker_attack = true
 	queue_redraw()
 
 
@@ -427,7 +500,9 @@ func _order_board(t: SimUnit) -> void:
 	queue_redraw()
 
 
-func _order_move(world: Vector2) -> void:
+## `queued` (Shift) runs the move after the current ones; `attack` makes it
+## an attack-move.
+func _order_move(world: Vector2, queued: bool = false, attack: bool = false) -> void:
 	var ids: PackedInt32Array = selected_ids()
 	var cell: Vector2i = Vector2i((world / float(_style.cell_px)).floor())
 	if ids.is_empty() or not _sim.map.in_bounds(cell):
@@ -437,18 +512,19 @@ func _order_move(world: Vector2) -> void:
 		if _formation.get(id, Formation.Shape.NONE) != shape:
 			shape = Formation.Shape.NONE
 	if shape == Formation.Shape.NONE or ids.size() < 2:
-		_sim.issue(SimCommand.move(side, ids, cell))
+		_sim.issue(SimCommand.move(side, ids, cell, queued, attack))
 	else:
-		_order_formation_move(ids, cell, shape)
+		_order_formation_move(ids, cell, shape, queued, attack)
 	_marker_pos = (Vector2(cell) + Vector2(0.5, 0.5)) * float(_style.cell_px)
 	_marker_left = MARKER_SEC
+	_marker_attack = attack
 	queue_redraw()
 
 
 ## One move per unit to its slot of `shape` around `cell`, facing away from
 ## where the group is now. Slots on ground the unit cannot cross shift to
 ## the nearest free cell it can.
-func _order_formation_move(ids: PackedInt32Array, cell: Vector2i, shape: Formation.Shape) -> void:
+func _order_formation_move(ids: PackedInt32Array, cell: Vector2i, shape: Formation.Shape, queued: bool = false, attack: bool = false) -> void:
 	var cell_size: float = float(_style.cell_px)
 	var at: Array[Vector2] = []
 	var centre: Vector2 = Vector2.ZERO
@@ -465,7 +541,7 @@ func _order_formation_move(ids: PackedInt32Array, cell: Vector2i, shape: Formati
 		var u: SimUnit = _sim.unit(ids[i])
 		var dest: Vector2i = _free_cell(Vector2i(slot_pos[pick[i]].floor()), u.type.vehicle, used)
 		used[dest] = true
-		_sim.issue(SimCommand.move(side, PackedInt32Array([ids[i]]), dest))
+		_sim.issue(SimCommand.move(side, PackedInt32Array([ids[i]]), dest, queued, attack))
 
 
 ## `want`, or the closest in-bounds cell within a few steps that `vehicle`

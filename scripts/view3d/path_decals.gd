@@ -34,6 +34,15 @@ func _draw() -> void:
 		var pts: PackedVector2Array = PackedVector2Array([_layer.world_pos(u)])
 		for i: int in range(u.path_index, u.path.size()):
 			pts.append((Vector2(u.path[i]) + Vector2(0.5, 0.5)) * s)
+		var col: Color = Color(UnitLayer.ATTACK_MOVE, 0.7) if u.attack_move else c
 		if pts.size() >= 2:
-			draw_polyline(pts, c, WIDTH)
-			draw_circle(pts[pts.size() - 1], WIDTH * 1.5, c)
+			draw_polyline(pts, col, WIDTH)
+			draw_circle(pts[pts.size() - 1], WIDTH * 1.5, col)
+		# Queued moves (Shift): dashed legs with a dot at each stop.
+		var at: Vector2 = pts[pts.size() - 1]
+		for w: Vector3i in u.waypoints:
+			var next: Vector2 = (Vector2(w.x, w.y) + Vector2(0.5, 0.5)) * s
+			var wc: Color = Color(UnitLayer.ATTACK_MOVE, 0.7) if w.z == 1 else c
+			draw_dashed_line(at, next, wc, WIDTH, s * 0.4)
+			draw_circle(next, WIDTH * 1.5, wc)
+			at = next
