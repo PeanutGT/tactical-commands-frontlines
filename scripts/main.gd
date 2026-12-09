@@ -127,6 +127,8 @@ func _ready() -> void:
 	_build_menu()
 	if _rematch:
 		_rematch = false
+		# A new seed, so the AI does not open the same way again.
+		sim_seed = randi_range(1, 1 << 30)
 		_deck_builder.visible = false
 		start_match(DeckStore.load_deck(map.config.deck_size), MapCatalog.saved_difficulty())
 
