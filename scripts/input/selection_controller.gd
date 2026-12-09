@@ -70,6 +70,11 @@ var _double: bool = false
 var _marker_attack: bool = false
 
 
+## In an order mode that Esc calls off (placing works, attack-move armed).
+func busy() -> bool:
+	return _build_kind != Works.Type.NONE or _attack_armed
+
+
 func setup(sim: Simulation, layer: UnitLayer, style: StylePack, p_view: WorldView) -> void:
 	_sim = sim
 	_layer = layer

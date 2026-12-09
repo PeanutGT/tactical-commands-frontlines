@@ -18,7 +18,10 @@ signal cursor_cell_changed(cell: Vector2i)
 @export var sim_seed: int = 1
 
 ## Most ticks run in one frame, so a long hitch does not spiral.
-const MAX_TICKS_PER_FRAME: int = 5
+const MAX_TICKS_PER_FRAME: int = 8
+## Game speeds; -/+ step through them, 1× by default.
+const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 3.0]
+const DEFAULT_SPEED: int = 1
 const VIEW_SETTING: String = "tcf/view/mode"
 const TOGGLE_VIEW_KEY: Key = KEY_F9
 ## Shows / hides the supply range overlay (3D view).
@@ -76,6 +79,14 @@ var _map_revision: int = 0
 var _terrain_2d_stale: bool = false
 ## 運補車隊 dropped and waiting for its destination: [slot, card, start cell].
 var _convoy: Array = []
+var paused: bool = false
+var speed_index: int = DEFAULT_SPEED
+## "再來一局": the reloaded scene starts the next match straight away with
+## the saved deck and difficulty, skipping the deck screen.
+static var _rematch: bool = false
+var _menu: MatchMenu
+## Top-centre tag: 暫停 or the game speed when it is not 1×.
+var _speed_tag: Label
 
 
 func _ready() -> void:
@@ -113,6 +124,72 @@ func _ready() -> void:
 	_deck_builder.map_changed.connect(_on_map_changed)
 	_deck_builder.setup(map.config.deck_size, DeckStore.load_deck(map.config.deck_size),
 		MapCatalog.saved_difficulty(), MapCatalog.list(), map_dir)
+	_build_menu()
+	if _rematch:
+		_rematch = false
+		_deck_builder.visible = false
+		start_match(DeckStore.load_deck(map.config.deck_size), MapCatalog.saved_difficulty())
+
+
+func _build_menu() -> void:
+	_menu = MatchMenu.new()
+	_menu.name = "MatchMenu"
+	_hud.add_child(_menu)
+	_menu.resume_requested.connect(func() -> void: set_paused(false))
+	_menu.rematch_requested.connect(rematch)
+	_menu.menu_requested.connect(back_to_menu)
+	_menu.quit_requested.connect(func() -> void: get_tree().quit())
+	_speed_tag = Label.new()
+	_speed_tag.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_speed_tag.position = Vector2(-60, 80)
+	_speed_tag.size = Vector2(120, 28)
+	_speed_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_speed_tag.add_theme_font_override("font", UiTheme.stencil(700))
+	_speed_tag.add_theme_font_size_override("font_size", 22)
+	_speed_tag.add_theme_color_override("font_color", UiTheme.UNKNOWN)
+	_speed_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speed_tag.visible = false
+	_hud.add_child(_speed_tag)
+
+
+## Same map, deck and difficulty again.
+func rematch() -> void:
+	_rematch = true
+	get_tree().reload_current_scene()
+
+
+## Back to the deck screen.
+func back_to_menu() -> void:
+	get_tree().reload_current_scene()
+
+
+## Stops or restarts the clock; pausing opens the Esc menu.
+func set_paused(on: bool) -> void:
+	if sim == null or sim.winner != Simulation.NO_WINNER:
+		return
+	paused = on
+	if on:
+		_menu.show_pause(_speed_text())
+	else:
+		_menu.close()
+	_update_speed_tag()
+
+
+func change_speed(step: int) -> void:
+	if sim == null:
+		return
+	speed_index = clampi(speed_index + step, 0, SPEEDS.size() - 1)
+	_hand.flash("遊戲速度 %s" % _speed_text())
+	_update_speed_tag()
+
+
+func _speed_text() -> String:
+	return "%s×" % String.num(SPEEDS[speed_index])
+
+
+func _update_speed_tag() -> void:
+	_speed_tag.visible = paused or speed_index != DEFAULT_SPEED
+	_speed_tag.text = "暫停" if paused else _speed_text()
 
 
 ## Another map picked on the deck screen: remember it and start the scene over.
@@ -152,8 +229,8 @@ func start_match(deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> vo
 func _process(delta: float) -> void:
 	if map == null:
 		return
-	if sim != null:
-		_tick_time += delta
+	if sim != null and not paused:
+		_tick_time += delta * SPEEDS[speed_index]
 		var ticks: int = 0
 		while _tick_time >= Simulation.TICK_SEC and ticks < MAX_TICKS_PER_FRAME and sim.winner == Simulation.NO_WINNER:
 			sim.step()
@@ -194,6 +271,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key == null or not key.pressed or key.echo:
 		return
 	match key.physical_keycode:
+		KEY_ESCAPE:
+			_on_escape()
+			return
+		KEY_P:
+			set_paused(not paused)
+		KEY_EQUAL, KEY_KP_ADD:
+			change_speed(1)
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			change_speed(-1)
 		KEY_G:
 			_grid.visible = not _grid.visible and not is_3d
 		KEY_F, KEY_HOME:
@@ -206,6 +292,23 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			set_view_3d(not is_3d)
 
 
+## Esc backs out of whatever is half done first (a card in hand, a convoy
+## or barrage waiting for its second click, an order mode); otherwise it
+## opens or closes the pause menu.
+func _on_escape() -> void:
+	if sim == null or sim.winner != Simulation.NO_WINNER:
+		return
+	if _hand.dragging_slot >= 0:
+		_hand._end_drag()
+	elif not _convoy.is_empty():
+		_cancel_second_click()
+	elif _selection.busy():
+		return  # SelectionController cancels its own mode.
+	else:
+		set_paused(not paused)
+	get_viewport().set_input_as_handled()
+
+
 func _rebuild_terrain_2d() -> void:
 	_terrain_2d_stale = false
 	_terrain.build(sim.map, style)
@@ -213,7 +316,10 @@ func _rebuild_terrain_2d() -> void:
 
 func _show_result() -> void:
 	var r: String = RESULT_TEXT[sim.winner] if sim.winner != Simulation.DRAW else RESULT_TEXT[2]
-	_hud.show_result("%s\n%s｜%d：%d" % [r, END_TEXT[sim.end_reason], sim.score[0], sim.score[1]], sim.winner if sim.winner != Simulation.DRAW else -1)
+	var col: Color = UiTheme.side_color(sim.winner) if sim.winner != Simulation.DRAW else UiTheme.UNKNOWN
+	paused = false
+	_update_speed_tag()
+	_menu.show_result(r, "%s｜積分 %d：%d" % [END_TEXT[sim.end_reason], sim.score[0], sim.score[1]], col, sim.stats)
 
 
 func _screen_cell(screen_pos: Vector2) -> Vector2i:
@@ -280,8 +386,12 @@ func _input(event: InputEvent) -> void:
 			_hand.flash("終點要是另一個己方據點或總部" if r == Simulation.Deploy.BAD_PLACE else DEPLOY_REFUSED[r])
 	elif mb.button_index != MOUSE_BUTTON_RIGHT:
 		return
+	_cancel_second_click()
+	get_viewport().set_input_as_handled()
+
+
+func _cancel_second_click() -> void:
 	_convoy = []
 	_hand.set_prompt("")
 	_deploy.set_convoy(Vector2i(-1, -1))
 	_deploy.set_line(Vector2i(-1, -1))
-	get_viewport().set_input_as_handled()
