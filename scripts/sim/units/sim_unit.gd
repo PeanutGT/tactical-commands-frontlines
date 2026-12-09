@@ -8,6 +8,9 @@ enum Hold { NONE, ENTERING, HELD, LEAVING }
 ## Engineer work: on a bridge (section 4.4) planting a charge or repairing,
 ## or on field works (FieldWorks) building or cutting the cell works_queue[0].
 enum Work { NONE, DEMOLISH, REPAIR, BUILD }
+## Fire stance: FREE shoots anything it may; RETURN only for a while after
+## being shot at; HOLD_FIRE never picks targets (a force-attack still fires).
+enum Stance { FREE, RETURN, HOLD_FIRE }
 ## convoy_goal of a unit that is not a supply truck, and of one driving to its HQ.
 const NOT_CONVOY: int = -2
 const GOAL_HQ: int = -1
@@ -83,6 +86,19 @@ var work_since: int = 0
 ## (a Works.Type; NONE cuts wire).
 var works_queue: Array[Vector2i] = []
 var works_kind: int = 0
+var stance: Stance = Stance.FREE
+## The current move is an attack-move: stop to fight anything it can shoot,
+## then go on.
+var attack_move: bool = false
+## Moves queued after the current one (Shift): x, y cell, z 1 for attack-move.
+var waypoints: Array[Vector3i] = []
+## Last tick an enemy shot or shell hit the unit, where it came from and the
+## enemy unit that fired (0 for a support card).
+var attacked_tick: int = -1
+var attacked_from: Vector2i = Vector2i.ZERO
+var attacker_id: int = 0
+## Last tick the unit moved on its own after being shot at.
+var react_tick: int = -100000
 
 
 func cell() -> Vector2i:
@@ -109,6 +125,12 @@ func destination() -> Vector2i:
 func clear_path() -> void:
 	path = []
 	path_index = 0
+
+
+## Drops the attack-move and every queued move.
+func clear_orders() -> void:
+	attack_move = false
+	waypoints = []
 
 
 ## Dug in: takes less damage and shoots further (also while getting out).

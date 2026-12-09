@@ -28,6 +28,17 @@ const FF_SCORE_PER_100: int = 5
 const FF_KILL_SCORE_PER_WEIGHT: int = 5
 ## A chasing unit re-plans its path at most this often when the target moves.
 const CHASE_REPATH_TICKS: int = 10
+## Direct-fire guns shoot on the move, this much slower; indirect fire
+## (mortars, artillery) needs to stand still.
+const MOVING_COOLDOWN: float = 1.5
+## A RETURN-stance unit fires for this long after it was last shot at.
+const RETURN_FIRE_TICKS: int = 10 * TICK_RATE
+## An idle unit shot at by something it cannot shoot back reacts at most
+## this often: it advances on an enemy it sees, up to REACT_ADVANCE_CELLS
+## past its own range, or else falls back REACT_FALLBACK_CELLS away from the fire.
+const REACT_COOLDOWN_TICKS: int = 3 * TICK_RATE
+const REACT_ADVANCE_CELLS: float = 8.0
+const REACT_FALLBACK_CELLS: float = 5.0
 ## Body radii (cells) for unit separation.
 const INFANTRY_RADIUS: float = 0.5
 const VEHICLE_RADIUS: float = 0.75
@@ -278,6 +289,7 @@ func step() -> void:
 			later.append(cmd)
 	_pending = later
 	for u: SimUnit in units:
+		_update_waypoints(u)
 		_update_chase(u)
 		_update_board(u)
 		_update_convoy(u)
@@ -295,6 +307,7 @@ func step() -> void:
 		vision.update(units, poi_owner)
 		_vision_dirty = false
 	_fire()
+	_react()
 	_remove_gone()
 	_check_end()
 
@@ -458,7 +471,8 @@ func state_hash() -> int:
 	for u: SimUnit in units:
 		parts.append_array([u.id, u.side, u.pos, u.path_index, u.path, u.hp, u.org, u.routing, u.hold, u.target_id,
 			u.retreating, u.carrier_id, u.board_id, u.unload_ticks, u.convoy_goal, u.convoy_cells, u.aps_ticks,
-			u.boost_ticks, u.shield, u.work, u.work_ticks, u.works_queue, u.works_kind, u.convoy_route])
+			u.boost_ticks, u.shield, u.work, u.work_ticks, u.works_queue, u.works_kind, u.convoy_route, u.stance,
+			u.attack_move, u.waypoints, u.attacked_tick, u.react_tick])
 	return hash(parts)
 
 
@@ -819,6 +833,14 @@ func _run(cmd: SimCommand) -> void:
 		if (u != null and u.side == cmd.side and not u.routing and not u.retreating and u.on_map() and not own.has(u)
 				and not u.is_convoy() and not u.type.structure):
 			own.append(u)
+	if cmd.kind == SimCommand.Kind.STANCE:
+		for u: SimUnit in own:
+			u.stance = cmd.stance as SimUnit.Stance
+		return
+	# Any order but a queued move drops the attack-move and queued moves.
+	if not (cmd.kind == SimCommand.Kind.MOVE and cmd.queued):
+		for u: SimUnit in own:
+			u.clear_orders()
 	# Any other order calls off boarding and unloading, and engineer work.
 	if cmd.kind != SimCommand.Kind.LOAD and cmd.kind != SimCommand.Kind.UNLOAD:
 		for u: SimUnit in own:
@@ -849,9 +871,10 @@ func _run(cmd: SimCommand) -> void:
 				_drop_target(u)
 				u.pending_dest = Vector2i(-1, -1)
 		SimCommand.Kind.MOVE:
-			for u: SimUnit in own:
-				_drop_target(u)
-			_run_move(own, cmd.target)
+			if not cmd.queued:
+				for u: SimUnit in own:
+					_drop_target(u)
+			_run_move(own, cmd.target, cmd.queued, cmd.attack_move)
 		SimCommand.Kind.ATTACK:
 			_run_attack(own, unit(cmd.target_unit))
 		SimCommand.Kind.HOLD:
@@ -861,7 +884,9 @@ func _run(cmd: SimCommand) -> void:
 
 ## Each unit gets its own destination cell near the target so a group does
 ## not pile onto one cell. Units closest to the target take the closest cells.
-func _run_move(group: Array[SimUnit], target: Vector2i) -> void:
+## A queued move waits behind the unit's current moves; a unit with nothing
+## to do starts it at once.
+func _run_move(group: Array[SimUnit], target: Vector2i, queued: bool = false, attack: bool = false) -> void:
 	var goal: Vector2i = cell_center(target)
 	group.sort_custom(func(a: SimUnit, b: SimUnit) -> bool:
 		var da: int = (a.pos - goal).length_squared()
@@ -877,6 +902,11 @@ func _run_move(group: Array[SimUnit], target: Vector2i) -> void:
 				dest = c
 				break
 		taken[dest] = true
+		if queued and (u.is_moving() or not u.waypoints.is_empty() or u.forced_target
+				or u.pending_dest != Vector2i(-1, -1) or u.hold != SimUnit.Hold.NONE):
+			u.waypoints.append(Vector3i(dest.x, dest.y, 1 if attack else 0))
+			continue
+		u.attack_move = attack
 		match u.hold:
 			SimUnit.Hold.HELD:
 				u.hold = SimUnit.Hold.LEAVING
@@ -1026,7 +1056,7 @@ func _move(u: SimUnit) -> void:
 		_unstick(u)
 		if u.is_moving():
 			_path_to(u, u.destination())
-	if not u.is_moving():
+	if not u.is_moving() or _engaged(u):
 		return
 	var base: float = u.type.speed_mps * _subcells_per_tick_per_mps
 	if u.routing:
@@ -1185,6 +1215,8 @@ func _fire() -> void:
 		var wait: float = w.burst_interval_sec if u.burst_left > 0 else w.cooldown_sec
 		if u.is_suppressed():
 			wait *= SUPPRESSED_COOLDOWN
+		if u.is_moving() and not _engaged(u):
+			wait *= MOVING_COOLDOWN
 		u.cooldown = maxi(1, roundi(wait * TICK_RATE))
 		hits.append([u, t, t.pos])
 		var s: Shot = Shot.new()
@@ -1216,7 +1248,7 @@ func _current_target(u: SimUnit) -> SimUnit:
 	if u.forced_target:
 		var f: SimUnit = unit(u.target_id)
 		return f if f != null and _can_shoot(u, f) and u.type.weapon.may_target(f.type.kind) else null
-	if u.is_moving():
+	if not may_fire(u) or (u.is_moving() and not u.attack_move and u.type.weapon.indirect):
 		u.target_id = 0
 		return null
 	var cur: SimUnit = unit(u.target_id)
@@ -1246,6 +1278,24 @@ func _current_target(u: SimUnit) -> SimUnit:
 	return best
 
 
+## Whether `u`'s stance lets it pick targets of its own right now.
+func may_fire(u: SimUnit) -> bool:
+	match u.stance:
+		SimUnit.Stance.HOLD_FIRE:
+			return false
+		SimUnit.Stance.RETURN:
+			return u.attacked_tick >= 0 and tick - u.attacked_tick <= RETURN_FIRE_TICKS
+	return true
+
+
+## An attack-moving unit stands still while it has something to shoot.
+func _engaged(u: SimUnit) -> bool:
+	if not u.attack_move or u.target_id == 0:
+		return false
+	var t: SimUnit = unit(u.target_id)
+	return t != null and _can_shoot(u, t)
+
+
 func _can_shoot(u: SimUnit, t: SimUnit) -> bool:
 	return t.is_alive() and t.on_map() and vision.sees(u.side, t) and can_hit(u, t)
 
@@ -1267,6 +1317,8 @@ func _splash_subcells(w: Weapon) -> int:
 ## suppression. Both shrink with cover and with armour the shot cannot pierce.
 func _hit(src: SimUnit, v: SimUnit) -> void:
 	var w: Weapon = src.type.weapon
+	if src.side != v.side:
+		v.attacker_id = src.id
 	_strike(src.side, v, shot_damage(src, v), w.suppression * firepower(src) * pen_factor(src, v),
 		w.targets == Weapon.Targets.ARMOR_ONLY, src.pos)
 
@@ -1276,6 +1328,7 @@ func _hit(src: SimUnit, v: SimUnit) -> void:
 ## `anti_armor` hits are halved by 主動防護系統.
 func support_strike(side: int, v: SimUnit, damage: float, penetration: int, suppression: float, anti_armor: bool, from: Vector2i) -> void:
 	var f: float = Weapon.pen_factor(penetration, v.type.armor)
+	v.attacker_id = 0
 	_strike(side, v, damage * DAMAGE_SCALE * f, suppression * f, anti_armor, from)
 
 
@@ -1284,6 +1337,9 @@ func support_strike(side: int, v: SimUnit, damage: float, penetration: int, supp
 func _strike(side: int, v: SimUnit, dmg: float, sup: float, anti_armor: bool, from: Vector2i) -> void:
 	if not v.is_alive():
 		return
+	if side != v.side:
+		v.attacked_tick = tick
+		v.attacked_from = from
 	var taken: float = damage_taken(v)
 	sup *= taken
 	if sup > 0.0 and not v.type.structure:
@@ -1317,6 +1373,7 @@ func _strike(side: int, v: SimUnit, dmg: float, sup: float, anti_armor: bool, fr
 ## Enemies that keep after it can wipe it out, since it does not fire back.
 func _rout(u: SimUnit, from: Vector2i) -> void:
 	u.routing = true
+	u.clear_orders()
 	_drop_target(u)
 	_stop_work(u)
 	u.pending_dest = Vector2i(-1, -1)
@@ -1724,3 +1781,67 @@ func _update_works_cell(u: SimUnit) -> void:
 	u.work_ticks = 0
 	if FieldWorks.needs_work(map, c, u.works_kind):
 		change_cells([c] as Array[Vector2i], KEEP, u.works_kind)
+
+
+# --- Queued moves and reacting to fire ---------------------------------------
+
+## Starts the next queued move once the current one is done; an attack-move
+## ends with its last leg.
+func _update_waypoints(u: SimUnit) -> void:
+	if u.is_moving() or u.routing or u.retreating or u.forced_target or not u.can_move() \
+			or u.pending_dest != Vector2i(-1, -1):
+		return
+	if u.waypoints.is_empty():
+		u.attack_move = false
+		return
+	var w: Vector3i = u.waypoints.pop_front()
+	u.attack_move = w.z == 1
+	_path_to(u, Vector2i(w.x, w.y))
+
+
+## Units shot at this tick that sit idle and cannot answer: advance on an
+## enemy they can see and hurt, otherwise back off away from the fire.
+## Hold fire means staying hidden, so those units keep still.
+func _react() -> void:
+	for u: SimUnit in units:
+		if u.attacked_tick != tick or not _may_react(u):
+			continue
+		var cur: SimUnit = unit(u.target_id)
+		if cur != null and _can_shoot(u, cur):
+			continue
+		u.react_tick = tick
+		var a: SimUnit = unit(u.attacker_id)
+		if a != null and _worth_engaging(u, a):
+			u.attack_move = true
+			_path_to(u, a.cell())
+			continue
+		var away: Vector2 = Vector2(u.pos - u.attacked_from)
+		if away == Vector2.ZERO:
+			away = home_centre(u.side) * SUBCELL - Vector2(u.pos)
+		if away == Vector2.ZERO:
+			continue
+		var want: Vector2i = u.cell() + Vector2i((away.normalized() * REACT_FALLBACK_CELLS).round())
+		for off: Vector2i in slot_offsets(9):
+			if Movement.passable(map, want + off, u.type.vehicle):
+				_path_to(u, want + off)
+				break
+
+
+func _may_react(u: SimUnit) -> bool:
+	return (u.on_map() and u.is_alive() and not u.type.structure and not u.is_convoy() and not u.routing
+		and not u.retreating and u.can_move() and not u.is_moving() and not u.forced_target
+		and u.stance != SimUnit.Stance.HOLD_FIRE and u.work == SimUnit.Work.NONE and u.works_queue.is_empty()
+		and u.board_id == 0 and u.unload_ticks == 0 and u.pending_dest == Vector2i(-1, -1)
+		and tick - u.react_tick >= REACT_COOLDOWN_TICKS)
+
+
+## A direct-fire enemy `u` sees, can hurt, and is not too far past its range.
+func _worth_engaging(u: SimUnit, a: SimUnit) -> bool:
+	if u.type.weapon == null or not a.on_map() or a.type.structure or not u.type.weapon.may_target(a.type.kind):
+		return false
+	if a.type.weapon != null and a.type.weapon.indirect:
+		return false
+	if pen_factor(u, a) <= 0.0 or not vision.sees(u.side, a):
+		return false
+	var d: float = Vector2(a.pos - u.pos).length() / SUBCELL
+	return d <= range_cells(u, a) + REACT_ADVANCE_CELLS

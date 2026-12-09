@@ -158,13 +158,14 @@ func test_force_attack_chases_and_kills() -> void:
 	check(u.cell().x <= 7, "stopped once in range, at %s" % u.cell())
 
 
-func test_move_order_beats_auto_attack() -> void:
+func test_move_order_keeps_moving_and_fires_on_the_move() -> void:
 	var sim: Simulation = _sim(["............"])
 	var u: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(0, 0))
 	var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(3, 0))
 	sim.issue(SimCommand.move(P, PackedInt32Array([u.id]), Vector2i(0, 0) + Vector2i(11, 0)))
 	_run(sim, 10)
-	check_eq(_lost(t), 0.0, "moving units hold fire")
+	check(_lost(t) > 0.0, "direct fire shoots on the move")
+	check(u.is_moving() and u.pos.x > Simulation.cell_center(Vector2i(0, 0)).x, "and does not stop for it")
 
 
 func test_area_weapon_friendly_fire_and_penalty() -> void:

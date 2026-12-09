@@ -12,7 +12,10 @@ extends RefCounted
 ## BUILD sends engineers to dig a trench or lay wire (`works`, a Works.Type)
 ## along the line `target` -> `target2`. A 運補車隊 DEPLOY also carries the
 ## cell it drives to in `target2`.
-enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER, BUILD }
+## MOVE with `queued` runs after the unit's current moves (Shift); with
+## `attack_move` it is an attack-move. STANCE sets the fire stance `stance`
+## (a SimUnit.Stance) and leaves every other order alone.
+enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER, BUILD, STANCE }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -24,6 +27,9 @@ var slot: int = -1
 var card: StringName = &""
 ## BUILD: Works.Type to build.
 var works: int = 0
+var queued: bool = false
+var attack_move: bool = false
+var stance: int = 0
 ## Tick the command runs on; set by Simulation.issue.
 var tick: int = -1
 
@@ -36,9 +42,17 @@ static func _make(p_kind: Kind, p_side: int, ids: PackedInt32Array) -> SimComman
 	return c
 
 
-static func move(p_side: int, ids: PackedInt32Array, cell: Vector2i) -> SimCommand:
+static func move(p_side: int, ids: PackedInt32Array, cell: Vector2i, p_queued: bool = false, p_attack: bool = false) -> SimCommand:
 	var c: SimCommand = _make(Kind.MOVE, p_side, ids)
 	c.target = cell
+	c.queued = p_queued
+	c.attack_move = p_attack
+	return c
+
+
+static func set_stance(p_side: int, ids: PackedInt32Array, p_stance: int) -> SimCommand:
+	var c: SimCommand = _make(Kind.STANCE, p_side, ids)
+	c.stance = p_stance
 	return c
 
 
