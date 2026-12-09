@@ -163,6 +163,8 @@ var deaths: Array[SimUnit] = []
 var retreated: Array[SimUnit] = []
 ## Supply and card cycle per side; deal decks with setup_side.
 var sides: Array[SideState] = [SideState.new(), SideState.new()]
+## Post-match tallies per side.
+var stats: Array[MatchStats] = [MatchStats.new(), MatchStats.new()]
 ## Fog of war and who sees whom, per side.
 var vision: Vision
 ## Who holds each point of interest and who is taking it.
@@ -340,6 +342,8 @@ func step() -> void:
 ## Tug of war (progress.md): only the side holding more points scores, by
 ## the difference, each whole second.
 func _score_points() -> void:
+	for side: int in stats.size():
+		stats[side].peak_points = maxi(stats[side].peak_points, points.held_by(side))
 	var diff: int = points.held_by(GameMap.Side.PLAYER) - points.held_by(GameMap.Side.ENEMY)
 	if diff > 0:
 		score[GameMap.Side.PLAYER] += SCORE_PER_POINT * diff
@@ -493,6 +497,8 @@ func state_hash() -> int:
 		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns])
 	for e: SupportEffect in effects:
 		parts.append_array(e.hash_parts())
+	for st: MatchStats in stats:
+		parts.append_array(st.hash_parts())
 	for sh: Shell in shells:
 		parts.append_array([sh.src.id, sh.impact, sh.land_tick])
 	for u: SimUnit in units:
@@ -598,6 +604,10 @@ func _run_deploy(cmd: SimCommand) -> void:
 	var s: SideState = sides[cmd.side]
 	s.play(cmd.slot)
 	s.supply -= Card.cost(cmd.card)
+	stats[cmd.side].cards_played += 1
+	stats[cmd.side].supply_spent += Card.cost(cmd.card)
+	if Card.is_unit(cmd.card) or cmd.card == &"supply_convoy":
+		stats[cmd.side].deployed += 1
 	if Card.is_unit(cmd.card):
 		var u: SimUnit = spawn(UnitType.of(cmd.card), cmd.side, cmd.target)
 		u.card = cmd.card
@@ -1442,6 +1452,8 @@ func _strike(side: int, v: SimUnit, dmg: float, sup: float, anti_armor: bool, fr
 		raw -= soaked
 	var dealt: float = minf(raw, v.hp)
 	v.hp -= dealt
+	if side != v.side and side >= 0 and side < stats.size():
+		stats[side].damage += dealt
 	if side != v.side:
 		return
 	var s: int = side
@@ -1496,6 +1508,9 @@ func _remove_gone() -> void:
 	for u: SimUnit in units:
 		if not u.is_alive():
 			deaths.append(u)
+			if not u.type.structure:
+				stats[u.side].lost += 1
+				stats[1 - u.side].kills += 1
 			if not u.passengers.is_empty():
 				for id: int in u.passengers:
 					unit(id).hp *= 1.0 - WRECKED_CARRIER_LOSS
