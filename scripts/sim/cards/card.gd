@@ -28,13 +28,13 @@ const SUPPORT: Array = [
 ## One-line effect per support card, for tooltips.
 const SUPPORT_TEXT: Dictionary[StringName, String] = {
 	&"supply_convoy": "派一輛卡車從己方據點開到另一個己方據點或總部，抵達才給補給：每 10 格 +1（1～6）；被打掉就沒有",
-	&"smoke": "半徑 4 格擋視線 12 秒",
+	&"smoke": "半徑 2 格（40 m）擋視線 20 秒",
 	&"artillery": "3 秒後落彈，半徑 3 格、120 傷害；要落在己方視野內",
 	&"drone_recon": "指定區域開視野 15 秒，半徑 10 格",
 	&"precision_missile": "視野內單一目標 250 傷害（也能打橋）",
 	&"aps": "半徑 6 格友軍裝甲受反裝甲傷害 −50%，10 秒",
 	&"call_reserves": "所有冷卻中的卡剩餘冷卻減半",
-	&"barrage": "4 秒後沿 12 格直線落彈，90 傷害",
+	&"barrage": "放下後再點第二點畫線（最長 10 格）；4 秒後沿線落彈，90 傷害",
 	&"armored_assault": "半徑 10 格友軍裝甲移速 +40%，10 秒",
 	&"field_repair": "指定友軍裝甲立即回 300 血",
 	&"addon_armor": "指定友軍裝甲獲得 200 護盾，打破或 30 秒後消失",

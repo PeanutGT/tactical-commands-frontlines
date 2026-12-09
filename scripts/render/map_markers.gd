@@ -98,5 +98,5 @@ func _draw_effects(s: float) -> void:
 		if e.card == &"artillery":
 			draw_arc(at, sim.std_cells(Support.ARTILLERY_RADIUS) * s, 0.0, TAU, 48, INCOMING, 2.0, true)
 		else:
-			var d: Vector2 = e.dir * sim.std_cells(Support.BARRAGE_LENGTH) * 0.5 * s
-			draw_line(at - d, at + d, INCOMING, 2.0)
+			var d: Vector2 = e.dir * e.half * s
+			draw_line(e.at * s - d, e.at * s + d, INCOMING, 2.0)

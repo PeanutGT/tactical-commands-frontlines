@@ -179,12 +179,15 @@ func test_area_weapon_friendly_fire_and_penalty() -> void:
 	check_eq(sim.shots.size() + _lost(t), 0.0, "mortar will not auto-fire with a friend in the blast")
 	sim.issue(SimCommand.attack(P, PackedInt32Array([m.id]), t.id))
 	sim.step()
+	check_eq(_lost(t), 0.0, "the shell is still in the air")
+	# 8 cells at 10 cells/s: lands 16 ticks after it was fired.
+	_run(sim, 16)
 	check(_near(_lost(t), 40.0 * Simulation.DAMAGE_SCALE), "unarmoured dummy takes the full 40, lost %f" % _lost(t))
 	check(_near(_lost(f), 40.0 * Simulation.DAMAGE_SCALE), "friend in the blast hit too, lost %f" % _lost(f))
 	check_eq(sim.score[P], 100, "no penalty under 100 damage")
-	_run(sim, 80)
+	_run(sim, 84)
 	check(_near(sim.friendly_damage[P], 80.0 * Simulation.DAMAGE_SCALE), "two shots of friendly damage")
-	_run(sim, 160)
+	_run(sim, 170)
 	check(sim.unit(f.id) == null, "friend killed by the fourth shot")
 	# 100 friendly damage: −5; killing a weight-2 friend: −10.
 	check_eq(sim.ff_penalty[P], 15, "penalty")

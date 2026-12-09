@@ -97,6 +97,10 @@ var waypoints: Array[Vector3i] = []
 var attacked_tick: int = -1
 var attacked_from: Vector2i = Vector2i.ZERO
 var attacker_id: int = 0
+## Attack arrow it advances in (lowest member id), 0 for none, and the
+## group's pace (m/s), 0 for its own.
+var arrow_group: int = 0
+var speed_cap_mps: float = 0.0
 ## Last tick the unit moved on its own after being shot at.
 var react_tick: int = -100000
 
@@ -131,6 +135,8 @@ func clear_path() -> void:
 func clear_orders() -> void:
 	attack_move = false
 	waypoints = []
+	arrow_group = 0
+	speed_cap_mps = 0.0
 
 
 ## Dug in: takes less damage and shoots further (also while getting out).

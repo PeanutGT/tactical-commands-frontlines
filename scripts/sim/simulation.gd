@@ -31,6 +31,17 @@ const CHASE_REPATH_TICKS: int = 10
 ## Direct-fire guns shoot on the move, this much slower; indirect fire
 ## (mortars, artillery) needs to stand still.
 const MOVING_COOLDOWN: float = 1.5
+## Hit chance of a direct shot: sure against a target standing still, less
+## against one on the move (vehicles more so), and less again from a shooter
+## on the move. A miss lands up to MISS_SPREAD_CELLS off the target.
+const HIT_MOVING_INFANTRY: float = 0.75
+const HIT_MOVING_VEHICLE: float = 0.6
+const HIT_SHOOTER_MOVING: float = 0.75
+const MISS_SPREAD_CELLS: float = 1.5
+## Indirect fire (mortars, artillery, rockets) rolls the same hit chance,
+## then flies this fast and lands where it was aimed when it fired, so a
+## target that moves off can escape it.
+const SHELL_CELLS_PER_SEC: float = 10.0
 ## A RETURN-stance unit fires for this long after it was last shot at.
 const RETURN_FIRE_TICKS: int = 10 * TICK_RATE
 ## An idle unit shot at by something it cannot shoot back reacts at most
@@ -120,6 +131,15 @@ class Shot:
 	var to: Vector2i
 	## Blast radius in sub-cells, 0 for a direct hit.
 	var splash: int
+	## False for a shot that missed.
+	var hit: bool = true
+
+
+## Indirect fire in the air: lands on `impact` at tick `land_tick`.
+class Shell:
+	var src: SimUnit
+	var impact: Vector2i
+	var land_tick: int
 
 
 var map: GameMap
@@ -136,6 +156,8 @@ var friendly_damage: Array[float] = [0.0, 0.0]
 var ff_penalty: Array[int] = [0, 0]
 ## Shots fired and units killed in the last tick.
 var shots: Array[Shot] = []
+## Indirect fire on its way, oldest first.
+var shells: Array[Shell] = []
 var deaths: Array[SimUnit] = []
 ## Units that drove off the field (retreated) in the last tick.
 var retreated: Array[SimUnit] = []
@@ -169,6 +191,8 @@ var supply: SupplyNet
 var _by_id: Dictionary[int, SimUnit] = {}
 var _next_id: int = 1
 var _pending: Array[SimCommand] = []
+## Arrow groups halted this tick (_update_arrows).
+var _halted: Dictionary[int, bool] = {}
 var _pathfinder: Pathfinder
 ## Sub-cells per tick for 1 m/s on this map.
 var _subcells_per_tick_per_mps: float = 0.0
@@ -293,6 +317,7 @@ func step() -> void:
 		_update_chase(u)
 		_update_board(u)
 		_update_convoy(u)
+	_update_arrows()
 	for u: SimUnit in units:
 		_move(u)
 	_separate()
@@ -468,11 +493,13 @@ func state_hash() -> int:
 		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns])
 	for e: SupportEffect in effects:
 		parts.append_array(e.hash_parts())
+	for sh: Shell in shells:
+		parts.append_array([sh.src.id, sh.impact, sh.land_tick])
 	for u: SimUnit in units:
 		parts.append_array([u.id, u.side, u.pos, u.path_index, u.path, u.hp, u.org, u.routing, u.hold, u.target_id,
 			u.retreating, u.carrier_id, u.board_id, u.unload_ticks, u.convoy_goal, u.convoy_cells, u.aps_ticks,
 			u.boost_ticks, u.shield, u.work, u.work_ticks, u.works_queue, u.works_kind, u.convoy_route, u.stance,
-			u.attack_move, u.waypoints, u.attacked_tick, u.react_tick])
+			u.attack_move, u.waypoints, u.attacked_tick, u.react_tick, u.arrow_group, u.speed_cap_mps])
 	return hash(parts)
 
 
@@ -584,7 +611,7 @@ func _run_deploy(cmd: SimCommand) -> void:
 		t.convoy_from = near_own_point(cmd.side, cmd.target)
 		t.convoy_goal = convoy_goal_at(cmd.side, cmd.target, cmd.target2)
 	else:
-		var e: SupportEffect = Support.play(self, cmd.side, cmd.card, cmd.target)
+		var e: SupportEffect = Support.play(self, cmd.side, cmd.card, cmd.target, cmd.target2)
 		if e != null:
 			effects.append(e)
 		else:
@@ -874,7 +901,9 @@ func _run(cmd: SimCommand) -> void:
 			if not cmd.queued:
 				for u: SimUnit in own:
 					_drop_target(u)
-			_run_move(own, cmd.target, cmd.queued, cmd.attack_move)
+			_run_move(own, cmd.target, cmd.queued, cmd.attack_move or cmd.arrow)
+			if cmd.arrow:
+				_start_arrow(own)
 		SimCommand.Kind.ATTACK:
 			_run_attack(own, unit(cmd.target_unit))
 		SimCommand.Kind.HOLD:
@@ -1056,9 +1085,10 @@ func _move(u: SimUnit) -> void:
 		_unstick(u)
 		if u.is_moving():
 			_path_to(u, u.destination())
-	if not u.is_moving() or _engaged(u):
+	if not u.is_moving() or _engaged(u) or _group_halted(u):
 		return
-	var base: float = u.type.speed_mps * _subcells_per_tick_per_mps
+	var mps: float = u.type.speed_mps if u.speed_cap_mps <= 0.0 else minf(u.type.speed_mps, u.speed_cap_mps)
+	var base: float = mps * _subcells_per_tick_per_mps
 	if u.routing:
 		base *= ROUT_SPEED
 	elif u.is_suppressed():
@@ -1197,7 +1227,8 @@ func _nudge(u: SimUnit, by: Vector2i) -> void:
 ## the phase, then applies all hits, so the order units are listed in does
 ## not decide who shoots first.
 func _fire() -> void:
-	var hits: Array = []  # [shooter, target, impact]
+	_land_shells()
+	var hits: Array = []  # [shooter, target, impact, hit]
 	for u: SimUnit in units:
 		if u.type.weapon == null:
 			continue
@@ -1215,30 +1246,85 @@ func _fire() -> void:
 		var wait: float = w.burst_interval_sec if u.burst_left > 0 else w.cooldown_sec
 		if u.is_suppressed():
 			wait *= SUPPRESSED_COOLDOWN
-		if u.is_moving() and not _engaged(u):
+		if not _standing(u):
 			wait *= MOVING_COOLDOWN
 		u.cooldown = maxi(1, roundi(wait * TICK_RATE))
-		hits.append([u, t, t.pos])
+		var hit: bool = rng.next_float() < hit_chance(u, t)
+		var impact: Vector2i = t.pos if hit else _miss_point(t.pos)
+		if w.indirect:
+			var sh: Shell = Shell.new()
+			sh.src = u
+			sh.impact = impact
+			var cells: float = Vector2(t.pos - u.pos).length() / SUBCELL
+			sh.land_tick = tick + maxi(1, roundi(cells / SHELL_CELLS_PER_SEC * TICK_RATE))
+			shells.append(sh)
+			continue
+		hits.append([u, t, impact, hit])
 		var s: Shot = Shot.new()
 		s.side = u.side
 		s.from = u.pos
-		s.to = t.pos
-		s.splash = _splash_subcells(u.type.weapon)
+		s.to = impact
+		s.splash = _splash_subcells(w)
+		s.hit = hit
 		shots.append(s)
 	for h: Array in hits:
 		var u: SimUnit = h[0]
 		if u.type.weapon.is_area():
-			var impact: Vector2i = h[2]
-			var r: float = float(_splash_subcells(u.type.weapon))
-			for v: SimUnit in units:
-				if v.type.kind != UnitType.Kind.AIR and v.on_map() and float((v.pos - impact).length_squared()) <= r * r:
-					_hit(u, v)
-			if BRIDGE_BREAKERS.has(u.type.id):
-				damage_bridges_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())
-			if u.type.weapon.indirect:
-				damage_works_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())
-		else:
+			_explode(u, h[2])
+		elif h[3]:
 			_hit(u, h[1])
+
+
+## Chance that a direct shot from `u` hits `t` this tick.
+func hit_chance(u: SimUnit, t: SimUnit) -> float:
+	var p: float = 1.0
+	if t.pos != t.prev_pos:
+		p *= HIT_MOVING_VEHICLE if t.type.vehicle else HIT_MOVING_INFANTRY
+	if not _standing(u):
+		p *= HIT_SHOOTER_MOVING
+	return p
+
+
+## Standing still for firing: not on the move, or halted by an attack-move.
+func _standing(u: SimUnit) -> bool:
+	return not u.is_moving() or _engaged(u) or _group_halted(u)
+
+
+## Where a missed shot at `at` lands: a random point up to MISS_SPREAD_CELLS off.
+func _miss_point(at: Vector2i) -> Vector2i:
+	var ang: float = rng.next_float() * TAU
+	var r: float = (0.5 + 0.5 * rng.next_float()) * MISS_SPREAD_CELLS * SUBCELL
+	return at + Vector2i((Vector2.from_angle(ang) * r).round())
+
+
+## Shells due this tick land; a drawn shot marks each blast.
+func _land_shells() -> void:
+	var flying: Array[Shell] = []
+	for sh: Shell in shells:
+		if sh.land_tick > tick:
+			flying.append(sh)
+			continue
+		_explode(sh.src, sh.impact)
+		var s: Shot = Shot.new()
+		s.side = sh.src.side
+		s.from = sh.src.pos
+		s.to = sh.impact
+		s.splash = _splash_subcells(sh.src.type.weapon)
+		shots.append(s)
+	shells = flying
+
+
+## An area weapon of `u` going off at `impact`: every ground unit in the blast,
+## and bridges and field works for the heavy guns.
+func _explode(u: SimUnit, impact: Vector2i) -> void:
+	var r: float = float(_splash_subcells(u.type.weapon))
+	for v: SimUnit in units:
+		if v.type.kind != UnitType.Kind.AIR and v.on_map() and float((v.pos - impact).length_squared()) <= r * r:
+			_hit(u, v)
+	if BRIDGE_BREAKERS.has(u.type.id):
+		damage_bridges_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())
+	if u.type.weapon.indirect:
+		damage_works_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())
 
 
 ## The unit `u` shoots at this tick, or null. Forced targets are kept until
@@ -1793,6 +1879,8 @@ func _update_waypoints(u: SimUnit) -> void:
 		return
 	if u.waypoints.is_empty():
 		u.attack_move = false
+		u.arrow_group = 0
+		u.speed_cap_mps = 0.0
 		return
 	var w: Vector3i = u.waypoints.pop_front()
 	u.attack_move = w.z == 1
@@ -1845,3 +1933,32 @@ func _worth_engaging(u: SimUnit, a: SimUnit) -> bool:
 		return false
 	var d: float = Vector2(a.pos - u.pos).length() / SUBCELL
 	return d <= range_cells(u, a) + REACT_ADVANCE_CELLS
+
+
+# --- Attack arrows -----------------------------------------------------------
+
+## An attack arrow: the group attack-moves together at its slowest member's
+## pace and halts as a whole while any member stops to fight.
+func _start_arrow(group: Array[SimUnit]) -> void:
+	if group.is_empty():
+		return
+	var slowest: float = INF
+	var key: int = group[0].id
+	for u: SimUnit in group:
+		slowest = minf(slowest, u.type.speed_mps)
+		key = mini(key, u.id)
+	for u: SimUnit in group:
+		u.arrow_group = key
+		u.speed_cap_mps = slowest
+
+
+## Arrow groups that have a member fighting this tick.
+func _update_arrows() -> void:
+	_halted.clear()
+	for u: SimUnit in units:
+		if u.arrow_group != 0 and _engaged(u):
+			_halted[u.arrow_group] = true
+
+
+func _group_halted(u: SimUnit) -> bool:
+	return u.arrow_group != 0 and _halted.has(u.arrow_group)

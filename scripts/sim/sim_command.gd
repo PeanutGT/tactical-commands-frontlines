@@ -30,6 +30,8 @@ var works: int = 0
 var queued: bool = false
 var attack_move: bool = false
 var stance: int = 0
+## MOVE as an attack arrow: attack-move together at the slowest pace.
+var arrow: bool = false
 ## Tick the command runs on; set by Simulation.issue.
 var tick: int = -1
 
@@ -47,6 +49,12 @@ static func move(p_side: int, ids: PackedInt32Array, cell: Vector2i, p_queued: b
 	c.target = cell
 	c.queued = p_queued
 	c.attack_move = p_attack
+	return c
+
+
+static func arrow_move(p_side: int, ids: PackedInt32Array, cell: Vector2i) -> SimCommand:
+	var c: SimCommand = move(p_side, ids, cell, false, true)
+	c.arrow = true
 	return c
 
 
