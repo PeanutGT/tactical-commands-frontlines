@@ -9,6 +9,8 @@ signal resume_requested
 signal rematch_requested
 signal menu_requested
 signal quit_requested
+## Any of its buttons, for the click sound.
+signal button_pressed
 
 const WIDTH: float = 560.0
 const STAT_ROWS: Array = [
@@ -122,7 +124,9 @@ func _button(parent: Control, text: String, sig: Signal) -> Button:
 	var b: Button = Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(120, 40)
-	b.pressed.connect(func() -> void: sig.emit())
+	b.pressed.connect(func() -> void:
+		button_pressed.emit()
+		sig.emit())
 	parent.add_child(b)
 	return b
 

@@ -26,6 +26,7 @@ var view: View3D
 var map: GameMap
 ## Barbed wire on the ground (trenches are part of the terrain mesh).
 var works: Works3D
+var hq: Hq3D
 ## Supply range overlay on the ground (L), for `supply_side`.
 var supply_shown: bool = false
 var supply_side: int = GameMap.Side.PLAYER
@@ -51,6 +52,11 @@ func setup_map(p_map: GameMap, style: StylePack) -> void:
 		works.name = "Works"
 		add_child(works)
 	works.setup(map, terrain.field)
+	if hq == null:
+		hq = Hq3D.new()
+		hq.name = "Hq"
+		add_child(hq)
+	hq.setup(map, terrain.field, style)
 	view = View3D.new(camera, terrain.field, style.cell_px)
 	camera.setup(Vector2(map.width, map.height), ViewMath3D.LEVEL_H, style.cell_px)
 	_decals.world_2d = get_viewport().world_2d
@@ -64,6 +70,7 @@ func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StyleP
 	_sim = sim
 	_supply_revision = -1
 	units.setup(sim, layer, style, terrain.field)
+	hq.start_match(sim)
 	overlay.setup(sim, layer, units, view, style, selection)
 	terrain.set_fog(fog.texture)
 

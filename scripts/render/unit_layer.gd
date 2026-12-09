@@ -89,6 +89,8 @@ var view_side: int = GameMap.Side.PLAYER
 ## Fraction of the way from the last tick to the next one, 0..1.
 var alpha: float = 0.0
 var selected: Dictionary[int, bool] = {}
+## Control group of a unit id (-1 none); set by main from SelectionController.
+var group_of: Callable = func(_id: int) -> int: return -1
 
 var _style: StylePack
 ## Last drawn heading per unit id, so a stopped vehicle keeps its facing.
@@ -108,6 +110,8 @@ var _delta: float = 0.0
 ## drawn [transforms, UnitArt, box] so lost ones can be left as wrecks.
 var _aim: Dictionary[int, float] = {}
 var _recoil: Dictionary[int, float] = {}
+## Unit id -> process frame it last fired in (the 3D view flashes on it).
+var fired_frame: Dictionary[int, int] = {}
 var _travel: Dictionary[int, float] = {}
 var _last_pos: Dictionary[int, Vector2] = {}
 var _figs: Dictionary[int, Array] = {}
@@ -144,6 +148,7 @@ func capture_tick() -> void:
 	for shot: Simulation.Shot in sim.shots:
 		if shot.from != shot.to and shooter_at.has(shot.from):
 			_recoil[shooter_at[shot.from]] = RECOIL_SEC
+			fired_frame[shooter_at[shot.from]] = Engine.get_process_frames()
 		if shot.side != view_side and not _in_view(shot.from) and not _in_view(shot.to):
 			continue
 		var life: float = BLAST_SEC if shot.splash > 0 else TRACER_SEC
@@ -184,6 +189,7 @@ func spark_effects() -> Array:
 
 
 func _forget(id: int) -> void:
+	fired_frame.erase(id)
 	_heading.erase(id)
 	_aim.erase(id)
 	_recoil.erase(id)
@@ -296,6 +302,9 @@ func _draw() -> void:
 			draw_arc(p, pick_radius(u) + 3.0, 0.0, TAU, 24, _style.selection, 1.5, true)
 		if selected.has(u.id) or u.hp < u.type.max_hp or u.org < u.type.max_org:
 			_draw_bars(u, p, s)
+		var group: int = group_of.call(u.id)
+		if group >= 0:
+			draw_group_tag(self, p + Vector2(0.5, 0.42) * s, group, maxf(s * 0.32, 9.0), _style.selection)
 	for sp: Array in _sparks:
 		if sp[1] <= SPARK_SEC:
 			_draw_spark(sp)
@@ -363,6 +372,19 @@ func _draw_vehicles(t: UnitType, n: int, fill: Color, s: float) -> void:
 
 
 ## Size in cells of one of `t`'s vehicles, length × width.
+## Control-group number in a small dark tag with its top left at `at`
+## (both views use it so the number reads the same).
+static func draw_group_tag(c: CanvasItem, at: Vector2, group: int, size: float, col: Color) -> void:
+	var font: Font = UiTheme.stencil(700)
+	var fs: int = maxi(roundi(size), 8)
+	var text: String = str(group + 1)
+	var w: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var box: Rect2 = Rect2(at, Vector2(w + fs * 0.5, fs * 1.1))
+	c.draw_rect(box, Color(0.06, 0.07, 0.08, 0.8))
+	c.draw_rect(box, col, false, 1.0)
+	c.draw_string(font, at + Vector2(fs * 0.25, fs * 0.9), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
 static func vehicle_figure(t: UnitType) -> Vector2:
 	return FIGURE_VEHICLE if t.armor >= HEAVY_ARMOR else FIGURE_VEHICLE * LIGHT_VEHICLE_SCALE
 

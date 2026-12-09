@@ -22,6 +22,8 @@ extends Node2D
 signal selection_changed(count: int)
 ## A short note for the player about an order (some units cannot hurt the target).
 signal order_note(text: String)
+## An order went out from a mouse click (for the acknowledgement sound).
+signal ordered
 ## Ask the camera to centre on a world point (double-tapped control group).
 signal focus_requested(world: Vector2)
 
@@ -68,6 +70,24 @@ var _attack_armed: bool = false
 ## The left press under way was a double-click.
 var _double: bool = false
 var _marker_attack: bool = false
+
+
+## Pointer for the mouse at `screen`: what a click there would do.
+func cursor_mode(screen: Vector2) -> int:
+	if _sim == null:
+		return Cursors.Mode.NORMAL
+	if _build_kind != Works.Type.NONE:
+		return Cursors.Mode.BUILD
+	if _attack_armed:
+		return Cursors.Mode.ATTACK_MOVE
+	var world: Vector2 = _to_world(screen)
+	var has_sel: bool = not _layer.selected.is_empty()
+	if has_sel and _unit_at(world, 1 - side) != null:
+		return Cursors.Mode.ATTACK
+	var own: SimUnit = _unit_at(world, side)
+	if own != null and _selectable(own):
+		return Cursors.Mode.SELECT
+	return Cursors.Mode.MOVE if has_sel else Cursors.Mode.NORMAL
 
 
 ## In an order mode that Esc calls off (placing works, attack-move armed).
@@ -463,6 +483,8 @@ func _selectable(u: SimUnit) -> bool:
 
 
 func _order_attack(t: SimUnit) -> void:
+	if not _layer.selected.is_empty():
+		ordered.emit()
 	var ids: PackedInt32Array = selected_ids()
 	if ids.is_empty():
 		return
@@ -489,6 +511,8 @@ func _order_attack(t: SimUnit) -> void:
 
 ## Attack arrow: the selection attack-moves to `world` together.
 func _order_arrow(world: Vector2) -> void:
+	if not _layer.selected.is_empty():
+		ordered.emit()
 	var ids: PackedInt32Array = selected_ids()
 	var cell: Vector2i = Vector2i((world / float(_style.cell_px)).floor())
 	if ids.is_empty() or not _sim.map.in_bounds(cell):
@@ -504,6 +528,8 @@ func _order_arrow(world: Vector2) -> void:
 
 ## Selected infantry boards `t`; anything else selected moves next to it.
 func _order_board(t: SimUnit) -> void:
+	if not _layer.selected.is_empty():
+		ordered.emit()
 	var riders: PackedInt32Array = PackedInt32Array()
 	var others: PackedInt32Array = PackedInt32Array()
 	for id: int in selected_ids():
@@ -526,6 +552,8 @@ func _order_board(t: SimUnit) -> void:
 ## `queued` (Shift) runs the move after the current ones; `attack` makes it
 ## an attack-move.
 func _order_move(world: Vector2, queued: bool = false, attack: bool = false) -> void:
+	if not _layer.selected.is_empty():
+		ordered.emit()
 	var ids: PackedInt32Array = selected_ids()
 	var cell: Vector2i = Vector2i((world / float(_style.cell_px)).floor())
 	if ids.is_empty() or not _sim.map.in_bounds(cell):

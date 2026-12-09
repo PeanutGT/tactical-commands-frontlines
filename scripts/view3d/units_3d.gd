@@ -21,6 +21,12 @@ const STRIDE: int = 16
 
 ## Wrecks of pictured figures: [Transform2D (cells), UnitArt, box, age].
 var hulks: Array = []
+## Guns firing this frame: [PackedVector2Array muzzles (cells), angle,
+## infantry]; Overlay3D draws the flashes.
+var flashes: Array = []
+## Tread marks left on the ground: [centre (cells), angle, half gauge
+## (cells), age]; TrackMarks draws them into the decal texture.
+var trails: Array = []
 
 var _layer: UnitLayer
 var _sim: Simulation
@@ -35,6 +41,13 @@ var _aim: Dictionary[int, float] = {}
 ## Unit id -> [Array[Transform2D], UnitArt, box] last drawn.
 var _figs: Dictionary[int, Array] = {}
 var _time: float = 0.0
+## Unit id -> where (cells) it left its last tread marks.
+var _trail_at: Dictionary[int, Vector2] = {}
+
+## Distance between tread marks, how long they last, and most kept.
+const TRAIL_STEP: float = 0.3
+const TRAIL_SEC: float = 14.0
+const TRAIL_MAX: int = 2500
 
 
 func setup(sim: Simulation, layer: UnitLayer, style: StylePack, field: HeightField) -> void:
@@ -66,6 +79,11 @@ func _process(delta: float) -> void:
 	_time += delta
 	for h: Array in hulks:
 		h[3] += delta
+	flashes.clear()
+	for t: Array in trails:
+		t[3] += delta
+	if not trails.is_empty() and float(trails[0][3]) > TRAIL_SEC:
+		trails = trails.filter(func(t: Array) -> bool: return float(t[3]) < TRAIL_SEC)
 	hulks = hulks.filter(func(h: Array) -> bool: return h[3] < (UnitLayer.BODY_SEC if (h[1] as UnitArt).infantry else UnitLayer.HULK_SEC))
 	for b: Array in _batches.values():
 		b[2] = 0
@@ -135,6 +153,28 @@ func _add_unit(u: SimUnit, delta: float) -> void:
 		_push(art.body, PRIORITY_HULL, xf, box, LIFT_HULL, tint)
 		if art.turret != null:
 			_push(art.turret, PRIORITY_TURRET, xf * turret_xf, box, LIFT_TURRET, tint)
+	# Shown while the kick is fresh, and for at least the frame the gun fired
+	# in (a slow frame can eat the whole flash time).
+	var fired: bool = _layer.fired_frame.get(u.id, -1) == Engine.get_process_frames()
+	if fired or recoil > UnitLayer.RECOIL_SEC - UnitLayer.FLASH_SEC:
+		var m: Vector2 = (art.muzzle - Vector2(32, 32)) * k
+		var rel: float = aim - heading
+		var pts: PackedVector2Array = PackedVector2Array()
+		for xf: Transform2D in xforms:
+			pts.append(xf * (piv + (m - piv + kick).rotated(rel)) if art.turret != null else xf * (m + kick))
+		flashes.append([pts, aim if art.turret != null or art.infantry else heading, art.infantry])
+	if moving and not art.tracks.is_empty():
+		if not _trail_at.has(u.id):
+			_trail_at[u.id] = p
+		var last: Vector2 = _trail_at.get(u.id, p)
+		if last.distance_to(p) >= TRAIL_STEP:
+			_trail_at[u.id] = p
+			var t: Rect2 = art.tracks[0]
+			var gauge: float = absf(t.get_center().x - 32.0) * k
+			for xf: Transform2D in xforms:
+				trails.append([xf.origin, heading, gauge, 0.0])
+			if trails.size() > TRAIL_MAX:
+				trails = trails.slice(trails.size() - TRAIL_MAX)
 
 
 ## Turns the turret (or soldiers) towards the target at UnitLayer.TURRET_TURN.
@@ -164,6 +204,7 @@ func _leave_wrecks(rec: Array, from: int) -> void:
 
 
 func _forget(id: int) -> void:
+	_trail_at.erase(id)
 	_heading.erase(id)
 	_aim.erase(id)
 	_figs.erase(id)

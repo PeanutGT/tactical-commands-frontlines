@@ -56,7 +56,7 @@ U 下車　B 工兵炸橋／修橋（橋外：剪鐵絲網）
 工兵　T 戰壕／Y 鐵絲網：左鍵拖線；N 機槍巢／O 觀測所：點一格
 鏡頭　滾輪縮放；中鍵或空白鍵＋左鍵拖曳；WASD／方向鍵／邊緣捲動
 G 格線　F 全圖　L 補給範圍　F9 2D／3D　F10 收起說明
-P 暫停　－／＋ 遊戲速度（0.5～3 倍）　Esc 選單"
+P 暫停　－／＋ 遊戲速度（0.5～3 倍）　Esc 選單　J 跳到受攻擊處"
 
 [node name="Hint" type="Label" parent="."]
 unique_name_in_owner = true

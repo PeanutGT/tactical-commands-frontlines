@@ -87,6 +87,28 @@ static var _rematch: bool = false
 var _menu: MatchMenu
 ## Top-centre tag: 暫停 or the game speed when it is not 1×.
 var _speed_tag: Label
+var sfx: Sfx
+var _works_2d: WorksLayer
+var _supply_2d: SupplyLayer
+var _track_marks: TrackMarks
+## The supply range overlay is on (L), in whichever view shows.
+var supply_shown: bool = false
+## Last under-attack alert: where (cell) and when (ms); J jumps there.
+var _alert_cell: Vector2 = Vector2(-1, -1)
+var _alert_ms: int = -100000
+## Shells already heard being fired, and the point owners last tick.
+var _heard_shells: Dictionary = {}
+var _point_owner: Array[int] = []
+var _cards_played: int = 0
+## Last card-drop check for the pointer: [slot, cell, tick / 10] and result.
+var _drag_check: Array = []
+var _drag_ok: bool = false
+
+## Gap between under-attack alerts, and how far from the last one a new one
+## must be to sound sooner.
+const ALERT_GAP_MS: int = 8000
+const ALERT_NEW_PLACE_CELLS: float = 20.0
+const ALERT_KEY: Key = KEY_J
 
 
 func _ready() -> void:
@@ -112,6 +134,7 @@ func _ready() -> void:
 		push_warning("%s: %d unrecognised colours, first at %s rgb %s" % [map.config.id, map.unknown_colors.size(), first.pos, first.rgb])
 
 	_terrain.build(map, style)
+	_build_feedback_layers()
 	_markers.setup(map, style)
 	_grid.setup(map, style)
 	_grid.visible = false
@@ -133,6 +156,25 @@ func _ready() -> void:
 		start_match(DeckStore.load_deck(map.config.deck_size), MapCatalog.saved_difficulty())
 
 
+## Sound, the 2D works and supply layers and the 3D tread marks.
+func _build_feedback_layers() -> void:
+	sfx = Sfx.new()
+	sfx.name = "Sfx"
+	add_child(sfx)
+	_works_2d = WorksLayer.new()
+	_works_2d.name = "Works2D"
+	_terrain.add_sibling(_works_2d)
+	_works_2d.setup(map, style)
+	_supply_2d = SupplyLayer.new()
+	_supply_2d.name = "Supply2D"
+	_works_2d.add_sibling(_supply_2d)
+	_supply_2d.visible = false
+	_track_marks = TrackMarks.new()
+	_track_marks.name = "TrackMarks"
+	_track_marks.visibility_layer = Battle3D.DECAL_LAYER
+	_terrain.add_sibling(_track_marks)
+
+
 func _build_menu() -> void:
 	_menu = MatchMenu.new()
 	_menu.name = "MatchMenu"
@@ -141,6 +183,7 @@ func _build_menu() -> void:
 	_menu.rematch_requested.connect(rematch)
 	_menu.menu_requested.connect(back_to_menu)
 	_menu.quit_requested.connect(func() -> void: get_tree().quit())
+	_menu.button_pressed.connect(func() -> void: sfx.play(&"click"))
 	_speed_tag = Label.new()
 	_speed_tag.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_speed_tag.position = Vector2(-60, 80)
@@ -223,6 +266,11 @@ func start_match(deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> vo
 	_hud.setup_match(sim, _units, view, style)
 	_hud.minimap.focus_requested.connect(view.center_on)
 	_path_decals.setup(_units, style)
+	_units.group_of = _selection.group_of
+	_supply_2d.setup(sim, style)
+	_track_marks.setup(_battle3d.units, style)
+	_selection.ordered.connect(func() -> void: sfx.play(&"order"))
+	_point_owner = sim.points.owner.duplicate()
 	_battle3d.start_match(sim, _units, _fog, style, _selection)
 	_hand.drag_changed.connect(_deploy.set_card)
 	_hand.card_dropped.connect(_on_card_dropped)
@@ -243,6 +291,7 @@ func _process(delta: float) -> void:
 			ticks += 1
 		if ticks > 0:
 			_selection.prune_dead()
+			_tick_feedback()
 			var held: Array[int] = [sim.points_held(GameMap.Side.PLAYER), sim.points_held(GameMap.Side.ENEMY)]
 			_hud.set_score(sim.score, held, sim.ff_penalty[GameMap.Side.PLAYER])
 			_hud.set_match(sim.time_left_sec(), [sim.hq_hp(0), sim.hq_hp(1)] as Array[float])
@@ -253,6 +302,7 @@ func _process(delta: float) -> void:
 				if not is_3d:
 					_rebuild_terrain_2d()
 				_battle3d.refresh_ground()
+				_works_2d.refresh()
 			if sim.winner != Simulation.NO_WINNER:
 				_show_result()
 		if ticks == MAX_TICKS_PER_FRAME:
@@ -263,6 +313,7 @@ func _process(delta: float) -> void:
 	if not map.in_bounds(cell):
 		cell = Vector2i(-1, -1)
 	_deploy.set_cursor(cell)
+	_update_cursor()
 	if cell != _cursor:
 		_cursor = cell
 		cursor_cell_changed.emit(cell)
@@ -288,8 +339,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			view.fit()
 		SUPPLY_KEY:
 			if sim != null:
-				_battle3d.set_supply_overlay(not _battle3d.supply_shown)
-				_hand.flash("補給範圍：%s（藍＝補給內，紅＝補給外：組織度不恢復、火力 -20%%）" % ("顯示" if _battle3d.supply_shown else "隱藏"))
+				supply_shown = not supply_shown
+				_show_supply()
+				_hand.flash("補給範圍：%s（藍＝補給內，紅＝補給外：組織度不恢復、火力 -20%%）" % ("顯示" if supply_shown else "隱藏"))
+		ALERT_KEY:
+			if _alert_cell.x >= 0.0:
+				view.center_on(_alert_cell * float(style.cell_px))
 		TOGGLE_VIEW_KEY:
 			set_view_3d(not is_3d)
 
@@ -311,6 +366,95 @@ func _on_escape() -> void:
 	get_viewport().set_input_as_handled()
 
 
+func _show_supply() -> void:
+	_battle3d.set_supply_overlay(supply_shown and is_3d)
+	_supply_2d.visible = supply_shown and not is_3d
+
+
+## Sounds and alerts for what happened in the ticks just run.
+func _tick_feedback() -> void:
+	var me: int = GameMap.Side.PLAYER
+	for sh: Simulation.Shot in sim.shots:
+		if sh.from == sh.to:
+			if _on_screen(sh.to):
+				sfx.play(&"blast")
+			continue
+		if sh.splash > 0 and _on_screen(sh.to):
+			sfx.play(&"blast")
+		elif _on_screen(sh.from) or _on_screen(sh.to):
+			sfx.play(&"shot_big" if sh.big else &"shot_small")
+	var flying: Dictionary = {}
+	for sh: Simulation.Shell in sim.shells:
+		flying[sh] = true
+		if not _heard_shells.has(sh) and sh.src != null and _on_screen(sh.src.pos):
+			sfx.play(&"shot_big")
+	_heard_shells = flying
+	for u: SimUnit in sim.deaths:
+		if u.type.vehicle and _on_screen(u.pos) and (u.side == me or sim.vision.cell_visible(me, u.cell())):
+			sfx.play(&"vehicle_lost")
+	if sim.stats[me].cards_played > _cards_played:
+		sfx.play(&"deploy")
+	_cards_played = sim.stats[me].cards_played
+	for i: int in sim.points.owner.size():
+		var own: int = sim.points.owner[i]
+		if i < _point_owner.size() and own != _point_owner[i]:
+			sfx.play(&"capture" if own == me else (&"lost_point" if _point_owner[i] == me else &"capture"))
+	_point_owner = sim.points.owner.duplicate()
+	_check_under_attack()
+
+
+## A player unit (or the HQ) hit this tick out of sight: say so, ping the
+## minimap and remember the place for J.
+func _check_under_attack() -> void:
+	var now: int = Time.get_ticks_msec()
+	for u: SimUnit in sim.units:
+		if u.side != GameMap.Side.PLAYER or u.attacked_tick != sim.tick:
+			continue
+		if _on_screen(u.pos):
+			continue
+		var cell: Vector2 = Vector2(u.pos) / float(Simulation.SUBCELL)
+		var far: bool = _alert_cell.x < 0.0 or cell.distance_to(_alert_cell) > ALERT_NEW_PLACE_CELLS
+		if now - _alert_ms < ALERT_GAP_MS and not far:
+			continue
+		if now - _alert_ms < 1500:
+			continue
+		_alert_ms = now
+		_alert_cell = cell
+		_hud.minimap.ping(cell)
+		sfx.play(&"alert")
+		_hand.flash(("總部遭受攻擊！" if u.type.structure else "我方%s遭受攻擊！" % u.type.display_name) + "（J 前往）")
+		return
+
+
+## Whether sub-cell position `pos` is inside the screen (with a margin).
+func _on_screen(pos: Vector2i) -> bool:
+	var at: Vector2 = view.world_to_screen(Vector2(pos) / float(Simulation.SUBCELL) * float(style.cell_px))
+	return get_viewport().get_visible_rect().grow(-8.0).has_point(at)
+
+
+## Pointer for what a click would do at the mouse.
+func _update_cursor() -> void:
+	var mode: int = Cursors.Mode.NORMAL
+	var mouse: Vector2 = get_viewport().get_mouse_position()
+	var over_ui: Control = get_viewport().gui_get_hovered_control()
+	if sim == null or _menu.visible or sim.winner != Simulation.NO_WINNER:
+		mode = Cursors.Mode.NORMAL
+	elif _hand.dragging_slot >= 0:
+		var c: Vector2i = _screen_cell(mouse)
+		var key: Array = [_hand.dragging_slot, c, sim.tick / 10]
+		if key != _drag_check:
+			_drag_check = key
+			_drag_ok = sim.can_deploy(GameMap.Side.PLAYER, _hand.dragging_slot, _hand.drag_card(), c) == Simulation.Deploy.OK
+		mode = Cursors.Mode.CARD if _drag_ok else Cursors.Mode.CARD_BAD
+	elif over_ui != null:
+		mode = Cursors.Mode.NORMAL
+	elif not _convoy.is_empty():
+		mode = Cursors.Mode.TARGET
+	else:
+		mode = _selection.cursor_mode(mouse)
+	Cursors.apply(mode)
+
+
 func _rebuild_terrain_2d() -> void:
 	_terrain_2d_stale = false
 	_terrain.build(sim.map, style)
@@ -321,6 +465,7 @@ func _show_result() -> void:
 	var col: Color = UiTheme.side_color(sim.winner) if sim.winner != Simulation.DRAW else UiTheme.UNKNOWN
 	paused = false
 	_update_speed_tag()
+	sfx.play(&"victory" if sim.winner == GameMap.Side.PLAYER else &"defeat")
 	_menu.show_result(r, "%s｜積分 %d：%d" % [END_TEXT[sim.end_reason], sim.score[0], sim.score[1]], col, sim.stats)
 
 
@@ -334,8 +479,11 @@ func set_view_3d(on: bool) -> void:
 	is_3d = on
 	view.current = _battle3d.view if on else _view_2d
 	_battle3d.set_active(on)
-	for n: CanvasItem in [_terrain, _units, _fog] as Array[CanvasItem]:
+	for n: CanvasItem in [_terrain, _units, _fog, _works_2d] as Array[CanvasItem]:
 		n.visible = not on
+	_track_marks.active = on
+	if sim != null:
+		_show_supply()
 	_grid.visible = _grid.visible and not on
 	if not on and _terrain_2d_stale:
 		_rebuild_terrain_2d()

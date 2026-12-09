@@ -30,6 +30,18 @@ var _map_revision: int = -1
 var _terrain_copy: PackedByteArray = PackedByteArray()
 var _elevation_copy: PackedByteArray = PackedByteArray()
 var _dragging: bool = false
+## Alert pings: [cell (Vector2), age (s)].
+var _pings: Array = []
+
+const PING_SEC: float = 2.4
+const PING_RINGS: int = 3
+const PING_PX: float = 16.0
+const PING: Color = Color("ff5a4a")
+
+
+## Flashes expanding rings at `cell` (under-attack alerts).
+func ping(cell: Vector2) -> void:
+	_pings.append([cell, 0.0])
 
 
 func setup(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack) -> void:
@@ -42,9 +54,12 @@ func setup(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack)
 	visible = true
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _sim == null:
 		return
+	for p: Array in _pings:
+		p[1] += delta
+	_pings = _pings.filter(func(p: Array) -> bool: return float(p[1]) < PING_SEC)
 	if _sim.map_revision != _map_revision:
 		_map_revision = _sim.map_revision
 		if _sim.map.terrain != _terrain_copy or _sim.map.elevation != _elevation_copy:
@@ -113,6 +128,12 @@ func _draw() -> void:
 		var c: Vector2 = _view.screen_to_world(corner) / float(_style.cell_px)
 		frame.append((area.position + c * k).clamp(area.position, area.end))
 	draw_polyline(frame, FRAME, 1.0)
+	for p: Array in _pings:
+		var at: Vector2 = area.position + (p[0] as Vector2) * k
+		for r: int in PING_RINGS:
+			var f: float = fposmod(float(p[1]) * 1.6 - r * 0.33, 1.0)
+			draw_arc(at, 2.0 + f * PING_PX, 0.0, TAU, 24, Color(PING, (1.0 - f) * (1.0 - float(p[1]) / PING_SEC)), 2.0, true)
+		draw_circle(at, 2.5, PING)
 
 
 ## Square map area inside the panel's border.

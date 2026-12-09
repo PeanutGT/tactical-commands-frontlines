@@ -50,7 +50,6 @@ func _draw() -> void:
 		var t: SimUnit = _sim.unit(u.target_id)
 		if t != null and _layer.shows(t):
 			draw_line(_at(u), _at(t), Color(_style.unit_colors[GameMap.Side.ENEMY], 0.6), 1.0)
-	var font: Font = get_theme_default_font()
 	for u: SimUnit in _sim.units:
 		if not _layer.shows(u) or u.type.structure:
 			continue
@@ -75,8 +74,24 @@ func _draw() -> void:
 			_draw_bars(u, p, s)
 		var group: int = _selection.group_of(u.id) if _selection != null else -1
 		if group >= 0:
-			draw_string(font, p + Vector2(s * 0.55, s * 0.55), str(group + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, GROUP_FONT_SIZE, _style.selection)
+			UnitLayer.draw_group_tag(self, p + Vector2(0.5, 0.42) * s, group, maxf(s * 0.32, GROUP_FONT_SIZE), _style.selection)
 	_draw_shots(ppc)
+	_draw_flashes(s)
+
+
+## Muzzle flashes of the guns Units3D saw fire this frame.
+func _draw_flashes(s: float) -> void:
+	for f: Array in _units.flashes:
+		var infantry: bool = f[2]
+		var r: float = (0.04 if infantry else 0.08) * s
+		var tip: float = float(f[1])
+		for q: Vector2 in f[0]:
+			var at: Vector2 = _view.world_to_screen(q * float(_style.cell_px))
+			var ahead: Vector2 = _view.world_to_screen((q + Vector2.from_angle(tip) * 0.3) * float(_style.cell_px))
+			var dir: Vector2 = (ahead - at).normalized()
+			var side: Vector2 = dir.orthogonal()
+			draw_colored_polygon(PackedVector2Array([at + side * r * 0.6, at + dir * r * 2.4, at - side * r * 0.6]), Color(UnitLayer.FLASH, 0.9))
+			draw_circle(at, r, UnitLayer.FLASH)
 
 
 func _at(u: SimUnit) -> Vector2:

@@ -133,6 +133,8 @@ class Shot:
 	var splash: int
 	## False for a shot that missed.
 	var hit: bool = true
+	## Fired by a vehicle's gun (the view picks a louder sound); view only.
+	var big: bool = false
 
 
 ## Indirect fire in the air: lands on `impact` at tick `land_tick`.
@@ -1276,6 +1278,7 @@ func _fire() -> void:
 		s.to = impact
 		s.splash = _splash_subcells(w)
 		s.hit = hit
+		s.big = u.type.vehicle
 		shots.append(s)
 	for h: Array in hits:
 		var u: SimUnit = h[0]
