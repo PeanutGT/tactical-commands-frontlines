@@ -12,6 +12,8 @@ var height: int = 0
 var terrain: PackedByteArray = PackedByteArray()
 ## Height level 0..3 per cell, row-major.
 var elevation: PackedByteArray = PackedByteArray()
+## 1 on ramp cells (maps with explicit ramps only), else 0; row-major.
+var ramp: PackedByteArray = PackedByteArray()
 ## Works.Type per cell, row-major (all NONE when the map has no works.png).
 var works: PackedByteArray = PackedByteArray()
 ## Durability left of the works on each cell, row-major; 0 where there are none.
@@ -52,8 +54,12 @@ static func build(p_config: MapConfig, terrain_rgba: PackedByteArray, p_width: i
 	m.unknown_colors = grid.unknown_colors
 	if height_rgba.is_empty():
 		m.elevation.resize(p_width * p_height)
+		m.ramp.resize(p_width * p_height)
+	elif p_config.explicit_ramps:
+		MapParser.parse_height_with_ramps(height_rgba, p_width, p_height, m.elevation, m.ramp)
 	else:
 		m.elevation = MapParser.parse_height(height_rgba, p_width, p_height)
+		m.ramp.resize(p_width * p_height)
 	if works_rgba.is_empty():
 		m.works.resize(p_width * p_height)
 	else:
@@ -91,6 +97,24 @@ func terrain_at(cell: Vector2i) -> int:
 
 func elevation_at(cell: Vector2i) -> int:
 	return elevation[index_of(cell)]
+
+
+func is_ramp(cell: Vector2i) -> bool:
+	return ramp[index_of(cell)] == 1
+
+
+## Whether the step between neighbouring cells `a` and `b` is a cliff
+## (section 4.2): two levels or more always; one level too on a map with
+## explicit ramps, unless either cell is a ramp.
+func cliff_between(a: Vector2i, b: Vector2i) -> bool:
+	var ia: int = index_of(a)
+	var ib: int = index_of(b)
+	var d: int = absi(elevation[ia] - elevation[ib])
+	if d >= Movement.CLIFF_STEP:
+		return true
+	if d == 0 or not config.explicit_ramps:
+		return false
+	return ramp[ia] == 0 and ramp[ib] == 0
 
 
 func works_at(cell: Vector2i) -> int:

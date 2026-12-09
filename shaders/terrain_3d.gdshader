@@ -39,6 +39,12 @@ uniform float supply_overlay : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 supplied_tint : source_color = vec4(0.25, 0.55, 1.0, 1.0);
 uniform vec4 cut_off_tint : source_color = vec4(0.95, 0.25, 0.15, 1.0);
 // Colour of cliff faces, building walls and bridge sides.
+// Ground brightness at level 0 and at level 3 (in between follows the
+// surface height, so ramps shade smoothly): high ground reads lighter.
+uniform float low_shade = 0.84;
+uniform float high_shade = 1.2;
+// World height of one elevation level (ViewMath3D.LEVEL_H).
+uniform float level_h = 1.0;
 uniform vec4 cliff_color : source_color = vec4(0.42, 0.37, 0.30, 1.0);
 uniform vec4 wall_color : source_color = vec4(0.55, 0.53, 0.50, 1.0);
 uniform vec4 deck_side_color : source_color = vec4(0.30, 0.24, 0.18, 1.0);
@@ -163,7 +169,7 @@ void fragment() {
 	vec2 p = world_pos.xz;
 	vec3 col;
 	if (kind == 0) {
-		col = blended_ground(UV);
+		col = blended_ground(UV) * mix(low_shade, high_shade, clamp(world_pos.y / (3.0 * level_h), 0.0, 1.0));
 	} else if (kind == 2) {
 		// Roofs as the 2D ground paints them: cells pair into buildings with
 		// alleys between; the alley shows as a dark gap on the block's top.

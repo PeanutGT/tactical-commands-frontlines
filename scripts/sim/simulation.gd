@@ -16,9 +16,12 @@ const HOLD_DAMAGE_TAKEN: float = 0.6
 const HOLD_RANGE: float = 1.1
 ## Held in forest or next to a building: a further −20% damage taken.
 const COVER_DAMAGE_TAKEN: float = 0.8
-const HIGH_GROUND_DAMAGE: float = 1.15
-const LOW_GROUND_DAMAGE: float = 0.85
-## Shooting downhill adds one standard cell (20 m) of range.
+## High ground (Peanut 2026-12-09, 3A): shooting down adds this much damage
+## and one standard cell (20 m) of range per level of difference, counting at
+## most HIGH_GROUND_MAX_LEVELS; shooting up deals LOW_GROUND_DAMAGE.
+const HIGH_GROUND_DAMAGE_PER_LEVEL: float = 0.2
+const HIGH_GROUND_MAX_LEVELS: int = 2
+const LOW_GROUND_DAMAGE: float = 0.8
 const HIGH_GROUND_RANGE_M: float = MapScale.STANDARD_METERS_PER_CELL
 ## Section 11: −5 score per 100 friendly damage, −weight × 5 per friendly kill.
 const FF_SCORE_PER_100: int = 5
@@ -361,7 +364,8 @@ func find_path(from: Vector2i, to: Vector2i, vehicle: bool) -> Array[Vector2i]:
 	return _pathfinder.find_path(from, to, vehicle)
 
 
-## Range of `u` against `t` in cells: hold position +10%, high ground +1 cell,
+## Range of `u` against `t` in cells: hold position +10%, +1 cell per level of
+## high ground (at most 2),
 ## infantry in an MG nest +20%.
 func range_cells(u: SimUnit, t: SimUnit) -> float:
 	var r: float = MapScale.meters_to_cells(u.type.weapon.range_m, map.config.meters_per_cell)
@@ -369,9 +373,13 @@ func range_cells(u: SimUnit, t: SimUnit) -> float:
 		r *= HOLD_RANGE
 	if u.type.kind == UnitType.Kind.INFANTRY and map.works_at(u.cell()) == Works.Type.MG_NEST:
 		r *= FieldWorks.MG_NEST_RANGE
-	if map.elevation_at(u.cell()) > map.elevation_at(t.cell()):
-		r += MapScale.meters_to_cells(HIGH_GROUND_RANGE_M, map.config.meters_per_cell)
+	r += height_edge(u, t) * MapScale.meters_to_cells(HIGH_GROUND_RANGE_M, map.config.meters_per_cell)
 	return r
+
+
+## Levels `u` stands above `t`, 0..HIGH_GROUND_MAX_LEVELS (0 when level or below).
+func height_edge(u: SimUnit, t: SimUnit) -> int:
+	return clampi(map.elevation_at(u.cell()) - map.elevation_at(t.cell()), 0, HIGH_GROUND_MAX_LEVELS)
 
 
 func in_range(u: SimUnit, t: SimUnit) -> bool:
@@ -419,7 +427,7 @@ func shot_damage(u: SimUnit, t: SimUnit) -> float:
 	var eu: int = map.elevation_at(u.cell())
 	var et: int = map.elevation_at(t.cell())
 	if eu > et:
-		dmg *= HIGH_GROUND_DAMAGE
+		dmg *= 1.0 + HIGH_GROUND_DAMAGE_PER_LEVEL * height_edge(u, t)
 	elif eu < et:
 		dmg *= LOW_GROUND_DAMAGE
 	return dmg

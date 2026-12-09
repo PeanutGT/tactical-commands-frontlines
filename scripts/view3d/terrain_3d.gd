@@ -29,6 +29,7 @@ func build(map: GameMap, style: StylePack) -> void:
 	_mat.shader = SHADER
 	TerrainLayer.set_style_uniforms(_mat, style, TerrainLayer.ground_array(style))
 	_mat.set_shader_parameter("map_size", Vector2(map.width, map.height))
+	_mat.set_shader_parameter("level_h", ViewMath3D.LEVEL_H)
 	_cells_tex = ImageTexture.create_from_image(TerrainLayer.cell_image(map))
 	_mat.set_shader_parameter("cells", _cells_tex)
 	_mat.set_shader_parameter("fog", _clear_fog(map))

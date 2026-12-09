@@ -13,7 +13,7 @@ signal cursor_cell_changed(cell: Vector2i)
 
 ## Map folder; `-- --map=<folder name under res://maps>` on the command line
 ## overrides it (e.g. --map=hecheng for the old 128² map).
-@export_dir var map_dir: String = "res://maps/hecheng192"
+@export_dir var map_dir: String = "res://maps/gaotai"
 @export var sim_seed: int = 1
 
 ## Most ticks run in one frame, so a long hitch does not spiral.

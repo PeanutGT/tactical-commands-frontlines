@@ -77,7 +77,17 @@ func test_high_ground_damage_and_range() -> void:
 	sim.spawn(UnitType.infantry(), P, Vector2i(0, 0))
 	var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(6, 0))
 	sim.step()
-	check(_near(_lost(t), 11.5 * Simulation.DAMAGE_SCALE), "+15%% damage and reaches 6 cells, lost %f" % _lost(t))
+	check(_near(_lost(t), 12.0 * Simulation.DAMAGE_SCALE), "+20%% damage and reaches 6 cells, lost %f" % _lost(t))
+
+
+func test_high_ground_counts_two_levels_at_most() -> void:
+	for top: int in [2, 3]:
+		var sim: Simulation = _sim([".........."], ["%d000000000" % top])
+		sim.spawn(UnitType.infantry(), P, Vector2i(0, 0))
+		var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(7, 0))
+		sim.step()
+		check(_near(_lost(t), 14.0 * Simulation.DAMAGE_SCALE), "level %d: +40%% and 7 cells, lost %f" % [top, _lost(t)])
+		check(_near(sim.range_cells(sim.unit(1), t), 7.0), "level %d: +2 cells" % top)
 
 
 func test_low_ground_damage() -> void:
@@ -85,7 +95,7 @@ func test_low_ground_damage() -> void:
 	sim.spawn(UnitType.infantry(), P, Vector2i(0, 0))
 	var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(5, 0))
 	sim.step()
-	check(_near(_lost(t), 8.5 * Simulation.DAMAGE_SCALE), "-15%% shooting uphill, lost %f" % _lost(t))
+	check(_near(_lost(t), 8.0 * Simulation.DAMAGE_SCALE), "-20%% shooting uphill, lost %f" % _lost(t))
 	check(_near(sim.range_cells(sim.unit(1), t), 5.0), "no range bonus uphill")
 
 

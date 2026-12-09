@@ -27,6 +27,10 @@ var victory_points: int = 0
 var time_limit_sec: int = 0
 ## Points each side holds from the start: the ones nearest its spawn zone.
 var start_points: int = 0
+## "ramps": any height step is a cliff unless one of the two cells is a ramp
+## (marked by the half-way greys of the height PNG). Missing: only a step of
+## two levels or more is a cliff (河城).
+var explicit_ramps: bool = false
 
 
 static func from_dict(d: Dictionary) -> MapConfig:
@@ -51,4 +55,5 @@ static func from_dict(d: Dictionary) -> MapConfig:
 	c.victory_points = int(d.get("victoryPoints", 0))
 	c.time_limit_sec = int(d.get("timeLimitSec", 0))
 	c.start_points = int(d.get("startPoints", 0))
+	c.explicit_ramps = str(d.get("cliffs", "")) == "ramps"
 	return c

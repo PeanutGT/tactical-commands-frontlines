@@ -5,7 +5,8 @@ extends RefCounted
 
 ## Uphill over a ramp (height difference 1) moves at 70%.
 const UPHILL_FACTOR: float = 0.7
-## A height difference of this much or more is a cliff.
+## A height difference of this much or more is always a cliff; see
+## GameMap.cliff_between for one-level steps.
 const CLIFF_STEP: int = 2
 
 
@@ -33,15 +34,13 @@ static func terrain_speed(map: GameMap, cell: Vector2i, vehicle: bool) -> float:
 static func can_step(map: GameMap, from: Vector2i, to: Vector2i, vehicle: bool) -> bool:
 	if not passable(map, to, vehicle):
 		return false
-	if absi(map.elevation_at(to) - map.elevation_at(from)) >= CLIFF_STEP:
+	if map.cliff_between(from, to):
 		return false
 	if from.x != to.x and from.y != to.y:
 		for side: Vector2i in [Vector2i(to.x, from.y), Vector2i(from.x, to.y)]:
 			if not passable(map, side, vehicle):
 				return false
-			if absi(map.elevation_at(side) - map.elevation_at(from)) >= CLIFF_STEP:
-				return false
-			if absi(map.elevation_at(side) - map.elevation_at(to)) >= CLIFF_STEP:
+			if map.cliff_between(side, from) or map.cliff_between(side, to):
 				return false
 	return true
 

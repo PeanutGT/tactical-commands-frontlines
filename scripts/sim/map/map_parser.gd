@@ -51,6 +51,21 @@ static func parse_height(rgba: PackedByteArray, width: int, height: int) -> Pack
 	return out
 
 
+## Explicit-ramp height PNG: fills `elevation` and `ramp` (1 on ramp cells).
+static func parse_height_with_ramps(rgba: PackedByteArray, width: int, height: int,
+		elevation: PackedByteArray, ramp: PackedByteArray) -> void:
+	elevation.resize(width * height)
+	ramp.resize(width * height)
+	for i: int in width * height:
+		var grey: int = rgba[i * 4]
+		if Terrain.is_ramp_grey(grey):
+			elevation[i] = Terrain.ramp_level(grey)
+			ramp[i] = 1
+		else:
+			elevation[i] = Terrain.classify_height(grey)
+			ramp[i] = 0
+
+
 ## works.png pixels to Works.Type per cell (see Works for the colour table).
 static func parse_works(rgba: PackedByteArray, width: int, height: int) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()

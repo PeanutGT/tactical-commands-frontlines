@@ -11,7 +11,7 @@ extends RefCounted
 ## Cells per side of one terrain chunk (one MeshInstance3D each).
 const CHUNK: int = 32
 ## Height of one elevation level, in cells.
-const LEVEL_H: float = 0.6
+const LEVEL_H: float = 1.0
 ## Roof height of a building above its ground, and of a bridge deck.
 const BUILDING_H: float = 0.9
 const DECK_H: float = 0.12

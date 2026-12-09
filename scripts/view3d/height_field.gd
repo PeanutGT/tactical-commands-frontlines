@@ -2,9 +2,8 @@ class_name HeightField
 extends RefCounted
 ## Shape of the ground for the 3D view, worked out from GameMap. Each cell
 ## has four corner heights (top-left, top-right, bottom-right, bottom-left).
-## A corner is the average of the cells around it that are within one level
-## of the cell (Movement.CLIFF_STEP - 1), so a one-level step (a ramp in the
-## simulation) becomes a slope and a cliff stays a sharp edge whose gap is
+## A corner is the average of the cells around it that the cell is not
+## cut off from by a cliff (GameMap.cliff_between), so a ramp becomes a slope and a cliff stays a sharp edge whose gap is
 ## filled by a wall. Buildings stand BUILDING_H above their ground, bridge
 ## decks DECK_H above the water (both boxes on top of the ground). View-only: the simulation never reads this.
 
@@ -103,7 +102,6 @@ func max_height() -> float:
 
 
 func _corner(cell: Vector2i, off: Vector2i) -> float:
-	var own: int = _map.elevation[cell.y * width + cell.x]
 	var g: Vector2i = cell + off
 	var sum: float = 0.0
 	var n: int = 0
@@ -111,7 +109,7 @@ func _corner(cell: Vector2i, off: Vector2i) -> float:
 		var c: Vector2i = g + d
 		if c.x < 0 or c.y < 0 or c.x >= width or c.y >= height:
 			continue
-		if absi(_map.elevation[c.y * width + c.x] - own) >= Movement.CLIFF_STEP:
+		if c != cell and _map.cliff_between(c, cell):
 			continue
 		sum += cell_height(c)
 		n += 1
