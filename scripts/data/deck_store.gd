@@ -8,6 +8,12 @@ const STARTER: Array[StringName] = [
 	&"infantry", &"apc", &"tank", &"scout_car", &"javelin", &"bazooka", &"mortar", &"supply_convoy",
 	&"conscripts", &"engineer", &"ifv", &"light_tank",
 ]
+## The AI's picks: a smaller mix that keeps engineers (field works) and the
+## barrage (lines) in an 8-card deck.
+const AI_PICKS: Array[StringName] = [
+	&"infantry", &"tank", &"engineer", &"barrage", &"javelin", &"mortar", &"supply_convoy", &"apc",
+	&"scout_car", &"bazooka", &"ifv", &"light_tank",
+]
 
 
 ## The saved deck when it is still legal for `size`, else a starter deck.
@@ -31,8 +37,18 @@ static func save_deck(deck: Array[StringName]) -> void:
 
 
 static func starter(size: int) -> Array[StringName]:
+	return _fill(STARTER, size)
+
+
+## The deck the AI plays.
+static func ai_deck(size: int) -> Array[StringName]:
+	var deck: Array[StringName] = _fill(AI_PICKS, size)
+	return deck if Card.validate_deck(deck, size) == "" else starter(size)
+
+
+static func _fill(picks: Array[StringName], size: int) -> Array[StringName]:
 	var out: Array[StringName] = []
-	for id: StringName in STARTER + Card.pool():
+	for id: StringName in picks + Card.pool():
 		if out.size() == size:
 			break
 		if not out.has(id):

@@ -251,7 +251,7 @@ func start_match(deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> vo
 	MapCatalog.save(map_dir, difficulty)
 	sim = Simulation.new(map, sim_seed)
 	sim.setup_side(GameMap.Side.PLAYER, deck)
-	sim.setup_side(GameMap.Side.ENEMY, DeckStore.starter(map.config.deck_size))
+	sim.setup_side(GameMap.Side.ENEMY, DeckStore.ai_deck(map.config.deck_size))
 	ai = AiPlayer.new(sim, GameMap.Side.ENEMY, difficulty, sim_seed)
 	_hud.set_difficulty(AiPlayer.NAMES[difficulty])
 	_units.setup(sim, style)

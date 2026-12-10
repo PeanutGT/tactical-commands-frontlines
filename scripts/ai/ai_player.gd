@@ -446,7 +446,9 @@ func _push_arrow(army: Array[SimUnit], busy: Dictionary[int, bool]) -> void:
 	var idle: Array[SimUnit] = []
 	var mid: Vector2 = Vector2.ZERO
 	for u: SimUnit in army:
-		if busy.has(u.id) or u.target_id != 0 or u.board_id != 0 or u.routing or u.arrow_group != 0 or u.is_moving():
+		# Units already driving on their own join too, or the push never
+		# gathers (each think gives the stragglers single moves).
+		if busy.has(u.id) or u.target_id != 0 or u.board_id != 0 or u.routing or u.arrow_group != 0:
 			continue
 		if u.type.id == &"engineer" or u.type.weapon == null:
 			continue
