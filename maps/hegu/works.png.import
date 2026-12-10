@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://praacetsiht"
+path="res://.godot/imported/works.png-96353ffb6c0c0422a25b407ddaf00dee.image"
+
+[deps]
+
+source_file="res://maps/hegu/works.png"
+dest_files=["res://.godot/imported/works.png-96353ffb6c0c0422a25b407ddaf00dee.image"]
+
+[params]
+

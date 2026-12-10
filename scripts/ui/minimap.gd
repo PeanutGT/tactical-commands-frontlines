@@ -37,6 +37,12 @@ const PING_SEC: float = 2.4
 const PING_RINGS: int = 3
 const PING_PX: float = 16.0
 const PING: Color = Color("ff5a4a")
+## Longest the map picture may be across / down (px); a wide map gets a wide
+## minimap instead of a thin strip in a square box.
+const MAX_W_PX: float = 360.0
+const MAX_H_PX: float = 200.0
+const BORDER_PX: float = 8.0
+const MARGIN_PX: float = 12.0
 
 
 ## Flashes expanding rings at `cell` (under-attack alerts).
@@ -51,7 +57,18 @@ func setup(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack)
 	_style = style
 	_img = Image.create_empty(sim.map.width, sim.map.height, false, Image.FORMAT_RGB8)
 	_tex = ImageTexture.create_from_image(_img)
+	_fit_box(Vector2(sim.map.width, sim.map.height))
 	visible = true
+
+
+## Sizes the panel to the map's shape and keeps it in the bottom-right corner.
+func _fit_box(cells: Vector2) -> void:
+	var k: float = minf(MAX_W_PX / cells.x, MAX_H_PX / cells.y)
+	var box: Vector2 = (cells * k).round() + Vector2.ONE * BORDER_PX
+	offset_left = -box.x - MARGIN_PX
+	offset_top = -box.y - MARGIN_PX
+	offset_right = -MARGIN_PX
+	offset_bottom = -MARGIN_PX
 
 
 func _process(delta: float) -> void:

@@ -17,8 +17,8 @@ const DECK: Array[StringName] = [
 ]
 
 
-func _sim(seed_value: int = 2) -> Simulation:
-	var map: GameMap = map_from_rows(ROWS)
+func _sim(seed_value: int = 2, rows: Array[String] = ROWS) -> Simulation:
+	var map: GameMap = map_from_rows(rows)
 	map.config.weight_cap = 40
 	map.config.hand_size = 4
 	map.config.start_supply = 5
@@ -27,6 +27,15 @@ func _sim(seed_value: int = 2) -> Simulation:
 	sim.setup_side(P, DECK)
 	sim.setup_side(E, DECK)
 	return sim
+
+
+## ROWS with 30 more open columns in the middle, for sight checks that must
+## reach past the 800 m HQ sight.
+static func _wide_rows() -> Array[String]:
+	var out: Array[String] = []
+	for r: String in ROWS:
+		out.append(r.substr(0, 20) + ".".repeat(30) + r.substr(20))
+	return out
 
 
 func _play(sim: Simulation, ai: AiPlayer, ticks: int) -> void:
@@ -73,9 +82,9 @@ func test_ai_matches_replay() -> void:
 
 
 func test_does_not_see_through_fog() -> void:
-	var sim: Simulation = _sim()
+	var sim: Simulation = _sim(2, _wide_rows())
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
-	var hidden: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(18, 4))
+	var hidden: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(25, 4))
 	sim.step()
 	check(not sim.vision.sees(E, hidden), "out of the AI's sight")
 	check(not ai._seen_enemies().has(hidden), "so the AI does not know about it")

@@ -24,3 +24,7 @@ func center_on(world: Vector2) -> void:
 
 func fit() -> void:
 	current.fit()
+
+
+func frame(world: Vector2, width: float) -> void:
+	current.frame(world, width)

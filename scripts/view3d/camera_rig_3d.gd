@@ -18,6 +18,8 @@ const WHEEL_STEP: float = 1.15
 const KEY_PAN_SPEED: float = 900.0  # screen px per second
 const EDGE_PX: float = 14.0
 const EDGE_PAN_SPEED: float = 800.0
+## Holding Shift multiplies keyboard / edge pan speed by this (wide maps).
+const FAST_PAN: float = 2.5
 ## How far back the camera sits from the point it looks at (any distance
 ## works for an orthographic view; it only has to clear the hills).
 const DISTANCE: float = 60.0
@@ -34,6 +36,8 @@ var target_y: float = 0.0
 var cell_px: int = 16
 
 var _dragging: bool = false
+## Keyboard / edge pan velocity, eased (screen px per second).
+var _pan_vel: Vector2 = Vector2.ZERO
 var _mouse_inside: bool = true
 
 
@@ -82,6 +86,12 @@ func center_on(cells: Vector2) -> void:
 	_apply(px_per_cell, cells)
 
 
+## Shows `cells_wide` cells across the screen (zoom clamped), centred on
+## the ground point `cells`.
+func frame(cells: Vector2, cells_wide: float) -> void:
+	_apply(clampf(_view().x / cells_wide, min_px_per_cell(), MAX_PX_PER_CELL), cells)
+
+
 func pan_screen(delta: Vector2) -> void:
 	var down: float = sin(deg_to_rad(TILT_DEG))
 	_apply(px_per_cell, target - Vector2(delta.x, delta.y / down) / px_per_cell)
@@ -113,8 +123,11 @@ func _process(delta: float) -> void:
 		elif m.y > view.y - EDGE_PX:
 			dir.y = 1.0
 		speed = EDGE_PAN_SPEED
-	if dir != Vector2.ZERO:
-		pan_screen(-dir * speed * delta)
+	if Input.is_physical_key_pressed(KEY_SHIFT):
+		speed *= FAST_PAN
+	_pan_vel = CameraMath.smooth_pan(_pan_vel, dir.normalized() * speed, delta)
+	if _pan_vel != Vector2.ZERO:
+		pan_screen(-_pan_vel * delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:

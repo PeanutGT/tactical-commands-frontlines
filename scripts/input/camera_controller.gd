@@ -13,9 +13,13 @@ const WHEEL_STEP: float = 1.15
 const KEY_PAN_SPEED: float = 900.0  # screen px per second
 const EDGE_PX: float = 14.0
 const EDGE_PAN_SPEED: float = 800.0
+## Holding Shift multiplies keyboard / edge pan speed by this (wide maps).
+const FAST_PAN: float = 2.5
 
 var world_size: Vector2 = Vector2.ZERO
 var _dragging: bool = false
+## Keyboard / edge pan velocity, eased (screen px per second).
+var _pan_vel: Vector2 = Vector2.ZERO
 var _mouse_inside: bool = false
 
 
@@ -46,6 +50,12 @@ func zoom_at(next_zoom: float, screen: Vector2) -> void:
 ## Moves the view so `world` sits in the middle, keeping the zoom.
 func center_on(world: Vector2) -> void:
 	_apply(zoom.x, world)
+
+
+## Shows `width` world pixels across the screen (zoom clamped), centred
+## on `world`.
+func frame(world: Vector2, width: float) -> void:
+	_apply(clampf(_view().x / width, min_zoom(), MAX_ZOOM), world)
 
 
 func pan_screen(delta: Vector2) -> void:
@@ -80,8 +90,11 @@ func _process(delta: float) -> void:
 			dir.y = 1.0
 		speed = EDGE_PAN_SPEED
 
-	if dir != Vector2.ZERO:
-		pan_screen(-dir * speed * delta)
+	if Input.is_physical_key_pressed(KEY_SHIFT):
+		speed *= FAST_PAN
+	_pan_vel = CameraMath.smooth_pan(_pan_vel, dir.normalized() * speed, delta)
+	if _pan_vel != Vector2.ZERO:
+		pan_screen(-_pan_vel * delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:

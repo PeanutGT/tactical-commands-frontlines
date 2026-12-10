@@ -30,3 +30,9 @@ func center_on(_world: Vector2) -> void:
 ## Shows the whole map.
 func fit() -> void:
 	pass
+
+
+## Moves the camera so `world` is in the middle with about `width` world
+## pixels across the screen.
+func frame(_world: Vector2, _width: float) -> void:
+	pass

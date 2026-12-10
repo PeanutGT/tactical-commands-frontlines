@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "id": "hegu",
+  "name": "河谷",
+  "files": { "terrain": "terrain.png", "height": "height.png", "works": "works.png" },
+  "cliffs": "ramps",
+  "metersPerCell": 20,
+  "weightCap": 40,
+  "deckSize": 8,
+  "handSize": 4,
+  "startSupply": 5,
+  "supplyCap": 10,
+  "victoryPoints": 800,
+  "timeLimitSec": 1200,
+  "startPoints": 2
+}

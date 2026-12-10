@@ -24,6 +24,10 @@ const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 3.0]
 const DEFAULT_SPEED: int = 1
 const VIEW_SETTING: String = "tcf/view/mode"
 const TOGGLE_VIEW_KEY: Key = KEY_F9
+## On a wide map (at least WIDE_ASPECT times as wide as deep) the match opens
+## on the player's HQ with this many cells across the screen, not the whole map.
+const WIDE_ASPECT: float = 2.0
+const START_VIEW_CELLS: float = 120.0
 ## Shows / hides the supply range overlay (3D view).
 const SUPPLY_KEY: Key = KEY_L
 const DEPLOY_REFUSED: Dictionary[Simulation.Deploy, String] = {
@@ -274,6 +278,15 @@ func start_match(deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> vo
 	_battle3d.start_match(sim, _units, _fog, style, _selection)
 	_hand.drag_changed.connect(_deploy.set_card)
 	_hand.card_dropped.connect(_on_card_dropped)
+	_frame_start()
+
+
+func _frame_start() -> void:
+	if float(map.width) < float(map.height) * WIDE_ASPECT:
+		return
+	for g: CellGroup in map.hqs:
+		if g.owner == GameMap.Side.PLAYER:
+			view.frame(g.center * float(style.cell_px), START_VIEW_CELLS * float(style.cell_px))
 
 
 func _process(delta: float) -> void:

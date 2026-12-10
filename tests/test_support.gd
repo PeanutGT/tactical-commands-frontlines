@@ -14,11 +14,20 @@ const ROWS: Array[String] = [
 ]
 
 
-func _sim() -> Simulation:
-	var map: GameMap = map_from_rows(ROWS)
+func _sim(rows: Array[String] = ROWS) -> Simulation:
+	var map: GameMap = map_from_rows(rows)
 	map.config.supply_cap = 20
 	map.config.weight_cap = 30
 	return Simulation.new(map, 6)
+
+
+## ROWS with 30 more open columns in the middle, for sight checks that must
+## reach past the 800 m HQ sight.
+static func _wide_rows() -> Array[String]:
+	var out: Array[String] = []
+	for r: String in ROWS:
+		out.append(r.substr(0, 20) + ".".repeat(30) + r.substr(20))
+	return out
 
 
 func _run(sim: Simulation, ticks: int) -> void:
@@ -131,14 +140,14 @@ func test_convoy_reroutes_when_its_goal_falls() -> void:
 # --- Other support cards -----------------------------------------------------
 
 func test_artillery_lands_after_three_seconds() -> void:
-	var sim: Simulation = _sim()
+	var sim: Simulation = _sim(_wide_rows())
 	var s: SideState = _hand(sim, &"artillery")
 	sim.spawn(_dummy(UnitType.Kind.INFANTRY, 0, 8.0), P, Vector2i(15, 4))
 	var foe: SimUnit = sim.spawn(_dummy(), E, Vector2i(20, 4))
 	var far: SimUnit = sim.spawn(_dummy(), E, Vector2i(24, 4))
 	check_eq(sim.can_deploy(P, 0, &"artillery", Vector2i(20, 4)), Simulation.Deploy.BAD_PLACE, "not seen before the first sight pass")
 	sim.step()
-	check_eq(sim.can_deploy(P, 0, &"artillery", Vector2i(30, 4)), Simulation.Deploy.BAD_PLACE, "out of sight")
+	check_eq(sim.can_deploy(P, 0, &"artillery", Vector2i(50, 0)), Simulation.Deploy.BAD_PLACE, "out of sight")
 	sim.issue(SimCommand.deploy(P, 0, &"artillery", Vector2i(20, 4)))
 	sim.step()
 	check_eq(sim.effects.size(), 1, "shells on the way")
@@ -167,10 +176,10 @@ func test_smoke_hides_what_is_inside() -> void:
 
 
 func test_drone_lights_up_an_area_for_a_while() -> void:
-	var sim: Simulation = _sim()
+	var sim: Simulation = _sim(_wide_rows())
 	_hand(sim, &"drone_recon")
-	var foe: SimUnit = sim.spawn(_dummy(), E, Vector2i(25, 4))
-	sim.issue(SimCommand.deploy(P, 0, &"drone_recon", Vector2i(22, 3)))
+	var foe: SimUnit = sim.spawn(_dummy(), E, Vector2i(55, 1))
+	sim.issue(SimCommand.deploy(P, 0, &"drone_recon", Vector2i(53, 1)))
 	_run(sim, Simulation.VISION_TICKS + 1)
 	check(sim.vision.sees(P, foe), "seen from above")
 	_run(sim, roundi(Support.DRONE_SEC * Simulation.TICK_RATE))

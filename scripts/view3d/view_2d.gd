@@ -27,3 +27,7 @@ func center_on(world: Vector2) -> void:
 
 func fit() -> void:
 	camera.fit()
+
+
+func frame(world: Vector2, width: float) -> void:
+	camera.frame(world, width)

@@ -18,12 +18,13 @@ const FOREST_REVEAL_M: float = 60.0
 ## Section 4.2: from two or more levels below, a unit is only seen this close.
 const HIGH_GROUND_REVEAL_M: float = 80.0
 const HIGH_GROUND_LEVELS: int = 2
-## Unit sight is the card's vision times this (Peanut asked for longer sight).
-const VISION_SCALE: float = 1.5
+## Unit sight is the card's vision times this (Peanut asked for longer sight;
+## raised from 1.5 for the wide maps of Phase 2).
+const VISION_SCALE: float = 2.0
 ## Each HQ watches this far around its centre for its side (starting value).
-const HQ_SIGHT_M: float = 320.0
+const HQ_SIGHT_M: float = 800.0
 ## A held point watches this far around its centre for its holder (starting value).
-const POINT_SIGHT_M: float = 200.0
+const POINT_SIGHT_M: float = 500.0
 ## What a cell sees is worked out once per sight radius and kept until the
 ## ground near it changes (invalidate); the cache starts over past this many
 ## views.
