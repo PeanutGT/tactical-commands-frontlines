@@ -17,7 +17,9 @@
 - 結算：原因改成「戰局指數維持優勢」，副標顯示最後指數，統計多一列「最高戰局指數」
 - 移除：`SCORE_PER_POINT`、`score`、誤傷扣分（`ff_penalty`、`friendly_damage`）、地圖的`victoryPoints`、`End.SCORE`、`ScoreBar`
 - 補給範圍外組織度不回復、火力−20%：原本就有，沿用並保留測試
-- 測試：327/327（新增`test_battle_index.gd` 8項、`test_battle.gd` 10項、`test_battle_text.gd` 7項、`test_ai.gd` 3項、`test_match.gd` 1項；刪掉拔河積分相關4項）
+- 效能修正：單位被分離推力推離路線時，先走回所在格中心；只有從格中心也走不到下一個路點才重算路徑。原本每tick都重算一次全圖路徑，決戰期大家擠到總部附近時，高台一局在第5～6分鐘升到約60–70 ms/tick；修正後約6 ms/tick
+- AI對AI量測（`tools/measure_map.gd`，雲端機器）：河城192² 3場7.5/9.1/11.2分鐘、平均約4 ms/tick；高台192² 1場9.6分鐘、平均7.0 ms/tick（最壞單一tick 1255 ms，是長距離尋路，`main`上也有）；4場都以摧毀總部結束，沒有一場靠指數+80獲勝
+- 測試：328/328（新增`test_battle_index.gd` 8項、`test_battle.gd` 10項、`test_battle_text.gd` 7項、`test_ai.gd` 3項、`test_match.gd` 1項、`test_walls.gd` 1項；刪掉拔河積分相關4項）
 
 ## 重設計階段1：影響力地圖（模擬層）（2026-12-16，分支`feat/p2-influence-map`，從`feat/p2-wide-map`開出）
 - 實作`docs/core_redesign.md`第4節的影響力地圖，只有模擬層，不畫畫面、不改勝負與UI；拔河積分照舊

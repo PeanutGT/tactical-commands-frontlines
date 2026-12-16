@@ -1124,12 +1124,16 @@ func _move(u: SimUnit) -> void:
 	while time_left > 0.0 and u.is_moving():
 		var target: Vector2i = cell_center(u.path[u.path_index])
 		# Pushed off its path, a straight walk to the next waypoint can clip a
-		# building corner: go back to the middle of the current cell and
-		# re-plan from there instead.
+		# building corner: go back to the middle of the current cell first.
+		# Re-plan only when the waypoint cannot be reached from there either,
+		# since a search across the map is costly and separation can push a
+		# unit off its line every tick.
 		if not replanned and not _straight_ok(u, target):
 			replanned = true
-			_path_to(u, u.destination())
-			u.path.insert(0, u.cell())
+			var next_cell: Vector2i = u.path[u.path_index]
+			if not Movement.straight_leg_ok(map, u.cell(), next_cell, u.type.vehicle, 0.0):
+				_path_to(u, u.destination())
+			u.path.insert(u.path_index, u.cell())
 			continue
 		var d: Vector2 = Vector2(target - u.pos)
 		var dist: float = d.length()
