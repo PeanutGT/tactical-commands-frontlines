@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "note": "docs/core_redesign.md section 5 and docs/generals_roster.md. pct is a percentage, add a flat amount; scope armor = only armoured units of the group. units = establishment (編制); a general can override it with his own units list.",
+  "specialties": {
+    "armor": {
+      "name": "裝甲",
+      "passive": {
+        "text": "裝甲單位速度 +10%、對步兵傷害 +10%",
+        "effects": [
+          {"stat": "speed", "pct": 10, "scope": "armor"},
+          {"stat": "damage_vs_infantry", "pct": 10, "scope": "armor"}
+        ]
+      },
+      "skill": {"id": "breakthrough", "name": "突破", "text": "10 秒衝鋒速度 +40%", "cooldownSec": 90, "durationSec": 10,
+        "effects": [{"stat": "speed", "pct": 40}]},
+      "units": ["tank", "light_tank", "heavy_tank", "breakthrough_tank", "tank_destroyer", "apc", "ifv", "mech_infantry", "infantry", "recovery_vehicle"]
+    },
+    "guerrilla": {
+      "name": "游擊",
+      "passive": {
+        "text": "樹林／工事內被看見距離 −30%",
+        "effects": [{"stat": "spotted_in_cover", "pct": -30}]
+      },
+      "skill": {"id": "ambush", "name": "伏擊", "text": "首輪開火傷害 +50%", "cooldownSec": 80, "durationSec": 0, "effects": []},
+      "units": ["infantry", "conscripts", "engineer", "sniper", "sf_recon", "javelin", "bazooka", "thermobaric", "loitering", "mortar"]
+    },
+    "logistics": {
+      "name": "後勤",
+      "passive": {
+        "text": "補給範圍 +30%、組織度回復 +20%",
+        "effects": [
+          {"stat": "supply_range", "pct": 30},
+          {"stat": "org_regen", "pct": 20}
+        ]
+      },
+      "skill": {"id": "airdrop_supply", "name": "空投補給", "text": "回復兵力 20%", "cooldownSec": 100, "durationSec": 0, "effects": []},
+      "units": ["infantry", "conscripts", "engineer", "mech_infantry", "apc", "aa_vehicle", "bridge_layer", "recovery_vehicle", "mortar"]
+    },
+    "recon": {
+      "name": "偵察／破譯",
+      "passive": {
+        "text": "視野 +20%",
+        "effects": [{"stat": "vision", "pct": 20}]
+      },
+      "skill": {"id": "decrypt", "name": "破譯", "text": "揭露敵方下一張出牌與位置 15 秒", "cooldownSec": 120, "durationSec": 15, "effects": []},
+      "units": ["scout_car", "sf_recon", "sniper", "infantry", "spg", "mrl", "mortar", "aa_vehicle"]
+    }
+  },
+  "generals": [
+    {"id": "helan_ce", "name": "賀蘭策", "specialty": "armor", "traits": [
+      {"id": "reckless", "name": "冒進", "kind": "upside", "text": "速度 +15%", "effects": [{"stat": "speed", "pct": 15}]},
+      {"id": "reckless_cost", "name": "冒進的代價", "kind": "trade_off", "text": "受傷 +10%", "effects": [{"stat": "damage_taken", "pct": 10}]}
+    ]},
+    {"id": "valerian_thorne", "name": "瓦萊里安・索恩", "specialty": "armor", "traits": [
+      {"id": "strict_discipline", "name": "嚴格紀律", "kind": "upside", "text": "組織度 +20%", "effects": [{"stat": "max_org", "pct": 20}]},
+      {"id": "by_the_book", "name": "按部就班", "kind": "trade_off", "text": "速度 −10%", "effects": [{"stat": "speed", "pct": -10}]}
+    ]},
+    {"id": "su_jiyue", "name": "蘇霽月", "specialty": "armor", "traits": [
+      {"id": "pursuit", "name": "追擊", "kind": "upside", "text": "潰退敵軍受傷 +30%", "effects": [{"stat": "damage_vs_routing", "pct": 30}]},
+      {"id": "restless", "name": "坐不住", "kind": "trade_off", "text": "靜止時視野 −15%", "effects": [{"stat": "vision_still", "pct": -15}]}
+    ]},
+    {"id": "casimir_lerot", "name": "卡西米爾・勒羅", "specialty": "guerrilla", "traits": [
+      {"id": "night_veteran", "name": "夜戰老手", "kind": "upside", "text": "夜間／樹林視野 +20%", "effects": [{"stat": "vision_forest", "pct": 20}]},
+      {"id": "forest_bound", "name": "離不開樹林", "kind": "trade_off", "text": "開闊地受傷 +10%", "effects": [{"stat": "damage_taken_open", "pct": 10}]}
+    ]},
+    {"id": "cen_wujiu", "name": "岑無咎", "specialty": "guerrilla", "traits": [
+      {"id": "works_expert", "name": "工事專家", "kind": "upside", "text": "挖壕與鐵絲網速度 +50%", "effects": [{"stat": "trench_wire_speed", "pct": 50}]},
+      {"id": "heavy_kit", "name": "裝備繁重", "kind": "trade_off", "text": "單位權重 +1", "effects": [{"stat": "weight", "add": 1}]}
+    ]},
+    {"id": "elena_weiss", "name": "伊蓮娜・維斯", "specialty": "guerrilla", "traits": [
+      {"id": "light_kit", "name": "輕裝", "kind": "upside", "text": "速度 +15%", "effects": [{"stat": "speed", "pct": 15}]},
+      {"id": "thin_cover", "name": "防護單薄", "kind": "trade_off", "text": "血量 −10%", "effects": [{"stat": "max_hp", "pct": -10}]}
+    ]},
+    {"id": "murtagh_hard", "name": "穆爾塔・哈德", "specialty": "logistics", "traits": [
+      {"id": "long_lines", "name": "長補給線", "kind": "upside", "text": "補給範圍 +30%", "effects": [{"stat": "supply_range", "pct": 30}]},
+      {"id": "rear_minded", "name": "重後方", "kind": "trade_off", "text": "火力 −5%", "effects": [{"stat": "firepower", "pct": -5}]}
+    ]},
+    {"id": "qi_yunshu", "name": "祁雲舒", "specialty": "logistics", "traits": [
+      {"id": "spare_lives", "name": "愛惜兵力", "kind": "upside", "text": "傷亡扣分 −30%", "effects": [{"stat": "casualty_loss", "pct": -30}]},
+      {"id": "red_tape", "name": "手續繁多", "kind": "trade_off", "text": "出牌費用 +1（僅限本編組）", "effects": [{"stat": "card_cost", "add": 1}]}
+    ]},
+    {"id": "augusta_black", "name": "奧古斯塔・布萊克", "specialty": "logistics", "traits": [
+      {"id": "field_repair", "name": "戰地修繕", "kind": "upside", "text": "維修與架橋速度 +40%", "effects": [{"stat": "repair_speed", "pct": 40}]},
+      {"id": "no_self_defence", "name": "疏於自衛", "kind": "trade_off", "text": "無自衛加成", "effects": []}
+    ]},
+    {"id": "yan_huaijin", "name": "嚴懷瑾", "specialty": "recon", "traits": [
+      {"id": "keen_eye", "name": "眼力過人", "kind": "upside", "text": "視野 +20%（疊加專長）", "effects": [{"stat": "vision", "pct": 20}]},
+      {"id": "frail", "name": "身形單薄", "kind": "trade_off", "text": "血量 −10%", "effects": [{"stat": "max_hp", "pct": -10}]}
+    ]},
+    {"id": "dora_vane", "name": "朵拉・凡恩", "specialty": "recon", "traits": [
+      {"id": "codebreaker", "name": "解碼高手", "kind": "upside", "text": "破譯冷卻 −25%", "effects": [{"stat": "skill_cooldown", "pct": -25}]},
+      {"id": "tunnel_vision", "name": "全神貫注", "kind": "trade_off", "text": "破譯期間自身視野 −10%", "effects": [{"stat": "decrypt_self_vision", "pct": -10}]}
+    ]},
+    {"id": "sebastian_lockwood", "name": "塞巴斯蒂安・洛克伍德", "specialty": "recon", "traits": [
+      {"id": "spotter", "name": "砲兵觀測", "kind": "upside", "text": "砲擊卡效果 +15%（需偵察視野）", "effects": [{"stat": "artillery_card", "pct": 15}]},
+      {"id": "cautious", "name": "謹慎", "kind": "trade_off", "text": "速度 −10%", "effects": [{"stat": "speed", "pct": -10}]}
+    ]}
+  ]
+}

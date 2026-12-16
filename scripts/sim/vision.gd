@@ -145,11 +145,17 @@ func cached_views() -> int:
 	return _views.size()
 
 
-## Sight radius of `u` in cells on this map, high ground included.
+## Sight radius of `u` in cells on this map, high ground and its group's
+## bonuses included.
 func sight_cells(u: SimUnit) -> float:
 	var mpc: float = map.config.meters_per_cell
 	var bonus_m: float = HEIGHT_BONUS_M * map.elevation_at(u.cell())
-	var r: float = MapScale.meters_to_cells(u.type.vision_m * VISION_SCALE + bonus_m, mpc)
+	var own_m: float = u.type.vision_m * VISION_SCALE * u.mods.mult(UnitMods.Stat.VISION)
+	if not u.is_moving():
+		own_m *= u.mods.mult(UnitMods.Stat.VISION_STILL)
+	if map.terrain_at(u.cell()) == Terrain.Type.FOREST:
+		own_m *= u.mods.mult(UnitMods.Stat.VISION_FOREST)
+	var r: float = MapScale.meters_to_cells(own_m + bonus_m, mpc)
 	if u.type.kind == UnitType.Kind.INFANTRY and map.works_at(u.cell()) == Works.Type.OBS_POST:
 		r *= FieldWorks.OBS_POST_SIGHT
 	return r
@@ -198,12 +204,18 @@ func _watch(side: int, cells: PackedInt32Array, units: Array[SimUnit]) -> void:
 
 
 ## Whether `viewer` picks out `t`: very close always; otherwise its cell must be
-## in view, and forest or much higher ground hides it until close.
+## in view, and forest or much higher ground hides it until close. A unit
+## whose group hides well in cover (游擊) is picked out in forest or on field
+## works only from that much closer.
 func _spots(viewer: SimUnit, t: SimUnit) -> bool:
 	var d: float = Vector2(t.pos - viewer.pos).length() / Simulation.SUBCELL
-	if d <= map.meters_to_cells(FOREST_REVEAL_M):
-		return true
 	var c: Vector2i = t.cell()
+	var covered: bool = map.terrain_at(c) == Terrain.Type.FOREST or map.works_at(c) != Works.Type.NONE
+	var hide: float = t.mods.mult(UnitMods.Stat.SPOTTED_IN_COVER) if covered else 1.0
+	if d <= map.meters_to_cells(FOREST_REVEAL_M) * hide:
+		return true
+	if hide < 1.0 and map.terrain_at(c) != Terrain.Type.FOREST and d > sight_cells(viewer) * hide:
+		return false
 	if _stamp[map.index_of(c)] != _serial:
 		return false
 	if map.terrain_at(c) == Terrain.Type.FOREST or smoke[map.index_of(c)] > 0:
@@ -211,7 +223,7 @@ func _spots(viewer: SimUnit, t: SimUnit) -> bool:
 	if map.elevation_at(c) - map.elevation_at(viewer.cell()) >= HIGH_GROUND_LEVELS and d > map.meters_to_cells(HIGH_GROUND_REVEAL_M):
 		return false
 	# Infantry down in a trench is picked out only from closer (FieldWorks).
-	if t.type.kind == UnitType.Kind.INFANTRY and map.works[map.index_of(c)] == Works.Type.TRENCH 			and d > sight_cells(viewer) * FieldWorks.TRENCH_SPOT:
+	if t.type.kind == UnitType.Kind.INFANTRY and map.works[map.index_of(c)] == Works.Type.TRENCH 			and d > sight_cells(viewer) * FieldWorks.TRENCH_SPOT * hide:
 		return false
 	return true
 

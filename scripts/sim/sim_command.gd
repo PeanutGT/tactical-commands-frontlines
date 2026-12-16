@@ -15,7 +15,9 @@ extends RefCounted
 ## MOVE with `queued` runs after the unit's current moves (Shift); with
 ## `attack_move` it is an attack-move. STANCE sets the fire stance `stance`
 ## (a SimUnit.Stance) and leaves every other order alone.
-enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER, BUILD, STANCE }
+## ASSIGN moves units to `group` (Army.IDLE for the idle slot); SET_CAP sets
+## `group`'s weight cap to `cap`. Neither touches the units' orders.
+enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER, BUILD, STANCE, ASSIGN, SET_CAP }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -32,6 +34,9 @@ var attack_move: bool = false
 var stance: int = 0
 ## MOVE as an attack arrow: attack-move together at the slowest pace.
 var arrow: bool = false
+## ASSIGN and SET_CAP: group index (Army.IDLE for idle), and SET_CAP's cap.
+var group: int = -1
+var cap: int = 0
 ## Tick the command runs on; set by Simulation.issue.
 var tick: int = -1
 
@@ -111,3 +116,16 @@ static func board(p_side: int, ids: PackedInt32Array, transport_id: int) -> SimC
 
 static func unload(p_side: int, ids: PackedInt32Array) -> SimCommand:
 	return _make(Kind.UNLOAD, p_side, ids)
+
+
+static func assign(p_side: int, ids: PackedInt32Array, p_group: int) -> SimCommand:
+	var c: SimCommand = _make(Kind.ASSIGN, p_side, ids)
+	c.group = p_group
+	return c
+
+
+static func set_cap(p_side: int, p_group: int, p_cap: int) -> SimCommand:
+	var c: SimCommand = _make(Kind.SET_CAP, p_side, PackedInt32Array())
+	c.group = p_group
+	c.cap = p_cap
+	return c
