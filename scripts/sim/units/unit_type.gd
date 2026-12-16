@@ -24,7 +24,7 @@ var armor: int = 0
 ## Organization (組織度) at full rest.
 var max_org: float = 100.0
 var cost: int = 0
-## Deployment weight; killing a friendly costs weight × 5 score (section 11).
+## Deployment weight (how much a unit counts against the cap and for influence).
 var weight: int = 1
 ## Null for unarmed units.
 var weapon: Weapon = null

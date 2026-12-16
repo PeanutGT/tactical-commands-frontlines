@@ -1,7 +1,7 @@
 [gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1_hud"]
-[ext_resource type="Script" path="res://scripts/ui/score_bar.gd" id="2_score"]
+[ext_resource type="Script" path="res://scripts/ui/battle_panel.gd" id="2_battle"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hand_bar.tscn" id="3_hand"]
 [ext_resource type="PackedScene" path="res://scenes/ui/deck_builder.tscn" id="4_deck"]
 [ext_resource type="Script" path="res://scripts/ui/minimap.gd" id="5_minimap"]
@@ -10,7 +10,7 @@
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("1_hud")
 
-[node name="ScoreBar" type="Control" parent="."]
+[node name="BattlePanel" type="Control" parent="."]
 unique_name_in_owner = true
 visible = false
 layout_mode = 3
@@ -20,10 +20,10 @@ anchor_right = 0.5
 offset_left = -330.0
 offset_top = 10.0
 offset_right = 330.0
-offset_bottom = 74.0
+offset_bottom = 160.0
 grow_horizontal = 2
 mouse_filter = 2
-script = ExtResource("2_score")
+script = ExtResource("2_battle")
 
 [node name="Info" type="Label" parent="."]
 unique_name_in_owner = true

@@ -381,12 +381,27 @@ func _defend() -> Dictionary[int, bool]:
 	return busy
 
 
+## Whether to throw the army at the enemy HQ now (docs/core_redesign.md
+## section 2). Never while deploying. Holding +80 already wins, so then it
+## keeps what it has. With the opponent holding +80 and the shields down,
+## destroying the HQ is the way out, whatever the army's size. Otherwise once
+## the field is 70% full (shields drop as it nears the HQ).
+func pushes_for_hq() -> bool:
+	if sim.phase() == Battle.Phase.DEPLOY:
+		return false
+	var own: float = sim.battle.index.total * (1.0 if side == GameMap.Side.PLAYER else -1.0)
+	if own >= BattleRules.WIN_INDEX:
+		return false
+	if own <= -BattleRules.WIN_INDEX and not sim.hq_shielded():
+		return true
+	return sim.field_weight(side) >= sim.map.config.weight_cap * ATTACK_AT
+
+
 ## Section 12 rules 2 and 4: idle units take the nearest point the side does
-## not hold, spread out; once the field is 70% full, everyone goes for the
-## enemy HQ.
+## not hold, spread out; when pushes_for_hq(), everyone goes for the enemy HQ.
 func _advance(busy: Dictionary[int, bool]) -> void:
 	var army: Array[SimUnit] = _army()
-	var attack: bool = sim.field_weight(side) >= sim.map.config.weight_cap * ATTACK_AT
+	var attack: bool = pushes_for_hq()
 	var targets: Array[Vector2i] = _targets_or_hq()
 	if attack:
 		targets = [_enemy_hq_cell()]

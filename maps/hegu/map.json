@@ -10,7 +10,6 @@
   "handSize": 4,
   "startSupply": 5,
   "supplyCap": 10,
-  "victoryPoints": 800,
   "timeLimitSec": 1200,
   "startPoints": 2
 }

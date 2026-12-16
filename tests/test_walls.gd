@@ -90,3 +90,24 @@ func test_unit_pushed_off_its_path_never_clips_a_building() -> void:
 		if not u.is_moving():
 			break
 	check_eq(u.cell(), Vector2i(6, 0), "still arrives")
+
+
+func test_unit_pushed_off_its_line_keeps_its_route() -> void:
+	var sim: Simulation = Simulation.new(map_from_rows(WALL), 3)
+	var u: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(4, 4))
+	sim.issue(SimCommand.move(P, PackedInt32Array([u.id]), Vector2i(8, 0)))
+	sim.step()
+	# A longer way round than the planner would pick, so a re-plan shows.
+	u.path = [Vector2i(5, 6), Vector2i(8, 6), Vector2i(8, 0)] as Array[Vector2i]
+	u.path_index = 0
+	# Shoved into the top-right corner of its cell: the straight line to (5, 6)
+	# from here clips the wall's foot, but from the cell's middle it does not.
+	u.pos = Vector2i(4 * Simulation.SUBCELL + 972, 4 * Simulation.SUBCELL + 50)
+	sim.step()
+	check(u.path.has(Vector2i(8, 6)), "walks back to the middle of its cell and keeps its route")
+	for i: int in Simulation.TICK_RATE * 20:
+		sim.step()
+		check(sim.map.terrain_at(u.cell()) != Terrain.Type.BUILDING, "tick %d inside the building at %s" % [i, u.cell()])
+		if not u.is_moving():
+			break
+	check_eq(u.cell(), Vector2i(8, 0), "still arrives")

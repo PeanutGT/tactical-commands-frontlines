@@ -23,9 +23,6 @@ const HIGH_GROUND_DAMAGE_PER_LEVEL: float = 0.2
 const HIGH_GROUND_MAX_LEVELS: int = 2
 const LOW_GROUND_DAMAGE: float = 0.8
 const HIGH_GROUND_RANGE_M: float = MapScale.STANDARD_METERS_PER_CELL
-## Section 11: −5 score per 100 friendly damage, −weight × 5 per friendly kill.
-const FF_SCORE_PER_100: int = 5
-const FF_KILL_SCORE_PER_WEIGHT: int = 5
 ## A chasing unit re-plans its path at most this often when the target moves.
 const CHASE_REPATH_TICKS: int = 10
 ## Direct-fire guns shoot on the move, this much slower; indirect fire
@@ -109,8 +106,6 @@ const LOS_SAMPLES: int = 4
 ## Section 10: sight is recomputed every 4 ticks (0.2 s), and at once after a
 ## unit arrives.
 const VISION_TICKS: int = 4
-## Section 11: each point held scores this much per second.
-const SCORE_PER_POINT: int = 1
 ## Out of supply range (SupplyNet): weapons hit at this share (−20%) and
 ## organization does not come back.
 const UNSUPPLIED_FIREPOWER: float = 0.8
@@ -120,8 +115,8 @@ const KEEP: int = -1
 
 ## Why a DEPLOY was refused.
 enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE }
-## How the match was decided (section 11).
-enum End { NONE, HQ_DESTROYED, SCORE, TIME }
+## How the match was decided (docs/core_redesign.md section 2).
+enum End { NONE, HQ_DESTROYED, INDEX, TIME }
 
 
 ## One shot fired this tick, for drawing tracers and blasts.
@@ -150,12 +145,6 @@ var tick: int = 0
 var units: Array[SimUnit] = []
 ## Every command in the order it ran; with the seed this replays the match.
 var command_log: Array[SimCommand] = []
-## Per side (GameMap.Side). Never below 0.
-var score: Array[int] = [0, 0]
-## Total damage each side has dealt to its own units.
-var friendly_damage: Array[float] = [0.0, 0.0]
-## Score each side has lost to friendly fire.
-var ff_penalty: Array[int] = [0, 0]
 ## Shots fired and units killed in the last tick.
 var shots: Array[Shot] = []
 ## Indirect fire on its way, oldest first.
@@ -196,6 +185,8 @@ var influence: InfluenceMap
 var _influence_feed: InfluenceFeed = InfluenceFeed.new()
 ## Sources gathered at the start of the influence map's current period.
 var _influence_sources: Array[InfluenceSource] = []
+## Sections 2-3 of docs/core_redesign.md: phases, HQ shields, the battle index.
+var battle: Battle
 
 var _by_id: Dictionary[int, SimUnit] = {}
 var _next_id: int = 1
@@ -205,8 +196,6 @@ var _halted: Dictionary[int, bool] = {}
 var _pathfinder: Pathfinder
 ## Sub-cells per tick for 1 m/s on this map.
 var _subcells_per_tick_per_mps: float = 0.0
-## Score already taken off for friendly damage (whole 100s only).
-var _ff_damage_penalised: Array[int] = [0, 0]
 ## A unit arrived since the last sight pass.
 var _vision_dirty: bool = true
 ## Cells of each side's HQ, sources of supply.
@@ -226,6 +215,7 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	supply = SupplyNet.new(map)
 	influence = InfluenceMap.new(map.width, map.height, map.config.meters_per_cell)
 	influence.set_cell_values(InfluenceFeed.cell_values(map))
+	battle = Battle.new(map)
 	for g: CellGroup in map.hqs:
 		if (_hq_cells[g.owner] as Array).is_empty():
 			_hq_cells[g.owner] = g.cells
@@ -339,7 +329,7 @@ func step() -> void:
 		_influence_sources = _influence_feed.sources(self)
 	influence.update(_influence_sources)
 	if tick % TICK_RATE == 0:
-		_score_points()
+		_update_battle()
 	for b: int in bridges.tick_fuses():
 		_break_bridge(b)
 	if _vision_dirty or (tick - 1) % VISION_TICKS == 0:
@@ -351,31 +341,28 @@ func step() -> void:
 	_check_end()
 
 
-## Tug of war (progress.md): only the side holding more points scores, by
-## the difference, each whole second.
-func _score_points() -> void:
+## Once a second: match stats and the battle index.
+func _update_battle() -> void:
 	for side: int in stats.size():
 		stats[side].peak_points = maxi(stats[side].peak_points, points.held_by(side))
-	var diff: int = points.held_by(GameMap.Side.PLAYER) - points.held_by(GameMap.Side.ENEMY)
-	if diff > 0:
-		score[GameMap.Side.PLAYER] += SCORE_PER_POINT * diff
-	elif diff < 0:
-		score[GameMap.Side.ENEMY] -= SCORE_PER_POINT * diff
+	battle.update(self)
+	for side: int in stats.size():
+		var t: float = battle.index.total * (1.0 if side == GameMap.Side.PLAYER else -1.0)
+		stats[side].peak_index = maxi(stats[side].peak_index, roundi(t))
 
 
-## Section 11: an HQ destroyed ends it at once; otherwise the first to the
-## map's score wins, or the higher score when time runs out. Level scores go
-## to the side with more HQ health left; level again is a draw.
+## Section 2 of docs/core_redesign.md: an HQ destroyed (shields are down by
+## then) ends it at once; so does the battle index held at ±80 for 60 s;
+## when time runs out the index decides, then HQ health left, else a draw.
 func _check_end() -> void:
 	var lost: Array[bool] = [hq[0] != null and hq_hp(0) <= 0.0, hq[1] != null and hq_hp(1) <= 0.0]
 	if lost[0] or lost[1]:
 		end_reason = End.HQ_DESTROYED
 		winner = DRAW if lost[0] and lost[1] else (1 if lost[0] else 0)
 		return
-	var goal: int = map.config.victory_points
-	if goal > 0 and (score[0] >= goal or score[1] >= goal):
-		end_reason = End.SCORE
-		winner = _leader()
+	if battle.won != BattleIndex.NO_SIDE:
+		end_reason = End.INDEX
+		winner = battle.won
 		return
 	if map.config.time_limit_sec > 0 and tick >= map.config.time_limit_sec * TICK_RATE:
 		end_reason = End.TIME
@@ -383,11 +370,25 @@ func _check_end() -> void:
 
 
 func _leader() -> int:
-	if score[0] != score[1]:
-		return 0 if score[0] > score[1] else 1
+	if battle.index.total != 0.0:
+		return 0 if battle.index.total > 0.0 else 1
 	if hq_hp(0) != hq_hp(1):
 		return 0 if hq_hp(0) > hq_hp(1) else 1
 	return DRAW
+
+
+## Match phase now (deployment, engagement, decisive).
+func phase() -> Battle.Phase:
+	return battle.phase(tick)
+
+
+## Whether HQs take no damage yet (until the decisive phase).
+func hq_shielded() -> bool:
+	return battle.shielded(tick)
+
+
+func _shielded(v: SimUnit) -> bool:
+	return v.type.id == &"hq" and hq_shielded()
 
 
 ## Health left on `side`'s HQ, 0 when it has none.
@@ -503,7 +504,7 @@ func damage_taken(t: SimUnit) -> float:
 ## Changes whenever any unit's position, orders or health differ, or any
 ## side's supply or cards; for replay checks.
 func state_hash() -> int:
-	var parts: Array = [tick, rng.state, score, points.owner, points.taker, points.progress, points.presence, winner,
+	var parts: Array = [tick, rng.state, battle.hash_parts(), points.owner, points.taker, points.progress, points.presence, winner,
 		bridges.hp, bridges.broken, bridges.fuses, map.works, map.works_hp, influence.hash_parts()]
 	for s: SideState in sides:
 		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns])
@@ -1123,12 +1124,16 @@ func _move(u: SimUnit) -> void:
 	while time_left > 0.0 and u.is_moving():
 		var target: Vector2i = cell_center(u.path[u.path_index])
 		# Pushed off its path, a straight walk to the next waypoint can clip a
-		# building corner: go back to the middle of the current cell and
-		# re-plan from there instead.
+		# building corner: go back to the middle of the current cell first.
+		# Re-plan only when the waypoint cannot be reached from there either,
+		# since a search across the map is costly and separation can push a
+		# unit off its line every tick.
 		if not replanned and not _straight_ok(u, target):
 			replanned = true
-			_path_to(u, u.destination())
-			u.path.insert(0, u.cell())
+			var next_cell: Vector2i = u.path[u.path_index]
+			if not Movement.straight_leg_ok(map, u.cell(), next_cell, u.type.vehicle, 0.0):
+				_path_to(u, u.destination())
+			u.path.insert(u.path_index, u.cell())
 			continue
 		var d: Vector2 = Vector2(target - u.pos)
 		var dist: float = d.length()
@@ -1368,7 +1373,7 @@ func _current_target(u: SimUnit) -> SimUnit:
 	var best_mult: float = 0.0
 	var best_d: int = 0
 	for t: SimUnit in units:
-		if t.side == u.side or not u.type.weapon.may_target(t.type.kind) or not _can_shoot(u, t):
+		if t.side == u.side or not u.type.weapon.may_target(t.type.kind) or _shielded(t) or not _can_shoot(u, t):
 			continue
 		# Shots that cannot get through the armour are not worth firing.
 		var m: float = pen_factor(u, t)
@@ -1444,7 +1449,7 @@ func support_strike(side: int, v: SimUnit, damage: float, penetration: int, supp
 ## `dmg` and `sup` before `v`'s cover. A building never loses organization;
 ## a 附加裝甲 shield soaks damage first.
 func _strike(side: int, v: SimUnit, dmg: float, sup: float, anti_armor: bool, from: Vector2i) -> void:
-	if not v.is_alive():
+	if not v.is_alive() or _shielded(v):
 		return
 	if side != v.side:
 		v.attacked_tick = tick
@@ -1467,16 +1472,6 @@ func _strike(side: int, v: SimUnit, dmg: float, sup: float, anti_armor: bool, fr
 	v.hp -= dealt
 	if side != v.side and side >= 0 and side < stats.size():
 		stats[side].damage += dealt
-	if side != v.side:
-		return
-	var s: int = side
-	friendly_damage[s] += dealt
-	var owed: int = int(friendly_damage[s] / 100.0) * FF_SCORE_PER_100
-	if owed > _ff_damage_penalised[s]:
-		_penalise(s, owed - _ff_damage_penalised[s])
-		_ff_damage_penalised[s] = owed
-	if not v.is_alive():
-		_penalise(s, v.type.weight * FF_KILL_SCORE_PER_WEIGHT)
 
 
 ## Out of organization: drops every order, leaves its position and walks
@@ -1502,11 +1497,6 @@ func _rout_cell(u: SimUnit, from: Vector2i) -> Vector2i:
 	return Vector2i(clampi(c.x, 0, map.width - 1), clampi(c.y, 0, map.height - 1))
 
 
-func _penalise(side: int, points: int) -> void:
-	ff_penalty[side] += points
-	score[side] = maxi(0, score[side] - points)
-
-
 ## Takes dead and retreated units off the field. A unit card is already
 ## cycling back from when it was played, so dying costs nothing more and a
 ## retreat only refunds half its cost (its passengers' too). A destroyed
@@ -1521,6 +1511,7 @@ func _remove_gone() -> void:
 	for u: SimUnit in units:
 		if not u.is_alive():
 			deaths.append(u)
+			battle.note_gone(u, true, tick)
 			if not u.type.structure:
 				stats[u.side].lost += 1
 				stats[1 - u.side].kills += 1
@@ -1533,11 +1524,13 @@ func _remove_gone() -> void:
 				sides[u.side].return_card(u.card)
 		elif u.is_convoy() and convoy_arrived(u):
 			retreated.append(u)
+			battle.note_gone(u, false, tick)
 			var cs: SideState = sides[u.side]
 			cs.gain(convoy_payout(u.convoy_cells), map.config.supply_cap)
 			cs.return_card(u.card)
 		elif leaving.has(u.id):
 			retreated.append(u)
+			battle.note_gone(u, false, tick)
 			if u.card != &"":
 				var s: SideState = sides[u.side]
 				s.gain(Card.cost(u.card) * RETREAT_REFUND, map.config.supply_cap)

@@ -194,6 +194,14 @@ func controlled_value(side: int) -> float:
 	return _ctrl_value[side]
 
 
+## Area x location value of the whole map (m²).
+func total_value() -> float:
+	var v: float = 0.0
+	for b: float in _block_value:
+		v += b
+	return v
+
+
 func hash_parts() -> Array:
 	return [ticks, leader, lead_ticks]
 

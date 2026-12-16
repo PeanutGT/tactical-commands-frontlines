@@ -17,7 +17,9 @@ var supply_spent: float = 0.0
 var cards_played: int = 0
 ## Most capture points held at one time.
 var peak_points: int = 0
+## Highest battle index reached from this side's point of view.
+var peak_index: int = 0
 
 
 func hash_parts() -> Array:
-	return [deployed, lost, kills, damage, supply_spent, cards_played, peak_points]
+	return [deployed, lost, kills, damage, supply_spent, cards_played, peak_points, peak_index]

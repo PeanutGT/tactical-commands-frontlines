@@ -1,6 +1,6 @@
 class_name Hud
 extends CanvasLayer
-## Screen-space overlay: the tug-of-war score bar, the selection, the result
+## Screen-space overlay: the battle panel, the selection, the result
 ## banner, and (F10) map info, the cell under the cursor and the controls.
 ## Layout and the controls text live in hud.tscn.
 
@@ -10,7 +10,7 @@ const TERRAIN_NAMES: Array[String] = [
 @onready var _info: Label = %Info
 @onready var _help: Label = %Help
 @onready var _hint: Label = %Hint
-@onready var _score_bar: ScoreBar = %ScoreBar
+@onready var _battle_panel: BattlePanel = %BattlePanel
 @onready var _result: Label = %Result
 @onready var minimap: Minimap = %Minimap
 @onready var _selection_panel: SelectionPanel = %SelectionPanel
@@ -19,10 +19,6 @@ var _map: GameMap
 var _zoom: float = 1.0
 var _cell: Vector2i = Vector2i(-1, -1)
 var _selected: int = 0
-var _score: Array[int] = [0, 0]
-var _points: Array[int] = [0, 0]
-var _penalty: int = 0
-var _time_left: float = -1.0
 var _hq_hp: Array[float] = [0.0, 0.0]
 var _difficulty: String = ""
 ## F10 shows map info and the controls.
@@ -72,33 +68,19 @@ func set_selection(count: int) -> void:
 	_refresh()
 
 
-## Score and points held per side (GameMap.Side), and the player's
-## friendly-fire penalty.
-func set_score(score: Array[int], points: Array[int], penalty: int) -> void:
-	if score == _score and points == _points and penalty == _penalty:
-		return
-	_score = score.duplicate()
-	_points = points.duplicate()
-	_penalty = penalty
-	_score_bar.set_score(score, points)
-	_refresh()
-
-
 func set_difficulty(name: String) -> void:
 	_difficulty = name
-	_score_bar.visible = true
-	if _map != null:
-		_score_bar.set_goal(_map.config.victory_points)
+	_battle_panel.visible = true
 	_refresh()
 
 
-## Seconds left (-1 for no limit) and each side's HQ health.
-func set_match(time_left: float, hq_hp: Array[float]) -> void:
-	if ceili(time_left) == ceili(_time_left) and hq_hp == _hq_hp:
+## Call whenever the simulation has stepped: the panel and HQ health.
+func set_battle(sim: Simulation) -> void:
+	_battle_panel.set_battle(sim)
+	var hp: Array[float] = [sim.hq_hp(0), sim.hq_hp(1)]
+	if hp == _hq_hp:
 		return
-	_time_left = time_left
-	_hq_hp = hq_hp.duplicate()
-	_score_bar.set_match(time_left, hq_hp)
+	_hq_hp = hp
 	_refresh()
 
 
@@ -117,7 +99,7 @@ func _refresh() -> void:
 		return
 	var lines: PackedStringArray = PackedStringArray()
 	if _difficulty != "":
-		lines.append("AI %s｜誤傷扣分 %d" % [_difficulty, _penalty])
+		lines.append("AI %s" % _difficulty)
 	if _details:
 		var c: MapConfig = _map.config
 		lines.append("%s  %d×%d 格｜%s 公尺/格｜縮放 %.2f" % [c.name, _map.width, _map.height, String.num(c.meters_per_cell), _zoom])
