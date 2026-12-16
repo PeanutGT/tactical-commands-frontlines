@@ -8,8 +8,8 @@ extends RefCounted
 ## Applied by the simulation: SPEED, FIREPOWER, DAMAGE_VS_INFANTRY,
 ## DAMAGE_VS_ROUTING, DAMAGE_TAKEN, DAMAGE_TAKEN_OPEN, VISION, VISION_STILL,
 ## VISION_FOREST, SPOTTED_IN_COVER, ORG_REGEN, RANGE, ACCURACY, WORKS_SPEED,
-## TRENCH_WIRE_SPEED, REPAIR_SPEED and WEIGHT. The rest are worked out here
-## but nothing reads them yet (cards, command skills, supply range per group,
+## TRENCH_WIRE_SPEED, REPAIR_SPEED, SUPPLY_RANGE, DAMAGE_VS_STRUCTURE and WEIGHT.
+## The rest are worked out here but nothing reads them yet (cards, command skills,
 ## health and organization caps, the battle index's losses).
 
 enum Stat {
@@ -54,9 +54,11 @@ enum Stat {
 	WEIGHT,
 	## Flat: supply added to each card played into the group.
 	CARD_COST,
+	## Damage against buildings (the HQ).
+	DAMAGE_VS_STRUCTURE,
 }
 
-const STAT_COUNT: int = 25
+const STAT_COUNT: int = 26
 ## Flat stats are amounts, every other stat is a fraction (+0.10 = +10%).
 const FLAT: Array[Stat] = [Stat.WEIGHT, Stat.CARD_COST]
 ## A stack of maluses never takes a stat below this multiplier.
@@ -66,7 +68,7 @@ const NAMES: Array[String] = [
 	"speed", "firepower", "damage_vs_infantry", "damage_vs_routing", "damage_taken", "damage_taken_open",
 	"vision", "vision_still", "vision_forest", "spotted_in_cover", "org_regen", "max_org", "max_hp", "range",
 	"accuracy", "works_speed", "trench_wire_speed", "repair_speed", "supply_range", "casualty_loss",
-	"skill_cooldown", "artillery_card", "decrypt_self_vision", "weight", "card_cost",
+	"skill_cooldown", "artillery_card", "decrypt_self_vision", "weight", "card_cost", "damage_vs_structure",
 ]
 
 var _sum: PackedFloat64Array = PackedFloat64Array()
