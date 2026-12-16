@@ -191,6 +191,11 @@ var effects: Array[SupportEffect] = []
 var map_revision: int = 0
 ## Supply range per side.
 var supply: SupplyNet
+## Section 4 of docs/core_redesign.md: each side's influence and control.
+var influence: InfluenceMap
+var _influence_feed: InfluenceFeed = InfluenceFeed.new()
+## Sources gathered at the start of the influence map's current period.
+var _influence_sources: Array[InfluenceSource] = []
 
 var _by_id: Dictionary[int, SimUnit] = {}
 var _next_id: int = 1
@@ -219,6 +224,8 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	poi_owner = points.owner
 	bridges = Bridges.new(map)
 	supply = SupplyNet.new(map)
+	influence = InfluenceMap.new(map.width, map.height, map.config.meters_per_cell)
+	influence.set_cell_values(InfluenceFeed.cell_values(map))
 	for g: CellGroup in map.hqs:
 		if (_hq_cells[g.owner] as Array).is_empty():
 			_hq_cells[g.owner] = g.cells
@@ -328,6 +335,9 @@ func step() -> void:
 	_carry()
 	points.update(units)
 	_update_supply()
+	if influence.starts_cycle():
+		_influence_sources = _influence_feed.sources(self)
+	influence.update(_influence_sources)
 	if tick % TICK_RATE == 0:
 		_score_points()
 	for b: int in bridges.tick_fuses():
@@ -494,7 +504,7 @@ func damage_taken(t: SimUnit) -> float:
 ## side's supply or cards; for replay checks.
 func state_hash() -> int:
 	var parts: Array = [tick, rng.state, score, points.owner, points.taker, points.progress, points.presence, winner,
-		bridges.hp, bridges.broken, bridges.fuses, map.works, map.works_hp]
+		bridges.hp, bridges.broken, bridges.fuses, map.works, map.works_hp, influence.hash_parts()]
 	for s: SideState in sides:
 		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns])
 	for e: SupportEffect in effects:
