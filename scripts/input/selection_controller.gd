@@ -16,7 +16,9 @@ extends Node2D
 ## turns it off). Q then a click attack-moves there; Shift+right-click (or
 ## Shift with Q) queues the move after the current ones; E cycles the fire
 ## stance (free / return fire / hold fire); Alt+right-click sends the
-## selection forward as one attack arrow. Double-click selects every own
+## selection forward as one attack arrow. The group bar arms a general's
+## order (arm_group_order): the next left click on the map is its target,
+## right-click or Esc calls it off. Double-click selects every own
 ## unit of that type on screen; Ctrl+A selects all. HQs and supply trucks cannot be selected. Orders go to the simulation as
 ## commands; selection itself is presentation and never enters the sim.
 
@@ -70,6 +72,8 @@ var _line_to: Vector2i = Vector2i(-1, -1)
 var _attack_armed: bool = false
 ## The left press under way was a double-click.
 var _double: bool = false
+## A general's order waiting for its target click: [group, GroupOrder.Kind].
+var _group_order: Array = []
 var _marker_attack: bool = false
 
 
@@ -79,6 +83,8 @@ func cursor_mode(screen: Vector2) -> int:
 		return Cursors.Mode.NORMAL
 	if _build_kind != Works.Type.NONE:
 		return Cursors.Mode.BUILD
+	if not _group_order.is_empty():
+		return Cursors.Mode.TARGET
 	if _attack_armed:
 		return Cursors.Mode.ATTACK_MOVE
 	var world: Vector2 = _to_world(screen)
@@ -91,9 +97,10 @@ func cursor_mode(screen: Vector2) -> int:
 	return Cursors.Mode.MOVE if has_sel else Cursors.Mode.NORMAL
 
 
-## In an order mode that Esc calls off (placing works, attack-move armed).
+## In an order mode that Esc calls off (placing works, attack-move armed, a
+## general's order waiting for its target).
 func busy() -> bool:
-	return _build_kind != Works.Type.NONE or _attack_armed
+	return _build_kind != Works.Type.NONE or _attack_armed or not _group_order.is_empty()
 
 
 func setup(sim: Simulation, layer: UnitLayer, style: StylePack, p_view: WorldView) -> void:
@@ -106,6 +113,70 @@ func setup(sim: Simulation, layer: UnitLayer, style: StylePack, p_view: WorldVie
 ## Control group (0-based) unit `id` belongs to, or -1.
 func group_of(id: int) -> int:
 	return _groups.group_of(id)
+
+
+## Selects general `g`'s group; `focus` also centres the camera on it.
+## Returns whether the group has anyone to select.
+func select_group(g: int, focus: bool) -> bool:
+	var army: Army = _sim.armies[side]
+	if army == null or not army.valid_group(g):
+		return false
+	_layer.selected.clear()
+	for u: SimUnit in army.members(g, _sim.units):
+		if _selectable(u):
+			_layer.selected[u.id] = true
+	selection_changed.emit(_layer.selected.size())
+	if focus:
+		_focus_selection()
+	return not _layer.selected.is_empty()
+
+
+## Standby goes out at once; any other order waits for a click on the map.
+func arm_group_order(g: int, kind: GroupOrder.Kind) -> void:
+	if not GroupOrder.needs_target(kind):
+		_group_order = []
+		_sim.issue(SimCommand.group_order(side, g, kind))
+		order_note.emit("%s部：待命" % _general_name(g))
+		ordered.emit()
+		return
+	_group_order = [g, kind]
+	order_note.emit("%s部%s：點地圖指定目標（右鍵或 Esc 取消）" % [_general_name(g), GroupOrder.NAMES[kind]])
+
+
+func set_group_plan(g: int, plan: BattlePlan.Plan) -> void:
+	_sim.issue(SimCommand.set_plan(side, g, plan))
+	var army: Army = _sim.armies[side]
+	if army != null and army.valid_group(g) and army.plans[g] != plan:
+		order_note.emit("%s部改為%s，%d 秒後生效" % [_general_name(g), BattlePlan.NAMES[plan], GeneralRules.PLAN_TRANSITION_SEC])
+
+
+## Puts the selection in group `g` (Army.IDLE takes it out of its group).
+func assign_selection(g: int) -> void:
+	var ids: PackedInt32Array = selected_ids()
+	if ids.is_empty():
+		order_note.emit("先選取要編入的單位")
+		return
+	_sim.issue(SimCommand.assign(side, ids, g))
+	order_note.emit("移出編組" if g == Army.IDLE else "編入%s部" % _general_name(g))
+
+
+func _general_name(g: int) -> String:
+	var army: Army = _sim.armies[side]
+	return army.generals[g].display_name if army != null and army.valid_group(g) else ""
+
+
+func _group_target_click(mb: InputEventMouseButton) -> void:
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		var cell: Vector2i = _cell_at(mb.position)
+		if _sim.map.in_bounds(cell):
+			_sim.issue(SimCommand.group_order(side, _group_order[0], _group_order[1], cell))
+			_marker_pos = _to_world(mb.position)
+			_marker_attack = _group_order[1] != GroupOrder.Kind.SCREEN and _group_order[1] != GroupOrder.Kind.DEFEND
+			_marker_left = MARKER_SEC
+			ordered.emit()
+	else:
+		order_note.emit("取消命令")
+	_group_order = []
 
 
 func selected_ids() -> PackedInt32Array:
@@ -122,6 +193,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if _build_kind != Works.Type.NONE and _build_click(mb):
+			get_viewport().set_input_as_handled()
+			return
+		if not _group_order.is_empty() and mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT) \
+				and not Input.is_physical_key_pressed(KEY_SPACE):
+			_group_target_click(mb)
 			get_viewport().set_input_as_handled()
 			return
 		if _attack_armed and mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT) \
@@ -191,6 +267,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if key.physical_keycode == KEY_ESCAPE and _build_kind != Works.Type.NONE:
 			_end_build()
+			get_viewport().set_input_as_handled()
+			return
+		if key.physical_keycode == KEY_ESCAPE and not _group_order.is_empty():
+			_group_order = []
+			order_note.emit("取消命令")
 			get_viewport().set_input_as_handled()
 			return
 		if key.physical_keycode == KEY_ESCAPE and _attack_armed:

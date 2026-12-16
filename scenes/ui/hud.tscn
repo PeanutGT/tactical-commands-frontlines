@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1_hud"]
 [ext_resource type="Script" path="res://scripts/ui/battle_panel.gd" id="2_battle"]
@@ -6,6 +6,8 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/deck_builder.tscn" id="4_deck"]
 [ext_resource type="Script" path="res://scripts/ui/minimap.gd" id="5_minimap"]
 [ext_resource type="Script" path="res://scripts/ui/selection_panel.gd" id="6_selection"]
+[ext_resource type="PackedScene" path="res://scenes/ui/group_bar.tscn" id="7_groups"]
+[ext_resource type="PackedScene" path="res://scenes/ui/report_feed.tscn" id="8_reports"]
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("1_hud")
@@ -25,12 +27,33 @@ grow_horizontal = 2
 mouse_filter = 2
 script = ExtResource("2_battle")
 
-[node name="Info" type="Label" parent="."]
-unique_name_in_owner = true
+[node name="TopLeft" type="VBoxContainer" parent="."]
 offset_left = 12.0
 offset_top = 12.0
 mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Info" type="Label" parent="TopLeft"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
 theme_type_variation = &"HudPanel"
+
+[node name="GroupBar" parent="TopLeft" instance=ExtResource("7_groups")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+
+[node name="ReportFeed" parent="." instance=ExtResource("8_reports")]
+unique_name_in_owner = true
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -12.0
+offset_top = 12.0
+offset_right = -12.0
+grow_horizontal = 0
 
 [node name="Help" type="Label" parent="."]
 unique_name_in_owner = true
@@ -51,7 +74,9 @@ text = "出牌　拖曳手牌到地圖，或按 F1～F4 拿起卡再點地圖
 強制攻擊　Ctrl＋右鍵　E 開火姿態：自由／只還擊／禁止
 編組　Ctrl＋1～9 存、1～9 叫出（連按兩下跳過去）
 隊形　Z 橫排／C 三角／V 縱列（再按一次取消）
-H 駐守　X 停止　R 撤退（退回一半費用）
+H 交還將領（編組單位）／駐守（其他）　X 停止　R 撤退（退回一半費用）
+將領　左上編組列點一列選該部（再點跳過去）；命令按鈕後點地圖指定目標，右鍵取消
+　　　直接對編組單位下令即接手；計畫切換 10 秒後生效；點戰報跳到該部
 U 下車　B 工兵炸橋／修橋（橋外：剪鐵絲網）
 工兵　T 戰壕／Y 鐵絲網：左鍵拖線；N 機槍巢／O 觀測所：點一格
 鏡頭　滾輪縮放；中鍵或空白鍵＋左鍵拖曳；WASD／方向鍵／邊緣捲動

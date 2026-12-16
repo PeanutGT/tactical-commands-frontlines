@@ -1,0 +1,86 @@
+extends TestCase
+## The player's default generals and the group bar / report feed
+## (docs/core_redesign.md section 6).
+
+const P: int = GameMap.Side.PLAYER
+const Orders = preload("res://tests/test_group_orders.gd")
+const MAPS: Array[String] = ["res://maps/gaotai", "res://maps/hecheng", "res://maps/hecheng192", "res://maps/hegu"]
+
+
+func test_default_generals_fit_every_map() -> void:
+	var catalog: GeneralCatalog = GeneralCatalog.shared()
+	var lineup: Array[StringName] = Army.default_lineup(catalog)
+	check_eq(lineup.size(), GeneralRules.GENERALS_PER_SIDE, "five generals")
+	var specs: Dictionary = {}
+	var engineers: bool = false
+	for id: StringName in lineup:
+		specs[catalog.find(id).specialty] = true
+		engineers = engineers or catalog.find(id).has_engineers()
+	check_eq(specs.size(), General.Specialty.size(), "one of each specialty, so every plan can match")
+	check(engineers, "someone brings engineers")
+	for dir: String in MAPS:
+		var sim: Simulation = Simulation.new(MapLoader.load_map(dir), 1)
+		var caps: PackedInt32Array = Army.even_caps(sim.map.config.weight_cap, GeneralRules.GENERALS_PER_SIDE)
+		check_eq(sim.setup_army(P, lineup, caps), Army.Setup.OK, dir)
+
+
+func test_even_caps_split_the_total() -> void:
+	check_eq(Array(Army.even_caps(40, 5)), [8, 8, 8, 8, 8], "even")
+	check_eq(Array(Army.even_caps(42, 5)), [9, 9, 8, 8, 8], "extra to the first")
+
+
+func test_group_row_shows_weight_order_plan_and_takeover() -> void:
+	var sim: Simulation = Orders.make_sim()
+	var units: Array[SimUnit] = Orders.grouped(sim, [UnitType.infantry(), UnitType.infantry()], 0)
+	var a: Army = sim.armies[P]
+	var gen: General = a.generals[0]
+	check_eq(GroupBar.row_text(sim, a, 0), "1 %s・%s　6/24\n待命　計畫：無" % [gen.display_name, gen.specialty_name], "fresh group")
+	sim.issue(SimCommand.group_order(P, 0, GroupOrder.Kind.DEFEND, Vector2i(20, 25)))
+	sim.issue(SimCommand.set_plan(P, 0, BattlePlan.Plan.HOLD))
+	sim.step()
+	sim.issue(SimCommand.stop(P, PackedInt32Array([units[0].id])))
+	sim.step()
+	check_eq(GroupBar.row_text(sim, a, 0).get_slice("\n", 1), "防守　→堅守 10秒　手動 1", "order, switching plan, one taken over")
+
+
+func test_report_feed_lists_newest_first() -> void:
+	var a: Army = Orders.make_sim().armies[P]
+	for i: int in 7:
+		a.add_report(GroupReport.make(GroupReport.Kind.CONTACT, 0, i, Vector2.ZERO))
+	var shown: Array[GroupReport] = ReportFeed.newest(a)
+	check_eq(shown.size(), ReportFeed.SHOWN, "five shown")
+	check_eq(shown[0].tick, 6, "newest on top")
+	check_eq(shown[-1].tick, 2, "then older")
+
+
+func test_bar_and_feed_build_in_a_scene() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	var sim: Simulation = Orders.make_sim()
+	var bar: GroupBar = (load("res://scenes/ui/group_bar.tscn") as PackedScene).instantiate() as GroupBar
+	var feed: ReportFeed = (load("res://scenes/ui/report_feed.tscn") as PackedScene).instantiate() as ReportFeed
+	root.add_child(bar)
+	root.add_child(feed)
+	bar.setup(sim)
+	feed.setup(sim)
+	bar._process(0.0)
+	check(bar.visible and feed.visible, "shown with generals")
+	check_eq(bar.get_node("%Rows").get_child_count(), 5, "a row per general")
+	check_eq(bar.get_node("%Orders").get_child_count(), 5, "five orders")
+	check_eq(bar.get_node("%Plans").get_child_count(), 4, "four plans")
+	var got: Array = []
+	bar.order_pressed.connect(func(g: int, k: GroupOrder.Kind) -> void: got.append([g, k]))
+	(bar.get_node("%Rows").get_child(2) as Button).pressed.emit()
+	(bar.get_node("%Orders").get_child(0) as Button).pressed.emit()
+	check_eq(got, [[2, GroupOrder.Kind.ATTACK]], "orders go to the picked group")
+	sim.armies[P].add_report(GroupReport.make(GroupReport.Kind.PINNED, 2, 0, Vector2(5, 5)))
+	feed._process(0.0)
+	var list: Node = feed.get_node("%List")
+	check_eq(list.get_child_count(), 1, "one report")
+	check((list.get_child(0) as Button).text.ends_with("受困"), "its line")
+	var none: Simulation = Simulation.new(map_from_rows(Orders.rows(false)), 1)
+	var bar2: GroupBar = (load("res://scenes/ui/group_bar.tscn") as PackedScene).instantiate() as GroupBar
+	root.add_child(bar2)
+	bar2.setup(none)
+	check(not bar2.visible, "hidden without generals")
+	for n: Node in [bar, feed, bar2]:
+		n.free()

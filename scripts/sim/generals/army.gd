@@ -105,17 +105,29 @@ static func create(p_side: int, ids: Array[StringName], p_caps: PackedInt32Array
 	return a
 
 
-## A line-up for a side with no 編成 screen yet: the catalog's first
-## GENERALS_PER_SIDE generals, the last swapped for the first one carrying
-## engineers when none of them does.
+## A line-up for a side with no 編成 screen yet: the catalog's first general
+## of each specialty (so every plan has a matching general), then the next
+## ones in catalog order up to GENERALS_PER_SIDE; the last is swapped for the
+## first one carrying engineers when none of them does.
 static func default_lineup(catalog: GeneralCatalog) -> Array[StringName]:
 	var all: Array[StringName] = catalog.ids()
-	var out: Array[StringName] = all.slice(0, GeneralRules.GENERALS_PER_SIDE)
+	var out: Array[StringName] = []
+	var seen: Dictionary[int, bool] = {}
+	for id: StringName in all:
+		var spec: int = catalog.find(id).specialty
+		if not seen.has(spec) and out.size() < GeneralRules.GENERALS_PER_SIDE:
+			seen[spec] = true
+			out.append(id)
+	for id: StringName in all:
+		if out.size() >= GeneralRules.GENERALS_PER_SIDE:
+			break
+		if not out.has(id):
+			out.append(id)
 	for id: StringName in out:
 		if catalog.find(id).has_engineers():
 			return out
 	for id: StringName in all:
-		if catalog.find(id).has_engineers():
+		if catalog.find(id).has_engineers() and not out.has(id):
 			out[out.size() - 1] = id
 			break
 	return out

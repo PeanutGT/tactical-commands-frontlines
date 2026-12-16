@@ -1,7 +1,8 @@
 class_name Hud
 extends CanvasLayer
-## Screen-space overlay: the battle panel, the selection, the result
-## banner, and (F10) map info, the cell under the cursor and the controls.
+## Screen-space overlay: the battle panel, the group bar and report feed,
+## the selection, the result banner, and (F10) map info, the cell under the
+## cursor and the controls.
 ## Layout and the controls text live in hud.tscn.
 
 const TERRAIN_NAMES: Array[String] = [
@@ -14,6 +15,8 @@ const TERRAIN_NAMES: Array[String] = [
 @onready var _result: Label = %Result
 @onready var minimap: Minimap = %Minimap
 @onready var _selection_panel: SelectionPanel = %SelectionPanel
+@onready var group_bar: GroupBar = %GroupBar
+@onready var report_feed: ReportFeed = %ReportFeed
 
 var _map: GameMap
 var _zoom: float = 1.0
@@ -41,10 +44,13 @@ func set_details(on: bool) -> void:
 	_refresh()
 
 
-## The match has started: the minimap and the selection readout go live.
+## The match has started: the minimap, the selection readout, the group bar
+## and the report feed go live (the last two only with generals).
 func setup_match(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack) -> void:
 	minimap.setup(sim, units, view, style)
 	_selection_panel.setup(sim, units)
+	group_bar.setup(sim)
+	report_feed.setup(sim)
 
 
 func show_map(map: GameMap) -> void:
