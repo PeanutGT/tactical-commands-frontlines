@@ -1,8 +1,11 @@
 class_name DeckStore
 extends RefCounted
-## Remembers the player's last deck between runs, and supplies a starter deck.
+## Remembers the player's last 編成 (Loadout) between runs, and supplies a
+## starter deck. Older saves held only the deck (PATH); it is still read when
+## there is no loadout file yet.
 
 const PATH: String = "user://deck.json"
+const LOADOUT_PATH: String = "user://loadout.json"
 ## Starter picks, used in order until the deck is full.
 const STARTER: Array[StringName] = [
 	&"infantry", &"apc", &"tank", &"scout_car", &"javelin", &"bazooka", &"mortar", &"supply_convoy",
@@ -28,6 +31,46 @@ static func load_deck(size: int) -> Array[StringName]:
 	if Card.validate_deck(saved, size) == "":
 		return saved
 	return starter(size)
+
+
+## The saved 編成 for a map with this deck size and weight cap; each part
+## that does not fit (another map, a changed roster) falls back as repaired()
+## says.
+static func load_loadout(deck_size: int, total_cap: int, catalog: GeneralCatalog) -> Loadout:
+	var saved: Loadout = Loadout.new()
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(LOADOUT_PATH)) \
+			if FileAccess.file_exists(LOADOUT_PATH) else null
+	if data is Dictionary:
+		saved = Loadout.from_dict(data)
+	else:
+		saved.deck = load_deck(deck_size)
+	return repaired(saved, deck_size, total_cap, catalog)
+
+
+static func save_loadout(l: Loadout) -> void:
+	var f: FileAccess = FileAccess.open(LOADOUT_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(l.to_dict()))
+
+
+## `l` with each illegal part replaced: generals or caps by the default
+## line-up with even caps (caps alone are spread evenly when only they are
+## wrong, e.g. on a map with a smaller cap), the deck by the starter deck,
+## the skill cards by the defaults.
+static func repaired(l: Loadout, deck_size: int, total_cap: int, catalog: GeneralCatalog) -> Loadout:
+	var out: Loadout = l.copy()
+	var even: PackedInt32Array = Army.even_caps(total_cap, out.generals.size()) if not out.generals.is_empty() else PackedInt32Array()
+	if Army.check(out.generals, out.caps, total_cap, catalog) != Army.Setup.OK:
+		if Army.check(out.generals, even, total_cap, catalog) == Army.Setup.OK:
+			out.caps = even
+		else:
+			out.generals = Army.default_lineup(catalog)
+			out.caps = Army.even_caps(total_cap, out.generals.size())
+	if Card.validate_deck(out.deck, deck_size) != "":
+		out.deck = starter(deck_size)
+	if SkillCard.validate(out.skills) != "":
+		out.skills = Loadout.default_skills()
+	return out
 
 
 static func save_deck(deck: Array[StringName]) -> void:
