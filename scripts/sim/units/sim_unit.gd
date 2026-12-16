@@ -103,6 +103,8 @@ var arrow_group: int = 0
 var speed_cap_mps: float = 0.0
 ## Last tick the unit moved on its own after being shot at.
 var react_tick: int = -100000
+## Bonuses from its general and group (Army.refresh); none while idle.
+var mods: UnitMods = UnitMods.new()
 
 
 func cell() -> Vector2i:

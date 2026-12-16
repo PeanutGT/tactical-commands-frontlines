@@ -187,6 +187,9 @@ var _influence_feed: InfluenceFeed = InfluenceFeed.new()
 var _influence_sources: Array[InfluenceSource] = []
 ## Sections 2-3 of docs/core_redesign.md: phases, HQ shields, the battle index.
 var battle: Battle
+## Sections 5-6: each side's generals and groups (setup_army); null for a side
+## playing without generals.
+var armies: Array[Army] = [null, null]
 
 var _by_id: Dictionary[int, SimUnit] = {}
 var _next_id: int = 1
@@ -262,6 +265,18 @@ func setup_side(side: int, deck: Array[StringName]) -> void:
 	sides[side].setup(deck, map.config.hand_size, map.config.start_supply, rng)
 
 
+## Sets `side` up with five generals (GeneralCatalog ids) and their group
+## weight caps. Refused (and nothing set) unless Army.check passes, e.g.
+## when no general carries engineers: such a side cannot start.
+func setup_army(side: int, general_ids: Array[StringName], caps: PackedInt32Array,
+		catalog: GeneralCatalog = GeneralCatalog.shared()) -> Army.Setup:
+	var err: Army.Setup = Army.check(general_ids, caps, map.config.weight_cap, catalog)
+	if err == Army.Setup.OK:
+		armies[side] = Army.create(side, general_ids, caps, map.config.weight_cap, catalog)
+		armies[side].refresh(units, tick)
+	return err
+
+
 func spawn(type: UnitType, side: int, cell: Vector2i) -> SimUnit:
 	var u: SimUnit = SimUnit.new()
 	u.id = _next_id
@@ -313,6 +328,7 @@ func step() -> void:
 		else:
 			later.append(cmd)
 	_pending = later
+	_update_armies()
 	for u: SimUnit in units:
 		_update_waypoints(u)
 		_update_chase(u)
@@ -339,6 +355,13 @@ func step() -> void:
 	_react()
 	_remove_gone()
 	_check_end()
+
+
+## Group bonuses for this tick (who is in which group, who has settled).
+func _update_armies() -> void:
+	for a: Army in armies:
+		if a != null:
+			a.refresh(units, tick)
 
 
 ## Once a second: match stats and the battle index.
@@ -405,7 +428,12 @@ func time_left_sec() -> float:
 
 ## Cells per second `u` covers on plain ground at this map's scale.
 func cells_per_sec(u: SimUnit) -> float:
-	return MapScale.meters_to_cells(u.type.speed_mps, map.config.meters_per_cell) * SPEED_SCALE
+	return MapScale.meters_to_cells(speed_mps(u), map.config.meters_per_cell) * SPEED_SCALE
+
+
+## Top speed of `u` with its group's bonuses.
+func speed_mps(u: SimUnit) -> float:
+	return u.type.speed_mps * u.mods.mult(UnitMods.Stat.SPEED)
 
 
 ## Standard cells (20 m, the doc's unit for ranges and radii) on this map.
@@ -419,11 +447,10 @@ func find_path(from: Vector2i, to: Vector2i, vehicle: bool) -> Array[Vector2i]:
 	return _pathfinder.find_path(from, to, vehicle)
 
 
-## Range of `u` against `t` in cells: hold position +10%, +1 cell per level of
-## high ground (at most 2),
-## infantry in an MG nest +20%.
+## Range of `u` against `t` in cells: group bonuses, hold position +10%, +1
+## cell per level of high ground (at most 2), infantry in an MG nest +20%.
 func range_cells(u: SimUnit, t: SimUnit) -> float:
-	var r: float = MapScale.meters_to_cells(u.type.weapon.range_m, map.config.meters_per_cell)
+	var r: float = MapScale.meters_to_cells(u.type.weapon.range_m, map.config.meters_per_cell) * u.mods.mult(UnitMods.Stat.RANGE)
 	if u.is_held():
 		r *= HOLD_RANGE
 	if u.type.kind == UnitType.Kind.INFANTRY and map.works_at(u.cell()) == Works.Type.MG_NEST:
@@ -485,11 +512,16 @@ func shot_damage(u: SimUnit, t: SimUnit) -> float:
 		dmg *= 1.0 + HIGH_GROUND_DAMAGE_PER_LEVEL * height_edge(u, t)
 	elif eu < et:
 		dmg *= LOW_GROUND_DAMAGE
+	if t.type.kind == UnitType.Kind.INFANTRY:
+		dmg *= u.mods.mult(UnitMods.Stat.DAMAGE_VS_INFANTRY)
+	if t.routing:
+		dmg *= u.mods.mult(UnitMods.Stat.DAMAGE_VS_ROUTING)
 	return dmg
 
 
 ## Fraction of incoming damage `t` takes: holding position (more in cover)
-## or infantry in a trench, whichever is better; they do not stack.
+## or infantry in a trench, whichever is better (they do not stack), then its
+## group's bonuses (in the open too).
 func damage_taken(t: SimUnit) -> float:
 	var m: float = 1.0
 	if t.is_held():
@@ -498,7 +530,15 @@ func damage_taken(t: SimUnit) -> float:
 			m *= COVER_DAMAGE_TAKEN
 	if t.type.kind == UnitType.Kind.INFANTRY and t.on_map() and map.works_at(t.cell()) == Works.Type.TRENCH:
 		m = minf(m, FieldWorks.TRENCH_DAMAGE_TAKEN)
+	m *= t.mods.mult(UnitMods.Stat.DAMAGE_TAKEN)
+	if t.on_map() and in_open(t.cell()):
+		m *= t.mods.mult(UnitMods.Stat.DAMAGE_TAKEN_OPEN)
 	return m
+
+
+## Open ground: not forest, not next to a building, no field works.
+func in_open(c: Vector2i) -> bool:
+	return not _in_cover(c) and map.works_at(c) == Works.Type.NONE
 
 
 ## Changes whenever any unit's position, orders or health differ, or any
@@ -512,6 +552,9 @@ func state_hash() -> int:
 		parts.append_array(e.hash_parts())
 	for st: MatchStats in stats:
 		parts.append_array(st.hash_parts())
+	for a: Army in armies:
+		if a != null:
+			parts.append_array(a.hash_parts())
 	for sh: Shell in shells:
 		parts.append_array([sh.src.id, sh.impact, sh.land_tick])
 	for u: SimUnit in units:
@@ -529,8 +572,13 @@ func field_weight(side: int) -> int:
 	var w: int = 0
 	for u: SimUnit in units:
 		if u.side == side:
-			w += u.type.weight
+			w += unit_weight(u)
 	return w
+
+
+## A unit's weight against the cap: its card's, plus what its general adds.
+func unit_weight(u: SimUnit) -> int:
+	return armies[u.side].unit_weight(u) if armies[u.side] != null else u.type.weight
 
 
 func points_held(side: int) -> int:
@@ -723,9 +771,10 @@ func unit_supplied(u: SimUnit) -> bool:
 	return u.type.structure or supply.in_supply(u.side, u.cell())
 
 
-## Share of full firepower: fewer figures fire less, and out of supply −20%.
+## Share of full firepower: fewer figures fire less, out of supply −20%, and
+## the group's bonuses.
 func firepower(u: SimUnit) -> float:
-	return u.strength() * (1.0 if unit_supplied(u) else UNSUPPLIED_FIREPOWER)
+	return u.strength() * (1.0 if unit_supplied(u) else UNSUPPLIED_FIREPOWER) * u.mods.mult(UnitMods.Stat.FIREPOWER)
 
 
 func _nearest_convoy_goal(u: SimUnit) -> int:
@@ -877,6 +926,9 @@ static func cell_center(cell: Vector2i) -> Vector2i:
 ## Routing and retreating units take no orders, nor do passengers, supply
 ## trucks or buildings.
 func _run(cmd: SimCommand) -> void:
+	if cmd.kind == SimCommand.Kind.ASSIGN or cmd.kind == SimCommand.Kind.SET_CAP:
+		_run_army(cmd)
+		return
 	var own: Array[SimUnit] = []
 	for id: int in cmd.unit_ids:
 		var u: SimUnit = unit(id)
@@ -932,6 +984,20 @@ func _run(cmd: SimCommand) -> void:
 		SimCommand.Kind.HOLD:
 			for u: SimUnit in own:
 				_toggle_hold(u)
+
+
+## Section 6: moving units between groups and the idle slot (any unit of the
+## side, routing ones too, in the order given; each one that does not fit is
+## left where it is), or changing a group's cap. Orders are kept.
+func _run_army(cmd: SimCommand) -> void:
+	var a: Army = armies[cmd.side]
+	if a == null:
+		return
+	if cmd.kind == SimCommand.Kind.SET_CAP:
+		a.set_cap(cmd.group, cmd.cap, units)
+		return
+	for id: int in cmd.unit_ids:
+		a.assign(unit(id), cmd.group, tick, units)
 
 
 ## Each unit gets its own destination cell near the target so a group does
@@ -1071,6 +1137,7 @@ func _update_org(u: SimUnit) -> void:
 		rate *= ORG_RECOVER_FOREST
 	if u.is_moving() and not u.routing:
 		rate *= ORG_RECOVER_MOVING
+	rate *= u.mods.mult(UnitMods.Stat.ORG_REGEN)
 	u.org = minf(u.type.max_org, u.org + rate * TICK_SEC)
 	if u.routing and u.org >= u.type.max_org * RALLY_AT:
 		u.routing = false
@@ -1110,7 +1177,7 @@ func _move(u: SimUnit) -> void:
 			_path_to(u, u.destination())
 	if not u.is_moving() or _engaged(u) or _group_halted(u):
 		return
-	var mps: float = u.type.speed_mps if u.speed_cap_mps <= 0.0 else minf(u.type.speed_mps, u.speed_cap_mps)
+	var mps: float = speed_mps(u) if u.speed_cap_mps <= 0.0 else minf(speed_mps(u), u.speed_cap_mps)
 	var base: float = mps * _subcells_per_tick_per_mps
 	if u.routing:
 		base *= ROUT_SPEED
@@ -1310,7 +1377,7 @@ func hit_chance(u: SimUnit, t: SimUnit) -> float:
 		p *= HIT_MOVING_VEHICLE if t.type.vehicle else HIT_MOVING_INFANTRY
 	if not _standing(u):
 		p *= HIT_SHOOTER_MOVING
-	return p
+	return minf(1.0, p * u.mods.mult(UnitMods.Stat.ACCURACY))
 
 
 ## Standing still for firing: not on the move, or halted by an attack-move.
@@ -1760,7 +1827,7 @@ func _next_works(u: SimUnit) -> void:
 	if maxi(d.x, d.y) <= 1:
 		u.clear_path()
 		u.work = SimUnit.Work.BUILD
-		u.work_ticks = FieldWorks.work_ticks(u.works_kind)
+		u.work_ticks = work_total_ticks(u)
 		u.work_since = tick
 		return
 	if u.is_moving():
@@ -1793,7 +1860,7 @@ func _start_work(u: SimUnit) -> void:
 	var b: int = bridges.at(u.cell())
 	if b >= 0 and not bridges.broken[b]:
 		u.work = SimUnit.Work.DEMOLISH
-		u.work_ticks = Bridges.PLANT_TICKS
+		u.work_ticks = work_total_ticks(u)
 	else:
 		b = bridges.broken_near(u.cell())
 		if b < 0:
@@ -1803,7 +1870,7 @@ func _start_work(u: SimUnit) -> void:
 			return
 		sides[u.side].supply -= Bridges.REPAIR_COST
 		u.work = SimUnit.Work.REPAIR
-		u.work_ticks = Bridges.REPAIR_TICKS
+		u.work_ticks = work_total_ticks(u)
 	u.work_bridge = b
 	u.work_since = tick
 	u.clear_path()
@@ -1811,15 +1878,19 @@ func _start_work(u: SimUnit) -> void:
 	u.pending_dest = Vector2i(-1, -1)
 
 
-## Length of the work `u` is doing now, in ticks (for progress rings).
+## Length of the work `u` is doing now, in ticks (for progress rings); its
+## group's bonuses make field works and bridge repairs quicker.
 static func work_total_ticks(u: SimUnit) -> int:
 	match u.work:
 		SimUnit.Work.DEMOLISH:
 			return Bridges.PLANT_TICKS
 		SimUnit.Work.REPAIR:
-			return Bridges.REPAIR_TICKS
+			return ceili(Bridges.REPAIR_TICKS / u.mods.mult(UnitMods.Stat.REPAIR_SPEED))
 		SimUnit.Work.BUILD:
-			return FieldWorks.work_ticks(u.works_kind)
+			var pace: float = u.mods.total(UnitMods.Stat.WORKS_SPEED)
+			if u.works_kind == Works.Type.TRENCH or u.works_kind == Works.Type.WIRE:
+				pace += u.mods.total(UnitMods.Stat.TRENCH_WIRE_SPEED)
+			return ceili(FieldWorks.work_ticks(u.works_kind) / maxf(UnitMods.MIN_MULT, 1.0 + pace))
 	return 1
 
 
@@ -1966,7 +2037,7 @@ func _start_arrow(group: Array[SimUnit]) -> void:
 	var slowest: float = INF
 	var key: int = group[0].id
 	for u: SimUnit in group:
-		slowest = minf(slowest, u.type.speed_mps)
+		slowest = minf(slowest, speed_mps(u))
 		key = mini(key, u.id)
 	for u: SimUnit in group:
 		u.arrow_group = key
