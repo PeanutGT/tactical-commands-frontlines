@@ -141,6 +141,27 @@ func army_problem(total_cap: int, catalog: GeneralCatalog) -> String:
 			return "編組上限不對"
 
 
+# --- Starting -----------------------------------------------------------------
+
+## Sets `side` of `s` up from this: deck and skill cards, generals and group
+## caps. When something does not fit the map, the side starts with
+## DeckStore.repaired() instead; returns what was refused (empty when all
+## went in as picked).
+func start_side(s: Simulation, side: int, catalog: GeneralCatalog = GeneralCatalog.shared()) -> Array[String]:
+	var cfg: MapConfig = s.map.config
+	var refused: Array[String] = []
+	var use: Loadout = self
+	var why: String = problem(cfg.deck_size, cfg.weight_cap, catalog)
+	if why != "":
+		refused.append(why)
+		use = DeckStore.repaired(self, cfg.deck_size, cfg.weight_cap, catalog)
+	s.setup_side(side, use.deck, use.skills)
+	var army_err: Army.Setup = s.setup_army(side, use.generals, use.caps, catalog)
+	if army_err != Army.Setup.OK:
+		refused.append("generals refused: %d" % army_err)
+	return refused
+
+
 # --- Saving -------------------------------------------------------------------
 
 func to_dict() -> Dictionary:

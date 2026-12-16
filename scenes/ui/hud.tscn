@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1_hud"]
 [ext_resource type="Script" path="res://scripts/ui/battle_panel.gd" id="2_battle"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hand_bar.tscn" id="3_hand"]
-[ext_resource type="PackedScene" path="res://scenes/ui/deck_builder.tscn" id="4_deck"]
+[ext_resource type="PackedScene" path="res://scenes/ui/formation_screen.tscn" id="4_deck"]
 [ext_resource type="Script" path="res://scripts/ui/minimap.gd" id="5_minimap"]
 [ext_resource type="Script" path="res://scripts/ui/selection_panel.gd" id="6_selection"]
 [ext_resource type="PackedScene" path="res://scenes/ui/group_bar.tscn" id="7_groups"]
@@ -142,4 +142,4 @@ mouse_filter = 2
 theme_type_variation = &"ResultBanner"
 horizontal_alignment = 1
 
-[node name="DeckBuilder" parent="." instance=ExtResource("4_deck")]
+[node name="FormationScreen" parent="." instance=ExtResource("4_deck")]

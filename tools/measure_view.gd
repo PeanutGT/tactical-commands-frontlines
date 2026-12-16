@@ -78,9 +78,9 @@ func _process(_delta: float) -> bool:
 
 func _start() -> void:
 	var map: GameMap = _main.map
-	var deck: Array[StringName] = DeckStore.starter(map.config.deck_size)
-	(_main.get_node("Hud/DeckBuilder") as Control).visible = false
-	_main.start_match(deck, AiPlayer.Difficulty.HARD)
+	var loadout: Loadout = Loadout.starter(map.config.deck_size, map.config.weight_cap, GeneralCatalog.shared())
+	(_main.get_node("Hud/FormationScreen") as Control).visible = false
+	_main.start_match(loadout, AiPlayer.Difficulty.HARD)
 	_main.set_process(false)
 	_sim = _main.sim
 	_ais = [_main.ai, AiPlayer.new(_sim, GameMap.Side.PLAYER, AiPlayer.Difficulty.HARD, 7)]
