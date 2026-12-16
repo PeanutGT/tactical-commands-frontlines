@@ -4,11 +4,11 @@ extends TestCase
 const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
 const OPEN: Array[String] = [
-	"...............",
-	"...............",
-	"...............",
-	"...............",
-	"...............",
+	"........................",
+	"........................",
+	"........................",
+	"........................",
+	"........................",
 ]
 
 
@@ -34,16 +34,16 @@ func _seen(sim: Simulation, viewer_side: int, t: SimUnit) -> bool:
 func test_three_fog_states() -> void:
 	var sim: Simulation = _sim(OPEN)
 	var u: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(1, 2))
-	check_eq(sim.vision.fog_at(P, Vector2i(14, 2)), Vision.Fog.EXPLORED, "the whole map starts explored")
+	check_eq(sim.vision.fog_at(P, Vector2i(18, 2)), Vision.Fog.EXPLORED, "the whole map starts explored")
 	sim.step()
 	check_eq(sim.vision.fog_at(P, Vector2i(5, 2)), Vision.Fog.VISIBLE, "4 cells away in sight")
-	check_eq(sim.vision.fog_at(P, Vector2i(14, 2)), Vision.Fog.EXPLORED, "13 cells away beyond 10.5-cell sight")
+	check_eq(sim.vision.fog_at(P, Vector2i(18, 2)), Vision.Fog.EXPLORED, "17 cells away beyond 14-cell sight")
 	check_eq(sim.vision.fog_at(E, Vector2i(1, 2)), Vision.Fog.EXPLORED, "the other side does not see it")
-	sim.issue(SimCommand.move(P, PackedInt32Array([u.id]), Vector2i(13, 2)))
-	_run(sim, Simulation.TICK_RATE * 20)
-	check_eq(u.cell(), Vector2i(13, 2), "walked across")
+	sim.issue(SimCommand.move(P, PackedInt32Array([u.id]), Vector2i(17, 2)))
+	_run(sim, Simulation.TICK_RATE * 30)
+	check_eq(u.cell(), Vector2i(17, 2), "walked across")
 	check_eq(sim.vision.fog_at(P, Vector2i(1, 2)), Vision.Fog.EXPLORED, "left behind: explored")
-	check_eq(sim.vision.fog_at(P, Vector2i(14, 2)), Vision.Fog.VISIBLE, "now in sight")
+	check_eq(sim.vision.fog_at(P, Vector2i(18, 2)), Vision.Fog.VISIBLE, "now in sight")
 
 
 func test_buildings_block_sight() -> void:
@@ -78,13 +78,13 @@ func test_ridge_blocks_sight() -> void:
 
 
 func test_height_adds_two_cells_of_sight_per_level() -> void:
-	var rows: Array[String] = ["...............", "..............."]
-	var sim: Simulation = _sim(rows, ["100000000000000", "000000000000000"])
+	var rows: Array[String] = ["....................", "...................."]
+	var sim: Simulation = _sim(rows, ["10000000000000000000", "00000000000000000000"])
 	var high: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(0, 0))
-	check_eq(sim.vision.sight_cells(high), 12.5, "7 × 1.5 + 2 on level 1")
+	check_eq(sim.vision.sight_cells(high), 16.0, "7 × 2.0 + 2 on level 1")
 	sim.step()
-	check(sim.vision.cell_visible(P, Vector2i(12, 0)), "12 cells out from level 1")
-	check(not sim.vision.cell_visible(P, Vector2i(13, 0)), "but not 13")
+	check(sim.vision.cell_visible(P, Vector2i(16, 0)), "16 cells out from level 1")
+	check(not sim.vision.cell_visible(P, Vector2i(17, 0)), "but not 17")
 
 
 func test_high_ground_hides_units_until_close() -> void:
@@ -118,9 +118,9 @@ func test_units_in_forest_are_seen_only_within_three_cells() -> void:
 func test_sight_updates_every_four_ticks() -> void:
 	var sim: Simulation = _sim(OPEN)
 	sim.spawn(UnitType.infantry(), P, Vector2i(0, 2))
-	var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(12, 2))
+	var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(16, 2))
 	sim.step()
-	check(not _seen(sim, P, t), "12 cells out")
+	check(not _seen(sim, P, t), "16 cells out")
 	t.pos = Simulation.cell_center(Vector2i(5, 2))
 	sim.step()
 	sim.step()
@@ -143,10 +143,10 @@ func test_only_visible_targets_are_shot() -> void:
 
 func test_artillery_needs_a_spotter() -> void:
 	var sim: Simulation = _sim(["...................."])
-	sim.spawn(UnitType.mortar(), P, Vector2i(0, 0))
-	var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(10, 0))
+	sim.spawn(UnitType.of(&"spg"), P, Vector2i(0, 0))
+	var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(14, 0))
 	_run(sim, Simulation.TICK_RATE * 2)
-	check_eq(t.hp, t.type.max_hp, "10 cells: in mortar range, beyond its 9-cell sight")
+	check_eq(t.hp, t.type.max_hp, "14 cells: in gun range, beyond its 10-cell sight")
 	sim.spawn(UnitType.scout_car(), P, Vector2i(4, 0))
 	_run(sim, Simulation.TICK_RATE * 2)
 	check(t.hp < t.type.max_hp, "a scout car's sight lets it fire")
@@ -183,10 +183,10 @@ func test_hq_watches_around_it() -> void:
 func test_forced_long_gun_closes_in_until_it_sees() -> void:
 	var rows: Array[String] = ["..............................", ".............................."]
 	var sim: Simulation = _sim(rows)
-	var mortar: SimUnit = sim.spawn(UnitType.mortar(), P, Vector2i(1, 0))
-	var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(13, 0))
+	var mortar: SimUnit = sim.spawn(UnitType.of(&"spg"), P, Vector2i(1, 0))
+	var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(16, 0))
 	sim.step()
-	check(not sim.vision.sees(P, t), "12 cells: in the mortar's range, beyond its 9-cell sight")
+	check(not sim.vision.sees(P, t), "15 cells: in the gun's range, beyond its 10-cell sight")
 	sim.issue(SimCommand.attack(P, PackedInt32Array([mortar.id]), t.id))
-	_run(sim, Simulation.TICK_RATE * 6)
+	_run(sim, Simulation.TICK_RATE * 15)
 	check(t.hp < t.type.max_hp, "drove closer until it saw the target, then fired")

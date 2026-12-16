@@ -8,9 +8,14 @@ extends RefCounted
 ## LOAD sends infantry to board transport `target_unit`; UNLOAD empties the
 ## given transports; RETREAT drives units home for a half refund. ENGINEER
 ## sets engineers to work on the bridge they stand on (demolish) or next to
-## (repair a broken one). A 運補車隊 DEPLOY also carries the cell it drives to
-## in `target2`.
-enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER }
+## (repair a broken one), or else to cut barbed wire on and around their cell.
+## BUILD sends engineers to dig a trench or lay wire (`works`, a Works.Type)
+## along the line `target` -> `target2`. A 運補車隊 DEPLOY also carries the
+## cell it drives to in `target2`.
+## MOVE with `queued` runs after the unit's current moves (Shift); with
+## `attack_move` it is an attack-move. STANCE sets the fire stance `stance`
+## (a SimUnit.Stance) and leaves every other order alone.
+enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER, BUILD, STANCE }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -20,6 +25,13 @@ var target_unit: int = 0
 var target2: Vector2i = Vector2i(-1, -1)
 var slot: int = -1
 var card: StringName = &""
+## BUILD: Works.Type to build.
+var works: int = 0
+var queued: bool = false
+var attack_move: bool = false
+var stance: int = 0
+## MOVE as an attack arrow: attack-move together at the slowest pace.
+var arrow: bool = false
 ## Tick the command runs on; set by Simulation.issue.
 var tick: int = -1
 
@@ -32,9 +44,23 @@ static func _make(p_kind: Kind, p_side: int, ids: PackedInt32Array) -> SimComman
 	return c
 
 
-static func move(p_side: int, ids: PackedInt32Array, cell: Vector2i) -> SimCommand:
+static func move(p_side: int, ids: PackedInt32Array, cell: Vector2i, p_queued: bool = false, p_attack: bool = false) -> SimCommand:
 	var c: SimCommand = _make(Kind.MOVE, p_side, ids)
 	c.target = cell
+	c.queued = p_queued
+	c.attack_move = p_attack
+	return c
+
+
+static func arrow_move(p_side: int, ids: PackedInt32Array, cell: Vector2i) -> SimCommand:
+	var c: SimCommand = move(p_side, ids, cell, false, true)
+	c.arrow = true
+	return c
+
+
+static func set_stance(p_side: int, ids: PackedInt32Array, p_stance: int) -> SimCommand:
+	var c: SimCommand = _make(Kind.STANCE, p_side, ids)
+	c.stance = p_stance
 	return c
 
 
@@ -63,6 +89,14 @@ static func deploy(p_side: int, p_slot: int, p_card: StringName, cell: Vector2i,
 
 static func engineer(p_side: int, ids: PackedInt32Array) -> SimCommand:
 	return _make(Kind.ENGINEER, p_side, ids)
+
+
+static func build(p_side: int, ids: PackedInt32Array, from: Vector2i, to: Vector2i, p_works: int) -> SimCommand:
+	var c: SimCommand = _make(Kind.BUILD, p_side, ids)
+	c.target = from
+	c.target2 = to
+	c.works = p_works
+	return c
 
 
 static func retreat(p_side: int, ids: PackedInt32Array) -> SimCommand:

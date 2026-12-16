@@ -361,3 +361,11 @@ func test_replay_with_cards_is_deterministic() -> void:
 		hashes.append(sim.state_hash())
 		check(sim.units.size() > 1, "run %d deployed several cards" % run)
 	check_eq(hashes[0], hashes[1], "same seed and commands, same state")
+
+
+
+func test_ai_deck_brings_engineers_and_the_barrage() -> void:
+	for size: int in [8, 10]:
+		var deck: Array[StringName] = DeckStore.ai_deck(size)
+		check_eq(Card.validate_deck(deck, size), "", "legal for %d" % size)
+		check(deck.has(&"engineer") and deck.has(&"barrage"), "has engineers and the barrage (%d)" % size)

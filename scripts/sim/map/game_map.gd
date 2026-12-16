@@ -12,6 +12,12 @@ var height: int = 0
 var terrain: PackedByteArray = PackedByteArray()
 ## Height level 0..3 per cell, row-major.
 var elevation: PackedByteArray = PackedByteArray()
+## 1 on ramp cells (maps with explicit ramps only), else 0; row-major.
+var ramp: PackedByteArray = PackedByteArray()
+## Works.Type per cell, row-major (all NONE when the map has no works.png).
+var works: PackedByteArray = PackedByteArray()
+## Durability left of the works on each cell, row-major; 0 where there are none.
+var works_hp: PackedInt32Array = PackedInt32Array()
 var pois: Array[CellGroup] = []
 var hqs: Array[CellGroup] = []
 var bridges: Array[CellGroup] = []
@@ -21,15 +27,22 @@ var enemy_spawn: CellGroup
 var unknown_colors: Array[MapParser.UnknownColor] = []
 
 
-## Builds a map from map.json plus decoded RGBA8 pixels. `height_rgba` may be
-## empty (no height PNG). Returns null and logs an error when sizes disagree.
+## Builds a map from map.json plus decoded RGBA8 pixels. `height_rgba` and
+## `works_rgba` may be empty (no such PNG). The terrain PNG sets the size; a
+## size in map.json must agree with it. Returns null and logs an error when
+## sizes disagree.
 static func build(p_config: MapConfig, terrain_rgba: PackedByteArray, p_width: int, p_height: int,
-		height_rgba: PackedByteArray = PackedByteArray()) -> GameMap:
+		height_rgba: PackedByteArray = PackedByteArray(), works_rgba: PackedByteArray = PackedByteArray()) -> GameMap:
+	if p_config.size == Vector2i.ZERO:
+		p_config.size = Vector2i(p_width, p_height)
 	if Vector2i(p_width, p_height) != p_config.size:
 		push_error("%s: terrain is %dx%d, map.json says %dx%d" % [p_config.id, p_width, p_height, p_config.size.x, p_config.size.y])
 		return null
 	if not height_rgba.is_empty() and height_rgba.size() != terrain_rgba.size():
 		push_error("%s: height map size does not match terrain %dx%d" % [p_config.id, p_width, p_height])
+		return null
+	if not works_rgba.is_empty() and works_rgba.size() != terrain_rgba.size():
+		push_error("%s: works map size does not match terrain %dx%d" % [p_config.id, p_width, p_height])
 		return null
 
 	var m: GameMap = GameMap.new()
@@ -41,8 +54,19 @@ static func build(p_config: MapConfig, terrain_rgba: PackedByteArray, p_width: i
 	m.unknown_colors = grid.unknown_colors
 	if height_rgba.is_empty():
 		m.elevation.resize(p_width * p_height)
+		m.ramp.resize(p_width * p_height)
+	elif p_config.explicit_ramps:
+		MapParser.parse_height_with_ramps(height_rgba, p_width, p_height, m.elevation, m.ramp)
 	else:
 		m.elevation = MapParser.parse_height(height_rgba, p_width, p_height)
+		m.ramp.resize(p_width * p_height)
+	if works_rgba.is_empty():
+		m.works.resize(p_width * p_height)
+	else:
+		m.works = MapParser.parse_works(works_rgba, p_width, p_height)
+	m.works_hp.resize(p_width * p_height)
+	for i: int in m.works.size():
+		m.works_hp[i] = Works.START_HP[m.works[i]]
 
 	m.player_spawn = m._largest(Terrain.Type.PLAYER_SPAWN)
 	m.enemy_spawn = m._largest(Terrain.Type.ENEMY_SPAWN)
@@ -73,6 +97,33 @@ func terrain_at(cell: Vector2i) -> int:
 
 func elevation_at(cell: Vector2i) -> int:
 	return elevation[index_of(cell)]
+
+
+func is_ramp(cell: Vector2i) -> bool:
+	return ramp[index_of(cell)] == 1
+
+
+## Whether the step between neighbouring cells `a` and `b` is a cliff
+## (section 4.2): two levels or more always; one level too on a map with
+## explicit ramps, unless either cell is a ramp.
+func cliff_between(a: Vector2i, b: Vector2i) -> bool:
+	var ia: int = index_of(a)
+	var ib: int = index_of(b)
+	var d: int = absi(elevation[ia] - elevation[ib])
+	if d >= Movement.CLIFF_STEP:
+		return true
+	if d == 0 or not config.explicit_ramps:
+		return false
+	return ramp[ia] == 0 and ramp[ib] == 0
+
+
+func works_at(cell: Vector2i) -> int:
+	return works[index_of(cell)]
+
+
+## Metres to cells on this map.
+func meters_to_cells(meters: float) -> float:
+	return MapScale.meters_to_cells(meters, config.meters_per_cell)
 
 
 func _largest(type: int) -> CellGroup:

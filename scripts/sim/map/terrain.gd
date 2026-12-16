@@ -32,6 +32,9 @@ const COLOR_TOLERANCE: float = 60.0
 
 ## Grey levels of the height PNG (section 4.2).
 const HEIGHT_LEVELS: Array[int] = [0, 85, 170, 255]
+## On a map with explicit ramps, the grey half way between two levels marks a
+## ramp cell; it counts as the upper of the two levels.
+const RAMP_GREYS: Array[int] = [42, 127, 212]
 
 
 ## Nearest palette colour.
@@ -57,6 +60,24 @@ static func classify_height(grey: int) -> int:
 		if absi(grey - HEIGHT_LEVELS[i]) < absi(grey - HEIGHT_LEVELS[best]):
 			best = i
 	return best
+
+
+## Whether `grey` is nearer a ramp grey than any level grey.
+static func is_ramp_grey(grey: int) -> bool:
+	var level_d: int = absi(grey - HEIGHT_LEVELS[classify_height(grey)])
+	for g: int in RAMP_GREYS:
+		if absi(grey - g) < level_d:
+			return true
+	return false
+
+
+## Level of a ramp grey: the upper of the two levels it sits between.
+static func ramp_level(grey: int) -> int:
+	var best: int = 0
+	for i: int in RAMP_GREYS.size():
+		if absi(grey - RAMP_GREYS[i]) < absi(grey - RAMP_GREYS[best]):
+			best = i
+	return best + 1
 
 
 static func _dist2(type: int, r: int, g: int, b: int) -> int:

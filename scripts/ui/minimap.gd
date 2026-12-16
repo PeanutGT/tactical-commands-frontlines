@@ -18,33 +18,72 @@ var view_side: int = GameMap.Side.PLAYER
 
 var _sim: Simulation
 var _units: UnitLayer
-var _camera: Camera2D
+var _view: WorldView
 var _style: StylePack
 var _ground: Image
 var _img: Image
 var _tex: ImageTexture
 var _fog_revision: int = -1
-var _bridge_revision: int = -1
+var _map_revision: int = -1
+## Terrain and heights the ground image was drawn from; works-only changes
+## (trenches, wire) do not show on the minimap and skip the redraw.
+var _terrain_copy: PackedByteArray = PackedByteArray()
+var _elevation_copy: PackedByteArray = PackedByteArray()
 var _dragging: bool = false
+## Alert pings: [cell (Vector2), age (s)].
+var _pings: Array = []
+
+const PING_SEC: float = 2.4
+const PING_RINGS: int = 3
+const PING_PX: float = 16.0
+const PING: Color = Color("ff5a4a")
+## Longest the map picture may be across / down (px); a wide map gets a wide
+## minimap instead of a thin strip in a square box.
+const MAX_W_PX: float = 360.0
+const MAX_H_PX: float = 200.0
+const BORDER_PX: float = 8.0
+const MARGIN_PX: float = 12.0
 
 
-func setup(sim: Simulation, units: UnitLayer, camera: Camera2D, style: StylePack) -> void:
+## Flashes expanding rings at `cell` (under-attack alerts).
+func ping(cell: Vector2) -> void:
+	_pings.append([cell, 0.0])
+
+
+func setup(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack) -> void:
 	_sim = sim
 	_units = units
-	_camera = camera
+	_view = view
 	_style = style
 	_img = Image.create_empty(sim.map.width, sim.map.height, false, Image.FORMAT_RGB8)
 	_tex = ImageTexture.create_from_image(_img)
+	_fit_box(Vector2(sim.map.width, sim.map.height))
 	visible = true
 
 
-func _process(_delta: float) -> void:
+## Sizes the panel to the map's shape and keeps it in the bottom-right corner.
+func _fit_box(cells: Vector2) -> void:
+	var k: float = minf(MAX_W_PX / cells.x, MAX_H_PX / cells.y)
+	var box: Vector2 = (cells * k).round() + Vector2.ONE * BORDER_PX
+	offset_left = -box.x - MARGIN_PX
+	offset_top = -box.y - MARGIN_PX
+	offset_right = -MARGIN_PX
+	offset_bottom = -MARGIN_PX
+
+
+func _process(delta: float) -> void:
 	if _sim == null:
 		return
-	if _sim.bridges.revision != _bridge_revision:
-		_bridge_revision = _sim.bridges.revision
-		_build_ground()
-		_fog_revision = -1
+	for p: Array in _pings:
+		p[1] += delta
+	_pings = _pings.filter(func(p: Array) -> bool: return float(p[1]) < PING_SEC)
+	if _sim.map_revision != _map_revision:
+		_map_revision = _sim.map_revision
+		if _sim.map.terrain != _terrain_copy or _sim.map.elevation != _elevation_copy:
+			_terrain_copy = _sim.map.terrain.duplicate()
+			_elevation_copy = _sim.map.elevation.duplicate()
+			_build_ground()
+			_fog_revision = -1
 	if _sim.vision.revision != _fog_revision:
 		_fog_revision = _sim.vision.revision
 		_apply_fog()
@@ -99,12 +138,19 @@ func _draw() -> void:
 			col = UiTheme.TEXT
 		draw_rect(Rect2(p - Vector2.ONE * DOT_PX * 0.5, Vector2.ONE * DOT_PX), col)
 	# Camera view.
-	var inv: Transform2D = _camera.get_canvas_transform().affine_inverse()
-	var view: Vector2 = _camera.get_viewport_rect().size
-	var a: Vector2 = inv * Vector2.ZERO / float(_style.cell_px)
-	var b: Vector2 = inv * view / float(_style.cell_px)
-	var frame: Rect2 = Rect2(area.position + a * k, (b - a) * k).intersection(area)
-	draw_rect(frame, FRAME, false, 1.0)
+	# Camera view: the ground under the four screen corners.
+	var view: Vector2 = get_viewport_rect().size
+	var frame: PackedVector2Array = PackedVector2Array()
+	for corner: Vector2 in [Vector2.ZERO, Vector2(view.x, 0.0), view, Vector2(0.0, view.y), Vector2.ZERO]:
+		var c: Vector2 = _view.screen_to_world(corner) / float(_style.cell_px)
+		frame.append((area.position + c * k).clamp(area.position, area.end))
+	draw_polyline(frame, FRAME, 1.0)
+	for p: Array in _pings:
+		var at: Vector2 = area.position + (p[0] as Vector2) * k
+		for r: int in PING_RINGS:
+			var f: float = fposmod(float(p[1]) * 1.6 - r * 0.33, 1.0)
+			draw_arc(at, 2.0 + f * PING_PX, 0.0, TAU, 24, Color(PING, (1.0 - f) * (1.0 - float(p[1]) / PING_SEC)), 2.0, true)
+		draw_circle(at, 2.5, PING)
 
 
 ## Square map area inside the panel's border.

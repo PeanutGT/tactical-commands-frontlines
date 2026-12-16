@@ -219,7 +219,8 @@ func test_rocket_launcher_fires_volleys() -> void:
 	# Unarmed spotter 3 cells from the target, outside the blast: artillery needs eyes.
 	sim.spawn(_dummy(), P, Vector2i(15, 0))
 	var shots: Array[int] = []
-	for i: int in 13 * Simulation.TICK_RATE:
+	# Shots are recorded where they land, 18 cells and 36 ticks of flight later.
+	for i: int in 290:
 		sim.step()
 		if not sim.shots.is_empty():
 			shots.append(sim.tick)

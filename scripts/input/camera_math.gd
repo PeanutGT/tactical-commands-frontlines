@@ -31,3 +31,17 @@ static func clamp_position(cam_pos: Vector2, view: Vector2, zoom: float, world: 
 		else:
 			out[axis] = clampf(cam_pos[axis], half[axis], world[axis] - half[axis])
 	return out
+
+
+## How fast keyboard / edge panning reaches and leaves its full speed
+## (per second); higher is snappier.
+const PAN_EASE: float = 12.0
+
+
+## Next pan velocity (screen px per second) easing from `vel` towards
+## `want`; settles to exactly zero once nearly stopped.
+static func smooth_pan(vel: Vector2, want: Vector2, delta: float) -> Vector2:
+	var next: Vector2 = vel.lerp(want, 1.0 - exp(-PAN_EASE * delta))
+	if want == Vector2.ZERO and next.length() < 5.0:
+		return Vector2.ZERO
+	return next

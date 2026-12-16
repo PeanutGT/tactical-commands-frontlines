@@ -15,8 +15,11 @@ var ticks_left: int = 0
 var target_id: int = 0
 ## 彈幕射擊: direction the line of shells runs along.
 var dir: Vector2 = Vector2.RIGHT
+## 彈幕射擊: middle of the line (cells) and half its length.
+var at: Vector2 = Vector2.ZERO
+var half: float = 0.0
 
 
 ## For replay checks.
 func hash_parts() -> Array:
-	return [card, side, cell, delay, ticks_left, target_id, dir]
+	return [card, side, cell, delay, ticks_left, target_id, dir, at, half]

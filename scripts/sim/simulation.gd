@@ -16,15 +16,40 @@ const HOLD_DAMAGE_TAKEN: float = 0.6
 const HOLD_RANGE: float = 1.1
 ## Held in forest or next to a building: a further −20% damage taken.
 const COVER_DAMAGE_TAKEN: float = 0.8
-const HIGH_GROUND_DAMAGE: float = 1.15
-const LOW_GROUND_DAMAGE: float = 0.85
-## Shooting downhill adds one standard cell (20 m) of range.
+## High ground (Peanut 2026-12-09, 3A): shooting down adds this much damage
+## and one standard cell (20 m) of range per level of difference, counting at
+## most HIGH_GROUND_MAX_LEVELS; shooting up deals LOW_GROUND_DAMAGE.
+const HIGH_GROUND_DAMAGE_PER_LEVEL: float = 0.2
+const HIGH_GROUND_MAX_LEVELS: int = 2
+const LOW_GROUND_DAMAGE: float = 0.8
 const HIGH_GROUND_RANGE_M: float = MapScale.STANDARD_METERS_PER_CELL
 ## Section 11: −5 score per 100 friendly damage, −weight × 5 per friendly kill.
 const FF_SCORE_PER_100: int = 5
 const FF_KILL_SCORE_PER_WEIGHT: int = 5
 ## A chasing unit re-plans its path at most this often when the target moves.
 const CHASE_REPATH_TICKS: int = 10
+## Direct-fire guns shoot on the move, this much slower; indirect fire
+## (mortars, artillery) needs to stand still.
+const MOVING_COOLDOWN: float = 1.5
+## Hit chance of a direct shot: sure against a target standing still, less
+## against one on the move (vehicles more so), and less again from a shooter
+## on the move. A miss lands up to MISS_SPREAD_CELLS off the target.
+const HIT_MOVING_INFANTRY: float = 0.75
+const HIT_MOVING_VEHICLE: float = 0.6
+const HIT_SHOOTER_MOVING: float = 0.75
+const MISS_SPREAD_CELLS: float = 1.5
+## Indirect fire (mortars, artillery, rockets) rolls the same hit chance,
+## then flies this fast and lands where it was aimed when it fired, so a
+## target that moves off can escape it.
+const SHELL_CELLS_PER_SEC: float = 10.0
+## A RETURN-stance unit fires for this long after it was last shot at.
+const RETURN_FIRE_TICKS: int = 10 * TICK_RATE
+## An idle unit shot at by something it cannot shoot back reacts at most
+## this often: it advances on an enemy it sees, up to REACT_ADVANCE_CELLS
+## past its own range, or else falls back REACT_FALLBACK_CELLS away from the fire.
+const REACT_COOLDOWN_TICKS: int = 3 * TICK_RATE
+const REACT_ADVANCE_CELLS: float = 8.0
+const REACT_FALLBACK_CELLS: float = 5.0
 ## Body radii (cells) for unit separation.
 const INFANTRY_RADIUS: float = 0.5
 const VEHICLE_RADIUS: float = 0.75
@@ -86,6 +111,12 @@ const LOS_SAMPLES: int = 4
 const VISION_TICKS: int = 4
 ## Section 11: each point held scores this much per second.
 const SCORE_PER_POINT: int = 1
+## Out of supply range (SupplyNet): weapons hit at this share (−20%) and
+## organization does not come back.
+const UNSUPPLIED_FIREPOWER: float = 0.8
+
+## change_cells: leave this part of the cell as it is.
+const KEEP: int = -1
 
 ## Why a DEPLOY was refused.
 enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE }
@@ -100,6 +131,17 @@ class Shot:
 	var to: Vector2i
 	## Blast radius in sub-cells, 0 for a direct hit.
 	var splash: int
+	## False for a shot that missed.
+	var hit: bool = true
+	## Fired by a vehicle's gun (the view picks a louder sound); view only.
+	var big: bool = false
+
+
+## Indirect fire in the air: lands on `impact` at tick `land_tick`.
+class Shell:
+	var src: SimUnit
+	var impact: Vector2i
+	var land_tick: int
 
 
 var map: GameMap
@@ -116,11 +158,15 @@ var friendly_damage: Array[float] = [0.0, 0.0]
 var ff_penalty: Array[int] = [0, 0]
 ## Shots fired and units killed in the last tick.
 var shots: Array[Shot] = []
+## Indirect fire on its way, oldest first.
+var shells: Array[Shell] = []
 var deaths: Array[SimUnit] = []
 ## Units that drove off the field (retreated) in the last tick.
 var retreated: Array[SimUnit] = []
 ## Supply and card cycle per side; deal decks with setup_side.
 var sides: Array[SideState] = [SideState.new(), SideState.new()]
+## Post-match tallies per side.
+var stats: Array[MatchStats] = [MatchStats.new(), MatchStats.new()]
 ## Fog of war and who sees whom, per side.
 var vision: Vision
 ## Who holds each point of interest and who is taking it.
@@ -140,10 +186,22 @@ var hq: Array[SimUnit] = [null, null]
 var bridges: Bridges
 ## Support cards in play, both sides.
 var effects: Array[SupportEffect] = []
+## Bumped whenever cells of the map change (bridges, works, terrain), so the
+## view knows to redraw the ground.
+var map_revision: int = 0
+## Supply range per side.
+var supply: SupplyNet
+## Section 4 of docs/core_redesign.md: each side's influence and control.
+var influence: InfluenceMap
+var _influence_feed: InfluenceFeed = InfluenceFeed.new()
+## Sources gathered at the start of the influence map's current period.
+var _influence_sources: Array[InfluenceSource] = []
 
 var _by_id: Dictionary[int, SimUnit] = {}
 var _next_id: int = 1
 var _pending: Array[SimCommand] = []
+## Arrow groups halted this tick (_update_arrows).
+var _halted: Dictionary[int, bool] = {}
 var _pathfinder: Pathfinder
 ## Sub-cells per tick for 1 m/s on this map.
 var _subcells_per_tick_per_mps: float = 0.0
@@ -151,6 +209,8 @@ var _subcells_per_tick_per_mps: float = 0.0
 var _ff_damage_penalised: Array[int] = [0, 0]
 ## A unit arrived since the last sight pass.
 var _vision_dirty: bool = true
+## Cells of each side's HQ, sources of supply.
+var _hq_cells: Array = [[], []]
 
 
 func _init(p_map: GameMap, seed_value: int = 1) -> void:
@@ -163,7 +223,12 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	points = CapturePoints.new(map)
 	poi_owner = points.owner
 	bridges = Bridges.new(map)
+	supply = SupplyNet.new(map)
+	influence = InfluenceMap.new(map.width, map.height, map.config.meters_per_cell)
+	influence.set_cell_values(InfluenceFeed.cell_values(map))
 	for g: CellGroup in map.hqs:
+		if (_hq_cells[g.owner] as Array).is_empty():
+			_hq_cells[g.owner] = g.cells
 		if hq[g.owner] == null:
 			var h: SimUnit = spawn(UnitType.hq(), g.owner, Vector2i(g.center.floor()))
 			h.pos = Vector2i((g.center * SUBCELL).round())
@@ -259,14 +324,20 @@ func step() -> void:
 			later.append(cmd)
 	_pending = later
 	for u: SimUnit in units:
+		_update_waypoints(u)
 		_update_chase(u)
 		_update_board(u)
 		_update_convoy(u)
+	_update_arrows()
 	for u: SimUnit in units:
 		_move(u)
 	_separate()
 	_carry()
 	points.update(units)
+	_update_supply()
+	if influence.starts_cycle():
+		_influence_sources = _influence_feed.sources(self)
+	influence.update(_influence_sources)
 	if tick % TICK_RATE == 0:
 		_score_points()
 	for b: int in bridges.tick_fuses():
@@ -275,6 +346,7 @@ func step() -> void:
 		vision.update(units, poi_owner)
 		_vision_dirty = false
 	_fire()
+	_react()
 	_remove_gone()
 	_check_end()
 
@@ -282,6 +354,8 @@ func step() -> void:
 ## Tug of war (progress.md): only the side holding more points scores, by
 ## the difference, each whole second.
 func _score_points() -> void:
+	for side: int in stats.size():
+		stats[side].peak_points = maxi(stats[side].peak_points, points.held_by(side))
 	var diff: int = points.held_by(GameMap.Side.PLAYER) - points.held_by(GameMap.Side.ENEMY)
 	if diff > 0:
 		score[GameMap.Side.PLAYER] += SCORE_PER_POINT * diff
@@ -334,6 +408,8 @@ func cells_per_sec(u: SimUnit) -> float:
 
 
 ## Standard cells (20 m, the doc's unit for ranges and radii) on this map.
+## Every *_CELLS distance constant here is in standard cells and goes through
+## this, so it keeps its length in metres on any map.
 func std_cells(cells: float) -> float:
 	return MapScale.meters_to_cells(MapScale.standard_cells_to_meters(cells), map.config.meters_per_cell)
 
@@ -342,14 +418,22 @@ func find_path(from: Vector2i, to: Vector2i, vehicle: bool) -> Array[Vector2i]:
 	return _pathfinder.find_path(from, to, vehicle)
 
 
-## Range of `u` against `t` in cells: hold position +10%, high ground +1 cell.
+## Range of `u` against `t` in cells: hold position +10%, +1 cell per level of
+## high ground (at most 2),
+## infantry in an MG nest +20%.
 func range_cells(u: SimUnit, t: SimUnit) -> float:
 	var r: float = MapScale.meters_to_cells(u.type.weapon.range_m, map.config.meters_per_cell)
 	if u.is_held():
 		r *= HOLD_RANGE
-	if map.elevation_at(u.cell()) > map.elevation_at(t.cell()):
-		r += MapScale.meters_to_cells(HIGH_GROUND_RANGE_M, map.config.meters_per_cell)
+	if u.type.kind == UnitType.Kind.INFANTRY and map.works_at(u.cell()) == Works.Type.MG_NEST:
+		r *= FieldWorks.MG_NEST_RANGE
+	r += height_edge(u, t) * MapScale.meters_to_cells(HIGH_GROUND_RANGE_M, map.config.meters_per_cell)
 	return r
+
+
+## Levels `u` stands above `t`, 0..HIGH_GROUND_MAX_LEVELS (0 when level or below).
+func height_edge(u: SimUnit, t: SimUnit) -> int:
+	return clampi(map.elevation_at(u.cell()) - map.elevation_at(t.cell()), 0, HIGH_GROUND_MAX_LEVELS)
 
 
 func in_range(u: SimUnit, t: SimUnit) -> bool:
@@ -393,23 +477,26 @@ func pen_factor(u: SimUnit, t: SimUnit) -> float:
 ## Damage one shot of `u` deals to `t` before `t`'s own reductions; a
 ## formation that has lost figures hits for less.
 func shot_damage(u: SimUnit, t: SimUnit) -> float:
-	var dmg: float = u.type.weapon.damage * DAMAGE_SCALE * u.strength() * pen_factor(u, t)
+	var dmg: float = u.type.weapon.damage * DAMAGE_SCALE * firepower(u) * pen_factor(u, t)
 	var eu: int = map.elevation_at(u.cell())
 	var et: int = map.elevation_at(t.cell())
 	if eu > et:
-		dmg *= HIGH_GROUND_DAMAGE
+		dmg *= 1.0 + HIGH_GROUND_DAMAGE_PER_LEVEL * height_edge(u, t)
 	elif eu < et:
 		dmg *= LOW_GROUND_DAMAGE
 	return dmg
 
 
-## Fraction of incoming damage `t` takes.
+## Fraction of incoming damage `t` takes: holding position (more in cover)
+## or infantry in a trench, whichever is better; they do not stack.
 func damage_taken(t: SimUnit) -> float:
-	if not t.is_held():
-		return 1.0
-	var m: float = HOLD_DAMAGE_TAKEN
-	if _in_cover(t.cell()):
-		m *= COVER_DAMAGE_TAKEN
+	var m: float = 1.0
+	if t.is_held():
+		m = HOLD_DAMAGE_TAKEN
+		if _in_cover(t.cell()):
+			m *= COVER_DAMAGE_TAKEN
+	if t.type.kind == UnitType.Kind.INFANTRY and t.on_map() and map.works_at(t.cell()) == Works.Type.TRENCH:
+		m = minf(m, FieldWorks.TRENCH_DAMAGE_TAKEN)
 	return m
 
 
@@ -417,15 +504,20 @@ func damage_taken(t: SimUnit) -> float:
 ## side's supply or cards; for replay checks.
 func state_hash() -> int:
 	var parts: Array = [tick, rng.state, score, points.owner, points.taker, points.progress, points.presence, winner,
-		bridges.hp, bridges.broken, bridges.fuses]
+		bridges.hp, bridges.broken, bridges.fuses, map.works, map.works_hp, influence.hash_parts()]
 	for s: SideState in sides:
 		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns])
 	for e: SupportEffect in effects:
 		parts.append_array(e.hash_parts())
+	for st: MatchStats in stats:
+		parts.append_array(st.hash_parts())
+	for sh: Shell in shells:
+		parts.append_array([sh.src.id, sh.impact, sh.land_tick])
 	for u: SimUnit in units:
 		parts.append_array([u.id, u.side, u.pos, u.path_index, u.path, u.hp, u.org, u.routing, u.hold, u.target_id,
 			u.retreating, u.carrier_id, u.board_id, u.unload_ticks, u.convoy_goal, u.convoy_cells, u.aps_ticks,
-			u.boost_ticks, u.shield, u.work, u.work_ticks])
+			u.boost_ticks, u.shield, u.work, u.work_ticks, u.works_queue, u.works_kind, u.convoy_route, u.stance,
+			u.attack_move, u.waypoints, u.attacked_tick, u.react_tick, u.arrow_group, u.speed_cap_mps])
 	return hash(parts)
 
 
@@ -483,7 +575,7 @@ func deploy_cell_ok(side: int, cell: Vector2i, vehicle: bool) -> bool:
 		return true
 	var at: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)
 	for i: int in map.pois.size():
-		if poi_owner[i] == side and not points.under_attack(i, side) and at.distance_to(map.pois[i].center) <= DEPLOY_NEAR_POINT_CELLS:
+		if poi_owner[i] == side and not points.under_attack(i, side) and at.distance_to(map.pois[i].center) <= std_cells(DEPLOY_NEAR_POINT_CELLS):
 			return true
 	return false
 
@@ -524,6 +616,10 @@ func _run_deploy(cmd: SimCommand) -> void:
 	var s: SideState = sides[cmd.side]
 	s.play(cmd.slot)
 	s.supply -= Card.cost(cmd.card)
+	stats[cmd.side].cards_played += 1
+	stats[cmd.side].supply_spent += Card.cost(cmd.card)
+	if Card.is_unit(cmd.card) or cmd.card == &"supply_convoy":
+		stats[cmd.side].deployed += 1
 	if Card.is_unit(cmd.card):
 		var u: SimUnit = spawn(UnitType.of(cmd.card), cmd.side, cmd.target)
 		u.card = cmd.card
@@ -537,7 +633,7 @@ func _run_deploy(cmd: SimCommand) -> void:
 		t.convoy_from = near_own_point(cmd.side, cmd.target)
 		t.convoy_goal = convoy_goal_at(cmd.side, cmd.target, cmd.target2)
 	else:
-		var e: SupportEffect = Support.play(self, cmd.side, cmd.card, cmd.target)
+		var e: SupportEffect = Support.play(self, cmd.side, cmd.card, cmd.target, cmd.target2)
 		if e != null:
 			effects.append(e)
 		else:
@@ -551,7 +647,7 @@ func _run_deploy(cmd: SimCommand) -> void:
 func near_own_point(side: int, cell: Vector2i) -> int:
 	var at: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)
 	var best: int = -1
-	var best_d: float = DEPLOY_NEAR_POINT_CELLS
+	var best_d: float = std_cells(DEPLOY_NEAR_POINT_CELLS)
 	for i: int in map.pois.size():
 		var d: float = at.distance_to(map.pois[i].center)
 		if poi_owner[i] == side and d <= best_d:
@@ -566,7 +662,7 @@ func near_own_point(side: int, cell: Vector2i) -> int:
 func convoy_goal_at(side: int, start: Vector2i, dest: Vector2i) -> int:
 	var from: int = near_own_point(side, start)
 	var at: Vector2 = Vector2(dest) + Vector2(0.5, 0.5)
-	if hq[side] != null and at.distance_to(Vector2(hq[side].pos) / SUBCELL) <= CONVOY_HQ_REACH_CELLS:
+	if hq[side] != null and at.distance_to(Vector2(hq[side].pos) / SUBCELL) <= std_cells(CONVOY_HQ_REACH_CELLS):
 		return SimUnit.GOAL_HQ
 	var p: int = near_own_point(side, dest)
 	return p if p >= 0 and p != from else SimUnit.NOT_CONVOY
@@ -593,7 +689,42 @@ func _update_convoy(u: SimUnit) -> void:
 		u.convoy_goal = _nearest_convoy_goal(u)
 		u.clear_path()
 	if not u.is_moving() and not convoy_arrived(u) and (tick + u.id) % CHASE_REPATH_TICKS == 0:
-		_path_to(u, Vector2i(convoy_goal_centre(u).floor()))
+		_plan_convoy(u, Vector2i(convoy_goal_centre(u).floor()))
+
+
+## Paths a truck to `dest` and records its route: the part already driven,
+## then the new plan from where it stands. Supply follows the route.
+func _plan_convoy(u: SimUnit, dest: Vector2i) -> void:
+	var driven: int = u.convoy_route.size() - (u.path.size() - u.path_index)
+	var route: Array[Vector2i] = u.convoy_route.slice(0, maxi(driven, 0))
+	_path_to(u, dest)
+	if route.is_empty() or route.back() != u.cell():
+		route.append(u.cell())
+	route.append_array(u.path)
+	u.convoy_route = route
+	supply.mark_dirty()
+
+
+## Rebuilds the supply table when a point changed hands or a convoy route
+## changed (SupplyNet does nothing otherwise).
+func _update_supply() -> void:
+	if not supply.is_stale(poi_owner):
+		return
+	var routes: Array = [[], []]
+	for u: SimUnit in units:
+		if u.is_convoy() and u.is_alive() and not u.convoy_route.is_empty():
+			(routes[u.side] as Array).append(u.convoy_route)
+	supply.rebuild(poi_owner, _hq_cells, routes)
+
+
+## Whether `u` stands within its side's supply range; buildings always are.
+func unit_supplied(u: SimUnit) -> bool:
+	return u.type.structure or supply.in_supply(u.side, u.cell())
+
+
+## Share of full firepower: fewer figures fire less, and out of supply −20%.
+func firepower(u: SimUnit) -> float:
+	return u.strength() * (1.0 if unit_supplied(u) else UNSUPPLIED_FIREPOWER)
 
 
 func _nearest_convoy_goal(u: SimUnit) -> int:
@@ -608,7 +739,7 @@ func _nearest_convoy_goal(u: SimUnit) -> int:
 
 
 func convoy_arrived(u: SimUnit) -> bool:
-	var reach: float = CONVOY_HQ_REACH_CELLS if u.convoy_goal == SimUnit.GOAL_HQ else CapturePoints.RADIUS_CELLS
+	var reach: float = std_cells(CONVOY_HQ_REACH_CELLS) if u.convoy_goal == SimUnit.GOAL_HQ else points.radius_cells
 	return (Vector2(u.pos) / SUBCELL).distance_to(convoy_goal_centre(u)) <= reach
 
 
@@ -662,7 +793,7 @@ func _update_board(u: SimUnit) -> void:
 		return
 	if not u.can_move():
 		return
-	var reach: float = BOARD_RANGE_CELLS * SUBCELL
+	var reach: float = std_cells(BOARD_RANGE_CELLS) * SUBCELL
 	if float((t.pos - u.pos).length_squared()) <= reach * reach:
 		u.board_id = 0
 		u.clear_path()
@@ -751,6 +882,14 @@ func _run(cmd: SimCommand) -> void:
 		if (u != null and u.side == cmd.side and not u.routing and not u.retreating and u.on_map() and not own.has(u)
 				and not u.is_convoy() and not u.type.structure):
 			own.append(u)
+	if cmd.kind == SimCommand.Kind.STANCE:
+		for u: SimUnit in own:
+			u.stance = cmd.stance as SimUnit.Stance
+		return
+	# Any order but a queued move drops the attack-move and queued moves.
+	if not (cmd.kind == SimCommand.Kind.MOVE and cmd.queued):
+		for u: SimUnit in own:
+			u.clear_orders()
 	# Any other order calls off boarding and unloading, and engineer work.
 	if cmd.kind != SimCommand.Kind.LOAD and cmd.kind != SimCommand.Kind.UNLOAD:
 		for u: SimUnit in own:
@@ -763,6 +902,8 @@ func _run(cmd: SimCommand) -> void:
 		SimCommand.Kind.ENGINEER:
 			for u: SimUnit in own:
 				_start_work(u)
+		SimCommand.Kind.BUILD:
+			_run_build(own, cmd)
 		SimCommand.Kind.DEPLOY:
 			_run_deploy(cmd)
 		SimCommand.Kind.RETREAT:
@@ -779,9 +920,12 @@ func _run(cmd: SimCommand) -> void:
 				_drop_target(u)
 				u.pending_dest = Vector2i(-1, -1)
 		SimCommand.Kind.MOVE:
-			for u: SimUnit in own:
-				_drop_target(u)
-			_run_move(own, cmd.target)
+			if not cmd.queued:
+				for u: SimUnit in own:
+					_drop_target(u)
+			_run_move(own, cmd.target, cmd.queued, cmd.attack_move or cmd.arrow)
+			if cmd.arrow:
+				_start_arrow(own)
 		SimCommand.Kind.ATTACK:
 			_run_attack(own, unit(cmd.target_unit))
 		SimCommand.Kind.HOLD:
@@ -791,7 +935,9 @@ func _run(cmd: SimCommand) -> void:
 
 ## Each unit gets its own destination cell near the target so a group does
 ## not pile onto one cell. Units closest to the target take the closest cells.
-func _run_move(group: Array[SimUnit], target: Vector2i) -> void:
+## A queued move waits behind the unit's current moves; a unit with nothing
+## to do starts it at once.
+func _run_move(group: Array[SimUnit], target: Vector2i, queued: bool = false, attack: bool = false) -> void:
 	var goal: Vector2i = cell_center(target)
 	group.sort_custom(func(a: SimUnit, b: SimUnit) -> bool:
 		var da: int = (a.pos - goal).length_squared()
@@ -807,6 +953,11 @@ func _run_move(group: Array[SimUnit], target: Vector2i) -> void:
 				dest = c
 				break
 		taken[dest] = true
+		if queued and (u.is_moving() or not u.waypoints.is_empty() or u.forced_target
+				or u.pending_dest != Vector2i(-1, -1) or u.hold != SimUnit.Hold.NONE):
+			u.waypoints.append(Vector3i(dest.x, dest.y, 1 if attack else 0))
+			continue
+		u.attack_move = attack
 		match u.hold:
 			SimUnit.Hold.HELD:
 				u.hold = SimUnit.Hold.LEAVING
@@ -910,7 +1061,7 @@ func _update_hold(u: SimUnit) -> void:
 ## held or in forest, slower on the move (but not while routing). A routing
 ## unit rallies at RALLY_AT and stops where it is.
 func _update_org(u: SimUnit) -> void:
-	if u.org >= u.type.max_org or tick - u.last_hit_tick < ORG_RECOVER_DELAY_TICKS:
+	if u.org >= u.type.max_org or tick - u.last_hit_tick < ORG_RECOVER_DELAY_TICKS or not unit_supplied(u):
 		return
 	var rate: float = ORG_RECOVER_PER_SEC
 	if u.is_held():
@@ -956,9 +1107,10 @@ func _move(u: SimUnit) -> void:
 		_unstick(u)
 		if u.is_moving():
 			_path_to(u, u.destination())
-	if not u.is_moving():
+	if not u.is_moving() or _engaged(u) or _group_halted(u):
 		return
-	var base: float = u.type.speed_mps * _subcells_per_tick_per_mps
+	var mps: float = u.type.speed_mps if u.speed_cap_mps <= 0.0 else minf(u.type.speed_mps, u.speed_cap_mps)
+	var base: float = mps * _subcells_per_tick_per_mps
 	if u.routing:
 		base *= ROUT_SPEED
 	elif u.is_suppressed():
@@ -1002,6 +1154,9 @@ func _move(u: SimUnit) -> void:
 		u.clear_path()
 	if u.is_convoy():
 		u.convoy_cells += Vector2(u.pos - u.prev_pos).length() / SUBCELL
+	if u.type.vehicle and u.type.armor >= FieldWorks.CRUSH_ARMOR and u.type.kind == UnitType.Kind.ARMOR \
+			and map.works_at(u.cell()) == Works.Type.WIRE:
+		change_cells([u.cell()] as Array[Vector2i], KEEP, Works.Type.NONE)
 
 
 ## Whether `u` can walk in a straight line from where it stands to `target`
@@ -1094,7 +1249,8 @@ func _nudge(u: SimUnit, by: Vector2i) -> void:
 ## the phase, then applies all hits, so the order units are listed in does
 ## not decide who shoots first.
 func _fire() -> void:
-	var hits: Array = []  # [shooter, target, impact]
+	_land_shells()
+	var hits: Array = []  # [shooter, target, impact, hit]
 	for u: SimUnit in units:
 		if u.type.weapon == null:
 			continue
@@ -1112,26 +1268,86 @@ func _fire() -> void:
 		var wait: float = w.burst_interval_sec if u.burst_left > 0 else w.cooldown_sec
 		if u.is_suppressed():
 			wait *= SUPPRESSED_COOLDOWN
+		if not _standing(u):
+			wait *= MOVING_COOLDOWN
 		u.cooldown = maxi(1, roundi(wait * TICK_RATE))
-		hits.append([u, t, t.pos])
+		var hit: bool = rng.next_float() < hit_chance(u, t)
+		var impact: Vector2i = t.pos if hit else _miss_point(t.pos)
+		if w.indirect:
+			var sh: Shell = Shell.new()
+			sh.src = u
+			sh.impact = impact
+			var cells: float = Vector2(t.pos - u.pos).length() / SUBCELL
+			sh.land_tick = tick + maxi(1, roundi(cells / SHELL_CELLS_PER_SEC * TICK_RATE))
+			shells.append(sh)
+			continue
+		hits.append([u, t, impact, hit])
 		var s: Shot = Shot.new()
 		s.side = u.side
 		s.from = u.pos
-		s.to = t.pos
-		s.splash = _splash_subcells(u.type.weapon)
+		s.to = impact
+		s.splash = _splash_subcells(w)
+		s.hit = hit
+		s.big = u.type.vehicle
 		shots.append(s)
 	for h: Array in hits:
 		var u: SimUnit = h[0]
 		if u.type.weapon.is_area():
-			var impact: Vector2i = h[2]
-			var r: float = float(_splash_subcells(u.type.weapon))
-			for v: SimUnit in units:
-				if v.type.kind != UnitType.Kind.AIR and v.on_map() and float((v.pos - impact).length_squared()) <= r * r:
-					_hit(u, v)
-			if BRIDGE_BREAKERS.has(u.type.id):
-				damage_bridges_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())
-		else:
+			_explode(u, h[2])
+		elif h[3]:
 			_hit(u, h[1])
+
+
+## Chance that a direct shot from `u` hits `t` this tick.
+func hit_chance(u: SimUnit, t: SimUnit) -> float:
+	var p: float = 1.0
+	if t.pos != t.prev_pos:
+		p *= HIT_MOVING_VEHICLE if t.type.vehicle else HIT_MOVING_INFANTRY
+	if not _standing(u):
+		p *= HIT_SHOOTER_MOVING
+	return p
+
+
+## Standing still for firing: not on the move, or halted by an attack-move.
+func _standing(u: SimUnit) -> bool:
+	return not u.is_moving() or _engaged(u) or _group_halted(u)
+
+
+## Where a missed shot at `at` lands: a random point up to MISS_SPREAD_CELLS off.
+func _miss_point(at: Vector2i) -> Vector2i:
+	var ang: float = rng.next_float() * TAU
+	var r: float = (0.5 + 0.5 * rng.next_float()) * MISS_SPREAD_CELLS * SUBCELL
+	return at + Vector2i((Vector2.from_angle(ang) * r).round())
+
+
+## Shells due this tick land; a drawn shot marks each blast.
+func _land_shells() -> void:
+	var flying: Array[Shell] = []
+	for sh: Shell in shells:
+		if sh.land_tick > tick:
+			flying.append(sh)
+			continue
+		_explode(sh.src, sh.impact)
+		var s: Shot = Shot.new()
+		s.side = sh.src.side
+		s.from = sh.src.pos
+		s.to = sh.impact
+		s.splash = _splash_subcells(sh.src.type.weapon)
+		shots.append(s)
+	shells = flying
+
+
+## An area weapon of `u` going off at `impact`: every ground unit in the blast,
+## and bridges and field works for the heavy guns.
+func _explode(u: SimUnit, impact: Vector2i) -> void:
+	var r: float = float(_splash_subcells(u.type.weapon))
+	for v: SimUnit in units:
+		if v.type.kind != UnitType.Kind.AIR and v.on_map() and float((v.pos - impact).length_squared()) <= r * r:
+			_hit(u, v)
+	if BRIDGE_BREAKERS.has(u.type.id):
+		damage_bridges_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())
+	if u.type.weapon.indirect:
+		damage_works_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())
 
 
 ## The unit `u` shoots at this tick, or null. Forced targets are kept until
@@ -1141,7 +1357,7 @@ func _current_target(u: SimUnit) -> SimUnit:
 	if u.forced_target:
 		var f: SimUnit = unit(u.target_id)
 		return f if f != null and _can_shoot(u, f) and u.type.weapon.may_target(f.type.kind) else null
-	if u.is_moving():
+	if not may_fire(u) or (u.is_moving() and not u.attack_move and u.type.weapon.indirect):
 		u.target_id = 0
 		return null
 	var cur: SimUnit = unit(u.target_id)
@@ -1171,6 +1387,24 @@ func _current_target(u: SimUnit) -> SimUnit:
 	return best
 
 
+## Whether `u`'s stance lets it pick targets of its own right now.
+func may_fire(u: SimUnit) -> bool:
+	match u.stance:
+		SimUnit.Stance.HOLD_FIRE:
+			return false
+		SimUnit.Stance.RETURN:
+			return u.attacked_tick >= 0 and tick - u.attacked_tick <= RETURN_FIRE_TICKS
+	return true
+
+
+## An attack-moving unit stands still while it has something to shoot.
+func _engaged(u: SimUnit) -> bool:
+	if not u.attack_move or u.target_id == 0:
+		return false
+	var t: SimUnit = unit(u.target_id)
+	return t != null and _can_shoot(u, t)
+
+
 func _can_shoot(u: SimUnit, t: SimUnit) -> bool:
 	return t.is_alive() and t.on_map() and vision.sees(u.side, t) and can_hit(u, t)
 
@@ -1192,7 +1426,9 @@ func _splash_subcells(w: Weapon) -> int:
 ## suppression. Both shrink with cover and with armour the shot cannot pierce.
 func _hit(src: SimUnit, v: SimUnit) -> void:
 	var w: Weapon = src.type.weapon
-	_strike(src.side, v, shot_damage(src, v), w.suppression * src.strength() * pen_factor(src, v),
+	if src.side != v.side:
+		v.attacker_id = src.id
+	_strike(src.side, v, shot_damage(src, v), w.suppression * firepower(src) * pen_factor(src, v),
 		w.targets == Weapon.Targets.ARMOR_ONLY, src.pos)
 
 
@@ -1201,6 +1437,7 @@ func _hit(src: SimUnit, v: SimUnit) -> void:
 ## `anti_armor` hits are halved by 主動防護系統.
 func support_strike(side: int, v: SimUnit, damage: float, penetration: int, suppression: float, anti_armor: bool, from: Vector2i) -> void:
 	var f: float = Weapon.pen_factor(penetration, v.type.armor)
+	v.attacker_id = 0
 	_strike(side, v, damage * DAMAGE_SCALE * f, suppression * f, anti_armor, from)
 
 
@@ -1209,6 +1446,9 @@ func support_strike(side: int, v: SimUnit, damage: float, penetration: int, supp
 func _strike(side: int, v: SimUnit, dmg: float, sup: float, anti_armor: bool, from: Vector2i) -> void:
 	if not v.is_alive():
 		return
+	if side != v.side:
+		v.attacked_tick = tick
+		v.attacked_from = from
 	var taken: float = damage_taken(v)
 	sup *= taken
 	if sup > 0.0 and not v.type.structure:
@@ -1225,6 +1465,8 @@ func _strike(side: int, v: SimUnit, dmg: float, sup: float, anti_armor: bool, fr
 		raw -= soaked
 	var dealt: float = minf(raw, v.hp)
 	v.hp -= dealt
+	if side != v.side and side >= 0 and side < stats.size():
+		stats[side].damage += dealt
 	if side != v.side:
 		return
 	var s: int = side
@@ -1242,6 +1484,7 @@ func _strike(side: int, v: SimUnit, dmg: float, sup: float, anti_armor: bool, fr
 ## Enemies that keep after it can wipe it out, since it does not fire back.
 func _rout(u: SimUnit, from: Vector2i) -> void:
 	u.routing = true
+	u.clear_orders()
 	_drop_target(u)
 	_stop_work(u)
 	u.pending_dest = Vector2i(-1, -1)
@@ -1255,7 +1498,7 @@ func _rout_cell(u: SimUnit, from: Vector2i) -> Vector2i:
 		return Vector2i(home.center.round())
 	var away: Vector2 = Vector2(u.pos - from)
 	away = away.normalized() if away != Vector2.ZERO else Vector2(1.0, 0.0)
-	var c: Vector2i = u.cell() + Vector2i((away * ROUT_FALLBACK_CELLS).round())
+	var c: Vector2i = u.cell() + Vector2i((away * std_cells(ROUT_FALLBACK_CELLS)).round())
 	return Vector2i(clampi(c.x, 0, map.width - 1), clampi(c.y, 0, map.height - 1))
 
 
@@ -1278,6 +1521,9 @@ func _remove_gone() -> void:
 	for u: SimUnit in units:
 		if not u.is_alive():
 			deaths.append(u)
+			if not u.type.structure:
+				stats[u.side].lost += 1
+				stats[1 - u.side].kills += 1
 			if not u.passengers.is_empty():
 				for id: int in u.passengers:
 					unit(id).hp *= 1.0 - WRECKED_CARRIER_LOSS
@@ -1299,8 +1545,12 @@ func _remove_gone() -> void:
 			kept.append(u)
 	for u: SimUnit in deaths:
 		_by_id.erase(u.id)
+		if u.is_convoy():
+			supply.mark_dirty()
 	for u: SimUnit in retreated:
 		_by_id.erase(u.id)
+		if u.is_convoy():
+			supply.mark_dirty()
 	units = kept
 	if deaths.is_empty() and retreated.is_empty():
 		return
@@ -1385,7 +1635,7 @@ func _break_bridge(b: int) -> void:
 		if u.on_map() and u.is_alive() and not u.type.structure and bridges.at(u.cell()) == b:
 			on_it.append(u)
 	bridges.set_broken(b)
-	_pathfinder.refresh(map.bridges[b].cells)
+	_cells_changed(map.bridges[b].cells)
 	for u: SimUnit in on_it:
 		_stop_work(u)
 		u.hp = 0.0 if u.type.vehicle else maxf(0.0, u.hp - Bridges.FALL_DAMAGE)
@@ -1396,6 +1646,138 @@ func _break_bridge(b: int) -> void:
 			u.clear_path()
 			_unstick(u, 200)
 	_vision_dirty = true
+
+
+## Changes the ground of `cells` while the match runs: terrain (a
+## Terrain.Type), works (a Works.Type) and their durability, each left as it
+## is when KEEP. New works start at Works.START_HP unless `works_hp` says
+## otherwise. Paths and sight are worked out again for those cells.
+func change_cells(cells: Array[Vector2i], terrain: int = KEEP, works: int = KEEP, works_hp: int = KEEP) -> void:
+	var changed: Array[Vector2i] = []
+	for c: Vector2i in cells:
+		if not map.in_bounds(c):
+			continue
+		var i: int = map.index_of(c)
+		if terrain != KEEP:
+			map.terrain[i] = terrain
+		if works != KEEP:
+			map.works[i] = works
+			map.works_hp[i] = Works.START_HP[works]
+		if works_hp != KEEP:
+			map.works_hp[i] = works_hp
+		changed.append(c)
+	if not changed.is_empty():
+		# Works never block sight, so a works-only change keeps the sight cache.
+		_cells_changed(changed, terrain != KEEP)
+
+
+## Every change to the ground ends here: the pathfinder re-reads the cells,
+## sight cached around them is dropped (when the change can affect sight) and
+## the view is told to redraw.
+func _cells_changed(cells: Array[Vector2i], sight: bool = true) -> void:
+	_pathfinder.refresh(cells)
+	if sight:
+		vision.invalidate(cells)
+		_vision_dirty = true
+		supply.mark_dirty()
+	map_revision += 1
+
+
+## Shells landing at `at` (cells) wear down the works on every cell whose
+## centre is within `r` cells; works at 0 are gone (a trench filled in, wire
+## cut).
+func damage_works_near(at: Vector2, r: float, amount: float) -> void:
+	var cells: Array[Vector2i] = []
+	for y: int in range(floori(at.y - r), ceili(at.y + r) + 1):
+		for x: int in range(floori(at.x - r), ceili(at.x + r) + 1):
+			var c: Vector2i = Vector2i(x, y)
+			if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(at) <= r + 0.5:
+				cells.append(c)
+	damage_works_cells(cells, amount)
+
+
+## Takes `amount` off the works on each of `cells` once.
+func damage_works_cells(cells: Array[Vector2i], amount: float) -> void:
+	var dmg: int = roundi(amount)
+	if dmg <= 0:
+		return
+	var gone: Array[Vector2i] = []
+	for c: Vector2i in cells:
+		if not map.in_bounds(c):
+			continue
+		var i: int = map.index_of(c)
+		if map.works[i] == Works.Type.NONE:
+			continue
+		map.works_hp[i] -= dmg
+		if map.works_hp[i] <= 0:
+			gone.append(c)
+	if not gone.is_empty():
+		change_cells(gone, KEEP, Works.Type.NONE)
+
+
+## Cells of a works line from `a` to `b` (FieldWorks.line).
+func works_line(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	return FieldWorks.line(map, a, b)
+
+
+## Engineers in `group` share out the cells of the line, every n-th cell each,
+## and work through them in order.
+func _run_build(group: Array[SimUnit], cmd: SimCommand) -> void:
+	if not FieldWorks.is_buildable_kind(cmd.works) or not map.in_bounds(cmd.target):
+		return
+	var engineers: Array[SimUnit] = []
+	for u: SimUnit in group:
+		if u.type.id == &"engineer":
+			engineers.append(u)
+	var cells: Array[Vector2i] = [cmd.target]
+	if FieldWorks.is_line_kind(cmd.works) and map.in_bounds(cmd.target2):
+		cells = works_line(cmd.target, cmd.target2)
+	for k: int in engineers.size():
+		var u: SimUnit = engineers[k]
+		u.works_kind = cmd.works
+		u.works_queue = []
+		for i: int in cells.size():
+			if i % engineers.size() == k:
+				u.works_queue.append(cells[i])
+		_ready_for_works(u)
+
+
+## Stops whatever the unit was doing so it can go and work.
+func _ready_for_works(u: SimUnit) -> void:
+	u.clear_path()
+	_drop_target(u)
+	u.pending_dest = Vector2i(-1, -1)
+	if u.hold == SimUnit.Hold.ENTERING:
+		u.hold = SimUnit.Hold.NONE
+	elif u.hold == SimUnit.Hold.HELD:
+		u.hold = SimUnit.Hold.LEAVING
+		u.hold_ticks = HOLD_LEAVE_TICKS
+
+
+## An engineer with field works queued walks next to the first cell still to
+## do and starts on it; cells it cannot reach or that need nothing are
+## skipped.
+func _next_works(u: SimUnit) -> void:
+	while not u.works_queue.is_empty() and not FieldWorks.needs_work(map, u.works_queue[0], u.works_kind):
+		u.works_queue.pop_front()
+	if u.works_queue.is_empty() or not u.can_move() or u.routing:
+		return
+	var c: Vector2i = u.works_queue[0]
+	var d: Vector2i = (u.cell() - c).abs()
+	if maxi(d.x, d.y) <= 1:
+		u.clear_path()
+		u.work = SimUnit.Work.BUILD
+		u.work_ticks = FieldWorks.work_ticks(u.works_kind)
+		u.work_since = tick
+		return
+	if u.is_moving():
+		return
+	_path_to(u, c)
+	var end: Vector2i = u.destination()
+	var e: Vector2i = (end - c).abs()
+	if maxi(e.x, e.y) > 1:
+		u.clear_path()
+		u.works_queue.pop_front()
 
 
 ## 主動防護系統 and 裝甲突擊 wear off.
@@ -1409,7 +1791,11 @@ func _update_buffs(u: SimUnit) -> void:
 ## Engineers (section 4.4): on a standing bridge they plant a charge, next to
 ## a broken one they rebuild it for 3 supply. They stop where they are.
 func _start_work(u: SimUnit) -> void:
-	if u.type.id != &"engineer" or u.work != SimUnit.Work.NONE:
+	if u.type.id != &"engineer":
+		return
+	if u.work == SimUnit.Work.BUILD or not u.works_queue.is_empty():
+		_stop_work(u)
+	if u.work != SimUnit.Work.NONE:
 		return
 	var b: int = bridges.at(u.cell())
 	if b >= 0 and not bridges.broken[b]:
@@ -1417,7 +1803,10 @@ func _start_work(u: SimUnit) -> void:
 		u.work_ticks = Bridges.PLANT_TICKS
 	else:
 		b = bridges.broken_near(u.cell())
-		if b < 0 or sides[u.side].supply < Bridges.REPAIR_COST:
+		if b < 0:
+			_start_wire_cutting(u)
+			return
+		if sides[u.side].supply < Bridges.REPAIR_COST:
 			return
 		sides[u.side].supply -= Bridges.REPAIR_COST
 		u.work = SimUnit.Work.REPAIR
@@ -1429,18 +1818,50 @@ func _start_work(u: SimUnit) -> void:
 	u.pending_dest = Vector2i(-1, -1)
 
 
-## Calls work off; an unfinished repair gives its supply back.
+## Length of the work `u` is doing now, in ticks (for progress rings).
+static func work_total_ticks(u: SimUnit) -> int:
+	match u.work:
+		SimUnit.Work.DEMOLISH:
+			return Bridges.PLANT_TICKS
+		SimUnit.Work.REPAIR:
+			return Bridges.REPAIR_TICKS
+		SimUnit.Work.BUILD:
+			return FieldWorks.work_ticks(u.works_kind)
+	return 1
+
+
+## No bridge to work on: cut the wire on and around the engineer's cell.
+func _start_wire_cutting(u: SimUnit) -> void:
+	var queue: Array[Vector2i] = []
+	for off: Vector2i in slot_offsets(1):
+		if maxi(absi(off.x), absi(off.y)) <= 1 and FieldWorks.needs_work(map, u.cell() + off, Works.Type.NONE):
+			queue.append(u.cell() + off)
+	if queue.is_empty():
+		return
+	u.works_kind = Works.Type.NONE
+	u.works_queue = queue
+	_ready_for_works(u)
+
+
+## Calls work off (field works still queued too); an unfinished repair gives
+## its supply back.
 func _stop_work(u: SimUnit) -> void:
 	if u.work == SimUnit.Work.REPAIR:
 		sides[u.side].gain(Bridges.REPAIR_COST, map.config.supply_cap)
 	u.work = SimUnit.Work.NONE
 	u.work_ticks = 0
 	u.work_bridge = -1
+	u.works_queue = []
 
 
 ## Getting hit or the bridge changing under them calls the work off.
 func _update_work(u: SimUnit) -> void:
 	if u.work == SimUnit.Work.NONE:
+		if not u.works_queue.is_empty():
+			_next_works(u)
+		return
+	if u.work == SimUnit.Work.BUILD:
+		_update_works_cell(u)
 		return
 	var want_broken: bool = u.work == SimUnit.Work.REPAIR
 	if u.last_hit_tick >= u.work_since or u.routing or bridges.broken[u.work_bridge] != want_broken:
@@ -1454,8 +1875,118 @@ func _update_work(u: SimUnit) -> void:
 		bridges.fuses.append([b, Bridges.FUSE_TICKS])
 	else:
 		bridges.rebuild(b)
-		_pathfinder.refresh(map.bridges[b].cells)
-		_vision_dirty = true
+		_cells_changed(map.bridges[b].cells)
 	u.work = SimUnit.Work.NONE
 	u.work_ticks = 0
 	u.work_bridge = -1
+
+
+## One tick on a field works cell; done, the cell changes and the engineer
+## moves on to the next one.
+func _update_works_cell(u: SimUnit) -> void:
+	if u.last_hit_tick >= u.work_since or u.routing or u.works_queue.is_empty():
+		_stop_work(u)
+		return
+	u.work_ticks -= 1
+	if u.work_ticks > 0:
+		return
+	var c: Vector2i = u.works_queue.pop_front()
+	u.work = SimUnit.Work.NONE
+	u.work_ticks = 0
+	if FieldWorks.needs_work(map, c, u.works_kind):
+		change_cells([c] as Array[Vector2i], KEEP, u.works_kind)
+
+
+# --- Queued moves and reacting to fire ---------------------------------------
+
+## Starts the next queued move once the current one is done; an attack-move
+## ends with its last leg.
+func _update_waypoints(u: SimUnit) -> void:
+	if u.is_moving() or u.routing or u.retreating or u.forced_target or not u.can_move() \
+			or u.pending_dest != Vector2i(-1, -1):
+		return
+	if u.waypoints.is_empty():
+		u.attack_move = false
+		u.arrow_group = 0
+		u.speed_cap_mps = 0.0
+		return
+	var w: Vector3i = u.waypoints.pop_front()
+	u.attack_move = w.z == 1
+	_path_to(u, Vector2i(w.x, w.y))
+
+
+## Units shot at this tick that sit idle and cannot answer: advance on an
+## enemy they can see and hurt, otherwise back off away from the fire.
+## Hold fire means staying hidden, so those units keep still.
+func _react() -> void:
+	for u: SimUnit in units:
+		if u.attacked_tick != tick or not _may_react(u):
+			continue
+		var cur: SimUnit = unit(u.target_id)
+		if cur != null and _can_shoot(u, cur):
+			continue
+		u.react_tick = tick
+		var a: SimUnit = unit(u.attacker_id)
+		if a != null and _worth_engaging(u, a):
+			u.attack_move = true
+			_path_to(u, a.cell())
+			continue
+		var away: Vector2 = Vector2(u.pos - u.attacked_from)
+		if away == Vector2.ZERO:
+			away = home_centre(u.side) * SUBCELL - Vector2(u.pos)
+		if away == Vector2.ZERO:
+			continue
+		var want: Vector2i = u.cell() + Vector2i((away.normalized() * REACT_FALLBACK_CELLS).round())
+		for off: Vector2i in slot_offsets(9):
+			if Movement.passable(map, want + off, u.type.vehicle):
+				_path_to(u, want + off)
+				break
+
+
+func _may_react(u: SimUnit) -> bool:
+	return (u.on_map() and u.is_alive() and not u.type.structure and not u.is_convoy() and not u.routing
+		and not u.retreating and u.can_move() and not u.is_moving() and not u.forced_target
+		and u.stance != SimUnit.Stance.HOLD_FIRE and u.work == SimUnit.Work.NONE and u.works_queue.is_empty()
+		and u.board_id == 0 and u.unload_ticks == 0 and u.pending_dest == Vector2i(-1, -1)
+		and tick - u.react_tick >= REACT_COOLDOWN_TICKS)
+
+
+## A direct-fire enemy `u` sees, can hurt, and is not too far past its range.
+func _worth_engaging(u: SimUnit, a: SimUnit) -> bool:
+	if u.type.weapon == null or not a.on_map() or a.type.structure or not u.type.weapon.may_target(a.type.kind):
+		return false
+	if a.type.weapon != null and a.type.weapon.indirect:
+		return false
+	if pen_factor(u, a) <= 0.0 or not vision.sees(u.side, a):
+		return false
+	var d: float = Vector2(a.pos - u.pos).length() / SUBCELL
+	return d <= range_cells(u, a) + REACT_ADVANCE_CELLS
+
+
+# --- Attack arrows -----------------------------------------------------------
+
+## An attack arrow: the group attack-moves together at its slowest member's
+## pace and halts as a whole while any member stops to fight.
+func _start_arrow(group: Array[SimUnit]) -> void:
+	if group.is_empty():
+		return
+	var slowest: float = INF
+	var key: int = group[0].id
+	for u: SimUnit in group:
+		slowest = minf(slowest, u.type.speed_mps)
+		key = mini(key, u.id)
+	for u: SimUnit in group:
+		u.arrow_group = key
+		u.speed_cap_mps = slowest
+
+
+## Arrow groups that have a member fighting this tick.
+func _update_arrows() -> void:
+	_halted.clear()
+	for u: SimUnit in units:
+		if u.arrow_group != 0 and _engaged(u):
+			_halted[u.arrow_group] = true
+
+
+func _group_halted(u: SimUnit) -> bool:
+	return u.arrow_group != 0 and _halted.has(u.arrow_group)

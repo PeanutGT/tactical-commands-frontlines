@@ -14,11 +14,20 @@ const ROWS: Array[String] = [
 ]
 
 
-func _sim() -> Simulation:
-	var map: GameMap = map_from_rows(ROWS)
+func _sim(rows: Array[String] = ROWS) -> Simulation:
+	var map: GameMap = map_from_rows(rows)
 	map.config.supply_cap = 20
 	map.config.weight_cap = 30
 	return Simulation.new(map, 6)
+
+
+## ROWS with 30 more open columns in the middle, for sight checks that must
+## reach past the 800 m HQ sight.
+static func _wide_rows() -> Array[String]:
+	var out: Array[String] = []
+	for r: String in ROWS:
+		out.append(r.substr(0, 20) + ".".repeat(30) + r.substr(20))
+	return out
 
 
 func _run(sim: Simulation, ticks: int) -> void:
@@ -131,14 +140,14 @@ func test_convoy_reroutes_when_its_goal_falls() -> void:
 # --- Other support cards -----------------------------------------------------
 
 func test_artillery_lands_after_three_seconds() -> void:
-	var sim: Simulation = _sim()
+	var sim: Simulation = _sim(_wide_rows())
 	var s: SideState = _hand(sim, &"artillery")
 	sim.spawn(_dummy(UnitType.Kind.INFANTRY, 0, 8.0), P, Vector2i(15, 4))
 	var foe: SimUnit = sim.spawn(_dummy(), E, Vector2i(20, 4))
 	var far: SimUnit = sim.spawn(_dummy(), E, Vector2i(24, 4))
 	check_eq(sim.can_deploy(P, 0, &"artillery", Vector2i(20, 4)), Simulation.Deploy.BAD_PLACE, "not seen before the first sight pass")
 	sim.step()
-	check_eq(sim.can_deploy(P, 0, &"artillery", Vector2i(30, 4)), Simulation.Deploy.BAD_PLACE, "out of sight")
+	check_eq(sim.can_deploy(P, 0, &"artillery", Vector2i(50, 0)), Simulation.Deploy.BAD_PLACE, "out of sight")
 	sim.issue(SimCommand.deploy(P, 0, &"artillery", Vector2i(20, 4)))
 	sim.step()
 	check_eq(sim.effects.size(), 1, "shells on the way")
@@ -167,10 +176,10 @@ func test_smoke_hides_what_is_inside() -> void:
 
 
 func test_drone_lights_up_an_area_for_a_while() -> void:
-	var sim: Simulation = _sim()
+	var sim: Simulation = _sim(_wide_rows())
 	_hand(sim, &"drone_recon")
-	var foe: SimUnit = sim.spawn(_dummy(), E, Vector2i(25, 4))
-	sim.issue(SimCommand.deploy(P, 0, &"drone_recon", Vector2i(22, 3)))
+	var foe: SimUnit = sim.spawn(_dummy(), E, Vector2i(55, 1))
+	sim.issue(SimCommand.deploy(P, 0, &"drone_recon", Vector2i(53, 1)))
 	_run(sim, Simulation.VISION_TICKS + 1)
 	check(sim.vision.sees(P, foe), "seen from above")
 	_run(sim, roundi(Support.DRONE_SEC * Simulation.TICK_RATE))
@@ -265,3 +274,41 @@ func test_replay_with_support_cards_matches() -> void:
 		_run(sim, Simulation.TICK_RATE * 6)
 		hashes.append(sim.state_hash())
 	check_eq(hashes[0], hashes[1], "same seed, same orders, same state")
+
+
+func test_barrage_runs_between_two_points() -> void:
+	var sim: Simulation = _sim()
+	_hand(sim, &"barrage")
+	sim.spawn(_dummy(UnitType.Kind.INFANTRY, 0, 20.0), P, Vector2i(14, 3))
+	var a: SimUnit = sim.spawn(_dummy(), E, Vector2i(16, 4))
+	var b: SimUnit = sim.spawn(_dummy(), E, Vector2i(24, 4))
+	var past_end: SimUnit = sim.spawn(_dummy(), E, Vector2i(30, 4))
+	var off_line: SimUnit = sim.spawn(_dummy(), E, Vector2i(20, 1))
+	sim.step()
+	sim.issue(SimCommand.deploy(P, 0, &"barrage", Vector2i(16, 4), Vector2i(35, 4)))
+	_run(sim, roundi(Support.BARRAGE_DELAY_SEC * Simulation.TICK_RATE) + 1)
+	check(_lost(a) > 0.0 and _lost(b) > 0.0, "both ends of the line hit")
+	check_eq(_lost(past_end), 0.0, "line cut at 10 cells")
+	check_eq(_lost(off_line), 0.0, "3 cells off the line")
+
+
+func test_barrage_line_is_capped_and_defaults_across_the_front() -> void:
+	var sim: Simulation = _sim()
+	var line: Array = Support.barrage_line(sim, P, Vector2i(10, 3), Vector2i(10 + 30, 3))
+	check(absf(line[2] - Support.BARRAGE_MAX_LENGTH * 0.5) < 0.001, "half of 10 cells, got %f" % line[2])
+	var short: Array = Support.barrage_line(sim, P, Vector2i(10, 3), Vector2i(14, 3))
+	check(absf(short[2] - 2.0) < 0.001, "a 4-cell line stays 4 cells")
+	var one: Array = Support.barrage_line(sim, P, Vector2i(10, 3), Vector2i(-1, -1))
+	check(absf(one[0].x - 10.5) < 0.001 and absf(one[2] - 5.0) < 0.001, "one point: full line centred on it")
+
+
+func test_smoke_is_40_m_for_20_s() -> void:
+	check_eq(Support.SMOKE_RADIUS * MapScale.STANDARD_METERS_PER_CELL, 40.0, "40 m")
+	check_eq(Support.SMOKE_SEC, 20.0, "20 s")
+	var sim: Simulation = _sim()
+	_hand(sim, &"smoke")
+	sim.spawn(_dummy(UnitType.Kind.INFANTRY, 0, 12.0), P, Vector2i(12, 4))
+	var outside: SimUnit = sim.spawn(_dummy(), E, Vector2i(18, 1))
+	sim.issue(SimCommand.deploy(P, 0, &"smoke", Vector2i(18, 4)))
+	_run(sim, Simulation.VISION_TICKS + 1)
+	check(sim.vision.sees(P, outside), "3 cells from the middle is outside the cloud (it was inside at 80 m)")

@@ -17,8 +17,8 @@ const DECK: Array[StringName] = [
 ]
 
 
-func _sim(seed_value: int = 2) -> Simulation:
-	var map: GameMap = map_from_rows(ROWS)
+func _sim(seed_value: int = 2, rows: Array[String] = ROWS) -> Simulation:
+	var map: GameMap = map_from_rows(rows)
 	map.config.weight_cap = 40
 	map.config.hand_size = 4
 	map.config.start_supply = 5
@@ -27,6 +27,15 @@ func _sim(seed_value: int = 2) -> Simulation:
 	sim.setup_side(P, DECK)
 	sim.setup_side(E, DECK)
 	return sim
+
+
+## ROWS with 30 more open columns in the middle, for sight checks that must
+## reach past the 800 m HQ sight.
+static func _wide_rows() -> Array[String]:
+	var out: Array[String] = []
+	for r: String in ROWS:
+		out.append(r.substr(0, 20) + ".".repeat(30) + r.substr(20))
+	return out
 
 
 func _play(sim: Simulation, ai: AiPlayer, ticks: int) -> void:
@@ -73,9 +82,75 @@ func test_ai_matches_replay() -> void:
 
 
 func test_does_not_see_through_fog() -> void:
-	var sim: Simulation = _sim()
+	var sim: Simulation = _sim(2, _wide_rows())
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
-	var hidden: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(18, 4))
+	var hidden: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(25, 4))
 	sim.step()
 	check(not sim.vision.sees(E, hidden), "out of the AI's sight")
 	check(not ai._seen_enemies().has(hidden), "so the AI does not know about it")
+
+
+func test_holds_the_high_ground_of_a_point() -> void:
+	var rows: Array[String] = ["..........", "..........", "..........", "....y.....", "..........", ".........."]
+	var heights: Array[String] = ["0000000000", "0000000000", "0000020000", "0000000000", "0000000000", "0000000000"]
+	var map: GameMap = map_from_rows(rows, heights)
+	var sim: Simulation = Simulation.new(map, 1)
+	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 1)
+	var stand: Vector2i = ai.stand_cell(Vector2i(4, 3), false)
+	check_eq(map.elevation_at(stand), map.elevation_at(Vector2i(5, 2)), "picks the hill cell, got %s" % stand)
+
+
+func test_barrage_line_follows_the_enemy_spread() -> void:
+	var sim: Simulation = _sim()
+	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
+	var line_of: Array[SimUnit] = []
+	for x: int in [14, 16, 18, 20]:
+		line_of.append(sim.spawn(UnitType.infantry(), P, Vector2i(x, 4)))
+	var ends: Array[Vector2i] = ai.barrage_line_for(line_of, line_of[1])
+	check_eq(ends[0].y, ends[1].y, "runs along the row: %s" % [ends])
+	check(absi(ends[1].x - ends[0].x) >= 6, "covers the spread: %s" % [ends])
+
+
+func test_engineers_dig_in_at_the_front_point() -> void:
+	var sim: Simulation = _sim()
+	sim.poi_owner[1] = E
+	sim.points.owner[1] = E
+	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
+	var eng: SimUnit = sim.spawn(UnitType.of(&"engineer"), E, Vector2i(33, 4))
+	var start: int = AiPlayer.DIG_EVERY_TICKS - sim.tick % AiPlayer.DIG_EVERY_TICKS
+	for i: int in start + 1:
+		sim.step()
+		ai.update()
+	sim.step()
+	check(not eng.works_queue.is_empty() or eng.work != SimUnit.Work.NONE, "the engineer got works to build")
+	check_eq(eng.works_kind, Works.Type.TRENCH, "a trench first")
+
+
+func test_cut_off_units_fall_back_into_supply() -> void:
+	var sim: Simulation = _sim()
+	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
+	var u: SimUnit = sim.spawn(UnitType.tank(), E, Vector2i(20, 5))
+	for i: int in 3 * Simulation.TICK_RATE:
+		sim.step()
+		ai.update()
+	check(not sim.supply.in_supply(E, Vector2i(20, 5)), "the spot is out of supply")
+	check(u.is_moving() or sim.supply.in_supply(E, u.cell()), "it heads back")
+
+
+func test_the_final_push_goes_as_an_attack_arrow() -> void:
+	var sim: Simulation = _sim()
+	sim.poi_owner[0] = E
+	sim.poi_owner[1] = E
+	sim.points.owner[0] = E
+	sim.points.owner[1] = E
+	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
+	for y: int in [3, 4, 5]:
+		sim.spawn(UnitType.tank(), E, Vector2i(34, y))
+	sim.spawn(UnitType.tank(), E, Vector2i(32, 4))
+	var arrow: bool = false
+	for i: int in 3 * Simulation.TICK_RATE:
+		sim.step()
+		ai.update()
+		for u: SimUnit in sim.units:
+			arrow = arrow or (u.side == E and u.arrow_group != 0)
+	check(arrow, "its units advance as one arrow")

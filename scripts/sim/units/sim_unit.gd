@@ -5,8 +5,12 @@ extends RefCounted
 
 ## Section 9 hold position: 4 s to dig in, 2 s to get out, no moving meanwhile.
 enum Hold { NONE, ENTERING, HELD, LEAVING }
-## Engineer work on a bridge (section 4.4): planting a charge or repairing.
-enum Work { NONE, DEMOLISH, REPAIR }
+## Engineer work: on a bridge (section 4.4) planting a charge or repairing,
+## or on field works (FieldWorks) building or cutting the cell works_queue[0].
+enum Work { NONE, DEMOLISH, REPAIR, BUILD }
+## Fire stance: FREE shoots anything it may; RETURN only for a while after
+## being shot at; HOLD_FIRE never picks targets (a force-attack still fires).
+enum Stance { FREE, RETURN, HOLD_FIRE }
 ## convoy_goal of a unit that is not a supply truck, and of one driving to its HQ.
 const NOT_CONVOY: int = -2
 const GOAL_HQ: int = -1
@@ -65,6 +69,9 @@ var convoy_goal: int = NOT_CONVOY
 var convoy_from: int = -1
 ## Cells driven so far; the pay-out grows with it.
 var convoy_cells: float = 0.0
+## Waypoint cells of the road the truck takes, from where it set out to its
+## goal (driven part kept on a re-plan); it carries supply (SupplyNet).
+var convoy_route: Array[Vector2i] = []
 ## Support effects on the unit: ticks of 主動防護系統 and 裝甲突擊 left, and
 ## the 附加裝甲 shield soaking up damage first.
 var aps_ticks: int = 0
@@ -75,6 +82,27 @@ var work_ticks: int = 0
 var work_bridge: int = -1
 ## Tick the work started; a hit after it calls the work off.
 var work_since: int = 0
+## Field works cells still to do, in order, and what to make of them
+## (a Works.Type; NONE cuts wire).
+var works_queue: Array[Vector2i] = []
+var works_kind: int = 0
+var stance: Stance = Stance.FREE
+## The current move is an attack-move: stop to fight anything it can shoot,
+## then go on.
+var attack_move: bool = false
+## Moves queued after the current one (Shift): x, y cell, z 1 for attack-move.
+var waypoints: Array[Vector3i] = []
+## Last tick an enemy shot or shell hit the unit, where it came from and the
+## enemy unit that fired (0 for a support card).
+var attacked_tick: int = -1
+var attacked_from: Vector2i = Vector2i.ZERO
+var attacker_id: int = 0
+## Attack arrow it advances in (lowest member id), 0 for none, and the
+## group's pace (m/s), 0 for its own.
+var arrow_group: int = 0
+var speed_cap_mps: float = 0.0
+## Last tick the unit moved on its own after being shot at.
+var react_tick: int = -100000
 
 
 func cell() -> Vector2i:
@@ -101,6 +129,14 @@ func destination() -> Vector2i:
 func clear_path() -> void:
 	path = []
 	path_index = 0
+
+
+## Drops the attack-move and every queued move.
+func clear_orders() -> void:
+	attack_move = false
+	waypoints = []
+	arrow_group = 0
+	speed_cap_mps = 0.0
 
 
 ## Dug in: takes less damage and shoots further (also while getting out).

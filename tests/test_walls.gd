@@ -55,7 +55,7 @@ func test_artillery_fires_over_buildings() -> void:
 	check(UnitType.mortar().weapon.indirect and UnitType.of(&"spg").weapon.indirect and UnitType.of(&"mrl").weapon.indirect, "artillery is indirect")
 	check(not UnitType.tank().weapon.indirect, "tanks fire direct")
 	check(sim.line_of_fire(mortar, t), "lobs over")
-	_run(sim, 2)
+	_run(sim, 2 + 16)
 	check(t.hp < t.type.max_hp, "hit behind the wall")
 
 

@@ -124,6 +124,11 @@ func _pick_up(slot: int) -> bool:
 	return true
 
 
+## The card being dragged (SideState.EMPTY when none).
+func drag_card() -> StringName:
+	return _drag_card
+
+
 ## F1-F4 pick up the card in that hand slot (pressing it again puts it down).
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey

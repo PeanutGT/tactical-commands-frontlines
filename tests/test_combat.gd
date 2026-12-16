@@ -77,7 +77,17 @@ func test_high_ground_damage_and_range() -> void:
 	sim.spawn(UnitType.infantry(), P, Vector2i(0, 0))
 	var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(6, 0))
 	sim.step()
-	check(_near(_lost(t), 11.5 * Simulation.DAMAGE_SCALE), "+15%% damage and reaches 6 cells, lost %f" % _lost(t))
+	check(_near(_lost(t), 12.0 * Simulation.DAMAGE_SCALE), "+20%% damage and reaches 6 cells, lost %f" % _lost(t))
+
+
+func test_high_ground_counts_two_levels_at_most() -> void:
+	for top: int in [2, 3]:
+		var sim: Simulation = _sim([".........."], ["%d000000000" % top])
+		sim.spawn(UnitType.infantry(), P, Vector2i(0, 0))
+		var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(7, 0))
+		sim.step()
+		check(_near(_lost(t), 14.0 * Simulation.DAMAGE_SCALE), "level %d: +40%% and 7 cells, lost %f" % [top, _lost(t)])
+		check(_near(sim.range_cells(sim.unit(1), t), 7.0), "level %d: +2 cells" % top)
 
 
 func test_low_ground_damage() -> void:
@@ -85,7 +95,7 @@ func test_low_ground_damage() -> void:
 	sim.spawn(UnitType.infantry(), P, Vector2i(0, 0))
 	var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(5, 0))
 	sim.step()
-	check(_near(_lost(t), 8.5 * Simulation.DAMAGE_SCALE), "-15%% shooting uphill, lost %f" % _lost(t))
+	check(_near(_lost(t), 8.0 * Simulation.DAMAGE_SCALE), "-20%% shooting uphill, lost %f" % _lost(t))
 	check(_near(sim.range_cells(sim.unit(1), t), 5.0), "no range bonus uphill")
 
 
@@ -148,13 +158,14 @@ func test_force_attack_chases_and_kills() -> void:
 	check(u.cell().x <= 7, "stopped once in range, at %s" % u.cell())
 
 
-func test_move_order_beats_auto_attack() -> void:
+func test_move_order_keeps_moving_and_fires_on_the_move() -> void:
 	var sim: Simulation = _sim(["............"])
 	var u: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(0, 0))
 	var t: SimUnit = sim.spawn(_dummy(), E, Vector2i(3, 0))
 	sim.issue(SimCommand.move(P, PackedInt32Array([u.id]), Vector2i(0, 0) + Vector2i(11, 0)))
 	_run(sim, 10)
-	check_eq(_lost(t), 0.0, "moving units hold fire")
+	check(_lost(t) > 0.0, "direct fire shoots on the move")
+	check(u.is_moving() and u.pos.x > Simulation.cell_center(Vector2i(0, 0)).x, "and does not stop for it")
 
 
 func test_area_weapon_friendly_fire_and_penalty() -> void:
@@ -168,12 +179,15 @@ func test_area_weapon_friendly_fire_and_penalty() -> void:
 	check_eq(sim.shots.size() + _lost(t), 0.0, "mortar will not auto-fire with a friend in the blast")
 	sim.issue(SimCommand.attack(P, PackedInt32Array([m.id]), t.id))
 	sim.step()
+	check_eq(_lost(t), 0.0, "the shell is still in the air")
+	# 8 cells at 10 cells/s: lands 16 ticks after it was fired.
+	_run(sim, 16)
 	check(_near(_lost(t), 40.0 * Simulation.DAMAGE_SCALE), "unarmoured dummy takes the full 40, lost %f" % _lost(t))
 	check(_near(_lost(f), 40.0 * Simulation.DAMAGE_SCALE), "friend in the blast hit too, lost %f" % _lost(f))
 	check_eq(sim.score[P], 100, "no penalty under 100 damage")
-	_run(sim, 80)
+	_run(sim, 84)
 	check(_near(sim.friendly_damage[P], 80.0 * Simulation.DAMAGE_SCALE), "two shots of friendly damage")
-	_run(sim, 160)
+	_run(sim, 170)
 	check(sim.unit(f.id) == null, "friend killed by the fourth shot")
 	# 100 friendly damage: −5; killing a weight-2 friend: −10.
 	check_eq(sim.ff_penalty[P], 15, "penalty")

@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cvb78786i1xt"
+path="res://.godot/imported/terrain.png-ae12227644d8801d658cabbafe9ec8d8.image"
+
+[deps]
+
+source_file="res://maps/gaotai/terrain.png"
+dest_files=["res://.godot/imported/terrain.png-ae12227644d8801d658cabbafe9ec8d8.image"]
+
+[params]
+

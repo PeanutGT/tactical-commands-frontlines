@@ -121,6 +121,12 @@ func _status(u: SimUnit) -> String:
 		parts.append("載員 %d 班" % u.passengers.size())
 	if u.forced_target:
 		parts.append("強制攻擊")
+	elif u.attack_move:
+		parts.append("攻擊移動")
+	if not u.waypoints.is_empty():
+		parts.append("排隊 %d 點" % u.waypoints.size())
+	if u.stance != SimUnit.Stance.FREE:
+		parts.append(SelectionController.STANCE_NAMES[u.stance])
 	return "、".join(parts) if not parts.is_empty() else "待命"
 
 

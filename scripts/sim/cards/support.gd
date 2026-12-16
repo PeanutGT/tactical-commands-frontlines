@@ -6,8 +6,9 @@ extends RefCounted
 ## are the doc's starting values; LINE_HALF_WIDTH and the pick distances are
 ## invented starting values.
 
-const SMOKE_RADIUS: float = 4.0
-const SMOKE_SEC: float = 12.0
+## 40 m for 20 s (blend plan, phase 1 b).
+const SMOKE_RADIUS: float = 2.0
+const SMOKE_SEC: float = 20.0
 const ARTILLERY_DELAY_SEC: float = 3.0
 const ARTILLERY_RADIUS: float = 3.0
 const ARTILLERY_DAMAGE: float = 120.0
@@ -23,9 +24,10 @@ const APS_SEC: float = 10.0
 ## Anti-armour hits on a protected vehicle do this share of their damage.
 const APS_TAKEN: float = 0.5
 const BARRAGE_DELAY_SEC: float = 4.0
-const BARRAGE_LENGTH: float = 12.0
-## Units this far either side of the barrage line are hit.
-const LINE_HALF_WIDTH: float = 1.0
+## Longest barrage line (200 m); the player draws it between two points.
+const BARRAGE_MAX_LENGTH: float = 10.0
+## Units this far either side of the barrage line are hit (30 m wide).
+const LINE_HALF_WIDTH: float = 0.75
 const BARRAGE_DAMAGE: float = 90.0
 const BARRAGE_PEN: int = 6
 const BARRAGE_SUP: float = 60.0
@@ -57,7 +59,8 @@ static func can_aim(sim: Simulation, side: int, card: StringName, cell: Vector2i
 
 
 ## Starts `card`; returns its running effect, or null when it is over at once.
-static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i) -> SupportEffect:
+## 彈幕射擊 runs from `cell` towards `cell2` (see barrage_line).
+static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, cell2: Vector2i = Vector2i(-1, -1)) -> SupportEffect:
 	var e: SupportEffect = SupportEffect.new()
 	e.card = card
 	e.side = side
@@ -70,7 +73,10 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i) -
 			e.delay = _ticks(ARTILLERY_DELAY_SEC)
 		&"barrage":
 			e.delay = _ticks(BARRAGE_DELAY_SEC)
-			e.dir = barrage_dir(sim, side, cell)
+			var line: Array = barrage_line(sim, side, cell, cell2)
+			e.at = line[0]
+			e.dir = line[1]
+			e.half = line[2]
 		&"drone_recon":
 			e.ticks_left = _ticks(DRONE_SEC)
 			sim.vision.add_drone(side, _centre(cell), sim.std_cells(DRONE_RADIUS))
@@ -143,9 +149,11 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 			if (Vector2(u.pos) / Simulation.SUBCELL).distance_to(at) <= r:
 				sim.support_strike(e.side, u, ARTILLERY_DAMAGE, ARTILLERY_PEN, ARTILLERY_SUP, false, Simulation.cell_center(e.cell))
 		sim.damage_bridges_near(at, r, ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE)
+		sim.damage_works_near(at, r, ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE)
 		sim.add_blast(e.side, Simulation.cell_center(e.cell), r)
 		return
-	var half: float = sim.std_cells(BARRAGE_LENGTH) * 0.5
+	at = e.at
+	var half: float = e.half
 	var w: float = sim.std_cells(LINE_HALF_WIDTH)
 	for u: SimUnit in sim.ground_units():
 		if _line_distance(Vector2(u.pos) / Simulation.SUBCELL, at, e.dir, half) <= w:
@@ -159,6 +167,13 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 			sim.add_blast(e.side, Vector2i((p * Simulation.SUBCELL).round()), w)
 	for b: int in hit:
 		sim.damage_bridge(b, BARRAGE_DAMAGE * Simulation.DAMAGE_SCALE)
+	var reach: float = half + w + 1.0
+	var works: Array[Vector2i] = []
+	for y: int in range(floori(at.y - reach), ceili(at.y + reach) + 1):
+		for x: int in range(floori(at.x - reach), ceili(at.x + reach) + 1):
+			if _line_distance(Vector2(x, y) + Vector2(0.5, 0.5), at, e.dir, half) <= w:
+				works.append(Vector2i(x, y))
+	sim.damage_works_cells(works, BARRAGE_DAMAGE * Simulation.DAMAGE_SCALE)
 
 
 static func _finish(sim: Simulation, e: SupportEffect) -> void:
@@ -177,6 +192,21 @@ static func _finish(sim: Simulation, e: SupportEffect) -> void:
 static func _line_distance(p: Vector2, at: Vector2, dir: Vector2, half: float) -> float:
 	var along: float = clampf((p - at).dot(dir), -half, half)
 	return p.distance_to(at + dir * along)
+
+
+## Middle (cells), direction and half-length of a barrage drawn from `a`
+## towards `b`, cut to BARRAGE_MAX_LENGTH. Without a second point (or on the
+## same cell) it runs across the line from the side's own spawn to `a`,
+## like a front, at full length.
+static func barrage_line(sim: Simulation, side: int, a: Vector2i, b: Vector2i) -> Array:
+	var from: Vector2 = _centre(a)
+	var most: float = sim.std_cells(BARRAGE_MAX_LENGTH)
+	if b == Vector2i(-1, -1) or b == a:
+		return [from, barrage_dir(sim, side, a), most * 0.5]
+	var d: Vector2 = _centre(b) - from
+	var length: float = minf(d.length(), most)
+	var dir: Vector2 = d.normalized()
+	return [from + dir * length * 0.5, dir, length * 0.5]
 
 
 ## The barrage runs across the line from the side's own spawn (or HQ) to the

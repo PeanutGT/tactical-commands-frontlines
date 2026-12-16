@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cg8c3s0hw65py"
+path="res://.godot/imported/terrain.png-0548c1f1dfd26e9f20ff19fd50ea0b34.image"
+
+[deps]
+
+source_file="res://maps/hegu/terrain.png"
+dest_files=["res://.godot/imported/terrain.png-0548c1f1dfd26e9f20ff19fd50ea0b34.image"]
+
+[params]
+

@@ -26,6 +26,8 @@ var _spawn_cells: Array[Vector2i] = []
 var _cursor: Vector2i = Vector2i(-1, -1)
 ## Start cell of a 運補車隊 waiting for its destination, (-1, -1) for none.
 var _convoy: Vector2i = Vector2i(-1, -1)
+## First point of a 彈幕射擊 waiting for its far end, (-1, -1) for none.
+var _line: Vector2i = Vector2i(-1, -1)
 
 
 func setup(sim: Simulation, style: StylePack) -> void:
@@ -48,12 +50,17 @@ func set_convoy(start: Vector2i) -> void:
 	queue_redraw()
 
 
-func _process(_delta: float) -> void:
-	if card == SideState.EMPTY and _convoy == Vector2i(-1, -1):
+func set_line(start: Vector2i) -> void:
+	_line = start
+	queue_redraw()
+
+
+## Cell under the mouse (main.gd works it out through the active view).
+func set_cursor(c: Vector2i) -> void:
+	if c == _cursor:
 		return
-	var c: Vector2i = Vector2i((get_global_mouse_position() / float(_style.cell_px)).floor())
-	if c != _cursor:
-		_cursor = c
+	_cursor = c
+	if card != SideState.EMPTY or _convoy != Vector2i(-1, -1) or _line != Vector2i(-1, -1):
 		queue_redraw()
 
 
@@ -64,6 +71,9 @@ func _draw() -> void:
 	if _convoy != Vector2i(-1, -1):
 		_draw_convoy_goals(s)
 		return
+	if _line != Vector2i(-1, -1):
+		_draw_barrage(_line, _cursor if _sim.map.in_bounds(_cursor) else Vector2i(-1, -1), s)
+		return
 	if card == SideState.EMPTY:
 		return
 	if Card.is_support(card):
@@ -73,7 +83,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(c) * s, Vector2(s, s)), ZONE)
 	for i: int in _sim.map.pois.size():
 		if _sim.poi_owner[i] == side and not _sim.points.under_attack(i, side):
-			draw_circle(_sim.map.pois[i].center * s, Simulation.DEPLOY_NEAR_POINT_CELLS * s, ZONE)
+			draw_circle(_sim.map.pois[i].center * s, _sim.std_cells(Simulation.DEPLOY_NEAR_POINT_CELLS) * s, ZONE)
 	if _sim.map.in_bounds(_cursor):
 		var ok: bool = _sim.deploy_cell_ok(side, _cursor, UnitType.of(card).vehicle)
 		draw_rect(Rect2(Vector2(_cursor) * s, Vector2(s, s)), OK if ok else BAD, false, 2.0)
@@ -83,17 +93,25 @@ func _draw_support(s: float) -> void:
 	if card == &"supply_convoy":
 		for i: int in _sim.map.pois.size():
 			if _sim.poi_owner[i] == side and not _sim.points.under_attack(i, side):
-				draw_circle(_sim.map.pois[i].center * s, Simulation.DEPLOY_NEAR_POINT_CELLS * s, ZONE)
+				draw_circle(_sim.map.pois[i].center * s, _sim.std_cells(Simulation.DEPLOY_NEAR_POINT_CELLS) * s, ZONE)
 	if not _sim.map.in_bounds(_cursor):
 		return
 	var at: Vector2 = (Vector2(_cursor) + Vector2(0.5, 0.5)) * s
 	if RADIUS.has(card):
 		draw_circle(at, _sim.std_cells(RADIUS[card]) * s, REACH)
 	elif card == &"barrage":
-		var d: Vector2 = Support.barrage_dir(_sim, side, _cursor) * _sim.std_cells(Support.BARRAGE_LENGTH) * 0.5 * s
-		draw_line(at - d, at + d, Color(REACH, 0.6), _sim.std_cells(Support.LINE_HALF_WIDTH) * 2.0 * s)
+		draw_circle(at, 0.35 * s, Color(REACH, 0.8))
 	var ok: bool = Support.can_aim(_sim, side, card, _cursor)
 	draw_rect(Rect2(Vector2(_cursor) * s, Vector2(s, s)), OK if ok else BAD, false, 2.0)
+
+
+## The barrage line from `a` towards `b` as it would land (cut at 200 m).
+func _draw_barrage(a: Vector2i, b: Vector2i, s: float) -> void:
+	var line: Array = Support.barrage_line(_sim, side, a, b)
+	var d: Vector2 = line[1] * line[2] * s
+	var mid: Vector2 = line[0] * s
+	draw_line(mid - d, mid + d, Color(REACH, 0.6), _sim.std_cells(Support.LINE_HALF_WIDTH) * 2.0 * s)
+	draw_circle((Vector2(a) + Vector2(0.5, 0.5)) * s, 0.35 * s, OK)
 
 
 ## Rings every held point (but the start) and the HQ a truck may drive to.
@@ -101,8 +119,8 @@ func _draw_convoy_goals(s: float) -> void:
 	var from: int = _sim.near_own_point(side, _convoy)
 	for i: int in _sim.map.pois.size():
 		if _sim.poi_owner[i] == side and i != from:
-			draw_arc(_sim.map.pois[i].center * s, CapturePoints.RADIUS_CELLS * s, 0.0, TAU, 48, OK, 3.0, true)
+			draw_arc(_sim.map.pois[i].center * s, _sim.points.radius_cells * s, 0.0, TAU, 48, OK, 3.0, true)
 	var h: SimUnit = _sim.hq[side]
 	if h != null:
-		draw_arc(Vector2(h.pos) / Simulation.SUBCELL * s, Simulation.CONVOY_HQ_REACH_CELLS * s, 0.0, TAU, 48, OK, 3.0, true)
+		draw_arc(Vector2(h.pos) / Simulation.SUBCELL * s, _sim.std_cells(Simulation.CONVOY_HQ_REACH_CELLS) * s, 0.0, TAU, 48, OK, 3.0, true)
 	draw_circle((Vector2(_convoy) + Vector2(0.5, 0.5)) * s, 0.4 * s, OK)

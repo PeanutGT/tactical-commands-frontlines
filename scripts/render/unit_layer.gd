@@ -13,6 +13,8 @@ extends Node2D
 ## under a white flag. Types without pictures (and the dev pack) are drawn as
 ## dots and boxes. All of this is view-only; the simulation is not touched.
 
+## Path colour of an attack-move.
+const ATTACK_MOVE: Color = Color(0.95, 0.42, 0.3)
 const INFANTRY_RADIUS: float = 0.4  # cells, footprint
 const SOLDIER_RADIUS: float = 0.085  # cells
 const SOLDIER_SPACING: float = 0.21  # cells
@@ -87,6 +89,8 @@ var view_side: int = GameMap.Side.PLAYER
 ## Fraction of the way from the last tick to the next one, 0..1.
 var alpha: float = 0.0
 var selected: Dictionary[int, bool] = {}
+## Control group of a unit id (-1 none); set by main from SelectionController.
+var group_of: Callable = func(_id: int) -> int: return -1
 
 var _style: StylePack
 ## Last drawn heading per unit id, so a stopped vehicle keeps its facing.
@@ -106,6 +110,8 @@ var _delta: float = 0.0
 ## drawn [transforms, UnitArt, box] so lost ones can be left as wrecks.
 var _aim: Dictionary[int, float] = {}
 var _recoil: Dictionary[int, float] = {}
+## Unit id -> process frame it last fired in (the 3D view flashes on it).
+var fired_frame: Dictionary[int, int] = {}
 var _travel: Dictionary[int, float] = {}
 var _last_pos: Dictionary[int, Vector2] = {}
 var _figs: Dictionary[int, Array] = {}
@@ -142,6 +148,7 @@ func capture_tick() -> void:
 	for shot: Simulation.Shot in sim.shots:
 		if shot.from != shot.to and shooter_at.has(shot.from):
 			_recoil[shooter_at[shot.from]] = RECOIL_SEC
+			fired_frame[shooter_at[shot.from]] = Engine.get_process_frames()
 		if shot.side != view_side and not _in_view(shot.from) and not _in_view(shot.to):
 			continue
 		var life: float = BLAST_SEC if shot.splash > 0 else TRACER_SEC
@@ -165,7 +172,24 @@ func capture_tick() -> void:
 			selected.erase(id)
 
 
+## Seconds left of `id`'s gun recoil (0 when it has not just fired).
+func recoil_left(id: int) -> float:
+	return _recoil.get(id, 0.0)
+
+
+## Tracers and blasts still showing: [from, to, splash_px, seconds_left,
+## side], world pixels. Read-only; for the 3D view's overlay.
+func shot_effects() -> Array:
+	return _shots
+
+
+## Bullet strikes still showing: [world_pos, seconds_left, angle].
+func spark_effects() -> Array:
+	return _sparks
+
+
 func _forget(id: int) -> void:
+	fired_frame.erase(id)
 	_heading.erase(id)
 	_aim.erase(id)
 	_recoil.erase(id)
@@ -225,6 +249,7 @@ func _draw() -> void:
 		var r: float = 0.3 * s
 		draw_line(w[0] - Vector2(r, r), w[0] + Vector2(r, r), wc, 2.0)
 		draw_line(w[0] - Vector2(r, -r), w[0] + Vector2(r, -r), wc, 2.0)
+	_draw_arrows(s)
 	for u: SimUnit in sim.units:
 		if not selected.has(u.id):
 			continue
@@ -268,7 +293,7 @@ func _draw() -> void:
 		if not u.passengers.is_empty():
 			_draw_passengers(u, p, s)
 		if u.work != SimUnit.Work.NONE:
-			var total: int = Bridges.PLANT_TICKS if u.work == SimUnit.Work.DEMOLISH else Bridges.REPAIR_TICKS
+			var total: int = Simulation.work_total_ticks(u)
 			var done: float = 1.0 - float(u.work_ticks) / total
 			draw_arc(p, 0.75 * s, -PI * 0.5, -PI * 0.5 + TAU * done, 32, WORK, 2.5, true)
 		if u.aps_ticks > 0 or u.boost_ticks > 0:
@@ -277,6 +302,9 @@ func _draw() -> void:
 			draw_arc(p, pick_radius(u) + 3.0, 0.0, TAU, 24, _style.selection, 1.5, true)
 		if selected.has(u.id) or u.hp < u.type.max_hp or u.org < u.type.max_org:
 			_draw_bars(u, p, s)
+		var group: int = group_of.call(u.id)
+		if group >= 0:
+			draw_group_tag(self, p + Vector2(0.5, 0.42) * s, group, maxf(s * 0.32, 9.0), _style.selection)
 	for sp: Array in _sparks:
 		if sp[1] <= SPARK_SEC:
 			_draw_spark(sp)
@@ -334,7 +362,7 @@ func _draw_soldiers(n: int, p: Vector2, fill: Color, s: float) -> void:
 func _draw_vehicles(t: UnitType, n: int, fill: Color, s: float) -> void:
 	var fig: Vector2 = vehicle_figure(t)
 	var size: Vector2 = fig * s
-	for off: Vector2 in figure_offsets(n, _vehicles_per_row(t), _vehicle_spacing(fig)):
+	for off: Vector2 in figure_offsets(n, vehicles_per_row(t), vehicle_spacing(fig)):
 		# Rows run across the footprint, so swap axes: columns go nose to tail.
 		var c: Vector2 = Vector2(-off.y, off.x) * s
 		var body: Rect2 = Rect2(c - size * 0.5, size)
@@ -344,6 +372,19 @@ func _draw_vehicles(t: UnitType, n: int, fill: Color, s: float) -> void:
 
 
 ## Size in cells of one of `t`'s vehicles, length × width.
+## Control-group number in a small dark tag with its top left at `at`
+## (both views use it so the number reads the same).
+static func draw_group_tag(c: CanvasItem, at: Vector2, group: int, size: float, col: Color) -> void:
+	var font: Font = UiTheme.stencil(700)
+	var fs: int = maxi(roundi(size), 8)
+	var text: String = str(group + 1)
+	var w: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var box: Rect2 = Rect2(at, Vector2(w + fs * 0.5, fs * 1.1))
+	c.draw_rect(box, Color(0.06, 0.07, 0.08, 0.8))
+	c.draw_rect(box, col, false, 1.0)
+	c.draw_string(font, at + Vector2(fs * 0.25, fs * 0.9), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
 static func vehicle_figure(t: UnitType) -> Vector2:
 	return FIGURE_VEHICLE if t.armor >= HEAVY_ARMOR else FIGURE_VEHICLE * LIGHT_VEHICLE_SCALE
 
@@ -351,20 +392,20 @@ static func vehicle_figure(t: UnitType) -> Vector2:
 ## Faint box under a vehicle formation, sized for its full strength.
 static func vehicle_footprint(t: UnitType) -> Vector2:
 	var fig: Vector2 = vehicle_figure(t)
-	var gap: Vector2 = _vehicle_spacing(fig)
-	var per_row: int = _vehicles_per_row(t)
+	var gap: Vector2 = vehicle_spacing(fig)
+	var per_row: int = vehicles_per_row(t)
 	var rows: int = ceili(float(t.figures) / per_row)
 	var across: int = mini(per_row, t.figures)
 	return Vector2((rows - 1) * gap.y + fig.x, (across - 1) * gap.x + fig.y) + Vector2.ONE * FOOTPRINT_MARGIN
 
 
 ## Platoons drive two abreast, bigger formations three.
-static func _vehicles_per_row(t: UnitType) -> int:
+static func vehicles_per_row(t: UnitType) -> int:
 	return 2 if t.figures <= 4 else 3
 
 
 ## Centre-to-centre spacing, across × along.
-static func _vehicle_spacing(fig: Vector2) -> Vector2:
+static func vehicle_spacing(fig: Vector2) -> Vector2:
 	return Vector2(fig.y + FIGURE_VEHICLE_GAP.x, fig.x + FIGURE_VEHICLE_GAP.y)
 
 
@@ -407,13 +448,63 @@ func _draw_bars(u: SimUnit, p: Vector2, s: float) -> void:
 		draw_rect(Rect2(stop, Vector2(size.x * clampf(u.shield / Support.ADDON_SHIELD, 0.0, 1.0), size.y * 0.5)), SHIELD)
 
 
+## Attack arrows of the selected units: a wide arrow from where each group
+## stands to where it is heading.
+func _draw_arrows(s: float) -> void:
+	for g: Array in arrow_lines(s):
+		draw_arrow(self, g[0], g[1], Color(ATTACK_MOVE, 0.35), s * 0.6)
+
+
+## [from, to] in world pixels for each attack arrow among the selected units.
+func arrow_lines(s: float) -> Array:
+	var sums: Dictionary = {}
+	for id: int in selected:
+		var u: SimUnit = sim.unit(id)
+		if u == null or u.arrow_group == 0 or not u.is_moving():
+			continue
+		if not sums.has(u.arrow_group):
+			sums[u.arrow_group] = [Vector2.ZERO, Vector2.ZERO, 0]
+		var e: Array = sums[u.arrow_group]
+		e[0] += world_pos(u)
+		e[1] += (Vector2(u.destination()) + Vector2(0.5, 0.5)) * s
+		e[2] += 1
+	var out: Array = []
+	for k: int in sums:
+		var e: Array = sums[k]
+		out.append([e[0] / float(e[2]), e[1] / float(e[2])])
+	return out
+
+
+## A filled arrow from `a` to `b`, `width` wide, its head twice that.
+static func draw_arrow(c: CanvasItem, a: Vector2, b: Vector2, col: Color, width: float) -> void:
+	var d: Vector2 = b - a
+	var length: float = d.length()
+	if length < width * 2.0:
+		return
+	var dir: Vector2 = d / length
+	var n: Vector2 = Vector2(-dir.y, dir.x)
+	var head: float = minf(width * 2.5, length * 0.5)
+	var neck: Vector2 = b - dir * head
+	c.draw_line(a, neck, col, width)
+	c.draw_colored_polygon(PackedVector2Array([neck + n * width * 1.4, b, neck - n * width * 1.4]), col)
+
+
 func _draw_path(u: SimUnit, s: float) -> void:
 	var pts: PackedVector2Array = PackedVector2Array([world_pos(u)])
 	for i: int in range(u.path_index, u.path.size()):
 		pts.append((Vector2(u.path[i]) + Vector2(0.5, 0.5)) * s)
-	var c: Color = _style.order_marker
+	var c: Color = ATTACK_MOVE if u.attack_move else _style.order_marker
 	c.a = 0.45
 	draw_polyline(pts, c, 1.0)
+	# Queued moves (Shift): straight legs with a dot at each stop.
+	var at: Vector2 = pts[pts.size() - 1]
+	for w: Vector3i in u.waypoints:
+		var next: Vector2 = (Vector2(w.x, w.y) + Vector2(0.5, 0.5)) * s
+		var wc: Color = ATTACK_MOVE if w.z == 1 else _style.order_marker
+		wc.a = 0.45
+		draw_dashed_line(at, next, wc, 1.0, s * 0.4)
+		draw_circle(next, s * 0.12, wc)
+		at = next
 
 
 ## A formation drawn with its pictures. Vehicles keep the column layout of
@@ -443,7 +534,7 @@ func _draw_pictured(u: SimUnit, art: UnitArt, p: Vector2, fill: Color, s: float)
 		var fig: Vector2 = vehicle_figure(u.type)
 		box = Vector2.ONE * fig.x * VEHICLE_BOX * s
 		var i: int = 0
-		for off: Vector2 in figure_offsets(n, _vehicles_per_row(u.type), _vehicle_spacing(fig)):
+		for off: Vector2 in figure_offsets(n, vehicles_per_row(u.type), vehicle_spacing(fig)):
 			var sway: float = sin(_time * SWAY_RATE + i * 2.3 + u.id) * SWAY if moving else 0.0
 			var c: Vector2 = Vector2(-off.y, off.x) * s
 			xforms.append(Transform2D(heading + PI * 0.5 + sway, p + c.rotated(heading)))

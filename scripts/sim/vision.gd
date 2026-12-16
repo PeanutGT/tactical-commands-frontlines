@@ -11,21 +11,23 @@ extends RefCounted
 
 enum Fog { UNEXPLORED, EXPLORED, VISIBLE }
 
-## Section 4.2: each height level adds two cells of sight.
-const HEIGHT_BONUS_CELLS: float = 2.0
+## Section 4.2: each height level adds two standard cells of sight.
+const HEIGHT_BONUS_M: float = 40.0
 ## Section 10: a unit in forest is only seen from this close (ambush).
-const FOREST_REVEAL_CELLS: float = 3.0
+const FOREST_REVEAL_M: float = 60.0
 ## Section 4.2: from two or more levels below, a unit is only seen this close.
-const HIGH_GROUND_REVEAL_CELLS: float = 4.0
+const HIGH_GROUND_REVEAL_M: float = 80.0
 const HIGH_GROUND_LEVELS: int = 2
-## Unit sight is the card's vision times this (Peanut asked for longer sight).
-const VISION_SCALE: float = 1.5
+## Unit sight is the card's vision times this (Peanut asked for longer sight;
+## raised from 1.5 for the wide maps of Phase 2).
+const VISION_SCALE: float = 2.0
 ## Each HQ watches this far around its centre for its side (starting value).
-const HQ_SIGHT_CELLS: float = 16.0
+const HQ_SIGHT_M: float = 800.0
 ## A held point watches this far around its centre for its holder (starting value).
-const POINT_SIGHT_CELLS: float = 10.0
-## The ground never changes, so what a cell sees is worked out once per sight
-## radius and kept; the cache starts over past this many views.
+const POINT_SIGHT_M: float = 500.0
+## What a cell sees is worked out once per sight radius and kept until the
+## ground near it changes (invalidate); the cache starts over past this many
+## views.
 const MAX_CACHED_VIEWS: int = 4096
 
 var map: GameMap
@@ -121,11 +123,36 @@ func _disc(centre: Vector2, r: float) -> PackedInt32Array:
 	return out
 
 
+## Forgets every cached view that could reach one of `cells`, after their
+## terrain or height changed.
+func invalidate(cells: Array[Vector2i]) -> void:
+	if _views.is_empty() or cells.is_empty():
+		return
+	var drop: Array[Vector3i] = []
+	for key: Vector3i in _views:
+		var o: Vector2i = Vector2i(key.x % map.width, key.x / map.width)
+		var reach: float = key.y / 100.0 + 1.0
+		for c: Vector2i in cells:
+			if float((c - o).length_squared()) <= reach * reach:
+				drop.append(key)
+				break
+	for key: Vector3i in drop:
+		_views.erase(key)
+
+
+## Number of views in the cache (for tests and measurements).
+func cached_views() -> int:
+	return _views.size()
+
+
 ## Sight radius of `u` in cells on this map, high ground included.
 func sight_cells(u: SimUnit) -> float:
 	var mpc: float = map.config.meters_per_cell
-	var bonus_m: float = MapScale.standard_cells_to_meters(HEIGHT_BONUS_CELLS) * map.elevation_at(u.cell())
-	return MapScale.meters_to_cells(u.type.vision_m * VISION_SCALE + bonus_m, mpc)
+	var bonus_m: float = HEIGHT_BONUS_M * map.elevation_at(u.cell())
+	var r: float = MapScale.meters_to_cells(u.type.vision_m * VISION_SCALE + bonus_m, mpc)
+	if u.type.kind == UnitType.Kind.INFANTRY and map.works_at(u.cell()) == Works.Type.OBS_POST:
+		r *= FieldWorks.OBS_POST_SIGHT
+	return r
 
 
 ## Rebuilds both sides' views from the units on the map, the HQs, the points
@@ -139,11 +166,11 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = []) -> void:
 		_lit[side] = PackedInt32Array()
 		seen[side] = {}
 	for hq: CellGroup in map.hqs:
-		_watch(hq.owner, _view(Vector2i(hq.center.floor()), HQ_SIGHT_CELLS, 1), units)
+		_watch(hq.owner, _view(Vector2i(hq.center.floor()), map.meters_to_cells(HQ_SIGHT_M), 1), units)
 	for i: int in poi_owner.size():
 		if poi_owner[i] != CellGroup.NO_OWNER:
 			var p: CellGroup = map.pois[i]
-			_watch(poi_owner[i], _view(Vector2i(p.center.floor()), POINT_SIGHT_CELLS, 0), units)
+			_watch(poi_owner[i], _view(Vector2i(p.center.floor()), map.meters_to_cells(POINT_SIGHT_M), 0), units)
 	for side: int in 2:
 		for d: Vector3 in drones[side]:
 			_watch(side, _disc(Vector2(d.x, d.y), d.z), units)
@@ -174,14 +201,17 @@ func _watch(side: int, cells: PackedInt32Array, units: Array[SimUnit]) -> void:
 ## in view, and forest or much higher ground hides it until close.
 func _spots(viewer: SimUnit, t: SimUnit) -> bool:
 	var d: float = Vector2(t.pos - viewer.pos).length() / Simulation.SUBCELL
-	if d <= FOREST_REVEAL_CELLS:
+	if d <= map.meters_to_cells(FOREST_REVEAL_M):
 		return true
 	var c: Vector2i = t.cell()
 	if _stamp[map.index_of(c)] != _serial:
 		return false
 	if map.terrain_at(c) == Terrain.Type.FOREST or smoke[map.index_of(c)] > 0:
 		return false
-	if map.elevation_at(c) - map.elevation_at(viewer.cell()) >= HIGH_GROUND_LEVELS and d > HIGH_GROUND_REVEAL_CELLS:
+	if map.elevation_at(c) - map.elevation_at(viewer.cell()) >= HIGH_GROUND_LEVELS and d > map.meters_to_cells(HIGH_GROUND_REVEAL_M):
+		return false
+	# Infantry down in a trench is picked out only from closer (FieldWorks).
+	if t.type.kind == UnitType.Kind.INFANTRY and map.works[map.index_of(c)] == Works.Type.TRENCH 			and d > sight_cells(viewer) * FieldWorks.TRENCH_SPOT:
 		return false
 	return true
 
