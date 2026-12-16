@@ -7,6 +7,11 @@ extends RefCounted
 ## Units move between groups and the idle slot freely; one that just joined
 ## a group gets no formation bonus (and does not count towards one) for
 ## GeneralRules.SETTLE_SEC. New units start idle.
+##
+## Each group also has its general's order (GroupOrder, carried out by
+## GroupLeader) and battle plan (BattlePlan). A group member given an order
+## of its own is taken over by the player (manual) until handed back; the
+## general leaves it alone meanwhile. Reports (GroupReport) pile up here.
 
 enum Setup {
 	OK,
@@ -35,6 +40,21 @@ var total_cap: int = 0
 var group_of: Dictionary[int, int] = {}
 ## Unit id -> tick it joined its group.
 var joined_tick: Dictionary[int, int] = {}
+## Group i's order.
+var orders: Array[GroupOrder] = []
+## Group i's chosen BattlePlan.Plan and the tick it was chosen.
+var plans: PackedInt32Array = PackedInt32Array()
+var plan_ticks: PackedInt32Array = PackedInt32Array()
+## Group members under the player's own orders (taken over).
+var manual: Dictionary[int, bool] = {}
+## Group members their general is pulling back to recover.
+var falling_back: Dictionary[int, bool] = {}
+## Newest last, at most GeneralRules.REPORTS_KEPT.
+var reports: Array[GroupReport] = []
+## Per group and GroupReport.Kind (group * KIND_COUNT + kind): tick of the
+## last such report, and whether the condition held at the last check.
+var report_ticks: PackedInt32Array = PackedInt32Array()
+var report_state: PackedByteArray = PackedByteArray()
 
 
 ## Whether a side may start with these generals and group caps.
@@ -75,7 +95,51 @@ static func create(p_side: int, ids: Array[StringName], p_caps: PackedInt32Array
 		a.generals.append(catalog.find(id))
 	a.caps = p_caps.duplicate()
 	a.total_cap = p_total_cap
+	for i: int in ids.size():
+		a.orders.append(GroupOrder.make(GroupOrder.Kind.STANDBY, GroupOrder.NO_CELL, 0))
+		a.plans.append(BattlePlan.Plan.NONE)
+		a.plan_ticks.append(-GeneralRules.PLAN_TRANSITION_TICKS)
+	a.report_ticks.resize(ids.size() * GroupReport.KIND_COUNT)
+	a.report_ticks.fill(-GeneralRules.REPORT_COOLDOWN_TICKS)
+	a.report_state.resize(ids.size() * GroupReport.KIND_COUNT)
 	return a
+
+
+## A line-up for a side with no 編成 screen yet: the catalog's first general
+## of each specialty (so every plan has a matching general), then the next
+## ones in catalog order up to GENERALS_PER_SIDE; the last is swapped for the
+## first one carrying engineers when none of them does.
+static func default_lineup(catalog: GeneralCatalog) -> Array[StringName]:
+	var all: Array[StringName] = catalog.ids()
+	var out: Array[StringName] = []
+	var seen: Dictionary[int, bool] = {}
+	for id: StringName in all:
+		var spec: int = catalog.find(id).specialty
+		if not seen.has(spec) and out.size() < GeneralRules.GENERALS_PER_SIDE:
+			seen[spec] = true
+			out.append(id)
+	for id: StringName in all:
+		if out.size() >= GeneralRules.GENERALS_PER_SIDE:
+			break
+		if not out.has(id):
+			out.append(id)
+	for id: StringName in out:
+		if catalog.find(id).has_engineers():
+			return out
+	for id: StringName in all:
+		if catalog.find(id).has_engineers() and not out.has(id):
+			out[out.size() - 1] = id
+			break
+	return out
+
+
+## `total` split as evenly as possible over `count` groups, the extra to the
+## first ones.
+static func even_caps(total: int, count: int) -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	for i: int in count:
+		out.append(total / count + (1 if i < total % count else 0))
+	return out
 
 
 func group_count() -> int:
@@ -162,7 +226,72 @@ func assign(u: SimUnit, g: int, tick: int, units: Array[SimUnit]) -> bool:
 	else:
 		group_of[u.id] = g
 		joined_tick[u.id] = tick
+	# A unit moved to another group starts under that group's general.
+	manual.erase(u.id)
+	falling_back.erase(u.id)
 	return true
+
+
+func valid_group(g: int) -> bool:
+	return g >= 0 and g < group_count()
+
+
+## Gives group `g` a new order; false for a bad group or a missing target.
+func set_order(g: int, kind: GroupOrder.Kind, target: Vector2i, tick: int) -> bool:
+	if not valid_group(g) or (GroupOrder.needs_target(kind) and target == GroupOrder.NO_CELL):
+		return false
+	orders[g] = GroupOrder.make(kind, target, tick)
+	return true
+
+
+## Switches group `g` to `plan`, starting the transition; choosing the plan
+## it already has (or is switching to) changes nothing.
+func set_plan(g: int, plan: int, tick: int) -> bool:
+	if not valid_group(g) or plan < 0 or plan >= BattlePlan.PLAN_COUNT:
+		return false
+	if plans[g] != plan:
+		plans[g] = plan
+		plan_ticks[g] = tick
+	return true
+
+
+## Plan in effect: none while switching.
+func active_plan(g: int, tick: int) -> BattlePlan.Plan:
+	if tick - plan_ticks[g] < GeneralRules.PLAN_TRANSITION_TICKS:
+		return BattlePlan.Plan.NONE
+	return plans[g] as BattlePlan.Plan
+
+
+## Seconds left of the switch to group `g`'s plan, 0 when it is in effect.
+func plan_transition_left(g: int, tick: int) -> float:
+	return maxf(0.0, float(GeneralRules.PLAN_TRANSITION_TICKS - (tick - plan_ticks[g])) / Simulation.TICK_RATE)
+
+
+## Unit `id` got an order of its own: if it is in a group, the player has it.
+func take_over(id: int) -> void:
+	if group_of.has(id):
+		manual[id] = true
+		falling_back.erase(id)
+
+
+## Hands unit `id` back to its general (H).
+func release(id: int) -> void:
+	manual.erase(id)
+
+
+func is_manual(id: int) -> bool:
+	return manual.has(id)
+
+
+## In a group and following its general.
+func under_general(id: int) -> bool:
+	return group_of.has(id) and not manual.has(id)
+
+
+func add_report(r: GroupReport) -> void:
+	reports.append(r)
+	if reports.size() > GeneralRules.REPORTS_KEPT:
+		reports = reports.slice(reports.size() - GeneralRules.REPORTS_KEPT)
 
 
 ## A group's cap may change in the match, but not below what it holds now,
@@ -213,6 +342,8 @@ func _mods(u: SimUnit, active: Array[FormationBonus.Kind], tick: int) -> UnitMod
 	if g == IDLE:
 		return m
 	generals[g].apply(m, u.type)
+	for e: GeneralEffect in BattlePlan.effects(active_plan(g, tick), generals[g].specialty):
+		e.apply(m, u.type)
 	if is_settled(u.id, tick):
 		for k: FormationBonus.Kind in active:
 			for e: GeneralEffect in FormationBonus.effects(k):
@@ -230,6 +361,10 @@ func refresh(units: Array[SimUnit], tick: int) -> void:
 		if not alive.has(id):
 			group_of.erase(id)
 			joined_tick.erase(id)
+	for d: Dictionary in [manual, falling_back]:
+		for id: int in d.keys():
+			if not group_of.has(id):
+				d.erase(id)
 	var active: Array = []
 	for g: int in group_count():
 		active.append(formations(g, units, tick))
@@ -244,4 +379,7 @@ func refresh(units: Array[SimUnit], tick: int) -> void:
 
 
 func hash_parts() -> Array:
-	return [caps, group_of, joined_tick]
+	var parts: Array = [caps, group_of, joined_tick, plans, plan_ticks, manual, falling_back, report_ticks, report_state, reports.size()]
+	for o: GroupOrder in orders:
+		parts.append_array(o.hash_parts())
+	return parts

@@ -256,6 +256,13 @@ func start_match(deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> vo
 	sim = Simulation.new(map, sim_seed)
 	sim.setup_side(GameMap.Side.PLAYER, deck)
 	sim.setup_side(GameMap.Side.ENEMY, DeckStore.ai_deck(map.config.deck_size))
+	# No 編成 screen yet: the player gets the default five generals with even
+	# caps; the AI fields no generals until it learns to lead groups.
+	var lineup: Array[StringName] = Army.default_lineup(GeneralCatalog.shared())
+	var army_err: Army.Setup = sim.setup_army(GameMap.Side.PLAYER, lineup,
+			Army.even_caps(map.config.weight_cap, GeneralRules.GENERALS_PER_SIDE))
+	if army_err != Army.Setup.OK:
+		push_warning("default generals refused: %d" % army_err)
 	ai = AiPlayer.new(sim, GameMap.Side.ENEMY, difficulty, sim_seed)
 	_hud.set_difficulty(AiPlayer.NAMES[difficulty])
 	_units.setup(sim, style)
@@ -269,6 +276,11 @@ func start_match(deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> vo
 	_hand.setup(sim)
 	_hud.setup_match(sim, _units, view, style)
 	_hud.minimap.focus_requested.connect(view.center_on)
+	_hud.group_bar.group_pressed.connect(_selection.select_group)
+	_hud.group_bar.order_pressed.connect(_selection.arm_group_order)
+	_hud.group_bar.plan_pressed.connect(_selection.set_group_plan)
+	_hud.group_bar.assign_pressed.connect(_selection.assign_selection)
+	_hud.report_feed.report_pressed.connect(_on_report_pressed)
 	_path_decals.setup(_units, style)
 	_units.group_of = _selection.group_of
 	_supply_2d.setup(sim, style)
@@ -279,6 +291,13 @@ func start_match(deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> vo
 	_hand.drag_changed.connect(_deploy.set_card)
 	_hand.card_dropped.connect(_on_card_dropped)
 	_frame_start()
+
+
+## A report clicked: select that group and jump to it (to where it reported
+## if nobody is left in it).
+func _on_report_pressed(r: GroupReport) -> void:
+	if not _selection.select_group(r.group, true):
+		view.center_on(r.at * float(style.cell_px))
 
 
 func _frame_start() -> void:

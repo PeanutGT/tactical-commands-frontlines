@@ -17,7 +17,11 @@ extends RefCounted
 ## (a SimUnit.Stance) and leaves every other order alone.
 ## ASSIGN moves units to `group` (Army.IDLE for the idle slot); SET_CAP sets
 ## `group`'s weight cap to `cap`. Neither touches the units' orders.
-enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER, BUILD, STANCE, ASSIGN, SET_CAP }
+## GROUP_ORDER gives `group`'s general the order `order` (a GroupOrder.Kind)
+## at `target`; SET_PLAN switches `group` to `plan` (a BattlePlan.Plan);
+## RELEASE hands the given units back to their generals (H). Any other order
+## naming a group member takes it over for the player.
+enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER, BUILD, STANCE, ASSIGN, SET_CAP, GROUP_ORDER, SET_PLAN, RELEASE }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -37,6 +41,9 @@ var arrow: bool = false
 ## ASSIGN and SET_CAP: group index (Army.IDLE for idle), and SET_CAP's cap.
 var group: int = -1
 var cap: int = 0
+## GROUP_ORDER: GroupOrder.Kind. SET_PLAN: BattlePlan.Plan.
+var order: int = 0
+var plan: int = 0
 ## Tick the command runs on; set by Simulation.issue.
 var tick: int = -1
 
@@ -129,3 +136,22 @@ static func set_cap(p_side: int, p_group: int, p_cap: int) -> SimCommand:
 	c.group = p_group
 	c.cap = p_cap
 	return c
+
+
+static func group_order(p_side: int, p_group: int, p_order: int, cell: Vector2i = Vector2i(-1, -1)) -> SimCommand:
+	var c: SimCommand = _make(Kind.GROUP_ORDER, p_side, PackedInt32Array())
+	c.group = p_group
+	c.order = p_order
+	c.target = cell
+	return c
+
+
+static func set_plan(p_side: int, p_group: int, p_plan: int) -> SimCommand:
+	var c: SimCommand = _make(Kind.SET_PLAN, p_side, PackedInt32Array())
+	c.group = p_group
+	c.plan = p_plan
+	return c
+
+
+static func release(p_side: int, ids: PackedInt32Array) -> SimCommand:
+	return _make(Kind.RELEASE, p_side, ids)

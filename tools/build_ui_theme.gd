@@ -49,6 +49,12 @@ func _initialize() -> void:
 	_label(t, "ResultBanner", 44, UiTheme.TEXT, UiTheme.stencil(800), big)
 	_label(t, "HandStatus", 14, UiTheme.TEXT, null, UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1))
 
+	# Group bar and report feed: HUD panels that hold buttons.
+	t.set_type_variation("HudBox", "PanelContainer")
+	t.set_stylebox("panel", "HudBox", hud)
+	t.set_type_variation("SmallButton", "Button")
+	t.set_font_size("font_size", "SmallButton", 13)
+
 	# Hand card: graphite with a thick top band; the band takes the card's
 	# faction colour at run time.
 	var card: StyleBoxFlat = UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1)

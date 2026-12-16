@@ -109,9 +109,14 @@ const VISION_TICKS: int = 4
 ## Out of supply range (SupplyNet): weapons hit at this share (−20%) and
 ## organization does not come back.
 const UNSUPPLIED_FIREPOWER: float = 0.8
+## Directions checked for a group's extra supply range.
+const SUPPLY_PROBES: int = 8
 
 ## change_cells: leave this part of the cell as it is.
 const KEEP: int = -1
+## Commands about generals and groups rather than unit orders.
+const ARMY_COMMANDS: Array[SimCommand.Kind] = [SimCommand.Kind.ASSIGN, SimCommand.Kind.SET_CAP,
+	SimCommand.Kind.GROUP_ORDER, SimCommand.Kind.SET_PLAN, SimCommand.Kind.RELEASE]
 
 ## Why a DEPLOY was refused.
 enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE }
@@ -329,6 +334,8 @@ func step() -> void:
 			later.append(cmd)
 	_pending = later
 	_update_armies()
+	if tick % GeneralRules.LEADER_TICKS == GeneralRules.LEADER_PHASE:
+		_update_leaders()
 	for u: SimUnit in units:
 		_update_waypoints(u)
 		_update_chase(u)
@@ -362,6 +369,13 @@ func _update_armies() -> void:
 	for a: Army in armies:
 		if a != null:
 			a.refresh(units, tick)
+
+
+## Once a second each general leads its group and writes its reports.
+func _update_leaders() -> void:
+	for a: Army in armies:
+		if a != null:
+			GroupLeader.think(self, a)
 
 
 ## Once a second: match stats and the battle index.
@@ -516,6 +530,8 @@ func shot_damage(u: SimUnit, t: SimUnit) -> float:
 		dmg *= u.mods.mult(UnitMods.Stat.DAMAGE_VS_INFANTRY)
 	if t.routing:
 		dmg *= u.mods.mult(UnitMods.Stat.DAMAGE_VS_ROUTING)
+	if t.type.structure:
+		dmg *= u.mods.mult(UnitMods.Stat.DAMAGE_VS_STRUCTURE)
 	return dmg
 
 
@@ -767,8 +783,25 @@ func _update_supply() -> void:
 
 
 ## Whether `u` stands within its side's supply range; buildings always are.
+## A unit whose group stretches supply range (補給 plan, logistics) also is
+## within the extra range of a supplied cell.
 func unit_supplied(u: SimUnit) -> bool:
-	return u.type.structure or supply.in_supply(u.side, u.cell())
+	if u.type.structure or supply.in_supply(u.side, u.cell()):
+		return true
+	var extra: float = u.mods.mult(UnitMods.Stat.SUPPLY_RANGE) - 1.0
+	if extra <= 0.0:
+		return false
+	# SHORTCUT: looks at SUPPLY_PROBES cells on a circle of the extra range
+	# and half of it, as the crow flies; a real flood fill per group would
+	# respect water and walls.
+	var r: float = MapScale.meters_to_cells(SupplyNet.POINT_RANGE_M * extra, map.config.meters_per_cell)
+	var at: Vector2 = Vector2(u.pos) / SUBCELL
+	for ring: float in [r * 0.5, r]:
+		for i: int in SUPPLY_PROBES:
+			var c: Vector2i = Vector2i((at + Vector2.from_angle(TAU * i / SUPPLY_PROBES) * ring).floor())
+			if supply.in_supply(u.side, c):
+				return true
+	return false
 
 
 ## Share of full firepower: fewer figures fire less, out of supply −20%, and
@@ -926,7 +959,7 @@ static func cell_center(cell: Vector2i) -> Vector2i:
 ## Routing and retreating units take no orders, nor do passengers, supply
 ## trucks or buildings.
 func _run(cmd: SimCommand) -> void:
-	if cmd.kind == SimCommand.Kind.ASSIGN or cmd.kind == SimCommand.Kind.SET_CAP:
+	if cmd.kind in ARMY_COMMANDS:
 		_run_army(cmd)
 		return
 	var own: Array[SimUnit] = []
@@ -939,6 +972,10 @@ func _run(cmd: SimCommand) -> void:
 		for u: SimUnit in own:
 			u.stance = cmd.stance as SimUnit.Stance
 		return
+	# Section 6: ordering a group member directly takes it over.
+	if armies[cmd.side] != null:
+		for u: SimUnit in own:
+			armies[cmd.side].take_over(u.id)
 	# Any order but a queued move drops the attack-move and queued moves.
 	if not (cmd.kind == SimCommand.Kind.MOVE and cmd.queued):
 		for u: SimUnit in own:
@@ -988,16 +1025,61 @@ func _run(cmd: SimCommand) -> void:
 
 ## Section 6: moving units between groups and the idle slot (any unit of the
 ## side, routing ones too, in the order given; each one that does not fit is
-## left where it is), or changing a group's cap. Orders are kept.
+## left where it is), changing a group's cap, its plan or its general's
+## order, or handing units back to their general. Unit orders are kept,
+## except that a new general's order is carried out at once.
 func _run_army(cmd: SimCommand) -> void:
 	var a: Army = armies[cmd.side]
 	if a == null:
 		return
-	if cmd.kind == SimCommand.Kind.SET_CAP:
-		a.set_cap(cmd.group, cmd.cap, units)
-		return
-	for id: int in cmd.unit_ids:
-		a.assign(unit(id), cmd.group, tick, units)
+	match cmd.kind:
+		SimCommand.Kind.SET_CAP:
+			a.set_cap(cmd.group, cmd.cap, units)
+		SimCommand.Kind.SET_PLAN:
+			a.set_plan(cmd.group, cmd.plan, tick)
+		SimCommand.Kind.GROUP_ORDER:
+			if cmd.order >= 0 and cmd.order < GroupOrder.KIND_COUNT and a.set_order(cmd.group, cmd.order as GroupOrder.Kind, cmd.target, tick):
+				GroupLeader.dispatch(self, a, cmd.group)
+		SimCommand.Kind.RELEASE:
+			for id: int in cmd.unit_ids:
+				a.release(id)
+		SimCommand.Kind.ASSIGN:
+			for id: int in cmd.unit_ids:
+				a.assign(unit(id), cmd.group, tick, units)
+
+
+# --- Generals' orders (GroupLeader drives units through these) --------------
+
+## Sends `u` to `cell` (attack-moving when `attack`), dropping what it was doing.
+func lead_move(u: SimUnit, cell: Vector2i, attack: bool) -> void:
+	_lead_reset(u)
+	_run_move([u] as Array[SimUnit], cell, false, attack)
+
+
+## Stops `u` where it is.
+func lead_stop(u: SimUnit) -> void:
+	_lead_reset(u)
+	u.clear_path()
+	u.pending_dest = Vector2i(-1, -1)
+
+
+## Digs `u` in (infantry with nothing else to do).
+func lead_hold(u: SimUnit) -> void:
+	if u.type.can_hold() and u.hold == SimUnit.Hold.NONE:
+		_toggle_hold(u)
+
+
+## The units move together at the slowest one's pace (an attack arrow).
+func lead_together(group: Array[SimUnit]) -> void:
+	_start_arrow(group)
+
+
+func _lead_reset(u: SimUnit) -> void:
+	u.clear_orders()
+	u.board_id = 0
+	u.unload_ticks = 0
+	_stop_work(u)
+	_drop_target(u)
 
 
 ## Each unit gets its own destination cell near the target so a group does

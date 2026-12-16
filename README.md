@@ -8,7 +8,7 @@ PC RTS card game built with Godot 4 (GDScript). Design: `docs/TCF_交接摘要.m
 
 Before the match pick a deck (click cards, then 開始). Drag a card from the hand onto your spawn zone to play it.
 
-Controls: left-click select, left-drag box select (Shift adds), right-click move (on an enemy: attack), Ctrl + right-click force-attack any unit, right-click an own APC or IFV with infantry selected to board, H hold position (infantry), X stop, R retreat (half refund), U unload. Camera: wheel zoom, middle-drag or Space + left-drag pan, WASD / arrows / screen edge scroll, F fit map, G grid.
+Controls: left-click select, left-drag box select (Shift adds), right-click move (on an enemy: attack), Ctrl + right-click force-attack any unit, right-click an own APC or IFV with infantry selected to board, H hand group members back to their general (others: hold position), X stop, R retreat (half refund), U unload. Camera: wheel zoom, middle-drag or Space + left-drag pan, WASD / arrows / screen edge scroll, F fit map, G grid. Generals (top-left group bar): click a row to select that group (again to jump to it), press an order then click the map for its target, switch the battle plan (10 s to take effect); ordering a group member yourself takes it over until H. Click a report (top-right) to jump to that group.
 
 ## Test
 ```sh
