@@ -8,7 +8,7 @@ const E: int = GameMap.Side.ENEMY
 const W: int = 70
 const H: int = 50
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
-const CAPS: PackedInt32Array = [28, 3, 3, 3, 3]
+const CAPS: PackedInt32Array = [24, 4, 4, 4, 4]
 const START: Vector2i = Vector2i(8, 25)
 const TARGET: Vector2i = Vector2i(40, 25)
 

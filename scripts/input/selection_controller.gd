@@ -3,7 +3,8 @@ extends Node2D
 ## PC unit control (section 3): left-click selects, left-drag box-selects,
 ## Shift adds, right-click moves (or attacks the enemy under the cursor),
 ## Ctrl+right-click force-attacks any unit, right-click on an own transport
-## boards the selected infantry, H toggles hold position, X stops, R retreats,
+## boards the selected infantry, H hands group members back to their
+## general (section 6) and toggles hold position for the rest, X stops, R retreats,
 ## U unloads, B sets engineers to blow up or rebuild a bridge (or, away from
 ## bridges, to cut the barbed wire around them). T / Y with engineers
 ## selected: drag a line with the left button to dig a trench / lay wire
@@ -211,8 +212,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					_sim.issue(SimCommand.stop(side, ids))
 				get_viewport().set_input_as_handled()
 			KEY_H:
-				if not ids.is_empty():
-					_sim.issue(SimCommand.hold(side, ids))
+				var parts: Array[PackedInt32Array] = split_hand_back(_sim.armies[side], ids)
+				if not parts[0].is_empty():
+					_sim.issue(SimCommand.release(side, parts[0]))
+					order_note.emit("交還將領指揮")
+				if not parts[1].is_empty():
+					_sim.issue(SimCommand.hold(side, parts[1]))
 				get_viewport().set_input_as_handled()
 			KEY_R:
 				if not ids.is_empty():
@@ -234,6 +239,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_E:
 				_cycle_stance(ids)
 				get_viewport().set_input_as_handled()
+
+
+## H: [group members, which go back to their general; everyone else, who
+## toggle hold position]. With no army every unit holds.
+static func split_hand_back(army: Army, ids: PackedInt32Array) -> Array[PackedInt32Array]:
+	var back: PackedInt32Array = PackedInt32Array()
+	var hold: PackedInt32Array = PackedInt32Array()
+	for id: int in ids:
+		if army != null and army.group(id) != Army.IDLE:
+			back.append(id)
+		else:
+			hold.append(id)
+	return [back, hold]
 
 
 ## Next fire stance after the first selected unit's, for every selected unit.
