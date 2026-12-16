@@ -49,7 +49,7 @@ const BARRAGE_PROMPT: String = "彈幕射擊：點第二點畫出彈幕線（最
 const RESULT_TEXT: Array[String] = ["勝利", "敗北", "平手"]
 const END_TEXT: Dictionary[Simulation.End, String] = {
 	Simulation.End.HQ_DESTROYED: "總部被摧毀",
-	Simulation.End.SCORE: "積分先到門檻",
+	Simulation.End.INDEX: "戰局指數維持優勢",
 	Simulation.End.TIME: "時間到",
 }
 
@@ -305,9 +305,7 @@ func _process(delta: float) -> void:
 		if ticks > 0:
 			_selection.prune_dead()
 			_tick_feedback()
-			var held: Array[int] = [sim.points_held(GameMap.Side.PLAYER), sim.points_held(GameMap.Side.ENEMY)]
-			_hud.set_score(sim.score, held, sim.ff_penalty[GameMap.Side.PLAYER])
-			_hud.set_match(sim.time_left_sec(), [sim.hq_hp(0), sim.hq_hp(1)] as Array[float])
+			_hud.set_battle(sim)
 			if sim.map_revision != _map_revision:
 				_map_revision = sim.map_revision
 				# The 2D ground is rebaked only when it shows (or when F9 shows it).
@@ -479,7 +477,7 @@ func _show_result() -> void:
 	paused = false
 	_update_speed_tag()
 	sfx.play(&"victory" if sim.winner == GameMap.Side.PLAYER else &"defeat")
-	_menu.show_result(r, "%s｜積分 %d：%d" % [END_TEXT[sim.end_reason], sim.score[0], sim.score[1]], col, sim.stats)
+	_menu.show_result(r, "%s｜戰局指數%s" % [END_TEXT[sim.end_reason], BattleText.signed(sim.battle.index.total)], col, sim.stats)
 
 
 func _screen_cell(screen_pos: Vector2) -> Vector2i:

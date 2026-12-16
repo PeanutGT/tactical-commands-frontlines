@@ -168,13 +168,11 @@ func test_move_order_keeps_moving_and_fires_on_the_move() -> void:
 	check(u.is_moving() and u.pos.x > Simulation.cell_center(Vector2i(0, 0)).x, "and does not stop for it")
 
 
-func test_area_weapon_friendly_fire_and_penalty() -> void:
+func test_area_weapon_friendly_fire() -> void:
 	var sim: Simulation = _sim(["..........", ".........."])
 	var m: SimUnit = sim.spawn(UnitType.mortar(), P, Vector2i(0, 0))
 	var t: SimUnit = sim.spawn(_dummy(UnitType.Kind.ARMOR), E, Vector2i(8, 0))
 	var f: SimUnit = sim.spawn(_dummy(UnitType.Kind.INFANTRY, 100.0), P, Vector2i(8, 1))
-	f.type.weight = 2
-	sim.score[P] = 100
 	_run(sim, 3)
 	check_eq(sim.shots.size() + _lost(t), 0.0, "mortar will not auto-fire with a friend in the blast")
 	sim.issue(SimCommand.attack(P, PackedInt32Array([m.id]), t.id))
@@ -184,26 +182,10 @@ func test_area_weapon_friendly_fire_and_penalty() -> void:
 	_run(sim, 16)
 	check(_near(_lost(t), 40.0 * Simulation.DAMAGE_SCALE), "unarmoured dummy takes the full 40, lost %f" % _lost(t))
 	check(_near(_lost(f), 40.0 * Simulation.DAMAGE_SCALE), "friend in the blast hit too, lost %f" % _lost(f))
-	check_eq(sim.score[P], 100, "no penalty under 100 damage")
 	_run(sim, 84)
-	check(_near(sim.friendly_damage[P], 80.0 * Simulation.DAMAGE_SCALE), "two shots of friendly damage")
+	check(_near(_lost(f), 80.0 * Simulation.DAMAGE_SCALE), "two shots of friendly damage, lost %f" % _lost(f))
 	_run(sim, 170)
 	check(sim.unit(f.id) == null, "friend killed by the fourth shot")
-	# 100 friendly damage: −5; killing a weight-2 friend: −10.
-	check_eq(sim.ff_penalty[P], 15, "penalty")
-	check_eq(sim.score[P], 85, "score")
-
-
-func test_score_never_below_zero() -> void:
-	var sim: Simulation = _sim([".........."])
-	var m: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(0, 0))
-	var f: SimUnit = sim.spawn(_dummy(UnitType.Kind.INFANTRY, 7.0), P, Vector2i(3, 0))
-	f.type.weight = 4
-	sim.issue(SimCommand.attack(P, PackedInt32Array([m.id]), f.id))
-	sim.step()
-	check(sim.unit(f.id) == null, "force-attacked friend killed")
-	check_eq(sim.ff_penalty[P], 20, "kill penalty weight × 5")
-	check_eq(sim.score[P], 0, "clamped at 0")
 
 
 func test_units_on_one_spot_are_pushed_apart() -> void:

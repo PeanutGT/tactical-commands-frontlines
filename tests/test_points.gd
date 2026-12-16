@@ -79,14 +79,6 @@ func test_routing_units_do_not_count() -> void:
 	check_eq(sim.poi_owner[0], CellGroup.NO_OWNER, "a routing unit takes nothing")
 
 
-func test_one_score_per_point_per_second() -> void:
-	var sim: Simulation = _sim()
-	sim.poi_owner[0] = E
-	_run(sim, Simulation.TICK_RATE * 10)
-	check_eq(sim.score[E], 10, "10 s holding one point")
-	check_eq(sim.score[P], 0, "nothing for no points")
-
-
 func test_held_points_add_supply_and_a_deploy_zone() -> void:
 	var sim: Simulation = _sim()
 	sim.setup_side(P, [&"infantry", &"tank", &"scout_car", &"apc"] as Array[StringName])

@@ -75,7 +75,7 @@ func _match(dir: String, seed_value: int) -> float:
 		worst_us = maxi(worst_us, Time.get_ticks_usec() - s)
 	var minutes: float = sim.tick / float(Simulation.TICK_RATE) / 60.0
 	var ms_tick: float = (Time.get_ticks_usec() - t0) / 1000.0 / maxi(1, sim.tick)
-	print("seed %d: %.1f min, winner %d by %s, score %s, points %d-%d, sim+AI %.2f ms/tick (worst %.1f ms)" % [
-		seed_value, minutes, sim.winner, Simulation.End.keys()[sim.end_reason], str(sim.score),
+	print("seed %d: %.1f min, winner %d by %s, index %.0f, points %d-%d, sim+AI %.2f ms/tick (worst %.1f ms)" % [
+		seed_value, minutes, sim.winner, Simulation.End.keys()[sim.end_reason], sim.battle.index.total,
 		sim.points_held(0), sim.points_held(1), ms_tick, worst_us / 1000.0])
 	return snappedf(minutes, 0.1)

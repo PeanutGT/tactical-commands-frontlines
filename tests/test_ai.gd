@@ -139,6 +139,7 @@ func test_cut_off_units_fall_back_into_supply() -> void:
 
 func test_the_final_push_goes_as_an_attack_arrow() -> void:
 	var sim: Simulation = _sim()
+	sim.battle.deploy_ticks = 0
 	sim.poi_owner[0] = E
 	sim.poi_owner[1] = E
 	sim.points.owner[0] = E
@@ -154,3 +155,49 @@ func test_the_final_push_goes_as_an_attack_arrow() -> void:
 		for u: SimUnit in sim.units:
 			arrow = arrow or (u.side == E and u.arrow_group != 0)
 	check(arrow, "its units advance as one arrow")
+
+
+## Enemy army at 70%+ of the cap with both points, ready to push.
+func _ready_to_push() -> Array:
+	var sim: Simulation = _sim()
+	for i: int in 2:
+		sim.poi_owner[i] = E
+		sim.points.owner[i] = E
+	for y: int in [3, 4, 5]:
+		sim.spawn(UnitType.tank(), E, Vector2i(34, y))
+	sim.spawn(UnitType.tank(), E, Vector2i(32, 4))
+	return [sim, AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)]
+
+
+func test_no_push_on_the_hq_while_deploying() -> void:
+	var r: Array = _ready_to_push()
+	var sim: Simulation = r[0]
+	var ai: AiPlayer = r[1]
+	check(sim.field_weight(E) >= sim.map.config.weight_cap * AiPlayer.ATTACK_AT, "army big enough")
+	check(not ai.pushes_for_hq(), "the HQ is shielded and the index does not count yet")
+	sim.battle.deploy_ticks = 0
+	check(ai.pushes_for_hq(), "after deployment it pushes")
+
+
+func test_holds_its_lead_instead_of_pushing() -> void:
+	var r: Array = _ready_to_push()
+	var sim: Simulation = r[0]
+	var ai: AiPlayer = r[1]
+	sim.battle.deploy_ticks = 0
+	# The enemy's own view: −80 on the player's scale is +80 for it.
+	sim.battle.index.total = -float(BattleRules.WIN_INDEX)
+	check(not ai.pushes_for_hq(), "at +80 it holds what it has")
+	sim.battle.index.total = -79.0
+	check(ai.pushes_for_hq(), "below +80 it pushes")
+
+
+func test_goes_for_the_hq_when_about_to_lose() -> void:
+	var sim: Simulation = _sim()
+	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
+	sim.battle.deploy_ticks = 0
+	sim.battle.index.total = float(BattleRules.WIN_INDEX)
+	check(not ai.pushes_for_hq(), "shields up: nothing to win at the HQ")
+	sim.battle.decisive_ticks = 0
+	check(ai.pushes_for_hq(), "shields down and the player holding +80: all in on the HQ")
+	sim.battle.index.total = 0.0
+	check(not ai.pushes_for_hq(), "a small army at an even index does not")

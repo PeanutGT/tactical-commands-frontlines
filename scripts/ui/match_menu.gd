@@ -21,6 +21,7 @@ const STAT_ROWS: Array = [
 	["出牌張數", "cards_played"],
 	["花費補給", "supply_spent"],
 	["最多同時佔領據點", "peak_points"],
+	["最高戰局指數", "peak_index"],
 ]
 
 var _panel: PanelContainer
@@ -86,7 +87,7 @@ func show_pause(speed: String) -> void:
 
 
 ## The end screen: `title` (勝利 / 敗北 / 平手) in `color`, the reason and
-## score in `reason`, and both sides' tallies.
+## final battle index in `reason`, and both sides' tallies.
 func show_result(title: String, reason: String, color: Color, stats: Array[MatchStats]) -> void:
 	_title.text = title
 	_title.add_theme_color_override("font_color", color)

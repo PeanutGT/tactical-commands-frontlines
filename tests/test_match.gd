@@ -1,9 +1,11 @@
 extends TestCase
-## HQs, the ways a match ends (section 11), tug-of-war scoring and the
-## points each side starts with (pacing decisions in progress.md).
+## HQs, the ways a match ends (docs/core_redesign.md section 2; winning on
+## the battle index is in test_battle.gd) and the points each side starts
+## with (pacing decisions in progress.md).
 
 const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
+const SEC_TICKS: int = Simulation.TICK_RATE
 ## Two HQs, two spawn zones, two 3×3 points centred (6.5, 2.5) and (33.5, 2.5).
 const ROWS: Array[String] = [
 	"hhh..................................hhh",
@@ -55,6 +57,9 @@ func test_hq_gun_shoots_nearby_enemies() -> void:
 
 func test_units_can_shoot_the_hq() -> void:
 	var sim: Simulation = _sim()
+	# Shields are down only in the decisive phase.
+	sim.battle.deploy_ticks = 0
+	sim.battle.decisive_ticks = 0
 	var tank: SimUnit = sim.spawn(UnitType.tank(), E, Vector2i(9, 1))
 	tank.hp = 100000.0
 	sim.step()
@@ -74,40 +79,31 @@ func test_destroying_the_hq_wins() -> void:
 	check_eq(sim.tick, t, "nothing runs after the end")
 
 
-func test_tug_of_war_scoring() -> void:
-	var sim: Simulation = _sim()
-	sim.poi_owner[0] = P
-	sim.poi_owner[1] = P
-	_run(sim, Simulation.TICK_RATE * 10)
-	check_eq(sim.score, [20, 0] as Array[int], "2 points to 0: +2 a second")
-	sim.poi_owner[1] = E
-	_run(sim, Simulation.TICK_RATE * 10)
-	check_eq(sim.score, [20, 0] as Array[int], "level: nobody scores")
-
-
-func test_first_to_the_goal_wins() -> void:
-	var sim: Simulation = _sim()
-	sim.map.config.victory_points = 10
-	sim.poi_owner[1] = E
-	_run(sim, Simulation.TICK_RATE * 10 - 1)
-	check_eq(sim.winner, Simulation.NO_WINNER, "9 points")
-	sim.step()
-	check_eq(sim.winner, E, "10 points wins")
-	check_eq(sim.end_reason, Simulation.End.SCORE, "by score")
-
-
 func test_time_runs_out() -> void:
 	var sim: Simulation = _sim()
 	sim.map.config.time_limit_sec = 2
 	sim.hq[E].hp -= 100.0
 	_run(sim, Simulation.TICK_RATE * 2)
-	check_eq(sim.winner, P, "level score: more HQ health left wins")
+	check_eq(sim.winner, P, "index level: more HQ health left wins")
 	check_eq(sim.end_reason, Simulation.End.TIME, "by time")
 	var level: Simulation = _sim()
 	level.map.config.time_limit_sec = 1
 	_run(level, Simulation.TICK_RATE)
 	check_eq(level.winner, Simulation.DRAW, "all level: draw")
 	check_eq(level.time_left_sec(), 0.0, "clock at zero")
+
+
+func test_time_runs_out_on_the_index() -> void:
+	var sim: Simulation = _sim()
+	sim.battle.deploy_ticks = SEC_TICKS
+	sim.map.config.time_limit_sec = 30
+	sim.poi_owner[0] = E
+	sim.poi_owner[1] = E
+	sim.hq[E].hp -= 100.0
+	_run(sim, Simulation.TICK_RATE * 30)
+	check(sim.battle.index.total < 0.0, "the enemy leads on the index: %f" % sim.battle.index.total)
+	check_eq(sim.winner, E, "the index decides before HQ health")
+	check_eq(sim.end_reason, Simulation.End.TIME, "by time")
 
 
 func test_sides_start_with_the_points_nearest_home() -> void:
