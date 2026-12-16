@@ -39,7 +39,7 @@ static func trend(now: float, before: float) -> String:
 static func site_names(battle: Battle, map: GameMap) -> PackedStringArray:
 	var names: PackedStringArray = PackedStringArray()
 	for s: Battle.KeySite in battle.sites:
-		names.append(_compass(s.center, map) + ("橋" if s.kind == Battle.SiteKind.BRIDGE else "高地"))
+		names.append(compass(s.center, map) + ("橋" if s.kind == Battle.SiteKind.BRIDGE else "高地"))
 	var out: PackedStringArray = names.duplicate()
 	for i: int in names.size():
 		if names.count(names[i]) < 2:
@@ -106,7 +106,8 @@ static func signed(v: float) -> String:
 	return "0"
 
 
-static func _compass(c: Vector2, map: GameMap) -> String:
+## Which third of the map `c` is in: 西北, 東, 中 and so on.
+static func compass(c: Vector2, map: GameMap) -> String:
 	var ew: String = ""
 	if c.x < map.width / 3.0:
 		ew = "西"

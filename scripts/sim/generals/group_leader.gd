@@ -295,7 +295,7 @@ static func _report(sim: Simulation, army: Army, g: int) -> void:
 ## Shot at since the last check, or an enemy the side sees within CONTACT_M.
 static func _in_contact(sim: Simulation, side: int, members: Array[SimUnit]) -> bool:
 	for u: SimUnit in members:
-		if u.attacked_tick > sim.tick - GeneralRules.LEADER_TICKS:
+		if u.attacked_tick >= 0 and u.attacked_tick > sim.tick - GeneralRules.LEADER_TICKS:
 			return true
 	var r: float = _cells(sim, GeneralRules.CONTACT_M)
 	for e: SimUnit in sim.units:
