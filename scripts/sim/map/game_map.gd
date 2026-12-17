@@ -121,6 +121,12 @@ func works_at(cell: Vector2i) -> int:
 	return works[index_of(cell)]
 
 
+## Cell under a point given in world metres (x east, y south).
+func cell_of_m(p: Vector2) -> Vector2i:
+	var mpc: float = config.meters_per_cell
+	return Vector2i(floori(p.x / mpc), floori(p.y / mpc))
+
+
 ## Metres to cells on this map.
 func meters_to_cells(meters: float) -> float:
 	return MapScale.meters_to_cells(meters, config.meters_per_cell)

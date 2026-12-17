@@ -1,0 +1,116 @@
+class_name SoldierRules
+extends RefCounted
+## Starting values for individual soldiers (docs/soldiers_supply.md,
+## core_redesign.md section 10). Every distance is in metres and every time
+## in seconds; the map's metersPerCell converts to cells. Tune here only.
+
+const TICK_RATE: int = 20
+const TICK_SEC: float = 1.0 / TICK_RATE
+
+## Metres per elevation level (the 3D view draws one level one cell high).
+const LEVEL_HEIGHT_M: float = 20.0
+
+# --- Squads and movement ---
+const SQUAD_SIZE: int = 9
+## Gap between neighbours in a formation.
+const SPACING_M: float = 5.0
+const WALK_MPS: float = 1.6
+const VEHICLE_MPS: float = 8.0
+## Speed factor per Soldier.Stance (stand, crouch, prone).
+const STANCE_SPEED: Array[float] = [1.0, 0.6, 0.25]
+## A soldier further than this from where it should be runs to catch up.
+const CATCH_UP_M: float = 3.0
+const RUN_FACTOR: float = 2.0
+## The squad leader slows down when anyone lags further than this behind.
+const COHESION_M: float = 20.0
+const COHESION_SLOW: float = 0.3
+## How fast a squad turns to face its way (fraction of the gap per second).
+const TURN_RATE: float = 3.0
+## Paths searched per tick at most; other orders wait their turn.
+const PATHS_PER_TICK: int = 1
+
+# --- Thinking and level of detail ---
+## Each squad looks for enemies this often (staggered by id).
+const THINK_SEC: float = 0.5
+## Squads with no enemy within this distance update their soldiers only
+## every FAR_UPDATE_TICKS ticks.
+const NEAR_M: float = 700.0
+const FAR_UPDATE_TICKS: int = 4
+## Spatial hash bucket size.
+const HASH_CELL_M: float = 25.0
+## Line-of-sight answers kept before the cache starts over.
+const LOS_CACHE_MAX: int = 50000
+
+# --- Soldiers ---
+const SOLDIER_HP: float = 100.0
+const MORALE_START: float = 100.0
+const MORALE_LOSS_SQUADMATE: float = 12.0
+const MORALE_RECOVER_PER_SEC: float = 2.0
+## Below this morale a soldier stays down and does not advance.
+const MORALE_BREAK: float = 30.0
+
+# --- Weapons ---
+const RIFLE_RANGE_M: float = 300.0
+const RIFLE_DAMAGE: float = 35.0
+const RIFLE_COOLDOWN_SEC: float = 1.5
+const RIFLE_HIT_NEAR: float = 0.5
+const RIFLE_HIT_FAR: float = 0.12
+const RIFLE_SUPPRESS: float = 8.0
+
+const MG_RANGE_M: float = 400.0
+const MG_DAMAGE: float = 25.0
+const MG_COOLDOWN_SEC: float = 0.4
+const MG_HIT_NEAR: float = 0.3
+const MG_HIT_FAR: float = 0.06
+const MG_SUPPRESS: float = 14.0
+
+const VEHICLE_MG_RANGE_M: float = 450.0
+const VEHICLE_MG_DAMAGE: float = 30.0
+const VEHICLE_MG_COOLDOWN_SEC: float = 0.3
+const VEHICLE_MG_HIT_NEAR: float = 0.35
+const VEHICLE_MG_HIT_FAR: float = 0.08
+const VEHICLE_MG_SUPPRESS: float = 16.0
+
+## Damage factor of small arms against a vehicle's armour.
+const VEHICLE_ARMOR: float = 0.05
+const VEHICLE_HP: float = 600.0
+## Damage each passenger takes when its vehicle is destroyed.
+const PASSENGER_DAMAGE: float = 70.0
+## A squad boards when its leader is this close to the vehicle.
+const BOARD_RANGE_M: float = 15.0
+## Passengers get off this far behind the vehicle.
+const UNLOAD_BACK_M: float = 10.0
+
+## Each shot spreads half its suppression to the target's neighbours within this.
+const SUPPRESS_SPLASH_M: float = 6.0
+const SUPPRESS_SPLASH_FACTOR: float = 0.5
+const SUPPRESS_MAX: float = 100.0
+const SUPPRESS_DECAY_PER_SEC: float = 15.0
+## At this much suppression a soldier goes prone...
+const PRONE_AT: float = 40.0
+## ...and at this much it stops moving.
+const PINNED_AT: float = 70.0
+## Hit chance × (1 − this × suppression / 100) for a suppressed shooter.
+const SUPPRESS_ACCURACY: float = 0.6
+## Hit chance factor per target Stance (stand, crouch, prone).
+const STANCE_HIT: Array[float] = [1.0, 0.75, 0.5]
+const MOVING_HIT: float = 0.8
+
+# --- Cover (hit chance × (1 − cover)) ---
+const COVER_FOREST: float = 0.35
+const COVER_BESIDE_BUILDING: float = 0.45
+const COVER_TRENCH: float = 0.6
+const COVER_MG_NEST: float = 0.6
+const COVER_OBS_POST: float = 0.3
+## How far from its formation slot a soldier goes looking for cover.
+const COVER_SEARCH_M: float = 45.0
+## Keep this far inside a cover cell's edge.
+const COVER_INSET_M: float = 1.0
+
+# --- Wounds and medics ---
+## Chance that lethal damage wounds instead of killing.
+const WOUND_CHANCE: float = 0.6
+const BLEED_OUT_SEC: float = 30.0
+const REVIVE_SEC: float = 4.0
+const REVIVE_REACH_M: float = 2.0
+const REVIVED_HP: float = 40.0

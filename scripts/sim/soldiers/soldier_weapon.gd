@@ -1,0 +1,39 @@
+class_name SoldierWeapon
+extends RefCounted
+## A soldier's or vehicle's gun. Values come from SoldierRules.
+
+var name: StringName = &""
+var range_m: float = 0.0
+var damage: float = 0.0
+var cooldown_sec: float = 1.0
+## Hit chance at point blank and at max range (linear in between).
+var hit_near: float = 0.0
+var hit_far: float = 0.0
+var suppress: float = 0.0
+
+
+static func make(p_name: StringName, p_range: float, p_damage: float, p_cooldown: float, p_near: float, p_far: float, p_suppress: float) -> SoldierWeapon:
+	var w: SoldierWeapon = SoldierWeapon.new()
+	w.name = p_name
+	w.range_m = p_range
+	w.damage = p_damage
+	w.cooldown_sec = p_cooldown
+	w.hit_near = p_near
+	w.hit_far = p_far
+	w.suppress = p_suppress
+	return w
+
+
+static func rifle() -> SoldierWeapon:
+	return make(&"rifle", SoldierRules.RIFLE_RANGE_M, SoldierRules.RIFLE_DAMAGE, SoldierRules.RIFLE_COOLDOWN_SEC,
+		SoldierRules.RIFLE_HIT_NEAR, SoldierRules.RIFLE_HIT_FAR, SoldierRules.RIFLE_SUPPRESS)
+
+
+static func machine_gun() -> SoldierWeapon:
+	return make(&"mg", SoldierRules.MG_RANGE_M, SoldierRules.MG_DAMAGE, SoldierRules.MG_COOLDOWN_SEC,
+		SoldierRules.MG_HIT_NEAR, SoldierRules.MG_HIT_FAR, SoldierRules.MG_SUPPRESS)
+
+
+static func vehicle_mg() -> SoldierWeapon:
+	return make(&"vehicle_mg", SoldierRules.VEHICLE_MG_RANGE_M, SoldierRules.VEHICLE_MG_DAMAGE, SoldierRules.VEHICLE_MG_COOLDOWN_SEC,
+		SoldierRules.VEHICLE_MG_HIT_NEAR, SoldierRules.VEHICLE_MG_HIT_FAR, SoldierRules.VEHICLE_MG_SUPPRESS)
