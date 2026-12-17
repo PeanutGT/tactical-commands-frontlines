@@ -20,6 +20,10 @@ Height PNG greys: 0 / 85 / 170 / 255 are levels 0-3; 42 / 127 / 212 are ramp
 cells up to level 1 / 2 / 3 (map.json "cliffs": "ramps").
 
     python tools/make_wide.py
+
+maps/hegu is now built by tools/make_hegu_rework.py (map format v3, task 9);
+running this script again brings back the old Phase 2 layout. The helpers
+here (Canvas, plateau, ramp_out, town, ...) are shared with that script.
 """
 from pathlib import Path
 import math

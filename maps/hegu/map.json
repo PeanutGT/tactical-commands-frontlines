@@ -1,15 +1,117 @@
 {
-  "version": 2,
+  "version": 3,
   "id": "hegu",
   "name": "河谷",
-  "files": { "terrain": "terrain.png", "height": "height.png", "works": "works.png" },
+  "files": {
+    "terrain": "terrain.png",
+    "height": "height.png",
+    "works": "works.png",
+    "mask": "mask.png",
+    "cover": "cover.json"
+  },
   "cliffs": "ramps",
-  "metersPerCell": 20,
+  "tileM": 20,
+  "tacticalM": 5,
+  "coarseM": 40,
   "weightCap": 40,
   "deckSize": 8,
   "handSize": 4,
   "startSupply": 5,
   "supplyCap": 10,
   "timeLimitSec": 1200,
-  "startPoints": 2
+  "startPoints": 2,
+  "pointValueRadiusM": 100,
+  "points": [
+    {
+      "x": 52,
+      "y": 59,
+      "name": "西岸補給站",
+      "value": 2.5,
+      "home": "player"
+    },
+    {
+      "x": 97,
+      "y": 69,
+      "name": "西岸主鎮",
+      "value": 2.5,
+      "home": "player"
+    },
+    {
+      "x": 105,
+      "y": 37,
+      "name": "北村",
+      "value": 2.5,
+      "home": "player"
+    },
+    {
+      "x": 113,
+      "y": 93,
+      "name": "南農莊",
+      "value": 1.5,
+      "home": "player"
+    },
+    {
+      "x": 140,
+      "y": 62,
+      "name": "西橋頭",
+      "value": 4.0,
+      "home": "player"
+    },
+    {
+      "x": 162,
+      "y": 66,
+      "name": "東橋頭鎮",
+      "value": 4.0,
+      "home": "none"
+    },
+    {
+      "x": 192,
+      "y": 64,
+      "name": "中央十字路",
+      "value": 2.5,
+      "home": "none"
+    },
+    {
+      "x": 222,
+      "y": 46,
+      "name": "高地西丘",
+      "value": 4.0,
+      "home": "none"
+    },
+    {
+      "x": 239,
+      "y": 53,
+      "name": "北稜",
+      "value": 4.0,
+      "home": "enemy"
+    },
+    {
+      "x": 290,
+      "y": 60,
+      "name": "東岸主鎮",
+      "value": 2.5,
+      "home": "enemy"
+    },
+    {
+      "x": 283,
+      "y": 95,
+      "name": "南村",
+      "value": 2.5,
+      "home": "enemy"
+    },
+    {
+      "x": 277,
+      "y": 39,
+      "name": "北莊",
+      "value": 1.5,
+      "home": "enemy"
+    },
+    {
+      "x": 335,
+      "y": 70,
+      "name": "東岸補給站",
+      "value": 2.5,
+      "home": "enemy"
+    }
+  ]
 }

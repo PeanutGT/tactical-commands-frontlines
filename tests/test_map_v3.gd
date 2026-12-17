@@ -79,7 +79,7 @@ func test_unsupported_version_does_not_load() -> void:
 
 
 func test_old_maps_still_load_whole_map_playable() -> void:
-	for dir: String in ["res://maps/hecheng", "res://maps/gaotai", "res://maps/hecheng192", "res://maps/hegu"]:
+	for dir: String in ["res://maps/hecheng", "res://maps/gaotai", "res://maps/hecheng192"]:
 		var map: GameMap = MapLoader.load_map(dir)
 		check(map != null, "%s loads" % dir)
 		if map == null:
