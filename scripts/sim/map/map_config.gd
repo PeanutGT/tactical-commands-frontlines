@@ -10,6 +10,11 @@ extends RefCounted
 ## mask PNG (files.mask, default "mask.png") and a cover-object layer
 ## (files.cover, default "cover.json"); a missing mask means the whole map is
 ## in play, a missing cover file means no cover objects.
+## Optional "points" (task 9, docs/hegu_rework.md): one entry per point of
+## interest, {"x", "y" (cells, the point's centre), "value", "name",
+## "home": "player" | "enemy" | "none"}; the value is the location value of
+## the point's cells for control-zone scoring, spread over
+## "pointValueRadiusM" metres round its centre (0 = the point's own cells).
 
 const LATEST_VERSION: int = 3
 ## Tactical grid used by maps that do not say (metres).
@@ -17,6 +22,19 @@ const DEFAULT_TACTICAL_M: float = 5.0
 ## Coarse grid limits (metres); the default is two tiles, kept in range.
 const COARSE_MIN_M: float = 20.0
 const COARSE_MAX_M: float = 40.0
+## PointSpec.home when the point belongs to neither side's half.
+const NO_HOME: int = -1
+const HOME_KEYS: Dictionary[String, int] = {"player": 0, "enemy": 1, "none": NO_HOME}
+
+
+## What map.json says about one point of interest.
+class PointSpec:
+	## Centre in terrain cells (the same numbers as CellGroup.center).
+	var at: Vector2 = Vector2.ZERO
+	var value: float = 0.0
+	var name: String = ""
+	## GameMap.Side whose half the point lies in, or NO_HOME.
+	var home: int = NO_HOME
 
 var version: int = 1
 var id: String = ""
@@ -56,6 +74,11 @@ var start_points: int = 0
 ## (marked by the half-way greys of the height PNG). Missing: only a step of
 ## two levels or more is a cliff (河城).
 var explicit_ramps: bool = false
+## Point values (version 3, optional).
+var points: Array[PointSpec] = []
+var point_value_radius_m: float = 0.0
+## Problems found while reading "points" (reported by errors()).
+var _point_errors: PackedStringArray = PackedStringArray()
 
 
 static func from_dict(d: Dictionary) -> MapConfig:
@@ -85,7 +108,35 @@ static func from_dict(d: Dictionary) -> MapConfig:
 	c.time_limit_sec = int(d.get("timeLimitSec", 0))
 	c.start_points = int(d.get("startPoints", 0))
 	c.explicit_ramps = str(d.get("cliffs", "")) == "ramps"
+	if c.version >= 3:
+		c.point_value_radius_m = float(d.get("pointValueRadiusM", 0.0))
+		c._read_points(d.get("points", []))
 	return c
+
+
+func _read_points(items: Variant) -> void:
+	if not items is Array:
+		_point_errors.append("points must be a list")
+		return
+	for k: int in (items as Array).size():
+		var e: Variant = (items as Array)[k]
+		if not e is Dictionary or not ((e as Dictionary).has("x") and (e as Dictionary).has("y")):
+			_point_errors.append("point %d needs x and y (cells)" % k)
+			continue
+		var d: Dictionary = e
+		var p: PointSpec = PointSpec.new()
+		p.at = Vector2(float(d["x"]), float(d["y"]))
+		p.value = float(d.get("value", 0.0))
+		p.name = str(d.get("name", ""))
+		var home: String = str(d.get("home", "none"))
+		if p.value <= 0.0:
+			_point_errors.append("point %d value must be above 0" % k)
+			continue
+		if not HOME_KEYS.has(home):
+			_point_errors.append("point %d home \"%s\" is not player, enemy or none" % [k, home])
+			continue
+		p.home = HOME_KEYS[home]
+		points.append(p)
 
 
 ## Two tiles, kept inside the coarse range (40 m on a 20 m map).
@@ -105,6 +156,9 @@ func errors() -> PackedStringArray:
 		out.append("tactical grid %.1f m must divide the tile size %.1f m" % [tactical_m, meters_per_cell])
 	if coarse_m < COARSE_MIN_M or coarse_m > COARSE_MAX_M or not _divides(meters_per_cell, coarse_m):
 		out.append("coarse grid %.1f m must be %d-%d m and a whole number of tiles (%.1f m)" % [coarse_m, COARSE_MIN_M, COARSE_MAX_M, meters_per_cell])
+	out.append_array(_point_errors)
+	if point_value_radius_m < 0.0:
+		out.append("pointValueRadiusM must not be below 0")
 	return out
 
 

@@ -34,6 +34,16 @@ var play_area: PlayArea
 var playable: PackedByteArray = PackedByteArray()
 ## Cover objects (map format v3), read by CoverField.
 var cover_objects: Array[CoverObject] = []
+## Per point (pois order), from map.json "points": location value (0 = the
+## map gives none), name and home side (MapConfig.NO_HOME when none).
+var poi_value: PackedFloat32Array = PackedFloat32Array()
+var poi_name: PackedStringArray = PackedStringArray()
+var poi_home: PackedInt32Array = PackedInt32Array()
+## Entries of map.json "points" that lie near no point.
+var unmatched_point_specs: int = 0
+
+## A spec belongs to the point whose centre is nearest, within this many cells.
+const POINT_MATCH_CELLS: float = 4.0
 
 
 ## Builds a map from map.json plus decoded RGBA8 pixels. `height_rgba` and
@@ -91,7 +101,35 @@ static func build(p_config: MapConfig, terrain_rgba: PackedByteArray, p_width: i
 		var dp: float = INF if m.player_spawn == null else hq.center.distance_squared_to(m.player_spawn.center)
 		var de: float = INF if m.enemy_spawn == null else hq.center.distance_squared_to(m.enemy_spawn.center)
 		hq.owner = Side.PLAYER if dp <= de else Side.ENEMY
+	m.match_points()
 	return m
+
+
+## Gives each point the value, name and home of the map.json "points" entry
+## nearest to it (within POINT_MATCH_CELLS); points with none keep value 0.
+func match_points() -> void:
+	var n: int = pois.size()
+	poi_value.resize(n)
+	poi_value.fill(0.0)
+	poi_name.resize(n)
+	poi_name.fill("")
+	poi_home.resize(n)
+	poi_home.fill(MapConfig.NO_HOME)
+	unmatched_point_specs = 0
+	for spec: MapConfig.PointSpec in config.points:
+		var best: int = -1
+		var best_d: float = POINT_MATCH_CELLS
+		for i: int in n:
+			var d: float = pois[i].center.distance_to(spec.at)
+			if d <= best_d:
+				best_d = d
+				best = i
+		if best < 0:
+			unmatched_point_specs += 1
+			continue
+		poi_value[best] = spec.value
+		poi_name[best] = spec.name
+		poi_home[best] = spec.home
 
 
 func in_bounds(cell: Vector2i) -> bool:
