@@ -5,6 +5,9 @@ extends RefCounted
 
 enum Side { PLAYER, ENEMY }
 
+## How far past the playable area (metres) the camera and minimap may show.
+const VIEW_EDGE_M: float = 100.0
+
 var config: MapConfig
 var width: int = 0
 var height: int = 0
@@ -128,6 +131,32 @@ func cliff_between(a: Vector2i, b: Vector2i) -> bool:
 ## Whether `cell` is inside the playable area (true on maps without a mask).
 func is_playable(cell: Vector2i) -> bool:
 	return in_bounds(cell) and playable[index_of(cell)] == 1
+
+
+## `cell` clamped to the map, or, when that is outside the playable area,
+## the playable cell nearest to it (ties: first in row order). Searches
+## outwards ring by ring, so the cost grows with the distance to play.
+func nearest_playable(cell: Vector2i) -> Vector2i:
+	var c: Vector2i = Vector2i(clampi(cell.x, 0, width - 1), clampi(cell.y, 0, height - 1))
+	if playable[index_of(c)] == 1:
+		return c
+	for r: int in range(1, maxi(width, height)):
+		var best: Vector2i = c
+		var best_d: int = -1
+		for y: int in range(maxi(c.y - r, 0), mini(c.y + r, height - 1) + 1):
+			var edge_row: bool = absi(y - c.y) == r
+			var step: int = 1 if edge_row else 2 * r
+			var x: int = c.x - r
+			while x <= c.x + r:
+				if x >= 0 and x < width and playable[y * width + x] == 1:
+					var d: int = (x - c.x) * (x - c.x) + (y - c.y) * (y - c.y)
+					if best_d < 0 or d < best_d:
+						best_d = d
+						best = Vector2i(x, y)
+				x += step
+		if best_d >= 0:
+			return best
+	return c
 
 
 ## Finer test at a point in world metres: reads the mask itself, which may be

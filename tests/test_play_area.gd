@@ -117,3 +117,43 @@ func test_camera_3d_stays_inside_a_rect() -> void:
 	check_eq(ViewMath3D.clamp_target_in(Vector2.ZERO, fp, rect), Vector2(20.0, 25.0), "pushed in")
 	check_eq(ViewMath3D.clamp_target_in(Vector2(60.0, 40.0), fp, rect), Vector2(60.0, 40.0), "inside")
 	check_eq(ViewMath3D.clamp_target_in(Vector2.ZERO, Vector2(500.0, 500.0), rect), rect.get_center(), "footprint bigger: centred")
+
+
+func test_order_outside_play_is_refused_with_a_note() -> void:
+	var sim: Simulation = Simulation.new(_masked_map())
+	var u: SimUnit = sim.spawn(UnitType.infantry(), 0, Vector2i(1, 1))
+	var layer: UnitLayer = UnitLayer.new()
+	var style: StylePack = StylePack.new()
+	var ctl: SelectionController = SelectionController.new()
+	ctl.setup(sim, layer, style, null)
+	layer.selected[u.id] = true
+	var notes: Array[String] = []
+	ctl.order_note.connect(func(t: String) -> void: notes.append(t))
+	var px: float = float(style.cell_px)
+	ctl._order_move(Vector2(6.5, 0.5) * px)
+	check_eq(sim._pending.size(), 0, "no move into the cut-out corner")
+	check_eq(notes, [SelectionController.OUTSIDE_NOTE] as Array[String], "player is told why")
+	ctl._order_arrow(Vector2(7.5, 1.5) * px)
+	check_eq(sim._pending.size(), 0, "no attack arrow there either")
+	ctl._order_move(Vector2(2.5, 2.5) * px)
+	check_eq(sim._pending.size(), 1, "inside the play area still works")
+	ctl.free()
+	layer.free()
+
+
+func test_nearest_playable_cell() -> void:
+	var map: GameMap = _masked_map()
+	check_eq(map.nearest_playable(Vector2i(1, 1)), Vector2i(1, 1), "a cell in play is its own answer")
+	check_eq(map.nearest_playable(Vector2i(6, 0)), Vector2i(6, 2), "straight down out of the cut-out corner")
+	check_eq(map.nearest_playable(Vector2i(4, 1)), Vector2i(3, 1), "west edge of the corner goes west")
+	var plain: GameMap = map_from_rows(["....", "...."])
+	check_eq(plain.nearest_playable(Vector2i(9, -3)), Vector2i(3, 0), "no mask: clamped to the map")
+
+
+func test_path_to_a_goal_outside_play_stops_at_its_edge() -> void:
+	var map: GameMap = _masked_map()
+	var path: Array[Vector2i] = Pathfinder.new(map).find_path(Vector2i(0, 3), Vector2i(7, 0), false)
+	check(not path.is_empty(), "the unit still moves")
+	check_eq(path[-1], Vector2i(7, 2), "ends at the in-play cell nearest the goal")
+	for c: Vector2i in path:
+		check(map.is_playable(c), "path stays in play at %s" % c)

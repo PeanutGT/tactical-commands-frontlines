@@ -93,6 +93,9 @@ var _menu: MatchMenu
 var _speed_tag: Label
 var sfx: Sfx
 var _works_2d: WorksLayer
+## Cover objects and the shading of ground out of play (map format v3).
+var _cover_2d: CoverObjectsLayer
+var _play_area_2d: PlayAreaLayer
 var _supply_2d: SupplyLayer
 var _track_marks: TrackMarks
 ## The supply range overlay is on (L), in whichever view shows.
@@ -143,7 +146,8 @@ func _ready() -> void:
 	_grid.setup(map, style)
 	_grid.visible = false
 	map_loaded.emit(map)
-	_camera.setup(Vector2(map.width, map.height) * style.cell_px)
+	var play: Rect2 = map.play_bounds_cells(GameMap.VIEW_EDGE_M)
+	_camera.setup(Vector2(map.width, map.height) * style.cell_px, Rect2(play.position * style.cell_px, play.size * style.cell_px))
 	_view_2d = View2D.new(_camera)
 	_battle3d.setup_map(map, style)
 	set_view_3d(want_3d)
@@ -174,9 +178,17 @@ func _build_feedback_layers() -> void:
 	_works_2d.name = "Works2D"
 	_terrain.add_sibling(_works_2d)
 	_works_2d.setup(map, style)
+	_cover_2d = CoverObjectsLayer.new()
+	_cover_2d.name = "Cover2D"
+	_works_2d.add_sibling(_cover_2d)
+	_cover_2d.setup(map, style)
+	_play_area_2d = PlayAreaLayer.new()
+	_play_area_2d.name = "PlayArea2D"
+	_cover_2d.add_sibling(_play_area_2d)
+	_play_area_2d.setup(map, style)
 	_supply_2d = SupplyLayer.new()
 	_supply_2d.name = "Supply2D"
-	_works_2d.add_sibling(_supply_2d)
+	_play_area_2d.add_sibling(_supply_2d)
 	_supply_2d.visible = false
 	_track_marks = TrackMarks.new()
 	_track_marks.name = "TrackMarks"
@@ -509,7 +521,7 @@ func set_view_3d(on: bool) -> void:
 	is_3d = on
 	view.current = _battle3d.view if on else _view_2d
 	_battle3d.set_active(on)
-	for n: CanvasItem in [_terrain, _units, _fog, _works_2d] as Array[CanvasItem]:
+	for n: CanvasItem in [_terrain, _units, _fog, _works_2d, _cover_2d, _play_area_2d] as Array[CanvasItem]:
 		n.visible = not on
 	_track_marks.active = on
 	if sim != null:

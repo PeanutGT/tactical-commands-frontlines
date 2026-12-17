@@ -17,6 +17,9 @@ const EDGE_PAN_SPEED: float = 800.0
 const FAST_PAN: float = 2.5
 
 var world_size: Vector2 = Vector2.ZERO
+## Area the view stays inside (world px): the playable ground and an edge
+## around it; the whole map when the map has no playable-area mask.
+var bounds: Rect2 = Rect2()
 var _dragging: bool = false
 ## Keyboard / edge pan velocity, eased (screen px per second).
 var _pan_vel: Vector2 = Vector2.ZERO
@@ -29,17 +32,18 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_on_view_resized)
 
 
-func setup(p_world_size: Vector2) -> void:
+func setup(p_world_size: Vector2, p_bounds: Rect2 = Rect2()) -> void:
 	world_size = p_world_size
+	bounds = p_bounds if p_bounds.has_area() else Rect2(Vector2.ZERO, world_size)
 	fit()
 
 
 func fit() -> void:
-	_apply(CameraMath.fit_zoom(_view(), world_size), world_size * 0.5)
+	_apply(CameraMath.fit_zoom(_view(), bounds.size), bounds.get_center())
 
 
 func min_zoom() -> float:
-	return CameraMath.fit_zoom(_view(), world_size) * MIN_ZOOM_FACTOR
+	return CameraMath.fit_zoom(_view(), bounds.size) * MIN_ZOOM_FACTOR
 
 
 func zoom_at(next_zoom: float, screen: Vector2) -> void:
@@ -129,7 +133,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _apply(z: float, pos: Vector2) -> void:
 	var changed: bool = not is_equal_approx(z, zoom.x)
 	zoom = Vector2(z, z)
-	position = CameraMath.clamp_position(pos, _view(), z, world_size)
+	position = CameraMath.clamp_position_in(pos, _view(), z, bounds)
 	if changed:
 		zoom_changed.emit(z)
 

@@ -1,0 +1,23 @@
+{
+  "version": 3,
+  "id": "hegu_v3_demo",
+  "name": "河谷（v3示範）",
+  "files": {
+    "terrain": "terrain.png",
+    "height": "height.png",
+    "works": "works.png",
+    "mask": "mask.png",
+    "cover": "cover.json"
+  },
+  "cliffs": "ramps",
+  "weightCap": 40,
+  "deckSize": 8,
+  "handSize": 4,
+  "startSupply": 5,
+  "supplyCap": 10,
+  "timeLimitSec": 1200,
+  "startPoints": 2,
+  "tileM": 20,
+  "tacticalM": 5,
+  "coarseM": 40
+}

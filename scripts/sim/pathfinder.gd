@@ -23,14 +23,17 @@ func _init(map: GameMap) -> void:
 	_map = map
 
 
-## Cells to walk through after `from`, ending at `to`. When `to` cannot be
+## Cells to walk through after `from`, ending at `to` (or the nearest cell in
+## play when `to` is outside the playable area). When it cannot be
 ## reached the path ends at the reachable cell closest to it; empty when the
 ## unit is already there or cannot move at all.
 func find_path(from: Vector2i, to: Vector2i, vehicle: bool) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	if not _map.in_bounds(from) or from == to:
 		return result
-	var goal: Vector2i = Vector2i(clampi(to.x, 0, _map.width - 1), clampi(to.y, 0, _map.height - 1))
+	# A goal outside the playable area can never be reached, and searching for
+	# it would visit every reachable cell; aim at the nearest cell in play.
+	var goal: Vector2i = _map.nearest_playable(to)
 	var n: int = _map.width * _map.height
 	var g: PackedFloat64Array = PackedFloat64Array()
 	g.resize(n)

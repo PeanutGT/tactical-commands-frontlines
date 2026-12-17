@@ -33,6 +33,8 @@ func build(map: GameMap, style: StylePack) -> void:
 	_cells_tex = ImageTexture.create_from_image(TerrainLayer.cell_image(map))
 	_mat.set_shader_parameter("cells", _cells_tex)
 	_mat.set_shader_parameter("fog", _clear_fog(map))
+	if map.play_area != null:
+		_mat.set_shader_parameter("play_area", ImageTexture.create_from_image(play_area_image(map.play_area)))
 	for c: MeshInstance3D in chunks:
 		c.queue_free()
 	chunks.clear()
@@ -46,6 +48,15 @@ func build(map: GameMap, style: StylePack) -> void:
 			chunks.append(mi)
 			_build_chunk(Vector2i(cx, cy))
 	_keep_copy()
+
+
+## One luminance texel per mask pixel: 1 in play, 0 out.
+static func play_area_image(area: PlayArea) -> Image:
+	var data: PackedByteArray = PackedByteArray()
+	data.resize(area.bits.size())
+	for i: int in area.bits.size():
+		data[i] = 255 if area.bits[i] == 1 else 0
+	return Image.create_from_data(area.width, area.height, false, Image.FORMAT_L8, data)
 
 
 ## Fog of war to draw (FogLayer's texture: alpha = how dark per cell).
