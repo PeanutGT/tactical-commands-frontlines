@@ -35,8 +35,11 @@ var events: Array[BattleEvent] = []
 var trucks_lost: Array[int] = [0, 0]
 ## GameMap.Side that has held ±WIN_INDEX long enough, or NO_SIDE.
 var won: int = BattleIndex.NO_SIDE
+## Fuzzy control level the panel shows, −3..3 from the player's side (0:
+## level; 1..3: 略優, 優勢, 大優). See next_control_level.
+var control_level: int = 0
 
-## Card cost of units each side has had killed or driven off hurt, all match.
+## Soldier value each side has had killed, all match (units gone).
 var _gone_value: Array[float] = [0.0, 0.0]
 ## Each side's lost value when deployment ended.
 var _lost_at_start: Array[float] = [0.0, 0.0]
@@ -84,19 +87,32 @@ static func unit_value(u: SimUnit) -> float:
 	return float(Card.cost(u.card) if u.card != &"" else u.type.cost)
 
 
-## `u` leaves the field: killed (`dead`), or driven off with the damage it took.
+## What one of `u`'s soldiers (or vehicles) is worth for the war part: the
+## card's value shared over its figures.
+static func soldier_value(u: SimUnit) -> float:
+	return unit_value(u) / float(maxi(1, u.type.figures))
+
+
+## Soldiers (or vehicles) of `u` down so far; a scratch costs none.
+static func soldiers_lost(u: SimUnit) -> int:
+	return u.type.figures - u.type.figures_at(u.hp) if u.hp > 0.0 else maxi(1, u.type.figures)
+
+
+## `u` leaves the field: killed (`dead`: all its soldiers), or driven off
+## with the soldiers it has lost.
 func note_gone(u: SimUnit, dead: bool, tick: int) -> void:
 	if u.type.structure:
 		return
-	_gone_value[u.side] += unit_value(u) * (1.0 if dead else _damage_share(u))
+	var down: int = maxi(1, u.type.figures) if dead else soldiers_lost(u)
+	_gone_value[u.side] += soldier_value(u) * down
 	if dead and u.is_convoy() and _counting:
 		trucks_lost[u.side] += 1
 		var step: float = BattleRules.CAPS[BattleIndex.Part.SUPPLY] * BattleRules.SUPPLY_TRUCK_WEIGHT / BattleRules.SUPPLY_TRUCK_FULL
 		_add(BattleEvent.make(tick, BattleEvent.Kind.TRUCK_LOST, u.side, step if u.side == GameMap.Side.ENEMY else -step))
 
 
-## Card value each side has lost since deployment ended: units gone, and
-## the strength missing from those still in the field.
+## Soldier value each side has lost since deployment ended: units gone, and
+## the soldiers down in those still in the field.
 func lost_value(sim: Simulation, side: int) -> float:
 	return _lost_total(sim, side) - _lost_at_start[side]
 
@@ -108,6 +124,7 @@ func update(sim: Simulation) -> void:
 	var ph: Phase = phase(tick)
 	if ph == Phase.DEPLOY:
 		index.reset()
+		control_level = 0
 		return
 	if not _counting:
 		_counting = true
@@ -121,6 +138,12 @@ func update(sim: Simulation) -> void:
 		_decisive_told = true
 		_add(BattleEvent.make(tick, BattleEvent.Kind.DECISIVE))
 	index.evaluate(measure(sim))
+	var level: int = next_control_level(index.parts[BattleIndex.Part.CONTROL], control_level)
+	if level != control_level:
+		control_level = level
+		var ev: BattleEvent = BattleEvent.make(tick, BattleEvent.Kind.CONTROL_LEVEL, _level_side(level))
+		ev.level = level
+		_add(ev)
 	var before: int = index.leader
 	won = index.advance(Simulation.TICK_RATE)
 	if index.leader != before:
@@ -141,6 +164,7 @@ func measure(sim: Simulation) -> PackedFloat32Array:
 	raw[BattleIndex.Part.WAR] = (lost_value(sim, e) - lost_value(sim, p)) / BattleRules.WAR_FULL_VALUE
 	var trucks: float = clampf(float(trucks_lost[e] - trucks_lost[p]) / BattleRules.SUPPLY_TRUCK_FULL, -1.0, 1.0)
 	raw[BattleIndex.Part.SUPPLY] = BattleRules.SUPPLY_RATIO_WEIGHT * (supplied_share(sim, p) - supplied_share(sim, e)) \
+		+ BattleRules.SUPPLY_LINK_WEIGHT * (linked_share(sim, p) - linked_share(sim, e)) \
 		+ BattleRules.SUPPLY_TRUCK_WEIGHT * trucks
 	if not sites.is_empty():
 		var held: float = 0.0
@@ -165,8 +189,52 @@ static func supplied_share(sim: Simulation, side: int) -> float:
 	return inside / all if all > 0.0 else 1.0
 
 
+## Share of the points `side` holds that link back to its rear over ground
+## the other side does not control (SupplyNet.linked_to_rear); 1 when it
+## holds none, so only a cut-off point counts against it.
+static func linked_share(sim: Simulation, side: int) -> float:
+	var held: Array[Vector2i] = []
+	for i: int in sim.map.pois.size():
+		if sim.poi_owner[i] == side:
+			held.append(Vector2i(sim.map.pois[i].center.floor()))
+	if held.is_empty():
+		return 1.0
+	var n: int = 0
+	for ok: bool in sim.supply.linked_to_rear(side, sim.rear_cells(side), held):
+		if ok:
+			n += 1
+	return float(n) / held.size()
+
+
+## The fuzzy control level for control part `part`, coming from `prev`
+## (both −3..3 from the player's side; BattleRules.CONTROL_LEVEL_FROM).
+## Rising or swinging across shows at once; dropping back toward level
+## takes CONTROL_LEVEL_SLACK more.
+static func next_control_level(part: float, prev: int) -> int:
+	var raw: int = _raw_level(part)
+	if absi(raw) < absi(prev) and (raw == 0 or signi(raw) == signi(prev)):
+		return _raw_level(part + signf(prev) * BattleRules.CONTROL_LEVEL_SLACK)
+	return raw
+
+
+static func _raw_level(part: float) -> int:
+	var level: int = 0
+	for i: int in BattleRules.CONTROL_LEVEL_FROM.size():
+		if absf(part) >= BattleRules.CONTROL_LEVEL_FROM[i]:
+			level = i + 1
+	return level if part >= 0.0 else -level
+
+
+static func _level_side(level: int) -> int:
+	if level > 0:
+		return GameMap.Side.PLAYER
+	if level < 0:
+		return GameMap.Side.ENEMY
+	return BattleIndex.NO_SIDE
+
+
 func hash_parts() -> Array:
-	return [index.hash_parts(), approached_tick, site_holder, trucks_lost, won, _gone_value]
+	return [index.hash_parts(), approached_tick, site_holder, trucks_lost, won, _gone_value, control_level]
 
 
 func _update_sites(sim: Simulation, tick: int) -> void:
@@ -202,12 +270,8 @@ func _lost_total(sim: Simulation, side: int) -> float:
 	var v: float = _gone_value[side]
 	for u: SimUnit in sim.units:
 		if u.side == side and u.is_alive() and not u.type.structure:
-			v += unit_value(u) * _damage_share(u)
+			v += soldier_value(u) * soldiers_lost(u)
 	return v
-
-
-static func _damage_share(u: SimUnit) -> float:
-	return clampf(1.0 - u.hp / u.type.max_hp, 0.0, 1.0)
 
 
 ## Some fighting unit of one side within HQ_APPROACH_M of the other's HQ.

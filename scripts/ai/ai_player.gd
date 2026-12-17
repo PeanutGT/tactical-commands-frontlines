@@ -37,6 +37,10 @@ const TRENCH_AHEAD: float = 2.5
 ## Attack arrows: at least this many idle units, within this of each other.
 const ARROW_MIN: int = 3
 const ARROW_SPREAD_CELLS: float = 12.0
+## While its side trails on the battle index, key sites (bridges, high
+## ground; Battle.sites) count as this share of their distance when idle
+## units pick where to go, to win the objective part back.
+const KEY_SITE_PULL: float = 0.5
 ## Longest barrage line the AI draws, cells (Support caps it too).
 const BARRAGE_SPAN_CELLS: float = 8.0
 
@@ -420,7 +424,7 @@ func _advance(busy: Dictionary[int, bool]) -> void:
 		var best: Vector2i = targets[0]
 		var best_d: float = INF
 		for t: Vector2i in targets:
-			var d: float = _cells(u).distance_to(Vector2(t)) + CROWD_CELLS * assigned.get(t, 0)
+			var d: float = target_distance(_cells(u), t) + CROWD_CELLS * assigned.get(t, 0)
 			if d < best_d:
 				best_d = d
 				best = t
@@ -502,13 +506,42 @@ func _garrisons(u: SimUnit) -> bool:
 
 ## Points the side does not hold, as cells; the enemy HQ when it holds all.
 func _targets_or_hq() -> Array[Vector2i]:
+	var out: Array[Vector2i] = targets()
+	if out.is_empty():
+		out.append(_enemy_hq_cell())
+	return out
+
+
+## Where idle units head (docs/core_redesign.md sections 3 and 8): points
+## the side does not hold, then bridges whose ground it does not control
+## (its own control zone is its own to know).
+func targets() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for i: int in sim.map.pois.size():
 		if sim.poi_owner[i] != side:
 			out.append(Vector2i(sim.map.pois[i].center.floor()))
-	if out.is_empty():
-		out.append(_enemy_hq_cell())
+	for k: int in sim.battle.sites.size():
+		var s: Battle.KeySite = sim.battle.sites[k]
+		if s.kind == Battle.SiteKind.BRIDGE and sim.battle.site_holder[k] != side:
+			out.append(Vector2i(s.center.floor()))
 	return out
+
+
+## Distance from `from` to target `t` for picking one: halved
+## (KEY_SITE_PULL) for a key site while the side trails on the index.
+func target_distance(from: Vector2, t: Vector2i) -> float:
+	var d: float = from.distance_to(Vector2(t))
+	var own: float = sim.battle.index.total * (1.0 if side == GameMap.Side.PLAYER else -1.0)
+	if own < 0.0 and _is_key_site(t):
+		d *= KEY_SITE_PULL
+	return d
+
+
+func _is_key_site(t: Vector2i) -> bool:
+	for s: Battle.KeySite in sim.battle.sites:
+		if Vector2i(s.center.floor()) == t:
+			return true
+	return false
 
 
 func _order_move(u: SimUnit, cell: Vector2i) -> void:

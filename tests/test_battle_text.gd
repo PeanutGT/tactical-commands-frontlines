@@ -8,11 +8,24 @@ const NONE: int = BattleIndex.NO_SIDE
 
 
 func test_control_level_is_fuzzy() -> void:
-	check_eq(BattleText.control_level(0.0), "均勢", "level at 0")
-	check_eq(BattleText.control_level(4.9), "均勢", "small lead still level")
-	check_eq(BattleText.control_level(6.0), "我方略優", "slight edge")
-	check_eq(BattleText.control_level(-16.0), "敵方優勢", "enemy ahead")
-	check_eq(BattleText.control_level(30.0), "我方大優", "large lead")
+	check_eq(BattleText.control_level(0), "均勢", "level at 0")
+	check_eq(BattleText.control_level(1), "我方略優", "slight edge")
+	check_eq(BattleText.control_level(-2), "敵方優勢", "enemy ahead")
+	check_eq(BattleText.control_level(3), "我方大優", "large lead")
+
+
+func test_control_level_events_name_the_level_only() -> void:
+	var up: BattleEvent = BattleEvent.make(0, BattleEvent.Kind.CONTROL_LEVEL, P)
+	up.level = 2
+	check_eq(BattleText.event_text(up, PackedStringArray()), "控制區域：我方優勢", "no number, no place")
+	var even: BattleEvent = BattleEvent.make(0, BattleEvent.Kind.CONTROL_LEVEL)
+	check_eq(BattleText.event_text(even, PackedStringArray()), "控制區域：均勢", "back to level")
+
+
+func test_result_line_lists_the_four_parts() -> void:
+	var idx: BattleIndex = BattleIndex.new()
+	idx.evaluate(PackedFloat32Array([0.5, -0.2, 0.25, 1.0]))
+	check_eq(BattleText.result_parts(idx), "控制+18　戰果−5　補給+5　目標+20", "each part, rounded")
 
 
 func test_trend_arrow_compares_with_a_while_ago() -> void:

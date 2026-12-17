@@ -826,6 +826,18 @@ func supply_sources() -> Array[SupplySource]:
 	return out
 
 
+## `side`'s rear: one cell per coarse cell of its spawn zone and HQ (where
+## its supply starts; Battle reads whether held points link back to it).
+func rear_cells(side: int) -> Array[Vector2i]:
+	if _home_sources.is_empty():
+		_home_sources = _gather_home_sources()
+	var out: Array[Vector2i] = []
+	for s: SupplySource in _home_sources:
+		if s.side == side:
+			out.append(s.cell)
+	return out
+
+
 ## Each side's spawn zone and HQ, one source per coarse cell (they never
 ## move, so this is built once).
 func _gather_home_sources() -> Array[SupplySource]:
