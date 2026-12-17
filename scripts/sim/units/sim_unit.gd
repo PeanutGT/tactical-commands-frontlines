@@ -1,5 +1,5 @@
 class_name SimUnit
-extends RefCounted
+extends GroupUnit
 ## One unit's simulation state. Positions are integer sub-cells
 ## (Simulation.SUBCELL per cell) so the state stays deterministic.
 
@@ -15,9 +15,6 @@ enum Stance { FREE, RETURN, HOLD_FIRE }
 const NOT_CONVOY: int = -2
 const GOAL_HQ: int = -1
 
-var id: int = 0
-var type: UnitType
-var side: int = GameMap.Side.PLAYER
 var pos: Vector2i = Vector2i.ZERO
 ## Position at the start of the last tick; rendering interpolates from it.
 var prev_pos: Vector2i = Vector2i.ZERO
@@ -103,8 +100,6 @@ var arrow_group: int = 0
 var speed_cap_mps: float = 0.0
 ## Last tick the unit moved on its own after being shot at.
 var react_tick: int = -100000
-## Bonuses from its general and group (Army.refresh); none while idle.
-var mods: UnitMods = UnitMods.new()
 
 
 func cell() -> Vector2i:
@@ -153,6 +148,11 @@ func can_move() -> bool:
 
 func is_convoy() -> bool:
 	return convoy_goal != NOT_CONVOY
+
+
+## Buildings and supply trucks on their run stay out of groups.
+func can_join_group() -> bool:
+	return is_alive() and not type.structure and not is_convoy()
 
 
 ## Below half organization: fires and moves slower.

@@ -6,7 +6,10 @@ extends SceneTree
 ## entities, lined up between its spawn and the middle of the map, then
 ## ordered across so the two sides meet and fight. Prints the step time
 ## (average, 99th percentile, worst), the share spent on path searches, the
-## memory the world added and how the battle went.
+## memory the world added and how the battle went. A fourth argument
+## `groups` also gives both sides five generals and spreads every squad and
+## vehicle over their groups (the map's weight cap raised to fit them all),
+## so the group bonus refresh is measured too.
 
 
 func _initialize() -> void:
@@ -18,6 +21,8 @@ func _initialize() -> void:
 	var mem0: float = Performance.get_monitor(Performance.MEMORY_STATIC)
 	var t_setup: int = Time.get_ticks_usec()
 	var w: SoldierWorld = SoldierBattle.make(map, per_side, 7)
+	if args.size() > 3 and args[3] == "groups":
+		_make_groups(w)
 	var setup_ms: float = (Time.get_ticks_usec() - t_setup) / 1000.0
 	var mem1: float = Performance.get_monitor(Performance.MEMORY_STATIC)
 	w.profile = true
@@ -74,3 +79,22 @@ func _initialize() -> void:
 	print("shots %d, hits %d; player %s; enemy %s" % [w.shots_fired, w.hits, counts[0], counts[1]])
 	w.dispose()
 	quit()
+
+
+## Five default generals per side; squads and vehicles dealt round-robin
+## over the groups, with caps big enough to take them all.
+func _make_groups(w: SoldierWorld) -> void:
+	var catalog: GeneralCatalog = GeneralCatalog.shared()
+	var lineup: Array[StringName] = Army.default_lineup(catalog)
+	var heaviest: int = maxi(w.field_weight(GameMap.Side.PLAYER), w.field_weight(GameMap.Side.ENEMY))
+	# Room for every member plus each general's extra weight per member.
+	var cap: int = heaviest * 2
+	w.map.config.weight_cap = cap * lineup.size()
+	for side: int in [GameMap.Side.PLAYER, GameMap.Side.ENEMY]:
+		w.setup_army(side, lineup, Army.even_caps(w.map.config.weight_cap, lineup.size()), catalog)
+		var g: int = 0
+		for e: GroupUnit in w.group_units():
+			if e.side == side:
+				w.assign(side, e.id, g % lineup.size())
+				g += 1
+	print("groups: %d members in groups" % (w.armies[0].group_of.size() + w.armies[1].group_of.size()))

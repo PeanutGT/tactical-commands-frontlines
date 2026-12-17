@@ -1,0 +1,28 @@
+class_name GroupUnit
+extends RefCounted
+## Something a general's group holds (docs/core_redesign.md sections 6 and
+## 10): a squad of soldiers or one vehicle in the soldier world (Squad,
+## CombatVehicle), or a card unit of the older unit simulation (SimUnit).
+## Army only needs these fields; `type` is the card it came from, which sets
+## its role for formation bonuses and its weight.
+
+var id: int = 0
+var side: int = GameMap.Side.PLAYER
+var type: UnitType
+## Bonuses from its general and group (Army.refresh); none while idle.
+var mods: UnitMods = UnitMods.new()
+
+
+func is_alive() -> bool:
+	return true
+
+
+## Whether it may be put in a group at all (alive, and not a building or a
+## supply truck on its run).
+func can_join_group() -> bool:
+	return is_alive()
+
+
+## Weight against the caps before the general's additions.
+func base_weight() -> int:
+	return type.weight

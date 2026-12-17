@@ -107,7 +107,7 @@ static func _fall_back(sim: Simulation, army: Army, u: SimUnit) -> bool:
 ## or retreating.
 static func _controlled(sim: Simulation, army: Army, g: int) -> Array[SimUnit]:
 	var out: Array[SimUnit] = []
-	for u: SimUnit in army.members(g, sim.units):
+	for u: SimUnit in sim.group_members(army.side, g):
 		if army.under_general(u.id) and u.on_map() and not u.routing and not u.retreating:
 			out.append(u)
 	return out
@@ -268,7 +268,7 @@ static func nearest_supply(sim: Simulation, u: SimUnit) -> Vector2i:
 ## over or not.
 static func _report(sim: Simulation, army: Army, g: int) -> void:
 	var members: Array[SimUnit] = []
-	for u: SimUnit in army.members(g, sim.units):
+	for u: SimUnit in sim.group_members(army.side, g):
 		if u.on_map():
 			members.append(u)
 	var held: Array[bool] = [false, false, false]

@@ -288,7 +288,7 @@ func setup_army(side: int, general_ids: Array[StringName], caps: PackedInt32Arra
 	var err: Army.Setup = Army.check(general_ids, caps, map.config.weight_cap, catalog)
 	if err == Army.Setup.OK:
 		armies[side] = Army.create(side, general_ids, caps, map.config.weight_cap, catalog)
-		armies[side].refresh(units, tick)
+		armies[side].refresh(group_units(), tick)
 	return err
 
 
@@ -376,9 +376,31 @@ func step() -> void:
 
 ## Group bonuses for this tick (who is in which group, who has settled).
 func _update_armies() -> void:
+	if armies[0] == null and armies[1] == null:
+		return
+	var list: Array[GroupUnit] = group_units()
 	for a: Army in armies:
 		if a != null:
-			a.refresh(units, tick)
+			a.refresh(list, tick)
+
+
+## Every unit as something a group can hold (Army works on GroupUnits).
+func group_units() -> Array[GroupUnit]:
+	var out: Array[GroupUnit] = []
+	out.assign(units)
+	return out
+
+
+## Live units of `side` in group `g` (Army.IDLE for the idle slot).
+func group_members(side: int, g: int) -> Array[SimUnit]:
+	var out: Array[SimUnit] = []
+	var a: Army = armies[side]
+	if a == null:
+		return out
+	for u: SimUnit in units:
+		if a.eligible(u) and a.group(u.id) == g:
+			out.append(u)
+	return out
 
 
 ## Once a second each general leads its group and writes its reports.
@@ -1110,7 +1132,7 @@ func _run_army(cmd: SimCommand) -> void:
 		return
 	match cmd.kind:
 		SimCommand.Kind.SET_CAP:
-			a.set_cap(cmd.group, cmd.cap, units)
+			a.set_cap(cmd.group, cmd.cap, group_units())
 		SimCommand.Kind.SET_PLAN:
 			a.set_plan(cmd.group, cmd.plan, tick)
 		SimCommand.Kind.GROUP_ORDER:
@@ -1120,8 +1142,9 @@ func _run_army(cmd: SimCommand) -> void:
 			for id: int in cmd.unit_ids:
 				a.release(id)
 		SimCommand.Kind.ASSIGN:
+			var list: Array[GroupUnit] = group_units()
 			for id: int in cmd.unit_ids:
-				a.assign(unit(id), cmd.group, tick, units)
+				a.assign(unit(id), cmd.group, tick, list)
 
 
 # --- Generals' orders (GroupLeader drives units through these) --------------

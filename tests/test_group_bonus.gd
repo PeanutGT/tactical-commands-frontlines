@@ -101,12 +101,12 @@ func test_formation_bonus_waits_5_seconds_after_joining() -> void:
 	var t2: SimUnit = _unit(&"light_tank", Vector2i(6, 3))
 	var inf: SimUnit = _unit(&"infantry", Vector2i(8, 3))
 	_join([t1, t2, inf], QI)
-	check_eq(army.formations(QI, sim.units, sim.tick), [] as Array[FormationBonus.Kind], "just joined: no 突擊 yet")
+	check_eq(army.formations(QI, sim.group_units(), sim.tick), [] as Array[FormationBonus.Kind], "just joined: no 突擊 yet")
 	check(is_equal_approx(t1.mods.mult(UnitMods.Stat.SPEED), 1.0), "no speed bonus yet")
 	_run(5 * SEC - 1)
 	check(is_equal_approx(t1.mods.mult(UnitMods.Stat.SPEED), 1.0), "a tick short of 5 s: still none")
 	_run(1)
-	check_eq(army.formations(QI, sim.units, sim.tick), [FormationBonus.Kind.ASSAULT] as Array[FormationBonus.Kind], "5 s: 突擊")
+	check_eq(army.formations(QI, sim.group_units(), sim.tick), [FormationBonus.Kind.ASSAULT] as Array[FormationBonus.Kind], "5 s: 突擊")
 	check(is_equal_approx(t1.mods.mult(UnitMods.Stat.SPEED), 1.10), "+10% speed")
 	check(is_equal_approx(inf.mods.mult(UnitMods.Stat.SPEED), 1.10), "for the infantry too")
 
@@ -119,12 +119,12 @@ func test_a_newcomer_neither_gets_nor_makes_the_bonus_for_5_seconds() -> void:
 	_run(5 * SEC)
 	var t2: SimUnit = _unit(&"light_tank", Vector2i(6, 3))
 	_join([t2], QI)
-	check_eq(army.formations(QI, sim.units, sim.tick), [] as Array[FormationBonus.Kind], "the second tank does not count yet")
+	check_eq(army.formations(QI, sim.group_units(), sim.tick), [] as Array[FormationBonus.Kind], "the second tank does not count yet")
 	_run(5 * SEC)
-	check_eq(army.formations(QI, sim.units, sim.tick), [FormationBonus.Kind.ASSAULT] as Array[FormationBonus.Kind], "it does once settled")
+	check_eq(army.formations(QI, sim.group_units(), sim.tick), [FormationBonus.Kind.ASSAULT] as Array[FormationBonus.Kind], "it does once settled")
 	_join([t2], HELAN)
 	_join([t2], QI)
-	check_eq(army.formations(QI, sim.units, sim.tick), [] as Array[FormationBonus.Kind], "out and back in starts the wait again")
+	check_eq(army.formations(QI, sim.group_units(), sim.tick), [] as Array[FormationBonus.Kind], "out and back in starts the wait again")
 
 
 func test_passive_and_traits_apply_at_once() -> void:

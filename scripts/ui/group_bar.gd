@@ -81,13 +81,13 @@ func setup(sim: Simulation) -> void:
 static func row_text(sim: Simulation, army: Army, g: int) -> String:
 	var gen: General = army.generals[g]
 	var manual: int = 0
-	for u: SimUnit in army.members(g, sim.units):
+	for u: SimUnit in sim.group_members(army.side, g):
 		if army.is_manual(u.id):
 			manual += 1
 	var line2: String = "%s　%s" % [GroupOrder.NAMES[army.orders[g].kind], GroupText.plan_text(army, g, sim.tick)]
 	if manual > 0:
 		line2 += "　手動 %d" % manual
-	return "%d %s・%s　%d/%d\n%s" % [g + 1, gen.display_name, gen.specialty_name, army.group_weight(g, sim.units), army.caps[g], line2]
+	return "%d %s・%s　%d/%d\n%s" % [g + 1, gen.display_name, gen.specialty_name, army.group_weight(g, sim.group_units()), army.caps[g], line2]
 
 
 func _process(_delta: float) -> void:

@@ -1,5 +1,24 @@
 # Progress
 
+## 重設計任務4：將領資料與編組（2026-12-18，分支`feat/r4-generals-groups`，從`main`開出）
+- 照`docs/core_redesign.md` v1.1第5、6節，改寫階段3（PR #18）已合併的將領與編組，不另開一套；沒做編成畫面
+- 將領資料：`data/generals.json`的12位將領在階段3已照`docs/generals_roster.md`寫好（專長、被動、指揮技、2個固定特質），這次對過名單沒有要改的；特質只在詳細資料顯示，不放在名字
+- 編組改成以班為單位：新的共用底類`GroupUnit`（id、陣營、兵種、加成），舊的`SimUnit`、個體士兵的班（`Squad`）、單台載具（`CombatVehicle`）都繼承它；`Army`只認`GroupUnit`，所以舊對局與士兵模擬用同一套編組規則
+  - 每位將領一個編組，玩家設各組權重上限（總和不超過地圖上限）；不在任何編組的放閒置欄位；班可免費調配，調入後5秒內不算進編制加成（`GeneralRules.SETTLE_TICKS`）
+  - 班的權重＝它的卡牌權重；單台載具的權重＝卡牌權重÷台數，至少1（例如戰車8÷4＝2）
+  - 規則檢查：5位將領、上限總和不超過地圖上限、至少一位帶工兵（`Army.check`的`NO_ENGINEERS`）
+- 士兵模擬接上編組：`SoldierWorld.setup_army`、`assign`、`set_cap`、`field_weight`；每5 tick重算一次加成（`SoldierRules.GROUP_REFRESH_TICKS`，調配時立刻重算）；編組進`state_hash`
+  - 套用的加成：速度（班的移動、士兵、載具）、射程（找目標與開火距離）、命中、火力（傷害與壓制）、對步兵傷害、受到的傷害、空曠處受傷
+  - 編制加成（突擊、守備、砲兵）、將領被動與特質照原本的`UnitMods`疊加：同一項百分比相加，倍率最低0.1
+  - `SoldierCombat.shot_damage`把傷害公式抽出來，方便測試
+- `Army.refresh`改成同一組、同一類（裝甲／非裝甲、已安頓／未安頓）的成員共用一份加成，閒置的共用一份空加成，不再每個成員各算一次
+- 量測（雲端機，Godot 4.7.2，`tools/measure_soldiers.gd`，每方400、180秒；第4個參數`groups`會照預設陣容把成員輪流分進各組）：
+  - 河谷：沒編組平均6.06 ms、最差9.5 ms；有編組平均6.12 ms、p99 7.7 ms、最差17.5 ms（找路那一刻）
+  - 河城：沒編組平均5.90 ms、最差11.6 ms；有編組平均6.11 ms、最差16.1 ms
+  - 第一版每tick重算全部成員的加成，平均多2.2 ms；改成共用加成、每5 tick重算後多約0.1～0.2 ms
+  - 舊單位＋AI（`tools/measure_battle.gd`，河谷5分鐘、種子7）：main平均3.05 ms、最差218 ms；這個分支平均2.97 ms、最差212 ms，結果一樣
+- 測試：新增`test_squad_groups.gd` 10項（班與載具的權重、各組與地圖上限、免費調配與5秒安頓、突擊算單台載具與加成疊加、加成讓班走更遠、工兵檢查、編組進雜湊、陣亡離組、射程與命中、傷害加成）；`test_groups`、`test_group_bonus`改用`group_units()`；539/539
+
 ## 重設計任務9：河谷改造（2026-12-17，分支`feat/r9-hegu-rework`，從`main`開出）
 - 直接把原本的`maps/hegu`改成v3（不是改示範地圖）；`maps/hegu_v3_demo`留著當任務1的示範；用`tools/make_hegu_rework.py`產生（借用`tools/make_wide.py`的畫圖工具）
 - 照`docs/hegu_rework.md`：
