@@ -36,6 +36,8 @@ static func load_map(dir: String) -> GameMap:
 	var map: GameMap = GameMap.build(config, terrain_img.get_data(), terrain_img.get_width(), terrain_img.get_height(), height_data, works_data)
 	if map == null:
 		return null
+	if map.unmatched_point_specs > 0:
+		push_warning("%s: %d map.json point entries lie near no point" % [json_path, map.unmatched_point_specs])
 	# Version 3: the playable-area mask and the cover objects are optional.
 	var mask_path: String = dir.path_join(config.mask_file)
 	if config.mask_file != "" and ResourceLoader.exists(mask_path):

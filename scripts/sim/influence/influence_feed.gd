@@ -10,7 +10,9 @@ var _works_cells: PackedInt32Array = PackedInt32Array()
 var _works_revision: int = -1
 
 
-## Location value of every cell (row-major).
+## Location value of every cell (row-major): base and height, bridges, and
+## each point's value (map.json, else VALUE_POINT) on its cells and within
+## pointValueRadiusM of its centre.
 static func cell_values(map: GameMap) -> PackedFloat32Array:
 	var v: PackedFloat32Array = PackedFloat32Array()
 	v.resize(map.width * map.height)
@@ -19,9 +21,19 @@ static func cell_values(map: GameMap) -> PackedFloat32Array:
 	for g: CellGroup in map.bridges:
 		for c: Vector2i in g.cells:
 			v[map.index_of(c)] = maxf(v[map.index_of(c)], InfluenceRules.VALUE_BRIDGE)
-	for g: CellGroup in map.pois:
+	var r: float = map.config.point_value_radius_m / map.config.meters_per_cell
+	for k: int in map.pois.size():
+		var g: CellGroup = map.pois[k]
+		var pv: float = map.poi_value[k] if k < map.poi_value.size() and map.poi_value[k] > 0.0 else InfluenceRules.VALUE_POINT
 		for c: Vector2i in g.cells:
-			v[map.index_of(c)] = maxf(v[map.index_of(c)], InfluenceRules.VALUE_POINT)
+			v[map.index_of(c)] = maxf(v[map.index_of(c)], pv)
+		if r <= 0.0:
+			continue
+		# Map value spread round the point (map.json pointValueRadiusM).
+		for y: int in range(maxi(0, floori(g.center.y - r)), mini(map.height, ceili(g.center.y + r) + 1)):
+			for x: int in range(maxi(0, floori(g.center.x - r)), mini(map.width, ceili(g.center.x + r) + 1)):
+				if Vector2(x + 0.5, y + 0.5).distance_to(g.center) <= r:
+					v[y * map.width + x] = maxf(v[y * map.width + x], pv)
 	return v
 
 
