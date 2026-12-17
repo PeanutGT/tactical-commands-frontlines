@@ -1,0 +1,103 @@
+class_name Squad
+extends RefCounted
+## A squad: its soldiers, formation and shared order. The leader position
+## (anchor) walks the squad's path; each soldier follows its own formation
+## slot around it (squad-level pathfinding, soldiers_supply.md).
+
+enum Shape { LINE, WEDGE, COLUMN }
+## Stance order: AUTO lets soldiers choose (stand, crouch in contact).
+enum Posture { AUTO, STAND, CROUCH, PRONE }
+
+var id: int = 0
+var side: int = GameMap.Side.PLAYER
+var soldiers: Array[Soldier] = []
+var formation: Shape = Shape.WEDGE
+var posture: Posture = Posture.AUTO
+## Formation offsets per slot, in the squad's frame (x right, y back).
+var offsets: PackedVector2Array = PackedVector2Array()
+
+## Leader position and heading (unit vector), metres.
+var anchor: Vector2 = Vector2.ZERO
+var facing: Vector2 = Vector2.RIGHT
+## Waypoints in metres; path[path_index] is the next one.
+var path: PackedVector2Array = PackedVector2Array()
+var path_index: int = 0
+var target: Vector2 = Vector2.ZERO
+var moving: bool = false
+## Ordered somewhere but the path is still queued.
+var needs_path: bool = false
+
+## Contact (refreshed every THINK_SEC): enemy squads and vehicles in range
+## and sight.
+var in_contact: bool = false
+var near_enemy: bool = false
+var contact_squads: Array[Squad] = []
+var contact_vehicles: Array[CombatVehicle] = []
+## Serial of the last think, so soldiers redo their cover search after it.
+var think_serial: int = 0
+## Average position of its soldiers on the ground (updated each tick).
+var center: Vector2 = Vector2.ZERO
+
+## Vehicle it rides in, or is walking to board.
+var riding: CombatVehicle
+var board_target: CombatVehicle
+
+
+## Slot offsets for `count` soldiers: slot 0 is the leader at the anchor.
+## LINE spreads left and right, COLUMN files behind, WEDGE steps back to
+## both sides.
+static func formation_offsets(f: Shape, count: int) -> PackedVector2Array:
+	var s: float = SoldierRules.SPACING_M
+	var out: PackedVector2Array = PackedVector2Array()
+	for i: int in count:
+		if i == 0:
+			out.append(Vector2.ZERO)
+			continue
+		var rank: int = (i + 1) / 2
+		var dir: float = -1.0 if i % 2 == 1 else 1.0
+		match f:
+			Shape.LINE:
+				out.append(Vector2(dir * rank * s, 0.0))
+			Shape.COLUMN:
+				out.append(Vector2(0.0, i * s))
+			_:
+				out.append(Vector2(dir * rank * s, rank * s))
+	return out
+
+
+func set_formation(f: Shape) -> void:
+	formation = f
+	offsets = formation_offsets(f, soldiers.size())
+
+
+## Where slot `i` stands right now, metres.
+func slot_world(i: int) -> Vector2:
+	var right: Vector2 = Vector2(-facing.y, facing.x)
+	var o: Vector2 = offsets[i]
+	return anchor + right * o.x - facing * o.y
+
+
+func alive_count() -> int:
+	var n: int = 0
+	for s: Soldier in soldiers:
+		if s.state != Soldier.State.DEAD:
+			n += 1
+	return n
+
+
+## Share of soldiers still fit to fight.
+func strength() -> float:
+	if soldiers.is_empty():
+		return 0.0
+	var n: int = 0
+	for s: Soldier in soldiers:
+		if s.is_ok():
+			n += 1
+	return float(n) / soldiers.size()
+
+
+func is_wiped_out() -> bool:
+	for s: Soldier in soldiers:
+		if s.is_ok():
+			return false
+	return true

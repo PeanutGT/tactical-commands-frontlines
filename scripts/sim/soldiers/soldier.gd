@@ -1,0 +1,49 @@
+class_name Soldier
+extends RefCounted
+## One soldier (docs/soldiers_supply.md). Position in world metres:
+## x east, y south (map rows), z height. Pure state; SoldierWorld moves it.
+
+enum Role { RIFLE, MG, MEDIC }
+enum Stance { STAND, CROUCH, PRONE }
+enum State { OK, WOUNDED, DEAD }
+
+var id: int = 0
+var side: int = GameMap.Side.PLAYER
+var squad: Squad
+var role: Role = Role.RIFLE
+var weapon: SoldierWeapon
+## Place in the squad's formation (Squad.formation_offsets index).
+var slot: int = 0
+var pos: Vector3 = Vector3.ZERO
+var hp: float = SoldierRules.SOLDIER_HP
+var morale: float = SoldierRules.MORALE_START
+var stance: Stance = Stance.STAND
+var state: State = State.OK
+## 0..SUPPRESS_MAX; high values make the soldier go prone, then freeze.
+var suppression: float = 0.0
+## Cover of the ground it stands on, 0..1.
+var cover: float = 0.0
+## Seconds until it can fire again.
+var cooldown: float = 0.0
+## Seconds spent wounded (dies at BLEED_OUT_SEC).
+var bleed: float = 0.0
+## Medic: seconds spent treating the current patient.
+var treating: float = 0.0
+## Riding in a vehicle: off the ground, cannot fire or be hit.
+var mounted: bool = false
+## Moved during its last update (harder to hit).
+var moving: bool = false
+## Distance from where it should be, metres (the squad waits for laggards).
+var lag: float = 0.0
+## Where it heads when its squad is halted under fire (best cover near its
+## slot), and the squad think it was worked out on.
+var cover_goal: Vector2 = Vector2.ZERO
+var cover_think: int = -1
+
+
+func is_ok() -> bool:
+	return state == State.OK
+
+
+func ground_pos() -> Vector2:
+	return Vector2(pos.x, pos.y)
