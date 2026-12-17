@@ -127,7 +127,8 @@ func test_engineers_dig_in_at_the_front_point() -> void:
 
 
 func test_cut_off_units_fall_back_into_supply() -> void:
-	var sim: Simulation = _sim()
+	# Widened so the enemy's home supply (900 m) does not reach x 20.
+	var sim: Simulation = _sim(2, widen_rows(ROWS, 20, 50))
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
 	var u: SimUnit = sim.spawn(UnitType.tank(), E, Vector2i(20, 5))
 	for i: int in 3 * Simulation.TICK_RATE:

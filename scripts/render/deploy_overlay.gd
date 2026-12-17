@@ -1,7 +1,7 @@
 class_name DeployOverlay
 extends Node2D
 ## While a card is dragged: for a unit card, lights up where it may be played
-## (own spawn zone, around held points); for a support card, shows its reach
+## (own spawn zone and control zone); for a support card, shows its reach
 ## around the cursor. The cell under the cursor is marked green or red. While
 ## a 運補車隊 waits for its destination, rings the places it may drive to.
 
@@ -81,12 +81,21 @@ func _draw() -> void:
 		return
 	for c: Vector2i in _spawn_cells:
 		draw_rect(Rect2(Vector2(c) * s, Vector2(s, s)), ZONE)
-	for i: int in _sim.map.pois.size():
-		if _sim.poi_owner[i] == side and not _sim.points.under_attack(i, side):
-			draw_circle(_sim.map.pois[i].center * s, _sim.std_cells(Simulation.DEPLOY_NEAR_POINT_CELLS) * s, ZONE)
+	_draw_own_zone(s)
 	if _sim.map.in_bounds(_cursor):
 		var ok: bool = _sim.deploy_cell_ok(side, _cursor, UnitType.of(card).vehicle)
 		draw_rect(Rect2(Vector2(_cursor) * s, Vector2(s, s)), OK if ok else BAD, false, 2.0)
+
+
+## The side's control zone, one square per coarse cell it controls.
+func _draw_own_zone(s: float) -> void:
+	var inf: InfluenceMap = _sim.influence
+	var block: Vector2 = Vector2(inf.step, inf.step) * s
+	for r: int in inf.rows:
+		for c: int in inf.cols:
+			var at: Vector2i = Vector2i(c * inf.step, r * inf.step)
+			if _sim.in_own_zone(side, at):
+				draw_rect(Rect2(Vector2(at) * s, block), ZONE)
 
 
 func _draw_support(s: float) -> void:

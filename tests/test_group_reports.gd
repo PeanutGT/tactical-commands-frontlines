@@ -74,7 +74,7 @@ func test_half_the_group_shaken_reports_pinned() -> void:
 
 func test_out_of_supply_reports_supply_cut() -> void:
 	var sim: Simulation = Orders.make_sim(true)
-	Orders.grouped(sim, [UnitType.infantry()], 2, Vector2i(30, 10))
+	Orders.grouped(sim, [UnitType.infantry()], 2, Vector2i(60, 5))
 	Orders.run(sim, 1.5)
 	check_eq(_kinds(sim), [GroupReport.Kind.SUPPLY_CUT], "far from any point")
 	check_eq(sim.armies[P].reports[0].group, 2, "by the group's general")

@@ -1,8 +1,9 @@
 class_name SupplyLayer
 extends Sprite2D
-## The supply range in the 2D view (the L key, like the 3D ground tint):
-## blue over ground in supply, red over ground cut off, a brighter line on
-## the edge. One texel per cell, filtered so the edge is soft.
+## The player's own supply range in the 2D view (the L key, like the 3D
+## ground tint): blue over ground in supply, red over ground cut off, a
+## brighter line on the edge. One texel per cell (SupplyNet.image), filtered
+## so the edge is soft.
 
 const SHADER_CODE: String = """
 shader_type canvas_item;
@@ -40,7 +41,7 @@ func _process(_delta: float) -> void:
 	if sim == null or not is_visible_in_tree() or sim.supply.revision == _revision:
 		return
 	_revision = sim.supply.revision
-	var img: Image = Image.create_from_data(sim.map.width, sim.map.height, false, Image.FORMAT_L8, sim.supply.supplied[side])
+	var img: Image = sim.supply.image(side)
 	if _tex == null or _tex.get_size() != Vector2(img.get_size()):
 		_tex = ImageTexture.create_from_image(img)
 		texture = _tex

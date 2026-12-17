@@ -8,8 +8,11 @@ const STEP: int = 2
 ## Every sample is refreshed once per UPDATE_TICKS ticks; the rows are split
 ## into that many bands and one band is refreshed each tick.
 const UPDATE_TICKS: int = 10
-## A side must lead a cell by at least this much to be ahead there.
+## A side must lead a cell by at least this much to take the lead there,
+## and keeps the lead while it stays ahead by HOLD_ADVANTAGE (hysteresis:
+## harder to take than to keep, so a front does not flicker).
 const MIN_ADVANTAGE: float = 1.0
+const HOLD_ADVANTAGE: float = 0.4
 ## A lead kept this long turns a cell from contested into controlled.
 const CONTROL_SEC: float = 20.0
 const CONTROL_TICKS: int = int(CONTROL_SEC * Simulation.TICK_RATE)

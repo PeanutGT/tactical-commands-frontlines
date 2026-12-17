@@ -159,7 +159,8 @@ func test_a_friendly_kill_is_an_own_loss() -> void:
 
 
 func test_supply_part_reads_supply_range_and_trucks() -> void:
-	var sim: Simulation = _sim()
+	# Widened so the enemy's home supply (900 m) does not reach x 20.
+	var sim: Simulation = _sim(widen_rows(ROWS, 20, 50))
 	sim.battle.deploy_ticks = SEC
 	sim.poi_owner[0] = P
 	# In the player's supply (next to its point); the enemy's unit far from

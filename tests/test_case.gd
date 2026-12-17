@@ -51,6 +51,15 @@ static func map_from_rows(terrain_rows: Array[String], height_rows: Array[String
 	return GameMap.build(config, rgba_from_rows(terrain_rows, keys), w, h, heights)
 
 
+## `rows` with `extra` cells of plain ground put in at column `at`: the
+## same layout, its two ends further apart (supply reaches 900 m from home).
+static func widen_rows(rows: Array[String], at: int, extra: int) -> Array[String]:
+	var out: Array[String] = []
+	for r: String in rows:
+		out.append(r.substr(0, at) + ".".repeat(extra) + r.substr(at))
+	return out
+
+
 ## Nearest cell to `cell` a unit of that movement class can stand on.
 static func passable_near(map: GameMap, cell: Vector2i, vehicle: bool) -> Vector2i:
 	for off: Vector2i in Simulation.slot_offsets(64):

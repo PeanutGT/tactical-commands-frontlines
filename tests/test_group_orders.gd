@@ -222,7 +222,8 @@ func test_a_shaken_unit_falls_back_and_rejoins_when_recovered() -> void:
 
 func test_on_standby_idle_units_out_of_supply_walk_back() -> void:
 	var sim: Simulation = make_sim(true)
-	var units: Array[SimUnit] = grouped(sim, _infantry(1), 0, Vector2i(30, 25))
+	# The spawn zone's supply is in range 900 m (45 cells) out on plain ground.
+	var units: Array[SimUnit] = grouped(sim, _infantry(1), 0, Vector2i(52, 25))
 	sim.step()
 	check(not sim.unit_supplied(units[0]), "starts out of supply")
 	run(sim, 90.0)
