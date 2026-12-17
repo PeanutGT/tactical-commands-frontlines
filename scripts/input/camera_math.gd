@@ -23,13 +23,19 @@ static func fit_zoom(view: Vector2, world: Vector2) -> float:
 ## Keeps the view inside the world; on an axis where the world is smaller
 ## than the view, centres the world instead.
 static func clamp_position(cam_pos: Vector2, view: Vector2, zoom: float, world: Vector2) -> Vector2:
+	return clamp_position_in(cam_pos, view, zoom, Rect2(Vector2.ZERO, world))
+
+
+## Keeps the view inside `rect` (world px, e.g. the playable area and its
+## edge); on an axis where the rect is smaller than the view, centres it.
+static func clamp_position_in(cam_pos: Vector2, view: Vector2, zoom: float, rect: Rect2) -> Vector2:
 	var half: Vector2 = view * 0.5 / zoom
 	var out: Vector2 = cam_pos
 	for axis: int in 2:
-		if world[axis] <= half[axis] * 2.0:
-			out[axis] = world[axis] * 0.5
+		if rect.size[axis] <= half[axis] * 2.0:
+			out[axis] = rect.position[axis] + rect.size[axis] * 0.5
 		else:
-			out[axis] = clampf(cam_pos[axis], half[axis], world[axis] - half[axis])
+			out[axis] = clampf(cam_pos[axis], rect.position[axis] + half[axis], rect.end[axis] - half[axis])
 	return out
 
 

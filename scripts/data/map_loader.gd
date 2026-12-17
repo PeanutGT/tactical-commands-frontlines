@@ -11,8 +11,9 @@ static func load_map(dir: String) -> GameMap:
 		push_error("%s: cannot read map.json" % json_path)
 		return null
 	var config: MapConfig = MapConfig.from_dict(parsed)
-	if config.version < 1 or config.version > MapConfig.LATEST_VERSION:
-		push_error("%s: map version %d is not supported (1..%d)" % [json_path, config.version, MapConfig.LATEST_VERSION])
+	var problems: PackedStringArray = config.errors()
+	if not problems.is_empty():
+		push_error("%s: %s" % [json_path, "; ".join(problems)])
 		return null
 
 	var terrain_img: Image = _read_rgba(dir.path_join(config.terrain_file))
@@ -32,7 +33,44 @@ static func load_map(dir: String) -> GameMap:
 		if works_img == null:
 			return null
 		works_data = works_img.get_data()
-	return GameMap.build(config, terrain_img.get_data(), terrain_img.get_width(), terrain_img.get_height(), height_data, works_data)
+	var map: GameMap = GameMap.build(config, terrain_img.get_data(), terrain_img.get_width(), terrain_img.get_height(), height_data, works_data)
+	if map == null:
+		return null
+	# Version 3: the playable-area mask and the cover objects are optional.
+	var mask_path: String = dir.path_join(config.mask_file)
+	if config.mask_file != "" and ResourceLoader.exists(mask_path):
+		var mask_img: Image = _read_rgba(mask_path)
+		if mask_img == null:
+			return null
+		var err: String = map.set_play_mask(mask_img.get_data(), mask_img.get_width(), mask_img.get_height())
+		if err != "":
+			push_error("%s: %s" % [mask_path, err])
+			return null
+		_warn_outside(map, dir)
+	var cover_path: String = dir.path_join(config.cover_file)
+	if config.cover_file != "" and FileAccess.file_exists(cover_path):
+		var errors: PackedStringArray = PackedStringArray()
+		map.cover_objects = CoverObject.parse_list(JSON.parse_string(FileAccess.get_file_as_string(cover_path)), errors)
+		if not errors.is_empty():
+			push_error("%s: %s" % [cover_path, "; ".join(errors)])
+			return null
+	return map
+
+
+## HQs, spawn zones and points of interest belong inside the playable area;
+## a map that puts one outside still loads, with a warning.
+static func _warn_outside(map: GameMap, dir: String) -> void:
+	var groups: Array[CellGroup] = []
+	groups.append_array(map.hqs)
+	groups.append_array(map.pois)
+	for g: CellGroup in [map.player_spawn, map.enemy_spawn]:
+		if g != null:
+			groups.append(g)
+	for g: CellGroup in groups:
+		for c: Vector2i in g.cells:
+			if not map.is_playable(c):
+				push_warning("%s: cell %s of a HQ, spawn zone or point is outside the playable area" % [dir, c])
+				break
 
 
 ## Map PNGs are imported as lossless Image resources (see their .import

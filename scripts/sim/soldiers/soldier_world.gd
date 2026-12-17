@@ -771,7 +771,7 @@ func _shoot_vehicle(w: SoldierWeapon, from: Vector2, shooter_suppression: float,
 func _place(s: Soldier, p: Vector2) -> void:
 	var c: Vector2i = map.cell_of_m(p)
 	s.pos = Vector3(p.x, p.y, _height(c))
-	s.cover = cover.values[map.index_of(c)] if map.in_bounds(c) else 0.0
+	s.cover = cover.cover_at(p) if map.in_bounds(c) else 0.0
 
 
 func _height(c: Vector2i) -> float:

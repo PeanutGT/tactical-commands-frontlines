@@ -1,0 +1,14 @@
+{
+  "version": 3,
+  "id": "v3_mask",
+  "name": "v3 test",
+  "tileM": 20,
+  "tacticalM": 5,
+  "coarseM": 40,
+  "files": {
+    "terrain": "terrain.png",
+    "mask": "mask.png",
+    "cover": "cover.json"
+  },
+  "startPoints": 0
+}

@@ -4,8 +4,19 @@ extends RefCounted
 ## Version 1 has no "version" key; version 2 adds an optional works.png
 ## (files.works, default "works.png"; a missing file means no works) and makes
 ## "size" optional: the terrain PNG decides the size.
+## Version 3 (docs/core_redesign.md section 13) names the tile size "tileM"
+## (metres per terrain-PNG pixel, was "metersPerCell"), adds the 5 m tactical
+## grid ("tacticalM") and the 20-40 m coarse grid ("coarseM"), a playable-area
+## mask PNG (files.mask, default "mask.png") and a cover-object layer
+## (files.cover, default "cover.json"); a missing mask means the whole map is
+## in play, a missing cover file means no cover objects.
 
-const LATEST_VERSION: int = 2
+const LATEST_VERSION: int = 3
+## Tactical grid used by maps that do not say (metres).
+const DEFAULT_TACTICAL_M: float = 5.0
+## Coarse grid limits (metres); the default is two tiles, kept in range.
+const COARSE_MIN_M: float = 20.0
+const COARSE_MAX_M: float = 40.0
 
 var version: int = 1
 var id: String = ""
@@ -18,6 +29,21 @@ var works_file: String = ""
 ## Size from map.json; ZERO when it does not say (the terrain PNG decides).
 var size: Vector2i = Vector2i.ZERO
 var meters_per_cell: float = 20.0
+## Metres per terrain-PNG pixel: the same number as meters_per_cell (the
+## name version 3 uses).
+var tile_m: float:
+	get:
+		return meters_per_cell
+	set(v):
+		meters_per_cell = v
+## Fine grid for cover objects and the playable mask (metres).
+var tactical_m: float = DEFAULT_TACTICAL_M
+## Grid supply, influence and control share (metres).
+var coarse_m: float = 40.0
+## Playable-area mask PNG (version 3); empty = the whole map is in play.
+var mask_file: String = ""
+## Cover objects JSON (version 3); empty = none.
+var cover_file: String = ""
 var weight_cap: int = 0
 var deck_size: int = 0
 var hand_size: int = 0
@@ -45,7 +71,12 @@ static func from_dict(d: Dictionary) -> MapConfig:
 	if c.version >= 2:
 		c.works_file = str(files.get("works", "works.png"))
 	c.size = Vector2i(int(sz.get("w", 0)), int(sz.get("h", 0)))
-	c.meters_per_cell = float(d.get("metersPerCell", 20.0))
+	c.meters_per_cell = float(d.get("tileM", d.get("metersPerCell", 20.0))) if c.version >= 3 else float(d.get("metersPerCell", 20.0))
+	c.tactical_m = float(d.get("tacticalM", DEFAULT_TACTICAL_M)) if c.version >= 3 else DEFAULT_TACTICAL_M
+	c.coarse_m = float(d.get("coarseM", default_coarse_m(c.meters_per_cell))) if c.version >= 3 else default_coarse_m(c.meters_per_cell)
+	if c.version >= 3:
+		c.mask_file = str(files.get("mask", "mask.png"))
+		c.cover_file = str(files.get("cover", "cover.json"))
 	c.weight_cap = int(d.get("weightCap", 0))
 	c.deck_size = int(d.get("deckSize", 0))
 	c.hand_size = int(d.get("handSize", 0))
@@ -55,3 +86,28 @@ static func from_dict(d: Dictionary) -> MapConfig:
 	c.start_points = int(d.get("startPoints", 0))
 	c.explicit_ramps = str(d.get("cliffs", "")) == "ramps"
 	return c
+
+
+## Two tiles, kept inside the coarse range (40 m on a 20 m map).
+static func default_coarse_m(p_tile_m: float) -> float:
+	return clampf(p_tile_m * 2.0, COARSE_MIN_M, COARSE_MAX_M)
+
+
+## Problems that stop the map from loading; empty when it is fine.
+func errors() -> PackedStringArray:
+	var out: PackedStringArray = PackedStringArray()
+	if version < 1 or version > LATEST_VERSION:
+		out.append("map version %d is not supported (1..%d)" % [version, LATEST_VERSION])
+	if meters_per_cell <= 0.0:
+		out.append("tile size must be above 0 m")
+		return out
+	if tactical_m <= 0.0 or not _divides(tactical_m, meters_per_cell):
+		out.append("tactical grid %.1f m must divide the tile size %.1f m" % [tactical_m, meters_per_cell])
+	if coarse_m < COARSE_MIN_M or coarse_m > COARSE_MAX_M or not _divides(meters_per_cell, coarse_m):
+		out.append("coarse grid %.1f m must be %d-%d m and a whole number of tiles (%.1f m)" % [coarse_m, COARSE_MIN_M, COARSE_MAX_M, meters_per_cell])
+	return out
+
+
+static func _divides(part: float, whole: float) -> bool:
+	var n: float = whole / part
+	return n >= 1.0 and is_equal_approx(n, roundf(n))

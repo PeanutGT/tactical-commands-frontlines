@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dbrrrhxj6rn07"
+path="res://.godot/imported/mask.png-b46dfc8965c759dbd3e55eb831fd4e39.image"
+
+[deps]
+
+source_file="res://tests/maps/v3_mask/mask.png"
+dest_files=["res://.godot/imported/mask.png-b46dfc8965c759dbd3e55eb831fd4e39.image"]
+
+[params]
+

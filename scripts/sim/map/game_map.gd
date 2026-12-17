@@ -25,6 +25,12 @@ var bridges: Array[CellGroup] = []
 var player_spawn: CellGroup
 var enemy_spawn: CellGroup
 var unknown_colors: Array[MapParser.UnknownColor] = []
+## Playable-area mask (map format v3); null = the whole map is in play.
+var play_area: PlayArea
+## 1 where a cell is in play, row-major; units never stand or path elsewhere.
+var playable: PackedByteArray = PackedByteArray()
+## Cover objects (map format v3), read by CoverField.
+var cover_objects: Array[CoverObject] = []
 
 
 ## Builds a map from map.json plus decoded RGBA8 pixels. `height_rgba` and
@@ -65,6 +71,8 @@ static func build(p_config: MapConfig, terrain_rgba: PackedByteArray, p_width: i
 	else:
 		m.works = MapParser.parse_works(works_rgba, p_width, p_height)
 	m.works_hp.resize(p_width * p_height)
+	m.playable.resize(p_width * p_height)
+	m.playable.fill(1)
 	for i: int in m.works.size():
 		m.works_hp[i] = Works.START_HP[m.works[i]]
 
@@ -117,6 +125,61 @@ func cliff_between(a: Vector2i, b: Vector2i) -> bool:
 	return ramp[ia] == 0 and ramp[ib] == 0
 
 
+## Whether `cell` is inside the playable area (true on maps without a mask).
+func is_playable(cell: Vector2i) -> bool:
+	return in_bounds(cell) and playable[index_of(cell)] == 1
+
+
+## Finer test at a point in world metres: reads the mask itself, which may be
+## finer than the cells.
+func is_playable_m(p: Vector2) -> bool:
+	if play_area != null:
+		return play_area.contains_m(p)
+	return in_bounds(cell_of_m(p))
+
+
+## Sets the playable-area mask from RGBA8 pixels covering the whole map.
+## Returns an error message (and changes nothing) when it does not fit.
+func set_play_mask(rgba: PackedByteArray, mask_w: int, mask_h: int) -> String:
+	var tile: float = config.meters_per_cell
+	var err: Array[String] = []
+	var area: PlayArea = PlayArea.from_rgba(rgba, mask_w, mask_h, Vector2(width, height) * tile, tile, err)
+	if area == null:
+		return err[0]
+	play_area = area
+	playable = area.cells_in_play(width, height, tile)
+	return ""
+
+
+## Size of the tactical grid (cover objects, mask detail) in its cells.
+func tactical_size() -> Vector2i:
+	return _grid_size(config.tactical_m)
+
+
+## Size of the coarse grid (supply, influence, control) in its cells.
+func coarse_size() -> Vector2i:
+	return _grid_size(config.coarse_m)
+
+
+## Rectangle (metres) around the playable ground, grown by `edge_m` on every
+## side and kept on the map; the camera and minimap stay inside it.
+func play_bounds_m(edge_m: float) -> Rect2:
+	var whole: Rect2 = Rect2(Vector2.ZERO, Vector2(width, height) * config.meters_per_cell)
+	if play_area == null:
+		return whole
+	var r: Rect2 = play_area.bounds_m()
+	if r.size == Vector2.ZERO:
+		return whole
+	return r.grow(edge_m).intersection(whole)
+
+
+## play_bounds_m in cells.
+func play_bounds_cells(edge_m: float) -> Rect2:
+	var r: Rect2 = play_bounds_m(edge_m)
+	var mpc: float = config.meters_per_cell
+	return Rect2(r.position / mpc, r.size / mpc)
+
+
 func works_at(cell: Vector2i) -> int:
 	return works[index_of(cell)]
 
@@ -130,6 +193,11 @@ func cell_of_m(p: Vector2) -> Vector2i:
 ## Metres to cells on this map.
 func meters_to_cells(meters: float) -> float:
 	return MapScale.meters_to_cells(meters, config.meters_per_cell)
+
+
+func _grid_size(cell_m: float) -> Vector2i:
+	var size_m: Vector2 = Vector2(width, height) * config.meters_per_cell
+	return Vector2i(ceili(size_m.x / cell_m - 0.001), ceili(size_m.y / cell_m - 0.001))
 
 
 func _largest(type: int) -> CellGroup:
