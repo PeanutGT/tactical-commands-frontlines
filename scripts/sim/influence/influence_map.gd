@@ -165,12 +165,44 @@ func update(sources: Array[InfluenceSource]) -> void:
 func _refresh_control(r0: int, r1: int) -> void:
 	var p: PackedFloat32Array = influence[GameMap.Side.PLAYER]
 	var e: PackedFloat32Array = influence[GameMap.Side.ENEMY]
+	# Same grid as the supply's coarse cells (as in Simulation): read its
+	# distance tables straight instead of asking per sample.
+	var fast: bool = supply != null and supply.costs.factor == step and supply.costs.cols == cols \
+		and supply.costs.rows == rows
+	var dist: Array[PackedInt32Array] = []
+	var every: Array[bool] = [false, false]
+	var pw: int = 0
+	var reach: int = 0
+	if fast:
+		dist = [supply.dist_table(GameMap.Side.PLAYER), supply.dist_table(GameMap.Side.ENEMY)]
+		every = [supply.everywhere(GameMap.Side.PLAYER), supply.everywhere(GameMap.Side.ENEMY)]
+		pw = supply.pad_width()
+		reach = supply.reach_bound()
 	for i: int in range(r0 * cols, r1 * cols):
-		var lead: int = _lead(i, p[i] - e[i])
+		# _lead, inlined (this loop runs for every sample of the band).
+		var net: float = p[i] - e[i]
+		var held: int = leader[i]
+		var lead: int = NO_SIDE
+		if _sample_playable[i] != 1:
+			pass
+		elif held == GameMap.Side.PLAYER and net >= InfluenceRules.HOLD_ADVANTAGE:
+			lead = held
+		elif held == GameMap.Side.ENEMY and -net >= InfluenceRules.HOLD_ADVANTAGE:
+			lead = held
+		elif net >= InfluenceRules.MIN_ADVANTAGE:
+			lead = GameMap.Side.PLAYER
+		elif -net >= InfluenceRules.MIN_ADVANTAGE:
+			lead = GameMap.Side.ENEMY
 		var was_controlled: bool = lead_ticks[i] >= InfluenceRules.CONTROL_TICKS
+		var linked: bool = true
+		if lead != NO_SIDE and supply != null:
+			if fast:
+				linked = every[lead] or dist[lead][(i / cols + 1) * pw + i % cols + 1] < reach
+			else:
+				linked = _connected(lead, i)
 		if lead == NO_SIDE:
 			lead_ticks[i] = 0
-		elif not _connected(lead, i):
+		elif not linked:
 			lead_ticks[i] = 0
 		elif lead == leader[i]:
 			lead_ticks[i] = mini(lead_ticks[i] + update_ticks, InfluenceRules.CONTROL_TICKS)
@@ -179,23 +211,6 @@ func _refresh_control(r0: int, r1: int) -> void:
 		if leader[i] != lead or was_controlled != (lead_ticks[i] >= InfluenceRules.CONTROL_TICKS):
 			_totals_dirty = true
 		leader[i] = lead
-
-
-## Who leads sample `i` given the player's lead `net`: a new leader needs
-## MIN_ADVANTAGE, the current one keeps it down to HOLD_ADVANTAGE.
-func _lead(i: int, net: float) -> int:
-	if _sample_playable[i] != 1:
-		return NO_SIDE
-	var held: int = leader[i]
-	if held == GameMap.Side.PLAYER and net >= InfluenceRules.HOLD_ADVANTAGE:
-		return held
-	if held == GameMap.Side.ENEMY and -net >= InfluenceRules.HOLD_ADVANTAGE:
-		return held
-	if net >= InfluenceRules.MIN_ADVANTAGE:
-		return GameMap.Side.PLAYER
-	if -net >= InfluenceRules.MIN_ADVANTAGE:
-		return GameMap.Side.ENEMY
-	return NO_SIDE
 
 
 ## Whether `side`'s supply reaches sample `i` (always, with no supply linked).

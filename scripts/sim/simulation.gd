@@ -209,6 +209,8 @@ var _subcells_per_tick_per_mps: float = 0.0
 var _vision_dirty: bool = true
 ## Cells of each side's HQ, sources of supply.
 var _hq_cells: Array = [[], []]
+## Spawn zone and HQ supply sources, built on first use (supply_sources).
+var _home_sources: Array[SupplySource] = []
 ## Point owners when the last supply pass started; a change starts another.
 var _supply_owners: Array[int] = []
 
@@ -806,14 +808,9 @@ func _update_supply() -> void:
 ## it holds, its live supply trucks and the routes of its convoys on the way.
 ## Future field camps go here too (SupplyRules.CAMP_SUPPLY).
 func supply_sources() -> Array[SupplySource]:
-	var out: Array[SupplySource] = []
-	for side: int in 2:
-		var home: CellGroup = _spawn_zone(side)
-		if home != null:
-			for c: Vector2i in home.cells:
-				out.append(SupplySource.make(side, c, SupplyRules.HQ_SUPPLY))
-		for c: Vector2i in _hq_cells[side]:
-			out.append(SupplySource.make(side, c, SupplyRules.HQ_SUPPLY))
+	if _home_sources.is_empty():
+		_home_sources = _gather_home_sources()
+	var out: Array[SupplySource] = _home_sources.duplicate()
 	for i: int in map.pois.size():
 		if poi_owner[i] != CellGroup.NO_OWNER:
 			for c: Vector2i in map.pois[i].cells:
@@ -826,6 +823,26 @@ func supply_sources() -> Array[SupplySource]:
 		if u.is_convoy() and not u.convoy_route.is_empty():
 			for c: Vector2i in SupplyNet.route_cells(u.convoy_route):
 				out.append(SupplySource.make(u.side, c, SupplyRules.ROUTE_SUPPLY))
+	return out
+
+
+## Each side's spawn zone and HQ, one source per coarse cell (they never
+## move, so this is built once).
+func _gather_home_sources() -> Array[SupplySource]:
+	var out: Array[SupplySource] = []
+	for side: int in 2:
+		var seen: Dictionary[int, bool] = {}
+		var cells: Array[Vector2i] = []
+		var home: CellGroup = _spawn_zone(side)
+		if home != null:
+			cells.append_array(home.cells)
+		for c: Vector2i in _hq_cells[side]:
+			cells.append(c)
+		for c: Vector2i in cells:
+			var ci: int = supply.costs.index_of_cell(c)
+			if not seen.has(ci):
+				seen[ci] = true
+				out.append(SupplySource.make(side, c, SupplyRules.HQ_SUPPLY))
 	return out
 
 

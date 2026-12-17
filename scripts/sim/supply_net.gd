@@ -124,6 +124,26 @@ func reaches(side: int, cell: Vector2i) -> bool:
 	return _everywhere[side] or _dist[side][_pad(costs.index_of_cell(cell))] < _reach
 
 
+## For hot loops over coarse cells (InfluenceMap): the published distance
+## table of `side` on the padded grid (`pad_width` wide, coarse cell
+## (cx, cy) at (cy + 1) * pad_width + cx + 1), the bound `reaches` uses,
+## and whether the side has supply everywhere. Read only.
+func dist_table(side: int) -> PackedInt32Array:
+	return _dist[side]
+
+
+func pad_width() -> int:
+	return _pw
+
+
+func reach_bound() -> int:
+	return _reach
+
+
+func everywhere(side: int) -> bool:
+	return _everywhere[side]
+
+
 ## The supply range of `side` as an L8 image the size of the map (255 in
 ## range, 0 out), for the view's overlay; cached per pass.
 func image(side: int) -> Image:
@@ -186,16 +206,10 @@ func _start(sources: Array, control: InfluenceMap) -> void:
 	_dirty = false
 	_ticks_since_start = 0
 	_work_side = 0
+	_block_controlled(control)
 	for side: int in 2:
 		var w: PackedInt32Array = _work[side]
 		w.fill(UNREACHED)
-		var blocked: PackedByteArray = _blocked[side]
-		blocked.fill(0)
-		if control != null:
-			for ci: int in costs.size():
-				var ctl: int = control.controller_at(costs.first_cell(ci))
-				if ctl != InfluenceMap.NO_SIDE and ctl != side:
-					blocked[_pad(ci)] = 1
 		var buckets: Array = _buckets[side]
 		if buckets.size() != _reach + 1:
 			buckets.resize(_reach + 1)
@@ -215,6 +229,36 @@ func _start(sources: Array, control: InfluenceMap) -> void:
 		if d < _work[src.side][pi]:
 			_work[src.side][pi] = d
 			(_buckets[src.side][d] as Array).append(pi)
+
+
+## Marks, for each side, the coarse cells the other side controls. When the
+## influence samples are the coarse cells (as in Simulation) it reads them
+## straight; otherwise it asks per cell.
+func _block_controlled(control: InfluenceMap) -> void:
+	var bp: PackedByteArray = _blocked[GameMap.Side.PLAYER]
+	var be: PackedByteArray = _blocked[GameMap.Side.ENEMY]
+	bp.fill(0)
+	be.fill(0)
+	if control == null:
+		return
+	var same: bool = control.step == costs.factor and control.cols == costs.cols and control.rows == costs.rows
+	var leader: PackedInt32Array = control.leader
+	var ticks: PackedInt32Array = control.lead_ticks
+	var cols: int = costs.cols
+	for ci: int in costs.size():
+		var ctl: int = InfluenceMap.NO_SIDE
+		if same:
+			if ticks[ci] >= InfluenceRules.CONTROL_TICKS:
+				ctl = leader[ci]
+		else:
+			ctl = control.controller_at(costs.first_cell(ci))
+		if ctl == InfluenceMap.NO_SIDE:
+			continue
+		var pi: int = (ci / cols + 1) * _pw + ci % cols + 1
+		if ctl == GameMap.Side.PLAYER:
+			be[pi] = 1
+		else:
+			bp[pi] = 1
 
 
 ## Takes up to `budget` cells off the queues; publishes when both are empty.
