@@ -38,6 +38,11 @@ uniform float supply_overlay : hint_range(0.0, 1.0) = 0.0;
 // Tints of ground in supply and out of it, and of the edge line between.
 uniform vec4 supplied_tint : source_color = vec4(0.25, 0.55, 1.0, 1.0);
 uniform vec4 cut_off_tint : source_color = vec4(0.95, 0.25, 0.15, 1.0);
+// Playable area (map format v3), one texel per mask pixel spanning the map:
+// 1 = in play. White by default, so maps without a mask show no change.
+// Ground out of play is greyed and darkened by `outside_dim`.
+uniform sampler2D play_area : hint_default_white, filter_linear;
+uniform float outside_dim : hint_range(0.0, 1.0) = 0.55;
 // Colour of cliff faces, building walls and bridge sides.
 // Ground brightness at level 0 and at level 3 (in between follows the
 // surface height, so ramps shade smoothly): high ground reads lighter.
@@ -205,6 +210,11 @@ void fragment() {
 		// tinted more lightly than ground in supply so the map stays readable.
 		float edge = 1.0 - smoothstep(0.0, 0.18, abs(s - 0.5));
 		col = mix(col, tint, supply_overlay * (mix(0.22, 0.4, inside) + 0.45 * edge));
+	}
+	float out_of_play = 1.0 - texture(play_area, p / map_size).r;
+	if (out_of_play > 0.0) {
+		float grey = dot(col, vec3(0.3, 0.59, 0.11));
+		col = mix(col, vec3(grey) * (1.0 - outside_dim), out_of_play);
 	}
 	float f = texture(fog, p / map_size).a;
 	ALBEDO = col * (1.0 - f);

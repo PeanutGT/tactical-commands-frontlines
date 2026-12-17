@@ -58,7 +58,7 @@ func setup_map(p_map: GameMap, style: StylePack) -> void:
 		add_child(hq)
 	hq.setup(map, terrain.field, style)
 	view = View3D.new(camera, terrain.field, style.cell_px)
-	camera.setup(Vector2(map.width, map.height), ViewMath3D.LEVEL_H, style.cell_px)
+	camera.setup(Vector2(map.width, map.height), ViewMath3D.LEVEL_H, style.cell_px, map.play_bounds_cells(GameMap.VIEW_EDGE_M))
 	_decals.world_2d = get_viewport().world_2d
 	_decals.size = Vector2i(map.width, map.height) * DECAL_PX_PER_CELL
 	_decals.canvas_transform = Transform2D().scaled(Vector2.ONE * float(DECAL_PX_PER_CELL) / float(style.cell_px))

@@ -2,6 +2,7 @@ class_name Movement
 extends RefCounted
 ## Ground movement rules shared by the pathfinder and the simulation
 ## (sections 4.1 and 4.2): passability and speed per terrain, ramps and cliffs.
+## Cells outside the playable area (map format v3) are never passable.
 
 ## Uphill over a ramp (height difference 1) moves at 70%.
 const UPHILL_FACTOR: float = 0.7
@@ -11,7 +12,7 @@ const CLIFF_STEP: int = 2
 
 
 static func passable(map: GameMap, cell: Vector2i, vehicle: bool) -> bool:
-	if not map.in_bounds(cell):
+	if not map.in_bounds(cell) or map.playable[map.index_of(cell)] == 0:
 		return false
 	var t: int = map.terrain_at(cell)
 	return Terrain.VEHICLE_OK[t] if vehicle else Terrain.INFANTRY_OK[t]

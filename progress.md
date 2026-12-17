@@ -1,5 +1,29 @@
 # Progress
 
+## 重設計任務1：地圖格式v3（2026-12-17，分支`feat/r1-map-format`，從`main`開出）
+- 照`docs/core_redesign.md`第13節做地圖格式；`docs/hegu_rework.md`的河谷改造本身是任務9，這次只做格式與讀取
+- `map.json` v3（`MapConfig`）：
+  - `tileM`：地形格公尺數（舊的`metersPerCell`照樣能讀）；程式裡叫`tile_m`
+  - `tacticalM`：戰術格，預設5 m，要能整除`tileM`
+  - `coarseM`：粗格，20～40 m且是`tileM`的倍數，預設`tileM`×2夾在20～40
+  - `files.mask`（預設`mask.png`）、`files.cover`（預設`cover.json`）；檔案不存在就當整張可玩、沒有掩體物件
+  - 版本1、2照舊讀，沒有遮罩、沒有掩體物件；設定錯誤（版本、格子大小）會報錯不載入
+- 可玩區域遮罩（`PlayArea`）：PNG，白色不透明是可玩，黑色或透明是區外；每像素公尺數兩軸要一樣且能整除`tileM`（例：384×128格、20 m地圖用5 m像素就是1536×512）
+  - 一格地形格有一半以上像素在區內才算可玩；`Movement.passable`在區外一律回false，所以找路、移動、士兵都出不去
+  - 找路的目標在區外時，改找離它最近的可玩格當目標，不再把整張地圖找一遍
+  - 總部、出生區、據點落在區外時載入會警告
+- 掩體物件（`CoverObject`，`cover.json`的`{"objects":[...]}`）：矮牆、廢墟、樹籬、壕溝、沙包，各有掩蔽值（0.45／0.5／0.25／0.6／0.55）、預設長寬與高度，可旋轉；格式錯一個就整層不載入並報錯
+  - 士兵找掩體（`CoverField`）多一層5 m戰術格：`cover_at`取地形格與掩體物件較好的一個，`best_near`兩層一起找，區外的點不會被選
+- 畫面：
+  - 2D：區外蓋一層半透明暗色（`PlayAreaLayer`），掩體物件畫成依種類上色的長方形（`CoverObjectsLayer`）；3D：地形shader把區外變灰變暗
+  - 鏡頭（2D與3D）與小地圖限制在可玩範圍外加100 m（`GameMap.VIEW_EDGE_M`）；小地圖區外變暗
+  - 移動或攻擊箭頭點到區外：不下命令，提示「超出作戰區域，無法前往」
+- 示範地圖`maps/hegu_v3_demo`（河谷（v3示範））：複製河谷，加沙漏形遮罩（據點與總部用通道連回中間）和86個掩體物件（兩岸各四道），用`tools/make_v3_demo.py`產生；正式的河谷改造是任務9
+- 量測（雲端機）：
+  - 士兵模擬（`tools/measure_soldiers.gd`，180秒）：河谷每方200，main平均3.28／最差12.3 ms，分支3.15／12.3 ms；示範地圖每方200平均3.1 ms、最差12.9～18.0 ms（兩次），每方400平均7.4 ms、最差20.5 ms（河谷每方400：main 6.16／19.2，分支6.22／19.8）
+  - 舊單位＋AI對打（`tools/measure_map.gd`，3局）：河谷平均3.4～3.9 ms/tick、最差181～206 ms；示範地圖平均3.0～3.3 ms/tick、最差331～423 ms；最差的一下是同一tick有好幾條長路要找（舊找路每條平均36～48 ms）
+- 測試：478/478（新增`test_map_v3.gd` 7項、`test_play_area.gd` 12項、`test_cover_objects.gd` 11項）；測試地圖`tests/maps/v3_mask`用`tools/make_v3_fixture.py`產生
+
 ## 重設計任務0：個體士兵原型（2026-12-17，分支`feat/r0-soldier-prototype`，從`main`開出）
 - 照`docs/soldiers_supply.md`做最小版，放在`scripts/sim/soldiers/`，跟舊的單位系統並存，舊系統、勝負、卡牌、補給、AI都沒動
 - 位置一律是世界公尺（x東、y南、z高＝高度級×20 m），距離換格子用地圖的`meters_per_cell`；所有數值在`SoldierRules`

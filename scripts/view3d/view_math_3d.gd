@@ -135,13 +135,18 @@ static func ray_plane(origin: Vector3, dir: Vector3, y: float) -> Vector3:
 ## footprint of `footprint` cells inside a `map_size` map; on an axis where
 ## the footprint is bigger than the map, centres the map instead.
 static func clamp_target(target: Vector2, footprint: Vector2, map_size: Vector2) -> Vector2:
+	return clamp_target_in(target, footprint, Rect2(Vector2.ZERO, map_size))
+
+
+## clamp_target inside `rect` (cells), e.g. the playable area and its edge.
+static func clamp_target_in(target: Vector2, footprint: Vector2, rect: Rect2) -> Vector2:
 	var out: Vector2 = target
 	for axis: int in 2:
 		var half: float = footprint[axis] * 0.5
-		if map_size[axis] <= footprint[axis]:
-			out[axis] = map_size[axis] * 0.5
+		if rect.size[axis] <= footprint[axis]:
+			out[axis] = rect.position[axis] + rect.size[axis] * 0.5
 		else:
-			out[axis] = clampf(target[axis], half, map_size[axis] - half)
+			out[axis] = clampf(target[axis], rect.position[axis] + half, rect.end[axis] - half)
 	return out
 
 

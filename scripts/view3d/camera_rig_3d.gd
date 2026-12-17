@@ -26,6 +26,9 @@ const DISTANCE: float = 60.0
 
 ## Map size in cells; ZERO until setup.
 var map_size: Vector2 = Vector2.ZERO
+## Area (cells) the view stays inside: the playable ground and an edge
+## around it; the whole map when the map has no playable-area mask.
+var bounds: Rect2 = Rect2()
 ## Ground point (cells) in the middle of the view.
 var target: Vector2 = Vector2.ZERO
 ## Screen pixels per cell; what the 2D view calls zoom × cell_px.
@@ -51,15 +54,16 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_on_view_resized)
 
 
-func setup(p_map_size: Vector2, p_target_y: float, p_cell_px: int) -> void:
+func setup(p_map_size: Vector2, p_target_y: float, p_cell_px: int, p_bounds: Rect2 = Rect2()) -> void:
 	map_size = p_map_size
+	bounds = p_bounds if p_bounds.has_area() else Rect2(Vector2.ZERO, map_size)
 	target_y = p_target_y
 	cell_px = p_cell_px
 	fit()
 
 
 func fit() -> void:
-	_apply(_fit_ppc(), map_size * 0.5)
+	_apply(_fit_ppc(), bounds.get_center())
 
 
 func min_px_per_cell() -> float:
@@ -166,7 +170,7 @@ func _apply(ppc: float, at: Vector2) -> void:
 	px_per_cell = ppc
 	var view: Vector2 = _view()
 	size = view.y / ppc
-	target = ViewMath3D.clamp_target(at, ViewMath3D.footprint(view, size, TILT_DEG), map_size)
+	target = ViewMath3D.clamp_target_in(at, ViewMath3D.footprint(view, size, TILT_DEG), bounds)
 	var look: Vector3 = Vector3(target.x, target_y, target.y)
 	position = look + basis.z * DISTANCE
 	if changed:
@@ -175,7 +179,7 @@ func _apply(ppc: float, at: Vector2) -> void:
 
 func _fit_ppc() -> float:
 	var view: Vector2 = _view()
-	return view.y / ViewMath3D.fit_size(view, map_size, TILT_DEG)
+	return view.y / ViewMath3D.fit_size(view, bounds.size, TILT_DEG)
 
 
 func _view() -> Vector2:

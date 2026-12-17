@@ -1,0 +1,23 @@
+{
+  "objects": [
+    {
+      "kind": "low_wall",
+      "x": 50,
+      "y": 32.5,
+      "length": 10,
+      "rot": 0
+    },
+    {
+      "kind": "sandbag",
+      "x": 100,
+      "y": 50
+    },
+    {
+      "kind": "ruin",
+      "x": 30,
+      "y": 60,
+      "length": 8,
+      "depth": 8
+    }
+  ]
+}

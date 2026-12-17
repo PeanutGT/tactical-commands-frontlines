@@ -30,6 +30,8 @@ signal ordered
 ## Ask the camera to centre on a world point (double-tapped control group).
 signal focus_requested(world: Vector2)
 
+## Shown when a move or arrow target lies outside the playable area.
+const OUTSIDE_NOTE: String = "超出作戰區域，無法前往"
 ## Screen pixels the mouse must travel before a press becomes a box.
 const DRAG_THRESHOLD: float = 6.0
 const MARKER_SEC: float = 0.6
@@ -616,6 +618,9 @@ func _order_arrow(world: Vector2) -> void:
 	var cell: Vector2i = Vector2i((world / float(_style.cell_px)).floor())
 	if ids.is_empty() or not _sim.map.in_bounds(cell):
 		return
+	if not _sim.map.is_playable(cell):
+		order_note.emit(OUTSIDE_NOTE)
+		return
 	_sim.issue(SimCommand.arrow_move(side, ids, cell))
 	if ids.size() > 1:
 		order_note.emit("攻擊箭頭：%d 個單位一起推進" % ids.size())
@@ -656,6 +661,9 @@ func _order_move(world: Vector2, queued: bool = false, attack: bool = false) -> 
 	var ids: PackedInt32Array = selected_ids()
 	var cell: Vector2i = Vector2i((world / float(_style.cell_px)).floor())
 	if ids.is_empty() or not _sim.map.in_bounds(cell):
+		return
+	if not _sim.map.is_playable(cell):
+		order_note.emit(OUTSIDE_NOTE)
 		return
 	var shape: Formation.Shape = _formation.get(ids[0], Formation.Shape.NONE)
 	for id: int in ids:
