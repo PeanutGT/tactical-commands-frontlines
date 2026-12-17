@@ -26,6 +26,12 @@ var vehicles: Array[CombatVehicle] = []
 ## Counters for tests and measurements.
 var shots_fired: int = 0
 var hits: int = 0
+## When set, step() adds the microseconds of each phase to phase_us
+## (paths, squads and vehicles moving, contact, hash, soldiers, vehicle fire).
+var profile: bool = false
+var phase_us: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0])
+var phase_worst_us: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0])
+const PHASES: Array[String] = ["paths", "move", "contact", "hash", "soldiers", "vehicle fire"]
 
 var _pathfinder: Pathfinder
 ## Squads and vehicles waiting for a path, oldest first.
@@ -45,6 +51,7 @@ func _init(p_map: GameMap, seed_value: int) -> void:
 	rng = SimRng.new(seed_value)
 	cover = CoverField.new(map)
 	_pathfinder = Pathfinder.new(map)
+	_pathfinder.prepare()
 	var mpc: float = map.config.meters_per_cell
 	_hash = SpatialHash.new(Vector2(map.width, map.height) * mpc, SoldierRules.HASH_CELL_M)
 	_think_ticks = maxi(1, roundi(SoldierRules.THINK_SEC * SoldierRules.TICK_RATE))
@@ -98,6 +105,27 @@ func add_vehicle(side: int, at_m: Vector2) -> CombatVehicle:
 	v.pos = Vector3(at_m.x, at_m.y, _height(map.cell_of_m(at_m)))
 	vehicles.append(v)
 	return v
+
+
+## Breaks the soldier and squad reference cycles so the world can be freed
+## (RefCounted does not collect cycles). The world is empty afterwards.
+func dispose() -> void:
+	for s: Soldier in soldiers:
+		s.squad = null
+	for sq: Squad in squads:
+		sq.soldiers.clear()
+		sq.contact_squads.clear()
+		sq.contact_vehicles.clear()
+		sq.riding = null
+		sq.board_target = null
+	for v: CombatVehicle in vehicles:
+		v.passengers = null
+		v.contact_squads.clear()
+		v.contact_vehicles.clear()
+	soldiers.clear()
+	squads.clear()
+	vehicles.clear()
+	_path_queue.clear()
 
 
 # --- Orders ---
@@ -185,18 +213,23 @@ func damage_vehicle(v: CombatVehicle, amount: float) -> void:
 
 func step() -> void:
 	var dt: float = SoldierRules.TICK_SEC
+	var t: int = Time.get_ticks_usec() if profile else 0
 	_run_path_queue()
+	t = _lap(0, t)
 	for sq: Squad in squads:
 		_advance_squad(sq, dt)
 	for v: CombatVehicle in vehicles:
 		_advance_vehicle(v, dt)
+	t = _lap(1, t)
 	for sq: Squad in squads:
 		if (tick + sq.id) % _think_ticks == 0:
 			_think_squad(sq)
 	for v: CombatVehicle in vehicles:
 		if (tick + v.id) % _think_ticks == 0:
 			_think_vehicle(v)
+	t = _lap(2, t)
 	_build_hash()
+	t = _lap(3, t)
 	for s: Soldier in soldiers:
 		if s.state == Soldier.State.DEAD or s.mounted:
 			continue
@@ -205,9 +238,20 @@ func step() -> void:
 			interval = SoldierRules.FAR_UPDATE_TICKS
 		if (tick + s.id) % interval == 0:
 			_update_soldier(s, dt * interval)
+	t = _lap(4, t)
 	for v: CombatVehicle in vehicles:
 		_vehicle_fire(v, dt)
+	_lap(5, t)
 	tick += 1
+
+
+func _lap(phase: int, since: int) -> int:
+	if not profile:
+		return 0
+	var now: int = Time.get_ticks_usec()
+	phase_us[phase] += now - since
+	phase_worst_us[phase] = maxi(phase_worst_us[phase], now - since)
+	return now
 
 
 ## Same seed and orders give the same hash.
