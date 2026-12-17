@@ -1,6 +1,6 @@
 extends Node2D
-## Map view: loads a map, lets the player build a deck and pick the AI's
-## difficulty, then runs the simulation and the AI at a fixed tick rate,
+## Map view: loads a map, lets the player pick a 編成 (generals, caps, deck,
+## skill cards) and the AI's difficulty, then runs the simulation and the AI at a fixed tick rate,
 ## builds the render layers and wires input, the hand and the HUD.
 ##
 ## Two views of the same match: the 3D view (Battle3D, the default) and the
@@ -11,7 +11,7 @@ extends Node2D
 signal map_loaded(map: GameMap)
 signal cursor_cell_changed(cell: Vector2i)
 
-## Map folder: the one picked last on the deck screen (MapCatalog), else
+## Map folder: the one picked last on the 編成 screen (MapCatalog), else
 ## 高台; `-- --map=<folder name under res://maps>` on the command line
 ## overrides it (e.g. --map=hecheng192).
 @export_dir var map_dir: String = ""
@@ -63,12 +63,12 @@ const END_TEXT: Dictionary[Simulation.End, String] = {
 @onready var _camera: CameraController = $Camera
 @onready var _hud: Hud = $Hud
 @onready var _hand: HandBar = $Hud/Hand
-@onready var _deck_builder: DeckBuilder = $Hud/DeckBuilder
+@onready var _formation: FormationScreen = $Hud/FormationScreen
 @onready var _battle3d: Battle3D = $Battle3D
 @onready var _path_decals: PathDecals = $PathDecals
 
 var map: GameMap
-## Null until the player has picked a deck.
+## Null until the player has picked a 編成.
 var sim: Simulation
 var ai: AiPlayer
 var style: StylePack = StylePack.nato()
@@ -86,7 +86,7 @@ var _convoy: Array = []
 var paused: bool = false
 var speed_index: int = DEFAULT_SPEED
 ## "再來一局": the reloaded scene starts the next match straight away with
-## the saved deck and difficulty, skipping the deck screen.
+## the saved 編成 and difficulty, skipping the 編成 screen.
 static var _rematch: bool = false
 var _menu: MatchMenu
 ## Top-centre tag: 暫停 or the game speed when it is not 1×.
@@ -147,17 +147,22 @@ func _ready() -> void:
 	_view_2d = View2D.new(_camera)
 	_battle3d.setup_map(map, style)
 	set_view_3d(want_3d)
-	_deck_builder.deck_confirmed.connect(start_match)
-	_deck_builder.map_changed.connect(_on_map_changed)
-	_deck_builder.setup(map.config.deck_size, DeckStore.load_deck(map.config.deck_size),
+	_formation.formation_confirmed.connect(start_match)
+	_formation.map_changed.connect(_on_map_changed)
+	_formation.setup(_saved_loadout(), map.config.deck_size, map.config.weight_cap,
 		MapCatalog.saved_difficulty(), MapCatalog.list(), map_dir)
 	_build_menu()
 	if _rematch:
 		_rematch = false
 		# A new seed, so the AI does not open the same way again.
 		sim_seed = randi_range(1, 1 << 30)
-		_deck_builder.visible = false
-		start_match(DeckStore.load_deck(map.config.deck_size), MapCatalog.saved_difficulty())
+		_formation.visible = false
+		start_match(_saved_loadout(), MapCatalog.saved_difficulty())
+
+
+## The last 編成, fitted to this map.
+func _saved_loadout() -> Loadout:
+	return DeckStore.load_loadout(map.config.deck_size, map.config.weight_cap, GeneralCatalog.shared())
 
 
 ## Sound, the 2D works and supply layers and the 3D tread marks.
@@ -201,13 +206,13 @@ func _build_menu() -> void:
 	_hud.add_child(_speed_tag)
 
 
-## Same map, deck and difficulty again.
+## Same map, 編成 and difficulty again.
 func rematch() -> void:
 	_rematch = true
 	get_tree().reload_current_scene()
 
 
-## Back to the deck screen.
+## Back to the 編成 screen.
 func back_to_menu() -> void:
 	get_tree().reload_current_scene()
 
@@ -241,28 +246,23 @@ func _update_speed_tag() -> void:
 	_speed_tag.text = "暫停" if paused else _speed_text()
 
 
-## Another map picked on the deck screen: remember it and start the scene over.
-func _on_map_changed(dir: String, deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> void:
-	DeckStore.save_deck(deck)
+## Another map picked on the 編成 screen: remember it and start the scene over.
+func _on_map_changed(dir: String, loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
+	DeckStore.save_loadout(loadout)
 	MapCatalog.save(dir, difficulty)
 	get_tree().reload_current_scene()
 
 
-## Starts the match with the player's `deck` against the AI, which plays the
-## starter deck.
-func start_match(deck: Array[StringName], difficulty: AiPlayer.Difficulty) -> void:
-	DeckStore.save_deck(deck)
+## Starts the match with the player's 編成 against the AI, which plays the
+## AI deck and fields no generals until it learns to lead groups.
+func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
+	DeckStore.save_loadout(loadout)
 	MapCatalog.save(map_dir, difficulty)
 	sim = Simulation.new(map, sim_seed)
-	sim.setup_side(GameMap.Side.PLAYER, deck)
+	var err: Array[String] = loadout.start_side(sim, GameMap.Side.PLAYER)
+	if not err.is_empty():
+		push_warning("formation refused, using defaults: %s" % "; ".join(err))
 	sim.setup_side(GameMap.Side.ENEMY, DeckStore.ai_deck(map.config.deck_size))
-	# No 編成 screen yet: the player gets the default five generals with even
-	# caps; the AI fields no generals until it learns to lead groups.
-	var lineup: Array[StringName] = Army.default_lineup(GeneralCatalog.shared())
-	var army_err: Army.Setup = sim.setup_army(GameMap.Side.PLAYER, lineup,
-			Army.even_caps(map.config.weight_cap, GeneralRules.GENERALS_PER_SIDE))
-	if army_err != Army.Setup.OK:
-		push_warning("default generals refused: %d" % army_err)
 	ai = AiPlayer.new(sim, GameMap.Side.ENEMY, difficulty, sim_seed)
 	_hud.set_difficulty(AiPlayer.NAMES[difficulty])
 	_units.setup(sim, style)

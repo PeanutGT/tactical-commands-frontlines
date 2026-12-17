@@ -265,9 +265,11 @@ func _claim_start_points() -> void:
 
 
 ## Shuffles `deck` (from the seeded PRNG) and deals `side` its opening hand
-## and supply. Call before the first tick.
-func setup_side(side: int, deck: Array[StringName]) -> void:
+## and supply; keeps its skill cards (SideState.skills). Call before the
+## first tick.
+func setup_side(side: int, deck: Array[StringName], skills: Array[StringName] = []) -> void:
 	sides[side].setup(deck, map.config.hand_size, map.config.start_supply, rng)
+	sides[side].skills = skills.duplicate()
 
 
 ## Sets `side` up with five generals (GeneralCatalog ids) and their group

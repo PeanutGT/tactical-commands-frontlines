@@ -1,0 +1,194 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/formation_screen.gd" id="1_form"]
+
+[node name="FormationScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_form")
+
+[node name="Backdrop" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"Backdrop"
+
+[node name="Root" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = 20.0
+offset_right = -24.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="Root"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Title" type="Label" parent="Root/Header"]
+layout_mode = 2
+theme_type_variation = &"DeckCount"
+text = "編成"
+
+[node name="Steps" type="HBoxContainer" parent="Root/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 8
+
+[node name="Hint" type="Label" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Dim"
+theme_override_font_sizes/font_size = 14
+text = "點將領加入或移除；滑鼠停在將領上看編制與指揮技。"
+
+[node name="Pages" type="Control" parent="Root"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="GeneralsPage" type="HBoxContainer" parent="Root/Pages"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 20
+
+[node name="Roster" type="HBoxContainer" parent="Root/Pages/GeneralsPage"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Groups" type="PanelContainer" parent="Root/Pages/GeneralsPage"]
+custom_minimum_size = Vector2(380, 0)
+layout_mode = 2
+size_flags_vertical = 0
+theme_type_variation = &"HudBox"
+
+[node name="Box" type="VBoxContainer" parent="Root/Pages/GeneralsPage/Groups"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="GroupsTitle" type="Label" parent="Root/Pages/GeneralsPage/Groups/Box"]
+layout_mode = 2
+theme_type_variation = &"FactionTitle"
+text = "編組權重上限"
+
+[node name="Allocated" type="Label" parent="Root/Pages/GeneralsPage/Groups/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "已分配 0 / 40"
+
+[node name="CapRows" type="VBoxContainer" parent="Root/Pages/GeneralsPage/Groups/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Spread" type="Button" parent="Root/Pages/GeneralsPage/Groups/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"SmallButton"
+text = "平均分配"
+
+[node name="CapHint" type="Label" parent="Root/Pages/GeneralsPage/Groups/Box"]
+custom_minimum_size = Vector2(340, 0)
+layout_mode = 2
+theme_type_variation = &"Dim"
+autowrap_mode = 3
+text = "各組上限加總不能超過地圖上限，可以不平均，也可以留一些不分配；局中還能再調。新出的單位先進閒置欄位。"
+
+[node name="DeckPage" type="VBoxContainer" parent="Root/Pages"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 12
+
+[node name="Columns" type="HBoxContainer" parent="Root/Pages/DeckPage"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="List" type="Label" parent="Root/Pages/DeckPage"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="SkillPage" type="VBoxContainer" parent="Root/Pages"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 12
+
+[node name="Skills" type="GridContainer" parent="Root/Pages/SkillPage"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 12
+columns = 3
+
+[node name="SkillList" type="Label" parent="Root/Pages/SkillPage"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Problem" type="Label" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 2
+text = ""
+
+[node name="Bottom" type="HBoxContainer" parent="Root"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 2
+
+[node name="MapLabel" type="Label" parent="Root/Bottom"]
+layout_mode = 2
+text = "地圖"
+
+[node name="Map" type="OptionButton" parent="Root/Bottom"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 40)
+layout_mode = 2
+
+[node name="DifficultyLabel" type="Label" parent="Root/Bottom"]
+layout_mode = 2
+text = "AI 難度"
+
+[node name="Difficulty" type="OptionButton" parent="Root/Bottom"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 40)
+layout_mode = 2
+
+[node name="Start" type="Button" parent="Root/Bottom"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 40)
+layout_mode = 2
+theme_type_variation = &"StartButton"
+text = "開始"

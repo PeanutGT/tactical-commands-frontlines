@@ -15,6 +15,9 @@ var deck: Array[StringName] = []
 var hand: Array[StringName] = []
 ## Cards waiting to go back to the bottom of the deck: [card id, ticks left].
 var cooldowns: Array = []
+## Skill cards picked on the 編成 screen (SkillCard ids), kept outside the
+## hand. Nothing plays them yet.
+var skills: Array[StringName] = []
 
 
 ## Shuffles `cards` with `rng` and deals the hand.

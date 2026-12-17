@@ -31,7 +31,7 @@ func show_card(id: StringName) -> void:
 	_kind.text = "權重 %d" % Card.weight(id) if Card.is_unit(id) else "支援"
 	box.border_color = UiTheme.faction_color(Card.faction(id))
 	add_theme_stylebox_override("panel", box)
-	tooltip_text = DeckBuilder.card_details(id)
+	tooltip_text = FormationScreen.card_details(id)
 
 
 ## Dims the card when it cannot be played; the cost turns red when supply
