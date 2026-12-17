@@ -3,15 +3,24 @@ extends RefCounted
 ## Section 4 of docs/core_redesign.md: each side's influence per cell, never
 ## drawn. Sources push influence that falls off linearly with distance (in
 ## metres) to nothing at their radius; on each cell the two sides cancel and
-## the side left ahead by InfluenceRules.MIN_ADVANTAGE leads there. A lead
-## kept for InfluenceRules.CONTROL_TICKS makes the cell controlled; a shorter
-## one leaves it contested, and no lead leaves it neutral.
+## the side left ahead by InfluenceRules.MIN_ADVANTAGE takes the lead there;
+## it keeps the lead while it stays ahead by InfluenceRules.HOLD_ADVANTAGE
+## (hysteresis, section 11). A lead kept for InfluenceRules.CONTROL_TICKS,
+## while the leader's supply reaches the cell (`supply`, when linked), makes
+## the cell controlled; a shorter one leaves it contested, and no lead leaves
+## it neutral. A lead cut off from its supply starts its 20 s again, so an
+## isolated enclave drops back to contested. Cells outside the playable area
+## are never led or controlled and count for nothing.
+##
+## Seen from one side there are three zones (zone_at): its own, the enemy's,
+## and contested (neutral or contested above).
 ##
 ## Cost: influence is sampled once per `step` x `step` cells, and the sample
 ## rows are split into `update_ticks` bands, one refreshed per update(), so
 ## every sample is refreshed once per `update_ticks` ticks. Pure grid state.
 
 enum State { NEUTRAL, CONTESTED, CONTROLLED }
+enum Zone { OWN, CONTESTED, ENEMY }
 
 const NO_SIDE: int = -1
 
@@ -31,12 +40,19 @@ var leader: PackedInt32Array = PackedInt32Array()
 var lead_ticks: PackedInt32Array = PackedInt32Array()
 ## update() calls so far.
 var ticks: int = 0
+## When set, a side controls only cells its supply reaches (SupplyNet).
+var supply: SupplyNet = null
 
 ## Cells each sample stands for (fewer on the right and bottom edges).
 var _block_cells: PackedInt32Array = PackedInt32Array()
 ## Area x location value each sample stands for (m²).
 var _block_value: PackedFloat64Array = PackedFloat64Array()
 var _rows_per_band: int = 1
+## Location value and playable flag of every cell, kept to recount blocks.
+var _cell_values: PackedFloat32Array = PackedFloat32Array()
+var _playable: PackedByteArray = PackedByteArray()
+## Samples with at least one playable cell.
+var _sample_playable: PackedByteArray = PackedByteArray()
 ## Totals, recounted on demand after a refresh changed control.
 var _totals_dirty: bool = true
 var _ctrl_cells: Array[int] = [0, 0]
@@ -61,26 +77,43 @@ func _init(p_width: int, p_height: int, p_tile_m: float, p_step: int = Influence
 	leader.resize(n)
 	leader.fill(NO_SIDE)
 	lead_ticks.resize(n)
-	_block_cells.resize(n)
-	for r: int in rows:
-		for c: int in cols:
-			var bw: int = mini(step, width - c * step)
-			var bh: int = mini(step, height - r * step)
-			_block_cells[r * cols + c] = bw * bh
-	var ones: PackedFloat32Array = PackedFloat32Array()
-	ones.resize(width * height)
-	ones.fill(1.0)
-	set_cell_values(ones)
+	_playable.resize(width * height)
+	_playable.fill(1)
+	_cell_values.resize(width * height)
+	_cell_values.fill(1.0)
+	_recount_blocks()
 
 
 ## Location value of every cell (row-major, width x height).
 func set_cell_values(values: PackedFloat32Array) -> void:
-	_block_value.resize(cols * rows)
+	_cell_values = values.duplicate()
+	_recount_blocks()
+
+
+## Playable area (row-major, 1 = playable), as GameMap.playable.
+func set_playable(mask: PackedByteArray) -> void:
+	_playable = mask.duplicate()
+	_recount_blocks()
+
+
+func _recount_blocks() -> void:
+	var n: int = cols * rows
+	_block_cells.resize(n)
+	_block_cells.fill(0)
+	_block_value.resize(n)
 	_block_value.fill(0.0)
+	_sample_playable.resize(n)
+	_sample_playable.fill(0)
 	var area: float = tile_m * tile_m
 	for y: int in height:
 		for x: int in width:
-			_block_value[(y / step) * cols + x / step] += values[y * width + x] * area
+			var i: int = y * width + x
+			if _playable[i] != 1:
+				continue
+			var b: int = (y / step) * cols + x / step
+			_block_cells[b] += 1
+			_block_value[b] += _cell_values[i] * area
+			_sample_playable[b] = 1
 	_totals_dirty = true
 
 
@@ -132,15 +165,44 @@ func update(sources: Array[InfluenceSource]) -> void:
 func _refresh_control(r0: int, r1: int) -> void:
 	var p: PackedFloat32Array = influence[GameMap.Side.PLAYER]
 	var e: PackedFloat32Array = influence[GameMap.Side.ENEMY]
+	# Same grid as the supply's coarse cells (as in Simulation): read its
+	# distance tables straight instead of asking per sample.
+	var fast: bool = supply != null and supply.costs.factor == step and supply.costs.cols == cols \
+		and supply.costs.rows == rows
+	var dist: Array[PackedInt32Array] = []
+	var every: Array[bool] = [false, false]
+	var pw: int = 0
+	var reach: int = 0
+	if fast:
+		dist = [supply.dist_table(GameMap.Side.PLAYER), supply.dist_table(GameMap.Side.ENEMY)]
+		every = [supply.everywhere(GameMap.Side.PLAYER), supply.everywhere(GameMap.Side.ENEMY)]
+		pw = supply.pad_width()
+		reach = supply.reach_bound()
 	for i: int in range(r0 * cols, r1 * cols):
+		# _lead, inlined (this loop runs for every sample of the band).
 		var net: float = p[i] - e[i]
+		var held: int = leader[i]
 		var lead: int = NO_SIDE
-		if net >= InfluenceRules.MIN_ADVANTAGE:
+		if _sample_playable[i] != 1:
+			pass
+		elif held == GameMap.Side.PLAYER and net >= InfluenceRules.HOLD_ADVANTAGE:
+			lead = held
+		elif held == GameMap.Side.ENEMY and -net >= InfluenceRules.HOLD_ADVANTAGE:
+			lead = held
+		elif net >= InfluenceRules.MIN_ADVANTAGE:
 			lead = GameMap.Side.PLAYER
 		elif -net >= InfluenceRules.MIN_ADVANTAGE:
 			lead = GameMap.Side.ENEMY
 		var was_controlled: bool = lead_ticks[i] >= InfluenceRules.CONTROL_TICKS
+		var linked: bool = true
+		if lead != NO_SIDE and supply != null:
+			if fast:
+				linked = every[lead] or dist[lead][(i / cols + 1) * pw + i % cols + 1] < reach
+			else:
+				linked = _connected(lead, i)
 		if lead == NO_SIDE:
+			lead_ticks[i] = 0
+		elif not linked:
 			lead_ticks[i] = 0
 		elif lead == leader[i]:
 			lead_ticks[i] = mini(lead_ticks[i] + update_ticks, InfluenceRules.CONTROL_TICKS)
@@ -149,6 +211,13 @@ func _refresh_control(r0: int, r1: int) -> void:
 		if leader[i] != lead or was_controlled != (lead_ticks[i] >= InfluenceRules.CONTROL_TICKS):
 			_totals_dirty = true
 		leader[i] = lead
+
+
+## Whether `side`'s supply reaches sample `i` (always, with no supply linked).
+func _connected(side: int, i: int) -> bool:
+	if supply == null:
+		return true
+	return supply.reaches(side, Vector2i((i % cols) * step, (i / cols) * step))
 
 
 func _sample(cell: Vector2i) -> int:
@@ -180,6 +249,15 @@ func state_at(cell: Vector2i) -> State:
 ## Side controlling the cell, or NO_SIDE (neutral or contested).
 func controller_at(cell: Vector2i) -> int:
 	return leader_at(cell) if state_at(cell) == State.CONTROLLED else NO_SIDE
+
+
+## The cell seen from `side`: its own zone, the enemy's, or contested
+## (neutral or contested).
+func zone_at(side: int, cell: Vector2i) -> Zone:
+	var c: int = controller_at(cell)
+	if c == NO_SIDE:
+		return Zone.CONTESTED
+	return Zone.OWN if c == side else Zone.ENEMY
 
 
 ## Cells `side` controls.

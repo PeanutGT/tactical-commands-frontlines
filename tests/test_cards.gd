@@ -154,15 +154,17 @@ func test_deploy_is_refused_where_and_when_it_should_be() -> void:
 	check_eq(sim.can_deploy(P, 1, &"apc", Vector2i(1, 1)), Simulation.Deploy.OVER_WEIGHT, "8 + 5 is over 11")
 
 
-func test_deploy_near_a_held_point() -> void:
+func test_deploy_where_a_held_point_gave_us_control() -> void:
 	var sim: Simulation = _sim()
 	_deal(sim, [&"infantry", &"apc", &"tank", &"scout_car"], [])
 	var near: Vector2i = Vector2i(12, 2)
 	check_eq(sim.can_deploy(P, 0, &"infantry", near), Simulation.Deploy.BAD_PLACE, "nobody holds the point")
 	sim.poi_owner[0] = P
-	check_eq(sim.can_deploy(P, 0, &"infantry", near), Simulation.Deploy.OK, "held by us")
-	check_eq(sim.can_deploy(P, 0, &"infantry", Vector2i(21, 3)), Simulation.Deploy.BAD_PLACE, "too far from it")
+	check_eq(sim.can_deploy(P, 0, &"infantry", near), Simulation.Deploy.BAD_PLACE, "just taken: not our ground yet")
+	_run(sim, 22 * Simulation.TICK_RATE)
+	check_eq(sim.can_deploy(P, 0, &"infantry", near), Simulation.Deploy.OK, "held 20 s: our control zone")
 	sim.poi_owner[0] = E
+	_run(sim, 22 * Simulation.TICK_RATE)
 	check_eq(sim.can_deploy(P, 0, &"infantry", near), Simulation.Deploy.BAD_PLACE, "held by the enemy")
 
 

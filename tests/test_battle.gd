@@ -159,7 +159,8 @@ func test_a_friendly_kill_is_an_own_loss() -> void:
 
 
 func test_supply_part_reads_supply_range_and_trucks() -> void:
-	var sim: Simulation = _sim()
+	# Widened so the enemy's home supply (900 m) does not reach x 20.
+	var sim: Simulation = _sim(widen_rows(ROWS, 20, 50))
 	sim.battle.deploy_ticks = SEC
 	sim.poi_owner[0] = P
 	# In the player's supply (next to its point); the enemy's unit far from
@@ -213,8 +214,9 @@ func test_holding_80_for_60_seconds_wins_the_match() -> void:
 	sim.battle.deploy_ticks = 25 * SEC
 	sim.poi_owner[0] = P
 	sim.poi_owner[1] = P
-	# Player strength up against the enemy HQ: control of nearly the whole map.
-	sim.spawn(_dummy(0, 10), P, Vector2i(31, 4))
+	# Player strength well forward but short of the enemy HQ's own ground (a
+	# unit inside the enemy's control zone would be cut off from supply).
+	sim.spawn(_dummy(0, 10), P, Vector2i(24, 4))
 	# An enemy squad cut off in the middle, and 40 of value about to be lost
 	# (weightless, so they hold no ground).
 	sim.spawn(_dummy(0, 0), E, Vector2i(20, 4))

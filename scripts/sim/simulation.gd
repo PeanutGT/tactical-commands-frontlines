@@ -89,8 +89,8 @@ const CONVOY_MAX: int = 6
 const CONVOY_HQ_REACH_CELLS: float = 3.0
 ## Self-propelled guns and rocket launchers wear down bridges (section 4.4).
 const BRIDGE_BREAKERS: Array[StringName] = [&"spg", &"mrl"]
-## Cards may also be played this close to the centre of a point the side holds
-## (starting value).
+## A 運補車隊 starts and ends this close to the centre of a point the side
+## holds (starting value).
 const DEPLOY_NEAR_POINT_CELLS: float = 4.0
 ## Section 7: a retreat gives back half the card's cost.
 const RETREAT_REFUND: float = 0.5
@@ -183,7 +183,8 @@ var effects: Array[SupportEffect] = []
 ## Bumped whenever cells of the map change (bridges, works, terrain), so the
 ## view knows to redraw the ground.
 var map_revision: int = 0
-## Supply range per side.
+## Section 11 of docs/core_redesign.md: supply spread per side over the
+## shared coarse cost map.
 var supply: SupplyNet
 ## Section 4 of docs/core_redesign.md: each side's influence and control.
 var influence: InfluenceMap
@@ -208,6 +209,10 @@ var _subcells_per_tick_per_mps: float = 0.0
 var _vision_dirty: bool = true
 ## Cells of each side's HQ, sources of supply.
 var _hq_cells: Array = [[], []]
+## Spawn zone and HQ supply sources, built on first use (supply_sources).
+var _home_sources: Array[SupplySource] = []
+## Point owners when the last supply pass started; a change starts another.
+var _supply_owners: Array[int] = []
 
 
 func _init(p_map: GameMap, seed_value: int = 1) -> void:
@@ -221,8 +226,11 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	poi_owner = points.owner
 	bridges = Bridges.new(map)
 	supply = SupplyNet.new(map)
-	influence = InfluenceMap.new(map.width, map.height, map.config.meters_per_cell)
+	# Influence and control share supply's coarse cells (section 11).
+	influence = InfluenceMap.new(map.width, map.height, map.config.meters_per_cell, supply.costs.factor)
+	influence.set_playable(map.playable)
 	influence.set_cell_values(InfluenceFeed.cell_values(map))
+	influence.supply = supply
 	battle = Battle.new(map)
 	for g: CellGroup in map.hqs:
 		if (_hq_cells[g.owner] as Array).is_empty():
@@ -563,7 +571,7 @@ func in_open(c: Vector2i) -> bool:
 ## side's supply or cards; for replay checks.
 func state_hash() -> int:
 	var parts: Array = [tick, rng.state, battle.hash_parts(), points.owner, points.taker, points.progress, points.presence, winner,
-		bridges.hp, bridges.broken, bridges.fuses, map.works, map.works_hp, influence.hash_parts()]
+		bridges.hp, bridges.broken, bridges.fuses, map.works, map.works_hp, influence.hash_parts(), supply.hash_parts()]
 	for s: SideState in sides:
 		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns])
 	for e: SupportEffect in effects:
@@ -638,13 +646,28 @@ func can_deploy(side: int, slot: int, card: StringName, cell: Vector2i, cell2: V
 func deploy_cell_ok(side: int, cell: Vector2i, vehicle: bool) -> bool:
 	if not Movement.passable(map, cell, vehicle):
 		return false
-	if map.terrain_at(cell) == _spawn_terrain(side):
-		return true
-	var at: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)
-	for i: int in map.pois.size():
-		if poi_owner[i] == side and not points.under_attack(i, side) and at.distance_to(map.pois[i].center) <= std_cells(DEPLOY_NEAR_POINT_CELLS):
-			return true
-	return false
+	return map.terrain_at(cell) == _spawn_terrain(side) or in_own_zone(side, cell)
+
+
+## Section 11: whether `cell` lies in `side`'s control zone (controlled for
+## 20 s, linked to its supply).
+func in_own_zone(side: int, cell: Vector2i) -> bool:
+	return map.in_bounds(cell) and influence.zone_at(side, cell) == InfluenceMap.Zone.OWN
+
+
+## Section 11: where `side` may place an object blueprint (object cards,
+## task 8): playable ground in its own control zone or spawn zone.
+func blueprint_cell_ok(side: int, cell: Vector2i) -> bool:
+	if not map.in_bounds(cell) or map.playable[map.index_of(cell)] != 1:
+		return false
+	return map.terrain_at(cell) == _spawn_terrain(side) or in_own_zone(side, cell)
+
+
+## Section 11: reinforcements (replacing lost men) only reach a unit standing
+## in its side's supply range. Nothing reinforces units yet; this is the
+## rule for when something does.
+func can_reinforce(u: SimUnit) -> bool:
+	return supply.in_supply(u.side, u.cell())
 
 
 static func _spawn_terrain(side: int) -> int:
@@ -772,16 +795,55 @@ func _plan_convoy(u: SimUnit, dest: Vector2i) -> void:
 	supply.mark_dirty()
 
 
-## Rebuilds the supply table when a point changed hands or a convoy route
-## changed (SupplyNet does nothing otherwise).
+## One tick of supply spread (SupplyNet): a pass every 2 s, sooner when a
+## point changed hands, a convoy re-planned or the ground changed.
 func _update_supply() -> void:
-	if not supply.is_stale(poi_owner):
-		return
-	var routes: Array = [[], []]
+	if poi_owner != _supply_owners:
+		_supply_owners = poi_owner.duplicate()
+		supply.mark_dirty()
+	supply.update(supply_sources, influence)
+
+
+## Everything handing out supply: each side's HQ and spawn zone, the points
+## it holds, its live supply trucks and the routes of its convoys on the way.
+## Future field camps go here too (SupplyRules.CAMP_SUPPLY).
+func supply_sources() -> Array[SupplySource]:
+	if _home_sources.is_empty():
+		_home_sources = _gather_home_sources()
+	var out: Array[SupplySource] = _home_sources.duplicate()
+	for i: int in map.pois.size():
+		if poi_owner[i] != CellGroup.NO_OWNER:
+			for c: Vector2i in map.pois[i].cells:
+				out.append(SupplySource.make(poi_owner[i], c, SupplyRules.POINT_SUPPLY))
 	for u: SimUnit in units:
-		if u.is_convoy() and u.is_alive() and not u.convoy_route.is_empty():
-			(routes[u.side] as Array).append(u.convoy_route)
-	supply.rebuild(poi_owner, _hq_cells, routes)
+		if not u.is_alive() or not u.on_map():
+			continue
+		if u.type.id == &"supply_truck":
+			out.append(SupplySource.make(u.side, u.cell(), SupplyRules.TRUCK_SUPPLY))
+		if u.is_convoy() and not u.convoy_route.is_empty():
+			for c: Vector2i in SupplyNet.route_cells(u.convoy_route):
+				out.append(SupplySource.make(u.side, c, SupplyRules.ROUTE_SUPPLY))
+	return out
+
+
+## Each side's spawn zone and HQ, one source per coarse cell (they never
+## move, so this is built once).
+func _gather_home_sources() -> Array[SupplySource]:
+	var out: Array[SupplySource] = []
+	for side: int in 2:
+		var seen: Dictionary[int, bool] = {}
+		var cells: Array[Vector2i] = []
+		var home: CellGroup = _spawn_zone(side)
+		if home != null:
+			cells.append_array(home.cells)
+		for c: Vector2i in _hq_cells[side]:
+			cells.append(c)
+		for c: Vector2i in cells:
+			var ci: int = supply.costs.index_of_cell(c)
+			if not seen.has(ci):
+				seen[ci] = true
+				out.append(SupplySource.make(side, c, SupplyRules.HQ_SUPPLY))
+	return out
 
 
 ## Whether `u` stands within its side's supply range; buildings always are.
@@ -796,7 +858,7 @@ func unit_supplied(u: SimUnit) -> bool:
 	# SHORTCUT: looks at SUPPLY_PROBES cells on a circle of the extra range
 	# and half of it, as the crow flies; a real flood fill per group would
 	# respect water and walls.
-	var r: float = MapScale.meters_to_cells(SupplyNet.POINT_RANGE_M * extra, map.config.meters_per_cell)
+	var r: float = MapScale.meters_to_cells(SupplyRules.STRETCH_BASE_M * extra, map.config.meters_per_cell)
 	var at: Vector2 = Vector2(u.pos) / SUBCELL
 	for ring: float in [r * 0.5, r]:
 		for i: int in SUPPLY_PROBES:
@@ -1823,7 +1885,7 @@ func _cells_changed(cells: Array[Vector2i], sight: bool = true) -> void:
 	if sight:
 		vision.invalidate(cells)
 		_vision_dirty = true
-		supply.mark_dirty()
+		supply.cells_changed(cells)
 	map_revision += 1
 
 

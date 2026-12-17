@@ -104,7 +104,7 @@ func _update_supply() -> void:
 		terrain.set_supply(_supply_tex, 0.0)
 		return
 	_supply_revision = _sim.supply.revision
-	var img: Image = Image.create_from_data(map.width, map.height, false, Image.FORMAT_L8, _sim.supply.supplied[supply_side])
+	var img: Image = _sim.supply.image(supply_side)
 	if _supply_tex == null or _supply_tex.get_size() != Vector2(map.width, map.height):
 		_supply_tex = ImageTexture.create_from_image(img)
 	else:

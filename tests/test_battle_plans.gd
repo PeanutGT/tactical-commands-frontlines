@@ -95,8 +95,9 @@ func test_plans_reach_units_taken_over_but_not_idle_ones() -> void:
 
 func test_supply_plan_stretches_supply_range() -> void:
 	var sim: Simulation = Orders.make_sim(true)
-	# Spawn zone reach is 150 m (7.5 cells) from x=1; the plan adds 60 m.
-	var u: SimUnit = Orders.grouped(sim, [UnitType.infantry()], ARMOR, Vector2i(11, 25))[0]
+	# The spawn zone's supply range ends at x 45 (coarse cells of 40 m, 900 m
+	# from the zone); the plan adds 60 m (3 cells).
+	var u: SimUnit = Orders.grouped(sim, [UnitType.infantry()], ARMOR, Vector2i(48, 25))[0]
 	Orders.run(sim, 0.5)
 	check(not sim.unit_supplied(u), "just out of supply")
 	sim.issue(SimCommand.set_plan(P, ARMOR, BattlePlan.Plan.SUPPLY))

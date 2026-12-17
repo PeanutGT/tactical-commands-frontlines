@@ -1,6 +1,7 @@
 extends TestCase
 ## Capturing points of interest (section 6), score (section 11) and what
-## holding points gives (supply, deploying near them).
+## holding points gives (supply, and through its influence a control zone
+## to deploy in).
 
 const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
@@ -87,7 +88,10 @@ func test_held_points_add_supply_and_a_deploy_zone() -> void:
 	sim.spawn(_dummy(), P, CENTRE)
 	_run(sim, Simulation.TICK_RATE * 5)
 	check(absf(sim.supply_rate(P) - (before + Simulation.SUPPLY_PER_POINT)) < 0.02, "+0.15/s for the point")
-	check(sim.deploy_cell_ok(P, CENTRE + Vector2i(0, 2), false), "may deploy near it once held")
+	# Section 11: deploying follows the control zone, which the point's
+	# influence turns into after 20 s.
+	_run(sim, Simulation.TICK_RATE * 22)
+	check(sim.deploy_cell_ok(P, CENTRE + Vector2i(0, 2), false), "may deploy near it once its ground is held")
 
 
 func test_replay_with_captures_matches() -> void:
@@ -103,15 +107,11 @@ func test_replay_with_captures_matches() -> void:
 	check_eq(hashes[0], hashes[1], "same seed, same orders, same state")
 
 
-func test_no_deploying_at_a_point_under_attack() -> void:
+func test_a_held_point_is_a_deploy_zone_only_after_20_seconds() -> void:
 	var sim: Simulation = _sim()
 	sim.poi_owner[0] = P
 	sim.step()
-	check(sim.deploy_cell_ok(P, CENTRE + Vector2i(0, 2), false), "held and quiet")
-	sim.spawn(_dummy(), E, CENTRE + Vector2i(1, 1))
-	sim.step()
-	check(not sim.deploy_cell_ok(P, CENTRE + Vector2i(0, 2), false), "an enemy is taking it")
-	sim.spawn(_dummy(), P, CENTRE)
-	sim.step()
-	check(not sim.deploy_cell_ok(P, CENTRE + Vector2i(0, 2), false), "still not while contested")
+	check(not sim.deploy_cell_ok(P, CENTRE + Vector2i(0, 2), false), "just taken: its ground is not held yet")
 	check(sim.deploy_cell_ok(P, Vector2i(0, 2), false), "the spawn zone is always fine")
+	_run(sim, Simulation.TICK_RATE * 21)
+	check(sim.deploy_cell_ok(P, CENTRE + Vector2i(0, 2), false), "held 20 s")
