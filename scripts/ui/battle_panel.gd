@@ -111,8 +111,11 @@ func _draw_part(i: int, value: float) -> void:
 	var lead: int = _lead_side(value)
 	var color: Color = UiTheme.side_color(lead) if lead >= 0 else UiTheme.TEXT
 	if i == BattleIndex.Part.CONTROL:
+		var level: int = _sim.battle.control_level
+		var level_color: Color = UiTheme.side_color(_lead_side(float(level))) if level != 0 else UiTheme.TEXT
 		var before: float = _control_history[0] if not _control_history.is_empty() else value
-		var words: String = BattleText.control_level(value) + BattleText.trend(value, before)
+		var words: String = BattleText.control_level(level) + BattleText.trend(value, before)
+		color = level_color
 		draw_string(UiTheme.text_font(), Vector2(x, y + 11.0), words, HORIZONTAL_ALIGNMENT_LEFT, PARTS_W - LABEL_W, 12, color)
 		return
 	var cap: float = BattleRules.CAPS[i]

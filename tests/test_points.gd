@@ -1,5 +1,5 @@
 extends TestCase
-## Capturing points of interest (section 6), score (section 11) and what
+## Capturing points of interest (section 6) and what
 ## holding points gives (supply, and through its influence a control zone
 ## to deploy in).
 

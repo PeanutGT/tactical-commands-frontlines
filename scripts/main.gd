@@ -508,7 +508,8 @@ func _show_result() -> void:
 	paused = false
 	_update_speed_tag()
 	sfx.play(&"victory" if sim.winner == GameMap.Side.PLAYER else &"defeat")
-	_menu.show_result(r, "%s｜戰局指數%s" % [END_TEXT[sim.end_reason], BattleText.signed(sim.battle.index.total)], col, sim.stats)
+	var index: BattleIndex = sim.battle.index
+	_menu.show_result(r, "%s｜戰局指數%s\n%s" % [END_TEXT[sim.end_reason], BattleText.signed(index.total), BattleText.result_parts(index)], col, sim.stats)
 
 
 func _screen_cell(screen_pos: Vector2) -> Vector2i:

@@ -16,6 +16,9 @@ enum Kind {
 	HOLD_STARTED,
 	## `side` dropped back below ±WIN_INDEX before winning.
 	HOLD_BROKEN,
+	## The fuzzy control level changed: `side` leads at `level` (signed,
+	## Battle.control_level), NO_SIDE when level.
+	CONTROL_LEVEL,
 }
 
 var tick: int = 0
@@ -24,6 +27,8 @@ var side: int = BattleIndex.NO_SIDE
 var was: int = BattleIndex.NO_SIDE
 ## Index of the key site (Battle.sites), or -1.
 var site: int = -1
+## For CONTROL_LEVEL: the new level, −3..3 from the player's side.
+var level: int = 0
 ## Change to the index this caused, from the player's side (0: none direct).
 var delta: float = 0.0
 

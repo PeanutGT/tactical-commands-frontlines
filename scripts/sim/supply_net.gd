@@ -34,6 +34,8 @@ var costs: CostMap
 var revision: int = 0
 ## Passes finished (for tests and measurements).
 var rebuilds: int = 0
+## linked_to_rear floods run (for measurements).
+var rear_floods: int = 0
 
 var _map: GameMap
 ## Per side: true when the side has no spawn zone (supplied everywhere).
@@ -63,6 +65,20 @@ var _ph: int = 0
 var _half_o: PackedInt32Array = PackedInt32Array()
 var _half_d: PackedInt32Array = PackedInt32Array()
 var _offsets: PackedInt32Array = PackedInt32Array()
+## linked_to_rear cache per side: what it was worked out from (pass
+## revision, step costs, rear, cells asked about) and the answer.
+var _rear_rev: Array[int] = [-1, -1]
+var _rear_steps: Array[int] = [-1, -1]
+var _rear_from: Array = [[], []]
+var _rear_cells: Array = [[], []]
+var _rear_out: Array = [[], []]
+## linked_to_rear scratch: per padded cell 0 unknown, 1 links, 2 cut off;
+## and the flood that last visited it.
+var _link: PackedByteArray = PackedByteArray()
+var _link_seen: PackedInt32Array = PackedInt32Array()
+var _link_queue: PackedInt32Array = PackedInt32Array()
+## Bumped whenever step costs change (a bridge breaks).
+var _steps_rev: int = 0
 ## View cache.
 var _image_rev: Array[int] = [-1, -1]
 var _images: Array[Image] = [null, null]
@@ -122,6 +138,29 @@ func reaches(side: int, cell: Vector2i) -> bool:
 	if not _map.in_bounds(cell):
 		return false
 	return _everywhere[side] or _dist[side][_pad(costs.index_of_cell(cell))] < _reach
+
+
+## Per cell of `cells`: whether it links back to any of `rear` (a side's
+## spawn zone and HQ) over passable ground the other side does not control,
+## however far, stepping side to side (a diagonal gap between two cells the
+## other side controls is closed): supply "connectivity" for the battle
+## index. Read against the control the latest pass started from. Each cell
+## floods outward until it meets the rear or ground already known to link
+## (and stops there), or runs out of ground (cut off); worked out at most
+## once per published pass and side.
+func linked_to_rear(side: int, rear: Array[Vector2i], cells: Array[Vector2i]) -> Array[bool]:
+	var out: Array[bool] = []
+	if _everywhere[side]:
+		for c: Vector2i in cells:
+			out.append(true)
+		return out
+	if _rear_rev[side] != revision or _rear_steps[side] != _steps_rev or _rear_from[side] != rear or _rear_cells[side] != cells:
+		_rear_rev[side] = revision
+		_rear_steps[side] = _steps_rev
+		_rear_from[side] = rear.duplicate()
+		_rear_cells[side] = cells.duplicate()
+		_rear_out[side] = _find_links(side, rear, cells)
+	return (_rear_out[side] as Array[bool]).duplicate()
 
 
 ## For hot loops over coarse cells (InfluenceMap): the published distance
@@ -261,6 +300,66 @@ func _block_controlled(control: InfluenceMap) -> void:
 			bp[pi] = 1
 
 
+## linked_to_rear's work: one flood per cell not yet known.
+func _find_links(side: int, rear: Array[Vector2i], cells: Array[Vector2i]) -> Array[bool]:
+	var n: int = _pw * _ph
+	if _link.size() != n:
+		_link.resize(n)
+		_link_seen.resize(n)
+		_link_queue.resize(n)
+	_link.fill(0)
+	_link_seen.fill(0)
+	for c: Vector2i in rear:
+		if _map.in_bounds(c):
+			_link[_pad(costs.index_of_cell(c))] = 1
+	var out: Array[bool] = []
+	var flood: int = 0
+	for c: Vector2i in cells:
+		if not _map.in_bounds(c):
+			out.append(false)
+			continue
+		var pi: int = _pad(costs.index_of_cell(c))
+		if _link[pi] == 0:
+			flood += 1
+			_flood_link(side, pi, flood)
+		out.append(_link[pi] == 1)
+	return out
+
+
+## Floods from padded cell `start` over crossable cells `side` may use until
+## it meets a cell known to link (then everything it visited links) or runs
+## out (everything it visited is cut off). A cut-off cell it meets is the
+## same cut-off ground.
+func _flood_link(side: int, start: int, flood: int) -> void:
+	rear_floods += 1
+	var blocked: PackedByteArray = _blocked[side]
+	var link: PackedByteArray = _link
+	var seen: PackedInt32Array = _link_seen
+	var queue: PackedInt32Array = _link_queue
+	seen[start] = flood
+	queue[0] = start
+	var tail: int = 1
+	var head: int = 0
+	var result: int = 2
+	var known: bool = false
+	while head < tail and not known:
+		var i: int = queue[head]
+		head += 1
+		for k: int in 4:
+			var ni: int = i + _offsets[k]
+			if seen[ni] == flood or _half_o[ni] < 0 or blocked[ni] == 1:
+				continue
+			if link[ni] != 0:
+				result = link[ni]
+				known = true
+				break
+			seen[ni] = flood
+			queue[tail] = ni
+			tail += 1
+	for q: int in tail:
+		link[queue[q]] = result
+
+
 ## Takes up to `budget` cells off the queues; publishes when both are empty.
 func _run(budget: int) -> void:
 	var left: int = budget
@@ -319,6 +418,7 @@ func _publish() -> void:
 ## source's own cell may be impassable (its cost then does not matter), so
 ## such cells get a cost of 0 out of them but nothing steps into them.
 func _refresh_steps() -> void:
+	_steps_rev += 1
 	_half_o.fill(-1)
 	_half_d.fill(-1)
 	var diag: float = sqrt(2.0)

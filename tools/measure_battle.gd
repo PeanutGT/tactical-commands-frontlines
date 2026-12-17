@@ -1,0 +1,73 @@
+extends SceneTree
+## Battle index cost and outcome (docs/core_redesign.md sections 2-3):
+##   godot --headless --path . --script res://tools/measure_battle.gd -- res://maps/hegu 15 7
+## Plays AI against AI (map, minutes, seed) and times, once a second, a
+## second Battle fed the same match (what the simulation runs every second)
+## and the supply link check on its own with its cache cleared (the flood
+## fill runs once per supply pass, about every 2 s, in the real game). Prints the whole step's cost, how
+## the match ended, and the index's peak and final parts.
+
+
+func _initialize() -> void:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	var dir: String = args[0] if args.size() > 0 else "res://maps/hegu"
+	var minutes: float = float(args[1]) if args.size() > 1 else 15.0
+	var seed_value: int = int(args[2]) if args.size() > 2 else 7
+	var map: GameMap = MapLoader.load_map(dir)
+	var sim: Simulation = Simulation.new(map, seed_value)
+	sim.setup_side(GameMap.Side.PLAYER, DeckStore.ai_deck(map.config.deck_size))
+	sim.setup_side(GameMap.Side.ENEMY, DeckStore.ai_deck(map.config.deck_size))
+	var a: AiPlayer = AiPlayer.new(sim, GameMap.Side.PLAYER, AiPlayer.Difficulty.NORMAL, seed_value)
+	var b: AiPlayer = AiPlayer.new(sim, GameMap.Side.ENEMY, AiPlayer.Difficulty.HARD, seed_value + 100)
+	var shadow: Battle = Battle.new(map)
+	var step_total: int = 0
+	var step_worst: int = 0
+	var battle_total: int = 0
+	var battle_worst: int = 0
+	var link_total: int = 0
+	var link_worst: int = 0
+	var seconds: int = 0
+	var forced_floods: int = 0
+	var peak: float = 0.0
+	var low: float = 0.0
+	var ticks: int = int(minutes * 60.0 * Simulation.TICK_RATE)
+	while sim.tick < ticks and sim.winner == Simulation.NO_WINNER:
+		var t0: int = Time.get_ticks_usec()
+		sim.step()
+		a.update()
+		b.update()
+		var dt: int = Time.get_ticks_usec() - t0
+		step_total += dt
+		step_worst = maxi(step_worst, dt)
+		if sim.tick % Simulation.TICK_RATE != 0:
+			continue
+		seconds += 1
+		t0 = Time.get_ticks_usec()
+		shadow.update(sim)
+		dt = Time.get_ticks_usec() - t0
+		battle_total += dt
+		battle_worst = maxi(battle_worst, dt)
+		# Forget the cached flood so this times the full work, not a cache hit.
+		var floods_before: int = sim.supply.rear_floods
+		sim.supply._rear_rev = [-1, -1]
+		t0 = Time.get_ticks_usec()
+		Battle.linked_share(sim, GameMap.Side.PLAYER)
+		Battle.linked_share(sim, GameMap.Side.ENEMY)
+		dt = Time.get_ticks_usec() - t0
+		forced_floods += sim.supply.rear_floods - floods_before
+		link_total += dt
+		link_worst = maxi(link_worst, dt)
+		peak = maxf(peak, sim.battle.index.total)
+		low = minf(low, sim.battle.index.total)
+	var n: float = maxf(1.0, float(sim.tick))
+	var s: float = maxf(1.0, float(seconds))
+	var idx: BattleIndex = sim.battle.index
+	print("map %s seed %d: %.1f min, winner %d, end %s" % [dir, seed_value, sim.tick / 1200.0, sim.winner,
+		Simulation.End.keys()[sim.end_reason]])
+	print("index final %.1f (control %.1f, war %.1f, supply %.1f, objective %.1f), range %.1f..%.1f, control level %d" % [
+		idx.total, idx.parts[0], idx.parts[1], idx.parts[2], idx.parts[3], low, peak, sim.battle.control_level])
+	print("whole step + AI: avg %.3f ms, worst %.3f ms" % [step_total / n / 1000.0, step_worst / 1000.0])
+	print("battle update (once a second): avg %.3f ms, worst %.3f ms" % [battle_total / s / 1000.0, battle_worst / 1000.0])
+	print("supply link flood, both sides, uncached: avg %.3f ms, worst %.3f ms" % [link_total / s / 1000.0, link_worst / 1000.0])
+	print("floods the match itself ran: %d over %d supply passes" % [sim.supply.rear_floods - forced_floods, sim.supply.rebuilds])
+	quit()

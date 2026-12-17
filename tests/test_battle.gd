@@ -46,9 +46,11 @@ func _run(sim: Simulation, ticks: int) -> void:
 		sim.step()
 
 
-## A unit that cannot shoot or move, worth `cost`, weighing `weight`.
-func _dummy(cost: int = 0, weight: int = 1, hp: float = 10000.0) -> UnitType:
+## A unit that cannot shoot or move, worth `cost`, weighing `weight`, of
+## `figures` soldiers.
+func _dummy(cost: int = 0, weight: int = 1, hp: float = 10000.0, figures: int = 1) -> UnitType:
 	var t: UnitType = UnitType.new(&"dummy", "dummy", UnitType.Kind.INFANTRY, 0.0)
+	t.figures = figures
 	t.max_hp = hp
 	t.cost = cost
 	t.weight = weight
@@ -128,22 +130,46 @@ func test_an_enemy_near_an_hq_after_deployment_drops_the_shields() -> void:
 	check_eq(far.phase(), Battle.Phase.ENGAGE, "410 m is not near")
 
 
-func test_war_counts_card_value_lost_after_deployment() -> void:
+func test_soldier_value_splits_the_card_over_its_soldiers() -> void:
+	var sim: Simulation = _sim()
+	var u: SimUnit = sim.spawn(_dummy(8, 1, 100.0, 4), E, Vector2i(20, 4))
+	check_eq(Battle.soldier_value(u), 2.0, "8 over 4 soldiers")
+	check_eq(Battle.soldiers_lost(u), 0, "none lost at full strength")
+	u.hp = 99.0
+	check_eq(Battle.soldiers_lost(u), 0, "a scratch costs no soldier")
+	u.hp = 50.0
+	check_eq(Battle.soldiers_lost(u), 2, "half strength: 2 of 4 down")
+
+
+func test_war_counts_soldier_value_lost_after_deployment() -> void:
 	var sim: Simulation = _sim()
 	sim.battle.deploy_ticks = 2 * SEC
 	var early: SimUnit = sim.spawn(_dummy(10), E, Vector2i(20, 4))
-	var late: SimUnit = sim.spawn(_dummy(8), E, Vector2i(20, 3))
-	var hurt: SimUnit = sim.spawn(_dummy(4, 1, 100.0), E, Vector2i(21, 3))
+	var late: SimUnit = sim.spawn(_dummy(8, 1, 10000.0, 4), E, Vector2i(20, 3))
+	var hurt: SimUnit = sim.spawn(_dummy(4, 1, 100.0, 4), E, Vector2i(21, 3))
+	var scratched: SimUnit = sim.spawn(_dummy(6, 1, 100.0, 3), E, Vector2i(21, 4))
 	early.hp = 0.0
 	_run(sim, 3 * SEC)
 	check_eq(sim.battle.index.parts[BattleIndex.Part.WAR], 0.0, "a loss while deploying does not count")
 	late.hp = 0.0
 	hurt.hp = 50.0
+	scratched.hp = 90.0
 	_run(sim, SEC)
-	# 8 + 4 × half = 10 of the 40 that maxes the part: 25 × 10 / 40.
+	# 4 soldiers × 2 + 2 soldiers × 1 = 10 of the 40 that maxes the part: 25 × 10 / 40.
 	check(absf(sim.battle.index.parts[BattleIndex.Part.WAR] - 6.25) < 0.001, "war +6.25, got %f" % sim.battle.index.parts[1])
-	check_eq(sim.battle.lost_value(sim, E), 10.0, "value lost")
+	check_eq(sim.battle.lost_value(sim, E), 10.0, "soldier value lost")
 	check_eq(sim.battle.lost_value(sim, P), 0.0, "player lost nothing")
+
+
+func test_a_unit_driven_off_counts_only_its_soldiers_down() -> void:
+	var sim: Simulation = _sim()
+	sim.battle.deploy_ticks = SEC
+	_run(sim, 2 * SEC)
+	var u: SimUnit = sim.spawn(_dummy(9, 1, 90.0, 9), E, Vector2i(20, 4))
+	u.hp = 30.0
+	sim.battle.note_gone(u, false, sim.tick)
+	sim.units.erase(u)
+	check_eq(sim.battle.lost_value(sim, E), 6.0, "6 of 9 soldiers down, 1 each")
 
 
 func test_a_friendly_kill_is_an_own_loss() -> void:
@@ -170,16 +196,62 @@ func test_supply_part_reads_supply_range_and_trucks() -> void:
 	_run(sim, 2 * SEC)
 	check_eq(Battle.supplied_share(sim, P), 1.0, "all player strength supplied")
 	check_eq(Battle.supplied_share(sim, E), 0.0, "enemy cut off")
-	check(absf(sim.battle.index.parts[BattleIndex.Part.SUPPLY] - 14.0) < 0.001, "0.7 × 20, got %f" % sim.battle.index.parts[2])
+	check(absf(sim.battle.index.parts[BattleIndex.Part.SUPPLY] - 10.0) < 0.001, "0.5 × 20, got %f" % sim.battle.index.parts[2])
 	var truck: SimUnit = sim.spawn(UnitType.supply_truck(), E, Vector2i(30, 4))
 	truck.card = &"supply_convoy"
 	truck.convoy_goal = SimUnit.GOAL_HQ
 	truck.hp = 0.0
 	_run(sim, SEC)
 	check_eq(sim.battle.trucks_lost[E], 1, "a truck lost")
-	check(absf(sim.battle.index.parts[BattleIndex.Part.SUPPLY] - 16.0) < 0.001, "+0.3 × 20 / 3, got %f" % sim.battle.index.parts[2])
+	check(absf(sim.battle.index.parts[BattleIndex.Part.SUPPLY] - 12.0) < 0.001, "+0.3 × 20 / 3, got %f" % sim.battle.index.parts[2])
 	check(_has_event(sim, BattleEvent.Kind.TRUCK_LOST), "told as an event")
 	check(absf(sim.battle.index.parts[BattleIndex.Part.WAR] - 25.0 / 40.0) < 0.001, "the truck's card counts as war value too")
+
+
+func test_supply_part_reads_points_cut_off_from_the_rear() -> void:
+	var sim: Simulation = _sim()
+	sim.battle.deploy_ticks = SEC
+	# The enemy holds the point next to the player's HQ; a band of player
+	# strength across the whole map stands between it and the enemy's rear.
+	sim.poi_owner[0] = E
+	for y: int in [0, 2, 4]:
+		sim.spawn(_dummy(0, 10), P, Vector2i(20, y))
+	_run(sim, 2 * SEC)
+	check_eq(Battle.linked_share(sim, E), 1.0, "linked while the band is not yet controlled")
+	check_eq(Battle.linked_share(sim, P), 1.0, "holding nothing: nothing cut off")
+	_run(sim, 25 * SEC)
+	for y: int in 6:
+		check_eq(sim.influence.controller_at(Vector2i(20, y)), P, "band controlled at row %d" % y)
+	check_eq(Battle.linked_share(sim, E), 0.0, "the enemy's point is cut off from its rear")
+	check(absf(sim.battle.index.parts[BattleIndex.Part.SUPPLY] - 4.0) < 0.001, "0.2 × 20 for the cut-off point, got %f" % sim.battle.index.parts[2])
+
+
+func test_control_level_changes_are_events() -> void:
+	var sim: Simulation = _sim()
+	sim.battle.deploy_ticks = 40 * SEC
+	sim.poi_owner[0] = P
+	sim.poi_owner[1] = P
+	_run(sim, 39 * SEC)
+	check_eq(sim.battle.control_level, 0, "no level while deploying")
+	_run(sim, 3 * SEC)
+	check(sim.battle.control_level > 0, "the player leads on control: %d (part %f)" % [sim.battle.control_level, sim.battle.index.parts[0]])
+	var found: bool = false
+	for e: BattleEvent in sim.battle.events:
+		if e.kind == BattleEvent.Kind.CONTROL_LEVEL:
+			found = e.side == P and e.level == sim.battle.control_level
+	check(found, "the new level is an event")
+
+
+func test_control_level_holds_near_its_threshold() -> void:
+	check_eq(Battle.next_control_level(4.9, 0), 0, "under 5: level")
+	check_eq(Battle.next_control_level(6.0, 0), 1, "slight edge")
+	check_eq(Battle.next_control_level(4.5, 1), 1, "just under 5 keeps it")
+	check_eq(Battle.next_control_level(3.9, 1), 0, "a point under drops it")
+	check_eq(Battle.next_control_level(16.0, 1), 2, "rising is at once")
+	check_eq(Battle.next_control_level(14.5, 2), 2, "kept")
+	check_eq(Battle.next_control_level(13.9, 2), 1, "dropped one level")
+	check_eq(Battle.next_control_level(-6.0, 1), -1, "swung to the enemy")
+	check_eq(Battle.next_control_level(-30.0, 0), -3, "enemy large lead")
 
 
 func test_objective_counts_high_ground_points() -> void:
