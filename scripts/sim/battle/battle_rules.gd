@@ -18,15 +18,27 @@ const DEPLOY_SEC: float = 180.0
 const DECISIVE_SEC: float = 720.0
 const HQ_APPROACH_M: float = 300.0
 
+## Control level shown on the panel instead of a number: the control part
+## (of CAPS[CONTROL]) from which 略優 / 優勢 / 大優 show. Dropping back a level
+## takes CONTROL_LEVEL_SLACK more, so a level at its edge does not flicker.
+const CONTROL_LEVEL_FROM: Array[float] = [5.0, 15.0, 25.0]
+const CONTROL_LEVEL_SLACK: float = 1.0
+
 ## Control: area x location value controlled (InfluenceMap), the lead over
 ## the enemy as a share of the whole map's value; this share maxes it out.
 const CONTROL_FULL_SHARE: float = 0.3
-## War: card cost x strength lost, enemy minus own; this much maxes it out.
+## War: soldier value lost, enemy minus own; this much maxes it out. A
+## soldier (or vehicle) is worth its card's cost over the card's figures
+## (Battle.soldier_value) and counts once it is down.
 const WAR_FULL_VALUE: float = 40.0
-## Supply: SUPPLY_RATIO_WEIGHT x (share of a side's strength in supply range,
-## own minus enemy) + SUPPLY_TRUCK_WEIGHT x (supply trucks the enemy lost
-## minus own, over SUPPLY_TRUCK_FULL).
-const SUPPLY_RATIO_WEIGHT: float = 0.7
+## Supply, three terms, own minus enemy:
+## SUPPLY_RATIO_WEIGHT x share of a side's strength in its supply range,
+## SUPPLY_LINK_WEIGHT x share of its held points linked to its rear over
+## ground the other side does not control (Battle.linked_share), and
+## SUPPLY_TRUCK_WEIGHT x supply trucks lost (enemy minus own, over
+## SUPPLY_TRUCK_FULL).
+const SUPPLY_RATIO_WEIGHT: float = 0.5
+const SUPPLY_LINK_WEIGHT: float = 0.2
 const SUPPLY_TRUCK_WEIGHT: float = 0.3
 const SUPPLY_TRUCK_FULL: float = 3.0
 ## Objective: key sites held (bridges by influence control of most of their

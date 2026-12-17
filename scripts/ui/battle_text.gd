@@ -4,9 +4,10 @@ extends RefCounted
 ## the player's side: the fuzzy control level and its trend, key site names
 ## by compass direction, and the recent events.
 
-## Control part (of BattleRules.CAPS[CONTROL]) from which each level shows.
-const LEVEL_FROM: Array[float] = [5.0, 15.0, 25.0]
+## Names of control levels 1..3 (Battle.control_level).
 const LEVEL_NAMES: Array[String] = ["略優", "優勢", "大優"]
+## Short names of the four parts, in BattleIndex.Part order.
+const PART_NAMES: Array[String] = ["控制", "戰果", "補給", "目標"]
 ## The control part has to move this much to show a rising or falling arrow.
 const TREND_STEP: float = 1.0
 ## Seconds back the trend compares with.
@@ -14,15 +15,20 @@ const TREND_SEC: int = 10
 const MINUS: String = "−"
 
 
-## "均勢", or which side leads and how much, without the number.
-static func control_level(part: float) -> String:
-	var level: int = -1
-	for i: int in LEVEL_FROM.size():
-		if absf(part) >= LEVEL_FROM[i]:
-			level = i
-	if level < 0:
+## "均勢", or which side leads and how much (Battle.control_level, −3..3),
+## without the number.
+static func control_level(level: int) -> String:
+	if level == 0:
 		return "均勢"
-	return ("我方" if part > 0.0 else "敵方") + LEVEL_NAMES[level]
+	return ("我方" if level > 0 else "敵方") + LEVEL_NAMES[mini(absi(level), LEVEL_NAMES.size()) - 1]
+
+
+## The four parts for the results screen: "控制+18　戰果−5　補給+5　目標+20".
+static func result_parts(index: BattleIndex) -> String:
+	var bits: PackedStringArray = PackedStringArray()
+	for i: int in PART_NAMES.size():
+		bits.append(PART_NAMES[i] + signed(index.parts[i]))
+	return "　".join(bits)
 
 
 ## Arrow for the control part now against TREND_SEC ago.
@@ -77,6 +83,8 @@ static func event_text(e: BattleEvent, names: PackedStringArray) -> String:
 			return "敵方達%s%d，%d秒內要扳回" % [MINUS, BattleRules.WIN_INDEX, BattleRules.WIN_HOLD_SEC]
 		BattleEvent.Kind.HOLD_BROKEN:
 			return "我方優勢被扳回" if e.side == p else "扳回敵方優勢"
+		BattleEvent.Kind.CONTROL_LEVEL:
+			return "控制區域：" + control_level(e.level)
 	return ""
 
 

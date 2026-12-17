@@ -202,3 +202,38 @@ func test_goes_for_the_hq_when_about_to_lose() -> void:
 	check(ai.pushes_for_hq(), "shields down and the player holding +80: all in on the HQ")
 	sim.battle.index.total = 0.0
 	check(not ai.pushes_for_hq(), "a small army at an even index does not")
+
+
+## ROWS with a river down the middle and a 2×2 bridge.
+const BRIDGE_ROWS: Array[String] = [
+	"hhh................~~................hhh",
+	"hhh..yyy...........~~...........yyy..hhh",
+	"hhh..yyy...........bb...........yyy..hhh",
+	"ppp..yyy...........bb...........yyy..eee",
+	"ppp................~~................eee",
+	"ppp................~~................eee",
+]
+
+
+func test_heads_for_bridges_it_does_not_control() -> void:
+	var sim: Simulation = _sim(2, BRIDGE_ROWS)
+	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
+	check_eq(sim.battle.sites.size(), 1, "the bridge is a key site")
+	var bridge: Vector2i = Vector2i(sim.battle.sites[0].center.floor())
+	check(ai.targets().has(bridge), "the bridge is a target: %s" % str(ai.targets()))
+	sim.battle.site_holder[0] = E
+	check(not ai.targets().has(bridge), "not once its ground is the AI's")
+
+
+func test_trailing_on_the_index_pulls_towards_key_sites() -> void:
+	var sim: Simulation = _sim(2, BRIDGE_ROWS)
+	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
+	var bridge: Vector2i = Vector2i(sim.battle.sites[0].center.floor())
+	var from: Vector2 = Vector2(30.0, 4.0)
+	var plain: float = from.distance_to(Vector2(bridge))
+	sim.battle.index.total = -10.0
+	check_eq(ai.target_distance(from, bridge), plain, "leading: plain distance")
+	sim.battle.index.total = 10.0
+	check_eq(ai.target_distance(from, bridge), plain * 0.5, "trailing: key sites count half as far")
+	var point: Vector2i = Vector2i(sim.map.pois[1].center.floor())
+	check_eq(ai.target_distance(from, point), from.distance_to(Vector2(point)), "a low point is no key site")
