@@ -12,6 +12,13 @@ extends RefCounted
 ## halted under fire) and shoot at enemies their squad is in contact with.
 ## Soldiers of squads with no enemy near update every FAR_UPDATE_TICKS ticks.
 ##
+## Generals' groups (setup_army) hold squads and single vehicles: weight
+## caps, the idle slot, free moves with the settling wait, and the general's
+## and formation bonuses on each member's `mods` (refreshed every
+## GROUP_REFRESH_TICKS). Used
+## here: speed, firepower, damage against infantry, damage taken (also in
+## the open), range and hit chance.
+##
 ## Positions are world metres (x east, y south, z height). Everything random
 ## comes from `rng`, and no trigonometry is used, so the same seed and orders
 ## give the same battle.
@@ -23,6 +30,8 @@ var tick: int = 0
 var soldiers: Array[Soldier] = []
 var squads: Array[Squad] = []
 var vehicles: Array[CombatVehicle] = []
+## Each side's generals and groups; null until setup_army.
+var armies: Array[Army] = [null, null]
 ## Counters for tests and measurements.
 var shots_fired: int = 0
 var hits: int = 0
@@ -61,10 +70,13 @@ func _init(p_map: GameMap, seed_value: int) -> void:
 
 ## A squad of `size` soldiers around `at_m`: slot 0 leads; with `mg` slot 1
 ## carries the machine gun, with `medic` the last slot is the medic.
-func add_squad(side: int, at_m: Vector2, size: int = SoldierRules.SQUAD_SIZE, medic: bool = true, mg: bool = true) -> Squad:
+## `card` is the unit card it came from (infantry, engineer...).
+func add_squad(side: int, at_m: Vector2, size: int = SoldierRules.SQUAD_SIZE, medic: bool = true, mg: bool = true,
+		card: StringName = &"infantry") -> Squad:
 	var sq: Squad = Squad.new()
 	sq.id = _take_id()
 	sq.side = side
+	sq.type = UnitType.of(card)
 	sq.anchor = at_m
 	sq.target = at_m
 	sq.center = at_m
@@ -95,10 +107,12 @@ func add_squad(side: int, at_m: Vector2, size: int = SoldierRules.SQUAD_SIZE, me
 	return sq
 
 
-func add_vehicle(side: int, at_m: Vector2) -> CombatVehicle:
+## `card` is the vehicle card it came from.
+func add_vehicle(side: int, at_m: Vector2, card: StringName = &"apc") -> CombatVehicle:
 	var v: CombatVehicle = CombatVehicle.new()
 	v.id = _take_id()
 	v.side = side
+	v.type = UnitType.of(card)
 	v.weapon = SoldierWeapon.vehicle_mg()
 	v.facing = Vector2.RIGHT if side == GameMap.Side.PLAYER else Vector2.LEFT
 	v.target = at_m
@@ -126,6 +140,76 @@ func dispose() -> void:
 	squads.clear()
 	vehicles.clear()
 	_path_queue.clear()
+
+
+# --- Generals and groups ---
+
+## Sets `side` up with five generals (GeneralCatalog ids) and their group
+## weight caps under the map's weight cap. Refused (nothing set) unless
+## Army.check passes, e.g. when no general carries engineers.
+func setup_army(side: int, general_ids: Array[StringName], caps: PackedInt32Array,
+		catalog: GeneralCatalog = GeneralCatalog.shared()) -> Army.Setup:
+	var err: Army.Setup = Army.check(general_ids, caps, map.config.weight_cap, catalog)
+	if err == Army.Setup.OK:
+		armies[side] = Army.create(side, general_ids, caps, map.config.weight_cap, catalog)
+		armies[side].refresh(group_units(), tick)
+	return err
+
+
+## Every squad and vehicle as something a group can hold.
+func group_units() -> Array[GroupUnit]:
+	var out: Array[GroupUnit] = []
+	out.append_array(squads)
+	out.append_array(vehicles)
+	return out
+
+
+## Squad or vehicle `id`, or null.
+func group_unit(id: int) -> GroupUnit:
+	for sq: Squad in squads:
+		if sq.id == id:
+			return sq
+	for v: CombatVehicle in vehicles:
+		if v.id == id:
+			return v
+	return null
+
+
+## Moves squad or vehicle `id` of `side` to group `g` (Army.IDLE for the
+## idle slot), free; false when it does not fit or is not that side's.
+func assign(side: int, id: int, g: int) -> bool:
+	var a: Army = armies[side]
+	if a == null:
+		return false
+	var list: Array[GroupUnit] = group_units()
+	if not a.assign(group_unit(id), g, tick, list):
+		return false
+	a.refresh(list, tick)
+	return true
+
+
+func set_cap(side: int, g: int, cap: int) -> bool:
+	return armies[side] != null and armies[side].set_cap(g, cap, group_units())
+
+
+## Weight of everything `side` has on the field, group additions included.
+func field_weight(side: int) -> int:
+	if armies[side] != null:
+		return armies[side].field_weight(group_units())
+	var w: int = 0
+	for e: GroupUnit in group_units():
+		if e.side == side and e.is_alive():
+			w += e.base_weight()
+	return w
+
+
+func _update_armies() -> void:
+	if armies[0] == null and armies[1] == null:
+		return
+	var list: Array[GroupUnit] = group_units()
+	for a: Army in armies:
+		if a != null:
+			a.refresh(list, tick)
 
 
 # --- Orders ---
@@ -214,6 +298,8 @@ func damage_vehicle(v: CombatVehicle, amount: float) -> void:
 func step() -> void:
 	var dt: float = SoldierRules.TICK_SEC
 	var t: int = Time.get_ticks_usec() if profile else 0
+	if tick % SoldierRules.GROUP_REFRESH_TICKS == 0:
+		_update_armies()
 	_run_path_queue()
 	t = _lap(0, t)
 	for sq: Squad in squads:
@@ -263,7 +349,11 @@ func state_hash() -> int:
 		d.append_array([s.pos.x, s.pos.y, s.pos.z, s.hp, s.suppression, s.state, s.stance, s.morale])
 	for v: CombatVehicle in vehicles:
 		d.append_array([v.pos.x, v.pos.y, v.hp])
-	return hash(d)
+	var parts: Array = [d]
+	for a: Army in armies:
+		if a != null:
+			parts.append_array(a.hash_parts())
+	return hash(parts)
 
 
 # --- Paths ---
@@ -344,7 +434,7 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 	if not sq.moving:
 		return
 	var speed: float = SoldierRules.WALK_MPS * Movement.terrain_speed(map, map.cell_of_m(sq.anchor), false)
-	speed *= SoldierRules.STANCE_SPEED[_move_stance(sq)]
+	speed *= SoldierRules.STANCE_SPEED[_move_stance(sq)] * sq.mods.mult(UnitMods.Stat.SPEED)
 	if lag > SoldierRules.COHESION_M:
 		speed *= SoldierRules.COHESION_SLOW
 	_walk(sq, speed * dt)
@@ -401,7 +491,8 @@ func _advance_vehicle(v: CombatVehicle, dt: float) -> void:
 	if v.dead:
 		return
 	if v.moving:
-		_walk(v, SoldierRules.VEHICLE_MPS * Movement.terrain_speed(map, map.cell_of_m(v.ground_pos()), true) * dt)
+		_walk(v, SoldierRules.VEHICLE_MPS * Movement.terrain_speed(map, map.cell_of_m(v.ground_pos()), true)
+			* v.mods.mult(UnitMods.Stat.SPEED) * dt)
 	if v.passengers != null:
 		for s: Soldier in v.passengers.soldiers:
 			if s.mounted:
@@ -463,7 +554,7 @@ func _think_squad(sq: Squad) -> void:
 	var reach: float = 0.0
 	for s: Soldier in sq.soldiers:
 		if s.is_ok():
-			reach = maxf(reach, s.weapon.range_m)
+			reach = maxf(reach, s.weapon.range_m * sq.mods.mult(UnitMods.Stat.RANGE))
 	_scan(sq.side, sq.center, reach, sq.contact_squads, sq.contact_vehicles)
 	sq.near_enemy = _last_scan_near
 	sq.in_contact = not sq.contact_squads.is_empty() or not sq.contact_vehicles.is_empty()
@@ -475,7 +566,7 @@ func _think_vehicle(v: CombatVehicle) -> void:
 	if v.dead:
 		v.in_contact = false
 		return
-	_scan(v.side, v.ground_pos(), v.weapon.range_m, v.contact_squads, v.contact_vehicles)
+	_scan(v.side, v.ground_pos(), v.weapon.range_m * v.mods.mult(UnitMods.Stat.RANGE), v.contact_squads, v.contact_vehicles)
 	v.near_enemy = _last_scan_near
 	v.in_contact = not v.contact_squads.is_empty() or not v.contact_vehicles.is_empty()
 
@@ -614,7 +705,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		if (to_cover or (patient != null and sq.in_contact)) and d > SoldierRules.CATCH_UP_M:
 			s.stance = Soldier.Stance.CROUCH
 		var speed: float = SoldierRules.WALK_MPS * Movement.terrain_speed(map, map.cell_of_m(here), false)
-		speed *= SoldierRules.STANCE_SPEED[s.stance]
+		speed *= SoldierRules.STANCE_SPEED[s.stance] * sq.mods.mult(UnitMods.Stat.SPEED)
 		if patient != null or d > SoldierRules.CATCH_UP_M:
 			speed *= SoldierRules.RUN_FACTOR
 		_move_soldier(s, to / d, minf(speed * dt, d))
@@ -674,7 +765,9 @@ func _soldier_fire(s: Soldier) -> void:
 	var here: Vector2 = s.ground_pos()
 	var best: Soldier = null
 	var best_score: float = INF
-	var range2: float = w.range_m * w.range_m
+	var mods: UnitMods = s.squad.mods
+	var reach: float = w.range_m * mods.mult(UnitMods.Stat.RANGE)
+	var range2: float = reach * reach
 	for o: Squad in s.squad.contact_squads:
 		for t: Soldier in o.soldiers:
 			if t.state != Soldier.State.OK or t.mounted:
@@ -688,12 +781,12 @@ func _soldier_fire(s: Soldier) -> void:
 				best_score = score
 				best = t
 	if best != null:
-		_shoot_soldier(w, here, s.suppression, s.side, best)
+		_shoot_soldier(w, mods, here, s.suppression, s.side, best)
 		s.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
 		return
 	var veh: CombatVehicle = _nearest_vehicle(here, range2, s.squad.contact_vehicles)
 	if veh != null:
-		_shoot_vehicle(w, here, s.suppression, veh)
+		_shoot_vehicle(w, mods, here, s.suppression, veh)
 		s.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
 	else:
 		s.cooldown = SoldierRules.THINK_SEC
@@ -707,7 +800,8 @@ func _vehicle_fire(v: CombatVehicle, dt: float) -> void:
 		return
 	var w: SoldierWeapon = v.weapon
 	var here: Vector2 = v.ground_pos()
-	var range2: float = w.range_m * w.range_m
+	var reach: float = w.range_m * v.mods.mult(UnitMods.Stat.RANGE)
+	var range2: float = reach * reach
 	var best: Soldier = null
 	var best_d2: float = range2
 	for o: Squad in v.contact_squads:
@@ -718,12 +812,12 @@ func _vehicle_fire(v: CombatVehicle, dt: float) -> void:
 					best_d2 = d2
 					best = t
 	if best != null:
-		_shoot_soldier(w, here, 0.0, v.side, best)
+		_shoot_soldier(w, v.mods, here, 0.0, v.side, best)
 		v.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
 		return
 	var veh: CombatVehicle = _nearest_vehicle(here, range2, v.contact_vehicles)
 	if veh != null:
-		_shoot_vehicle(w, here, 0.0, veh)
+		_shoot_vehicle(w, v.mods, here, 0.0, veh)
 		v.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
 	else:
 		v.cooldown = SoldierRules.THINK_SEC
@@ -742,28 +836,33 @@ func _nearest_vehicle(here: Vector2, range2: float, among: Array[CombatVehicle])
 	return best
 
 
-func _shoot_soldier(w: SoldierWeapon, from: Vector2, shooter_suppression: float, shooter_side: int, t: Soldier) -> void:
+## `mods`: the shooter's group bonuses (range, hit chance, firepower and
+## damage against infantry); the target's own add its damage taken.
+func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, shooter_side: int, t: Soldier) -> void:
 	shots_fired += 1
 	var at: Vector2 = t.ground_pos()
-	var p: float = SoldierCombat.hit_chance(w, from.distance_to(at), shooter_suppression, t.stance, t.cover, t.moving)
-	suppress(t, w.suppress)
+	var p: float = SoldierCombat.hit_chance(w, from.distance_to(at), shooter_suppression, t.stance, t.cover, t.moving,
+		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY))
+	var suppression: float = w.suppress * mods.mult(UnitMods.Stat.FIREPOWER)
+	suppress(t, suppression)
 	_near.clear()
 	_hash.query(at, SoldierRules.SUPPRESS_SPLASH_M, _near)
 	for i: int in _near:
 		var o: Soldier = soldiers[i]
 		if o != t and o.side != shooter_side and o.state == Soldier.State.OK:
-			suppress(o, w.suppress * SoldierRules.SUPPRESS_SPLASH_FACTOR)
+			suppress(o, suppression * SoldierRules.SUPPRESS_SPLASH_FACTOR)
 	if rng.next_float() < p:
 		hits += 1
-		damage(t, SoldierCombat.damage(w, false))
+		damage(t, SoldierCombat.shot_damage(w, mods, t.squad.mods, t.cover, false))
 
 
-func _shoot_vehicle(w: SoldierWeapon, from: Vector2, shooter_suppression: float, v: CombatVehicle) -> void:
+func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, v: CombatVehicle) -> void:
 	shots_fired += 1
-	var p: float = SoldierCombat.hit_chance(w, from.distance_to(v.ground_pos()), shooter_suppression, Soldier.Stance.STAND, 0.0, v.moving)
+	var p: float = SoldierCombat.hit_chance(w, from.distance_to(v.ground_pos()), shooter_suppression, Soldier.Stance.STAND, 0.0, v.moving,
+		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY))
 	if rng.next_float() < p:
 		hits += 1
-		damage_vehicle(v, SoldierCombat.damage(w, true))
+		damage_vehicle(v, SoldierCombat.shot_damage(w, mods, v.mods, 0.0, true))
 
 
 # --- Helpers ---

@@ -1,10 +1,11 @@
 class_name CombatVehicle
-extends RefCounted
+extends GroupUnit
 ## One vehicle: a single entity with armour and a machine gun that can carry
-## one squad. Position in world metres (x east, y south, z height).
+## one squad. Position in world metres (x east, y south, z height). As a
+## GroupUnit, its `type` is the vehicle card it came from (a card is a
+## platoon of `figures` vehicles; one vehicle carries its share of the
+## weight).
 
-var id: int = 0
-var side: int = GameMap.Side.PLAYER
 var pos: Vector3 = Vector3.ZERO
 var facing: Vector2 = Vector2.RIGHT
 var hp: float = SoldierRules.VEHICLE_HP
@@ -21,6 +22,15 @@ var in_contact: bool = false
 var near_enemy: bool = false
 var contact_squads: Array[Squad] = []
 var contact_vehicles: Array[CombatVehicle] = []
+
+
+func is_alive() -> bool:
+	return not dead
+
+
+## Its share of the card's weight, rounded up, at least 1.
+func base_weight() -> int:
+	return maxi(1, ceili(float(type.weight) / maxi(1, type.figures)))
 
 
 func ground_pos() -> Vector2:

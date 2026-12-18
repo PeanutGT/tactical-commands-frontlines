@@ -97,10 +97,10 @@ func test_units_move_between_groups_and_idle_for_free() -> void:
 	var supply: float = sim.sides[P].supply
 	_assign(sim, [inf], QI)
 	check_eq(a.group(inf.id), QI, "into 祁雲舒's group")
-	check_eq(a.group_weight(QI, sim.units), 3, "the group holds its 3 weight")
+	check_eq(a.group_weight(QI, sim.group_units()), 3, "the group holds its 3 weight")
 	_assign(sim, [inf], HELAN)
 	check_eq(a.group(inf.id), HELAN, "straight across to another group")
-	check_eq(a.group_weight(QI, sim.units), 0, "the old group is empty")
+	check_eq(a.group_weight(QI, sim.group_units()), 0, "the old group is empty")
 	_assign(sim, [inf], Army.IDLE)
 	check_eq(a.group(inf.id), Army.IDLE, "back to idle")
 	check_eq(sim.sides[P].supply, supply, "no supply spent")
@@ -116,10 +116,10 @@ func test_a_group_cap_limits_who_can_join() -> void:
 	check_eq(a.group(units[0].id), QI, "3 of 8")
 	check_eq(a.group(units[1].id), QI, "6 of 8")
 	check_eq(a.group(units[2].id), Army.IDLE, "a third (9) does not fit and stays idle")
-	check(not a.can_assign(units[2], QI, sim.units), "refused")
+	check(not a.can_assign(units[2], QI, sim.group_units()), "refused")
 	var tank: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(9, 5))
-	check(not a.can_assign(tank, CEN, sim.units), "a tank (8, 9 with 岑無咎) does not fit an 8 cap")
-	check(a.can_assign(tank, HELAN, sim.units), "it fits 賀蘭策's 10")
+	check(not a.can_assign(tank, CEN, sim.group_units()), "a tank (8, 9 with 岑無咎) does not fit an 8 cap")
+	check(a.can_assign(tank, HELAN, sim.group_units()), "it fits 賀蘭策's 10")
 
 
 func test_the_idle_slot_has_no_cap_of_its_own() -> void:
@@ -130,7 +130,7 @@ func test_the_idle_slot_has_no_cap_of_its_own() -> void:
 		t.append(sim.spawn(UnitType.tank(), P, Vector2i(3 + i, 3)))
 	sim.step()
 	check_eq(sim.field_weight(P), 32, "32 weight sits idle, more than any group's cap")
-	check(sim.armies[P].can_assign(t[0], Army.IDLE, sim.units), "idle always takes a unit back")
+	check(sim.armies[P].can_assign(t[0], Army.IDLE, sim.group_units()), "idle always takes a unit back")
 
 
 func test_a_weight_trait_counts_against_the_caps() -> void:
@@ -140,7 +140,7 @@ func test_a_weight_trait_counts_against_the_caps() -> void:
 	sim.step()
 	check_eq(sim.field_weight(P), 3, "an idle squad weighs 3")
 	_assign(sim, [inf], CEN)
-	check_eq(a.group_weight(CEN, sim.units), 4, "岑無咎: +1 weight in his group")
+	check_eq(a.group_weight(CEN, sim.group_units()), 4, "岑無咎: +1 weight in his group")
 	check_eq(sim.field_weight(P), 4, "and on the field")
 	_assign(sim, [inf], Army.IDLE)
 	check_eq(sim.field_weight(P), 3, "back to 3 when idle")
@@ -198,7 +198,7 @@ func test_dead_units_leave_their_group() -> void:
 	inf.hp = 0.0
 	sim.step()
 	sim.step()
-	check_eq(sim.armies[P].group_weight(QI, sim.units), 0, "nothing left in the group")
+	check_eq(sim.armies[P].group_weight(QI, sim.group_units()), 0, "nothing left in the group")
 	check(not sim.armies[P].group_of.has(inf.id), "forgotten")
 
 
@@ -210,4 +210,4 @@ func test_only_own_live_units_can_be_moved() -> void:
 	check_eq(sim.armies[P].group(enemy.id), Army.IDLE, "an enemy unit is not taken")
 	var truck: SimUnit = sim.spawn(UnitType.supply_truck(), P, Vector2i(5, 6))
 	truck.convoy_goal = SimUnit.GOAL_HQ
-	check(not sim.armies[P].can_assign(truck, QI, sim.units), "nor a supply truck on its run")
+	check(not sim.armies[P].can_assign(truck, QI, sim.group_units()), "nor a supply truck on its run")

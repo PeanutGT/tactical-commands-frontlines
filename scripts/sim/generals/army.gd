@@ -1,7 +1,9 @@
 class_name Army
 extends RefCounted
-## One side's generals and groups (docs/core_redesign.md sections 5 and 6).
-## Each general leads one group with its own weight cap; the caps add up to
+## One side's generals and groups (docs/core_redesign.md sections 5, 6 and
+## 10). Groups hold GroupUnits: squads and single vehicles in the soldier
+## world (SoldierWorld), card units in the older unit simulation
+## (Simulation). Each general leads one group with its own weight cap; the caps add up to
 ## no more than the map's weight cap. A unit not in any group sits in the
 ## idle slot: no group, no bonuses, no cap of its own beyond the map's.
 ## Units move between groups and the idle slot freely; one that just joined
@@ -158,41 +160,41 @@ func is_settled(id: int, tick: int) -> bool:
 
 ## Weight `u` would count for in group `g` (its card's weight, plus any the
 ## general adds).
-func weight_in(u: SimUnit, g: int) -> int:
-	var w: int = u.type.weight
+func weight_in(u: GroupUnit, g: int) -> int:
+	var w: int = u.base_weight()
 	if g != IDLE:
 		w += roundi(generals[g].bonus(UnitMods.Stat.WEIGHT, u.type))
 	return w
 
 
-func unit_weight(u: SimUnit) -> int:
+func unit_weight(u: GroupUnit) -> int:
 	return weight_in(u, group(u.id))
 
 
 ## Live units of this side that can be put in groups.
-func eligible(u: SimUnit) -> bool:
-	return u != null and u.side == side and u.is_alive() and not u.type.structure and not u.is_convoy()
+func eligible(u: GroupUnit) -> bool:
+	return u != null and u.side == side and u.can_join_group()
 
 
-func members(g: int, units: Array[SimUnit]) -> Array[SimUnit]:
-	var out: Array[SimUnit] = []
-	for u: SimUnit in units:
+func members(g: int, units: Array[GroupUnit]) -> Array[GroupUnit]:
+	var out: Array[GroupUnit] = []
+	for u: GroupUnit in units:
 		if eligible(u) and group(u.id) == g:
 			out.append(u)
 	return out
 
 
-func group_weight(g: int, units: Array[SimUnit]) -> int:
+func group_weight(g: int, units: Array[GroupUnit]) -> int:
 	var w: int = 0
-	for u: SimUnit in members(g, units):
+	for u: GroupUnit in members(g, units):
 		w += weight_in(u, g)
 	return w
 
 
 ## Weight of this side's units on the field, group extras included.
-func field_weight(units: Array[SimUnit]) -> int:
+func field_weight(units: Array[GroupUnit]) -> int:
 	var w: int = 0
-	for u: SimUnit in units:
+	for u: GroupUnit in units:
 		if u.side == side and u.is_alive():
 			w += unit_weight(u)
 	return w
@@ -200,7 +202,7 @@ func field_weight(units: Array[SimUnit]) -> int:
 
 ## Whether `u` may move to group `g` (or IDLE): the group must have room
 ## under its cap, and the side must stay under the map's cap.
-func can_assign(u: SimUnit, g: int, units: Array[SimUnit]) -> bool:
+func can_assign(u: GroupUnit, g: int, units: Array[GroupUnit]) -> bool:
 	if not eligible(u) or g < IDLE or g >= group_count():
 		return false
 	var from: int = group(u.id)
@@ -215,7 +217,7 @@ func can_assign(u: SimUnit, g: int, units: Array[SimUnit]) -> bool:
 
 ## Moves `u` to group `g` (or IDLE) on `tick`; false when not allowed.
 ## Moving to the group it is already in changes nothing.
-func assign(u: SimUnit, g: int, tick: int, units: Array[SimUnit]) -> bool:
+func assign(u: GroupUnit, g: int, tick: int, units: Array[GroupUnit]) -> bool:
 	if not can_assign(u, g, units):
 		return false
 	if g == group(u.id):
@@ -296,7 +298,7 @@ func add_report(r: GroupReport) -> void:
 
 ## A group's cap may change in the match, but not below what it holds now,
 ## and the caps together stay within the map's cap.
-func can_set_cap(g: int, cap: int, units: Array[SimUnit]) -> bool:
+func can_set_cap(g: int, cap: int, units: Array[GroupUnit]) -> bool:
 	if g < 0 or g >= group_count() or cap < 0 or cap < group_weight(g, units):
 		return false
 	var sum: int = cap
@@ -306,7 +308,7 @@ func can_set_cap(g: int, cap: int, units: Array[SimUnit]) -> bool:
 	return sum <= total_cap
 
 
-func set_cap(g: int, cap: int, units: Array[SimUnit]) -> bool:
+func set_cap(g: int, cap: int, units: Array[GroupUnit]) -> bool:
 	if not can_set_cap(g, cap, units):
 		return false
 	caps[g] = cap
@@ -314,29 +316,29 @@ func set_cap(g: int, cap: int, units: Array[SimUnit]) -> bool:
 
 
 ## Settled units of group `g` per FormationBonus.Role.
-func role_counts(g: int, units: Array[SimUnit], tick: int) -> PackedInt32Array:
+func role_counts(g: int, units: Array[GroupUnit], tick: int) -> PackedInt32Array:
 	var counts: PackedInt32Array = PackedInt32Array()
 	counts.resize(FormationBonus.ROLE_COUNT)
-	for u: SimUnit in members(g, units):
+	for u: GroupUnit in members(g, units):
 		if is_settled(u.id, tick):
 			counts[FormationBonus.role_of(u.type)] += 1
 	return counts
 
 
-func formations(g: int, units: Array[SimUnit], tick: int) -> Array[FormationBonus.Kind]:
+func formations(g: int, units: Array[GroupUnit], tick: int) -> Array[FormationBonus.Kind]:
 	return FormationBonus.active(role_counts(g, units, tick))
 
 
 ## Bonuses on `u`: its general's passive and traits from the moment it joins,
 ## and its group's formation bonuses once it has settled.
-func mods_for(u: SimUnit, units: Array[SimUnit], tick: int) -> UnitMods:
+func mods_for(u: GroupUnit, units: Array[GroupUnit], tick: int) -> UnitMods:
 	var active: Array[FormationBonus.Kind] = []
 	if group(u.id) != IDLE:
 		active = formations(group(u.id), units, tick)
 	return _mods(u, active, tick)
 
 
-func _mods(u: SimUnit, active: Array[FormationBonus.Kind], tick: int) -> UnitMods:
+func _mods(u: GroupUnit, active: Array[FormationBonus.Kind], tick: int) -> UnitMods:
 	var m: UnitMods = UnitMods.new()
 	var g: int = group(u.id)
 	if g == IDLE:
@@ -352,9 +354,13 @@ func _mods(u: SimUnit, active: Array[FormationBonus.Kind], tick: int) -> UnitMod
 
 
 ## Sets `mods` on every unit of this side and forgets units that are gone.
-func refresh(units: Array[SimUnit], tick: int) -> void:
+## One pass counts the settled roles of each group; members of a group then
+## share one UnitMods per (armour or not, settled or not), since that is all
+## the bonuses depend on. Idle units share an empty one. Nobody writes to
+## a unit's `mods`, so sharing is safe.
+func refresh(units: Array[GroupUnit], tick: int) -> void:
 	var alive: Dictionary[int, bool] = {}
-	for u: SimUnit in units:
+	for u: GroupUnit in units:
 		if u.side == side and u.is_alive():
 			alive[u.id] = true
 	for id: int in group_of.keys():
@@ -365,17 +371,33 @@ func refresh(units: Array[SimUnit], tick: int) -> void:
 		for id: int in d.keys():
 			if not group_of.has(id):
 				d.erase(id)
+	var counts: PackedInt32Array = PackedInt32Array()
+	counts.resize(group_count() * FormationBonus.ROLE_COUNT)
+	for u: GroupUnit in units:
+		if eligible(u) and group_of.has(u.id) and is_settled(u.id, tick):
+			counts[group_of[u.id] * FormationBonus.ROLE_COUNT + FormationBonus.role_of(u.type)] += 1
 	var active: Array = []
 	for g: int in group_count():
-		active.append(formations(g, units, tick))
-	for u: SimUnit in units:
+		var list: Array[FormationBonus.Kind] = FormationBonus.active(
+			counts.slice(g * FormationBonus.ROLE_COUNT, (g + 1) * FormationBonus.ROLE_COUNT))
+		active.append(list)
+	var shared: Dictionary[int, UnitMods] = {}
+	var empty: UnitMods = UnitMods.new()
+	for u: GroupUnit in units:
 		if u.side != side:
 			continue
 		var g: int = group(u.id)
-		var list: Array[FormationBonus.Kind] = []
-		if g != IDLE:
+		if g == IDLE:
+			u.mods = empty
+			continue
+		var armor: bool = u.type.kind == UnitType.Kind.ARMOR
+		var settled: bool = is_settled(u.id, tick)
+		var key: int = g * 4 + (2 if armor else 0) + (1 if settled else 0)
+		if not shared.has(key):
+			var list: Array[FormationBonus.Kind] = []
 			list.assign(active[g])
-		u.mods = _mods(u, list, tick)
+			shared[key] = _mods(u, list, tick)
+		u.mods = shared[key]
 
 
 func hash_parts() -> Array:

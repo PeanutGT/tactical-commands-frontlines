@@ -36,6 +36,9 @@ const THINK_SEC: float = 0.5
 ## every FAR_UPDATE_TICKS ticks.
 const NEAR_M: float = 700.0
 const FAR_UPDATE_TICKS: int = 4
+## Group bonuses (Army.refresh) are worked out every this many ticks (and at
+## once when a squad changes group), so a squad settles up to this late.
+const GROUP_REFRESH_TICKS: int = 5
 ## Spatial hash bucket size.
 const HASH_CELL_M: float = 25.0
 ## Line-of-sight answers kept before the cache starts over.

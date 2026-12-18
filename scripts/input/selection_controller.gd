@@ -124,7 +124,7 @@ func select_group(g: int, focus: bool) -> bool:
 	if army == null or not army.valid_group(g):
 		return false
 	_layer.selected.clear()
-	for u: SimUnit in army.members(g, _sim.units):
+	for u: SimUnit in _sim.group_members(army.side, g):
 		if _selectable(u):
 			_layer.selected[u.id] = true
 	selection_changed.emit(_layer.selected.size())

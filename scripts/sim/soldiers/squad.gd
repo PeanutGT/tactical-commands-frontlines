@@ -1,15 +1,15 @@
 class_name Squad
-extends RefCounted
+extends GroupUnit
 ## A squad: its soldiers, formation and shared order. The leader position
 ## (anchor) walks the squad's path; each soldier follows its own formation
-## slot around it (squad-level pathfinding, soldiers_supply.md).
+## slot around it (squad-level pathfinding, soldiers_supply.md). As a
+## GroupUnit, its `type` is the card it came from (infantry, engineer...),
+## which decides its role in formation bonuses and its weight.
 
 enum Shape { LINE, WEDGE, COLUMN }
 ## Stance order: AUTO lets soldiers choose (stand, crouch in contact).
 enum Posture { AUTO, STAND, CROUCH, PRONE }
 
-var id: int = 0
-var side: int = GameMap.Side.PLAYER
 var soldiers: Array[Soldier] = []
 var formation: Shape = Shape.WEDGE
 var posture: Posture = Posture.AUTO
@@ -94,6 +94,10 @@ func strength() -> float:
 		if s.is_ok():
 			n += 1
 	return float(n) / soldiers.size()
+
+
+func is_alive() -> bool:
+	return not is_wiped_out()
 
 
 func is_wiped_out() -> bool:
