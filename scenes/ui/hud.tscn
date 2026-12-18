@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1_hud"]
 [ext_resource type="Script" path="res://scripts/ui/battle_panel.gd" id="2_battle"]
@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scripts/ui/selection_panel.gd" id="6_selection"]
 [ext_resource type="PackedScene" path="res://scenes/ui/group_bar.tscn" id="7_groups"]
 [ext_resource type="PackedScene" path="res://scenes/ui/report_feed.tscn" id="8_reports"]
+[ext_resource type="Script" path="res://scripts/ui/unit_actions.gd" id="9_actions"]
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("1_hud")
@@ -72,13 +73,14 @@ text = "出牌　拖曳手牌到地圖，或按 F1～F4 拿起卡再點地圖
 移動　右鍵；點敵人攻擊；點己方運兵車上車；Shift＋右鍵排隊
 攻擊移動　Q 再點目的地（遇敵停下開火）；Alt＋右鍵：攻擊箭頭（全隊同速推進）
 強制攻擊　Ctrl＋右鍵　E 開火姿態：自由／只還擊／禁止
-編組　Ctrl＋1～9 存、1～9 叫出（連按兩下跳過去）
-隊形　Z 橫排／C 三角／V 縱列（再按一次取消）
-H 交還將領（編組單位）／駐守（其他）　X 停止　R 撤退（退回一半費用）
-將領　左上編組列點一列選該部（再點跳過去）；命令按鈕後點地圖指定目標，右鍵取消
-　　　直接對編組單位下令即接手；計畫切換 10 秒後生效；點戰報跳到該部
-U 下車　B 工兵炸橋／修橋（橋外：剪鐵絲網）
-工兵　T 戰壕／Y 鐵絲網：左鍵拖線；N 機槍巢／O 觀測所：點一格
+將領　1～5 選該部（連按兩下跳過去）；Ctrl＋1～5 編入；Tab 下一位將領
+　　　Z 攻擊　X 防守　C 掩護　V 迂迴（再點地圖指定目標，右鍵取消）　B 待命
+　　　直接對編組單位下令即接手；H 交還將領（閒置單位：駐守）
+　　　計畫切換 10 秒後生效；點戰報跳到該部
+閒置　0 選閒置單位；Ctrl＋0 移出編組　自訂編組　Ctrl＋6～9 存、6～9 叫出
+技能　F5～F7 選技能，Space 發動（技能牌之後加入）
+K 停止　R 撤退（退回一半費用）　U 下車
+隊形、炸橋、工事　選取後左下的按鈕；工兵也可 T 戰壕／Y 鐵絲網（拖線）、N 機槍巢／O 觀測所（點一格）
 鏡頭　滾輪縮放；中鍵或空白鍵＋左鍵拖曳；WASD／方向鍵／邊緣捲動
 G 格線　F 全圖　L 補給範圍　F9 2D／3D　F10 收起說明
 P 暫停　－／＋ 遊戲速度（0.5～3 倍）　Esc 選單　J 跳到受攻擊處"
@@ -109,6 +111,19 @@ offset_bottom = -52.0
 grow_vertical = 0
 mouse_filter = 2
 script = ExtResource("6_selection")
+
+[node name="UnitActions" type="GridContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 320.0
+offset_top = -52.0
+offset_right = 320.0
+offset_bottom = -52.0
+grow_vertical = 0
+script = ExtResource("9_actions")
 
 [node name="Minimap" type="Control" parent="."]
 unique_name_in_owner = true

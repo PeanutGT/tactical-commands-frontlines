@@ -39,6 +39,29 @@ const FAR_UPDATE_TICKS: int = 4
 ## Group bonuses (Army.refresh) are worked out every this many ticks (and at
 ## once when a squad changes group), so a squad settles up to this late.
 const GROUP_REFRESH_TICKS: int = 5
+
+# --- Generals leading squads (core_redesign.md sections 6 and 10) ---
+## The generals think once a second (SquadLeader.think), half a second off
+## the whole second.
+const LEADER_TICKS: int = TICK_RATE
+const LEADER_PHASE: int = TICK_RATE / 2
+## Gap between squads (or vehicles) side by side in a general's line.
+const GROUP_LINE_SPACING_M: float = 50.0
+## A screen (掩護) is a thinner, wider line.
+const GROUP_SCREEN_SPACING_M: float = 100.0
+## Recon and artillery stand this far behind the front rank.
+const GROUP_REAR_RANK_M: float = 60.0
+## A squad within this of its spot is in place.
+const GROUP_ARRIVE_M: float = 15.0
+## Squads whose standing soldiers' average morale drops below this fall
+## back GeneralRules.FALLBACK_M towards home; they rejoin once back there and
+## their morale is up to GROUP_REJOIN_MORALE.
+const GROUP_FALLBACK_MORALE: float = 40.0
+const GROUP_REJOIN_MORALE: float = 80.0
+## A squad with at least this share of its standing soldiers prone from
+## suppression (or broken) counts as pinned down for 戰報.
+const GROUP_PINNED_SOLDIERS: float = 0.5
+
 ## Spatial hash bucket size.
 const HASH_CELL_M: float = 25.0
 ## Line-of-sight answers kept before the cache starts over.

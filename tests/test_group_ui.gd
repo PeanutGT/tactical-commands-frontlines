@@ -84,3 +84,34 @@ func test_bar_and_feed_build_in_a_scene() -> void:
 	check(not bar2.visible, "hidden without generals")
 	for n: Node in [bar, feed, bar2]:
 		n.free()
+
+
+func test_bar_and_feed_also_read_the_soldier_world() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	var rows: Array[String] = []
+	for y: int in 20:
+		rows.append(".".repeat(40))
+	var map: GameMap = map_from_rows(rows, [], 20.0)
+	map.config.weight_cap = 40
+	var world: SoldierWorld = SoldierWorld.new(map, 3)
+	world.setup_army(P, Army.default_lineup(GeneralCatalog.shared()), Army.even_caps(40, 5))
+	var sq: Squad = world.add_squad(P, Vector2(100, 200))
+	world.assign(P, sq.id, 1)
+	world.command_move(P, sq.id, Vector2(150, 200))
+	var a: Army = world.armies[P]
+	check_eq(GroupBar.row_text_for(a, world.group_units(), world.tick, 1).get_slice("\n", 1), "待命　計畫：無　手動 1", "a squad taken over")
+	var bar: GroupBar = (load("res://scenes/ui/group_bar.tscn") as PackedScene).instantiate() as GroupBar
+	var feed: ReportFeed = (load("res://scenes/ui/report_feed.tscn") as PackedScene).instantiate() as ReportFeed
+	root.add_child(bar)
+	root.add_child(feed)
+	bar.setup_world(world)
+	feed.setup_world(world)
+	bar._process(0.0)
+	check(bar.visible and feed.visible, "shown with generals")
+	check_eq((bar.get_node("%Rows").get_child(1) as Button).text, GroupBar.row_text_for(a, world.group_units(), world.tick, 1), "row from the soldier world")
+	a.add_report(GroupReport.make(GroupReport.Kind.CONTACT, 1, 0, Vector2(5, 5)))
+	feed._process(0.0)
+	check_eq(feed.get_node("%List").get_child_count(), 1, "one report")
+	for n: Node in [bar, feed]:
+		n.free()
+	world.dispose()

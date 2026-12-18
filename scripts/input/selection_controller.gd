@@ -3,23 +3,28 @@ extends Node2D
 ## PC unit control (section 3): left-click selects, left-drag box-selects,
 ## Shift adds, right-click moves (or attacks the enemy under the cursor),
 ## Ctrl+right-click force-attacks any unit, right-click on an own transport
-## boards the selected infantry, H hands group members back to their
-## general (section 6) and toggles hold position for the rest, X stops, R retreats,
-## U unloads, B sets engineers to blow up or rebuild a bridge (or, away from
-## bridges, to cut the barbed wire around them). T / Y with engineers
-## selected: drag a line with the left button to dig a trench / lay wire
-## along it; N / O: click a cell for an MG nest / observation post
-## (right-click or Esc calls it off). Control groups:
-## Ctrl+1..9 saves the selection, 1..9 recalls it (twice quickly also centres
-## the camera on it), Shift+1..9 adds it to the selection. Z / C / V give the
-## selection a line / wedge / column formation for later moves (same key again
-## turns it off). Q then a click attack-moves there; Shift+right-click (or
-## Shift with Q) queues the move after the current ones; E cycles the fire
-## stance (free / return fire / hold fire); Alt+right-click sends the
-## selection forward as one attack arrow. The group bar arms a general's
-## order (arm_group_order): the next left click on the map is its target,
-## right-click or Esc calls it off. Double-click selects every own
-## unit of that type on screen; Ctrl+A selects all. HQs and supply trucks cannot be selected. Orders go to the simulation as
+## boards the selected infantry. Keys (section 12, listed in Hotkeys):
+## 1–5 select a general's group and make it the current one (twice quickly
+## also centres the camera; Ctrl puts the selection in that group, Shift
+## adds the group to the selection), 0 selects the idle units (Ctrl+0 takes
+## the selection out of its group), 6–9 are the player's own control groups
+## (Ctrl stores, Shift adds), Tab moves on to the next general. Z / X / C /
+## V / B give a general's order (攻擊 / 防守 / 掩護 / 迂迴 / 待命) to the
+## selection's group, or the current general when the selection is not all
+## in one group; every order but 待命 then waits for a left click on the map
+## as its target (right-click or Esc calls it off). H hands group members
+## back to their general (section 6) and toggles hold position for the
+## rest. F5–F7 pick a skill slot and Space fires it (skill_requested). K
+## stops, R retreats, U unloads, Q then a click attack-moves there,
+## Shift+right-click (or Shift with Q) queues the move after the current
+## ones, E cycles the fire stance (free / return fire / hold fire),
+## Alt+right-click sends the selection forward as one attack arrow. Formation
+## shapes, the engineers' bridge / wire job and field works also have
+## buttons (do_action): T / Y with engineers selected: drag a line with the
+## left button to dig a trench / lay wire along it; N / O: click a cell for
+## an MG nest / observation post (right-click or Esc calls it off).
+## Double-click selects every own unit of that type on screen; Ctrl+A
+## selects all. HQs and supply trucks cannot be selected. Orders go to the simulation as
 ## commands; selection itself is presentation and never enters the sim.
 
 signal selection_changed(count: int)
@@ -29,21 +34,24 @@ signal order_note(text: String)
 signal ordered
 ## Ask the camera to centre on a world point (double-tapped control group).
 signal focus_requested(world: Vector2)
+## 1–5, Tab or the group bar made general `group` the current one.
+signal active_group_changed(group: int)
+## Space with a skill slot picked (F5–F7): fire the skill in `slot`.
+signal skill_requested(slot: int)
 
 ## Shown when a move or arrow target lies outside the playable area.
 const OUTSIDE_NOTE: String = "超出作戰區域，無法前往"
 ## Screen pixels the mouse must travel before a press becomes a box.
 const DRAG_THRESHOLD: float = 6.0
 const MARKER_SEC: float = 0.6
-## Number keys for control groups; the hand cards use F1-F4.
-const GROUP_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9]
-const FORMATION_KEYS: Dictionary = {
-	KEY_Z: Formation.Shape.LINE, KEY_C: Formation.Shape.WEDGE, KEY_V: Formation.Shape.COLUMN,
+## Buttons (UnitActions) and what they do: do_action.
+const ACTION_SHAPES: Dictionary[StringName, Formation.Shape] = {
+	&"line": Formation.Shape.LINE, &"wedge": Formation.Shape.WEDGE, &"column": Formation.Shape.COLUMN,
 }
-## Field works an engineer line order builds, per key.
-const BUILD_KEYS: Dictionary = {
-	KEY_T: Works.Type.TRENCH, KEY_Y: Works.Type.WIRE, KEY_N: Works.Type.MG_NEST, KEY_O: Works.Type.OBS_POST,
+const ACTION_WORKS: Dictionary[StringName, int] = {
+	&"trench": Works.Type.TRENCH, &"wire": Works.Type.WIRE, &"mg_nest": Works.Type.MG_NEST, &"obs_post": Works.Type.OBS_POST,
 }
+const NO_SKILL_NOTE: String = "技能牌還沒加入"
 const STANCE_NAMES: Array[String] = ["自由開火", "只還擊", "禁止開火"]
 const BUILD_NAMES: Dictionary = {
 	Works.Type.TRENCH: "挖戰壕", Works.Type.WIRE: "拉鐵絲網", Works.Type.MG_NEST: "築機槍巢", Works.Type.OBS_POST: "搭觀測所",
@@ -77,6 +85,11 @@ var _double: bool = false
 ## A general's order waiting for its target click: [group, GroupOrder.Kind].
 var _group_order: Array = []
 var _marker_attack: bool = false
+## The current general (1–5, Tab, the group bar): order keys go to it when
+## the selection is not all in one group.
+var active_group: int = 0
+## Skill slot F5–F7 picked, -1 for none.
+var skill_slot: int = -1
 
 
 ## Pointer for the mouse at `screen`: what a click there would do.
@@ -100,9 +113,9 @@ func cursor_mode(screen: Vector2) -> int:
 
 
 ## In an order mode that Esc calls off (placing works, attack-move armed, a
-## general's order waiting for its target).
+## general's order waiting for its target, a skill picked).
 func busy() -> bool:
-	return _build_kind != Works.Type.NONE or _attack_armed or not _group_order.is_empty()
+	return _build_kind != Works.Type.NONE or _attack_armed or not _group_order.is_empty() or skill_slot >= 0
 
 
 func setup(sim: Simulation, layer: UnitLayer, style: StylePack, p_view: WorldView) -> void:
@@ -123,7 +136,14 @@ func select_group(g: int, focus: bool) -> bool:
 	var army: Army = _sim.armies[side]
 	if army == null or not army.valid_group(g):
 		return false
-	_layer.selected.clear()
+	return _select_general(g, focus, false)
+
+
+func _select_general(g: int, focus: bool, add: bool) -> bool:
+	var army: Army = _sim.armies[side]
+	set_active_group(g)
+	if not add:
+		_layer.selected.clear()
 	for u: SimUnit in _sim.group_members(army.side, g):
 		if _selectable(u):
 			_layer.selected[u.id] = true
@@ -133,8 +153,31 @@ func select_group(g: int, focus: bool) -> bool:
 	return not _layer.selected.is_empty()
 
 
+## Makes general `g` the current one (order keys without a one-group
+## selection go to it).
+func set_active_group(g: int) -> void:
+	if g != active_group:
+		active_group = g
+		active_group_changed.emit(g)
+
+
+## 0: every own idle unit (no group); `add` keeps the selection.
+func select_idle(add: bool) -> void:
+	var army: Army = _sim.armies[side]
+	if not add:
+		_layer.selected.clear()
+	for u: SimUnit in _sim.units:
+		if u.side == side and _selectable(u) and (army == null or army.group(u.id) == Army.IDLE):
+			_layer.selected[u.id] = true
+	selection_changed.emit(_layer.selected.size())
+
+
 ## Standby goes out at once; any other order waits for a click on the map.
 func arm_group_order(g: int, kind: GroupOrder.Kind) -> void:
+	var army: Army = _sim.armies[side]
+	if army == null or not army.valid_group(g):
+		order_note.emit("這場沒有將領")
+		return
 	if not GroupOrder.needs_target(kind):
 		_group_order = []
 		_sim.issue(SimCommand.group_order(side, g, kind))
@@ -257,14 +300,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key: InputEventKey = event
 		if not key.pressed or key.echo:
 			return
-		var group: int = GROUP_KEYS.find(key.physical_keycode)
-		if group >= 0:
-			_on_group_key(group, key)
+		if _on_number_key(key):
 			get_viewport().set_input_as_handled()
 			return
 		var ids: PackedInt32Array = selected_ids()
-		if BUILD_KEYS.has(key.physical_keycode):
-			_start_build(BUILD_KEYS[key.physical_keycode])
+		if Hotkeys.BUILD_KEYS.has(key.physical_keycode):
+			_start_build(Hotkeys.BUILD_KEYS[key.physical_keycode])
+			get_viewport().set_input_as_handled()
+			return
+		var kind: int = Hotkeys.order_kind(key.physical_keycode)
+		if kind >= 0 and not key.is_command_or_control_pressed():
+			arm_group_order(Hotkeys.order_group(_sim.armies[side], ids, active_group), kind as GroupOrder.Kind)
+			get_viewport().set_input_as_handled()
+			return
+		var slot: int = Hotkeys.skill_slot(key.physical_keycode)
+		if slot >= 0:
+			skill_slot = -1 if slot == skill_slot else slot
+			order_note.emit("選了技能 %d（Space 發動）" % (slot + 1) if skill_slot >= 0 else "取消技能")
 			get_viewport().set_input_as_handled()
 			return
 		if key.physical_keycode == KEY_ESCAPE and _build_kind != Works.Type.NONE:
@@ -276,6 +328,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			order_note.emit("取消命令")
 			get_viewport().set_input_as_handled()
 			return
+		if key.physical_keycode == KEY_ESCAPE and skill_slot >= 0:
+			skill_slot = -1
+			order_note.emit("取消技能")
+			get_viewport().set_input_as_handled()
+			return
 		if key.physical_keycode == KEY_ESCAPE and _attack_armed:
 			_attack_armed = false
 			order_note.emit("取消攻擊移動")
@@ -285,16 +342,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select_all()
 			get_viewport().set_input_as_handled()
 			return
-		if FORMATION_KEYS.has(key.physical_keycode):
-			_set_formation(ids, FORMATION_KEYS[key.physical_keycode])
-			get_viewport().set_input_as_handled()
-			return
 		match key.physical_keycode:
-			KEY_X:
-				if not ids.is_empty():
-					_sim.issue(SimCommand.stop(side, ids))
+			Hotkeys.FIRE_SKILL_KEY:
+				if skill_slot >= 0:
+					if skill_requested.get_connections().is_empty():
+						order_note.emit(NO_SKILL_NOTE)
+					else:
+						skill_requested.emit(skill_slot)
+					get_viewport().set_input_as_handled()
+			Hotkeys.NEXT_GENERAL_KEY:
+				var army: Army = _sim.armies[side]
+				if army != null:
+					var next: int = Hotkeys.next_general(active_group, army.group_count())
+					_select_general(next, true, false)
+					order_note.emit("%s部" % _general_name(next))
 				get_viewport().set_input_as_handled()
-			KEY_H:
+			Hotkeys.STOP_KEY:
+				do_action(&"stop")
+				get_viewport().set_input_as_handled()
+			Hotkeys.HAND_BACK_KEY:
 				var parts: Array[PackedInt32Array] = split_hand_back(_sim.armies[side], ids)
 				if not parts[0].is_empty():
 					_sim.issue(SimCommand.release(side, parts[0]))
@@ -302,26 +368,44 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not parts[1].is_empty():
 					_sim.issue(SimCommand.hold(side, parts[1]))
 				get_viewport().set_input_as_handled()
-			KEY_R:
-				if not ids.is_empty():
-					_sim.issue(SimCommand.retreat(side, ids))
+			Hotkeys.RETREAT_KEY:
+				do_action(&"retreat")
 				get_viewport().set_input_as_handled()
-			KEY_U:
-				if not ids.is_empty():
-					_sim.issue(SimCommand.unload(side, ids))
+			Hotkeys.UNLOAD_KEY:
+				do_action(&"unload")
 				get_viewport().set_input_as_handled()
-			KEY_B:
-				if not ids.is_empty():
-					_sim.issue(SimCommand.engineer(side, ids))
-				get_viewport().set_input_as_handled()
-			KEY_Q:
+			Hotkeys.ATTACK_MOVE_KEY:
 				if not ids.is_empty():
 					_attack_armed = true
 					order_note.emit("攻擊移動：點目的地（按住 Shift 可排隊；Esc 取消）")
 				get_viewport().set_input_as_handled()
-			KEY_E:
+			Hotkeys.FIRE_STANCE_KEY:
 				_cycle_stance(ids)
 				get_viewport().set_input_as_handled()
+
+
+## A button under the selection (UnitActions) or its key: stop, retreat,
+## unload, the engineers' bridge / wire job, a formation shape for later
+## moves (same shape again frees them) or a field work to lay out.
+func do_action(action: StringName) -> void:
+	var ids: PackedInt32Array = selected_ids()
+	if ACTION_WORKS.has(action):
+		_start_build(ACTION_WORKS[action])
+		return
+	if ids.is_empty():
+		return
+	if ACTION_SHAPES.has(action):
+		_set_formation(ids, ACTION_SHAPES[action])
+		return
+	match action:
+		&"stop":
+			_sim.issue(SimCommand.stop(side, ids))
+		&"retreat":
+			_sim.issue(SimCommand.retreat(side, ids))
+		&"unload":
+			_sim.issue(SimCommand.unload(side, ids))
+		&"engineer":
+			_sim.issue(SimCommand.engineer(side, ids))
 
 
 ## H: [group members, which go back to their general; everyone else, who
@@ -372,8 +456,38 @@ func _select_same_type(world: Vector2, add: bool) -> void:
 	selection_changed.emit(_layer.selected.size())
 
 
+## 1–5, 0 and 6–9; true when `key` was one of them.
+func _on_number_key(key: InputEventKey) -> bool:
+	var code: Key = key.physical_keycode
+	var g: int = Hotkeys.general_group(code)
+	var army: Army = _sim.armies[side]
+	if g >= 0:
+		if army == null or not army.valid_group(g):
+			order_note.emit("這場沒有將領")
+		elif key.is_command_or_control_pressed():
+			assign_selection(g)
+		else:
+			var again: bool = _groups.tap(100 + g, Time.get_ticks_msec())
+			_select_general(g, again and not key.shift_pressed, key.shift_pressed)
+		return true
+	if code == Hotkeys.IDLE_KEY:
+		if key.is_command_or_control_pressed():
+			if army != null:
+				assign_selection(Army.IDLE)
+		else:
+			select_idle(key.shift_pressed)
+			if _groups.tap(100 + Army.IDLE, Time.get_ticks_msec()) and not key.shift_pressed:
+				_focus_selection()
+		return true
+	var n: int = Hotkeys.control_group(code)
+	if n >= 0:
+		_on_group_key(n, key)
+		return true
+	return false
+
+
 func _on_group_key(group: int, key: InputEventKey) -> void:
-	var label: String = OS.get_keycode_string(GROUP_KEYS[group])
+	var label: String = str(group + 1)
 	if key.is_command_or_control_pressed():
 		var ids: PackedInt32Array = selected_ids()
 		_groups.store(group, ids)

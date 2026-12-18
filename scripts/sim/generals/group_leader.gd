@@ -283,13 +283,7 @@ static func _report(sim: Simulation, army: Army, g: int) -> void:
 				cut += 1
 		held[GroupReport.Kind.PINNED] = pinned >= GeneralRules.PINNED_SHARE * members.size()
 		held[GroupReport.Kind.SUPPLY_CUT] = cut >= GeneralRules.CUT_SHARE * members.size()
-	for k: int in GroupReport.KIND_COUNT:
-		var i: int = g * GroupReport.KIND_COUNT + k
-		var was: bool = army.report_state[i] != 0
-		army.report_state[i] = 1 if held[k] else 0
-		if held[k] and not was and sim.tick - army.report_ticks[i] >= GeneralRules.REPORT_COOLDOWN_TICKS:
-			army.report_ticks[i] = sim.tick
-			army.add_report(GroupReport.make(k as GroupReport.Kind, g, sim.tick, _centre(members, Vector2.ZERO)))
+	army.note_reports(g, held, sim.tick, _centre(members, Vector2.ZERO))
 
 
 ## Shot at since the last check, or an enemy the side sees within CONTACT_M.

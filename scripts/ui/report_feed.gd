@@ -3,7 +3,7 @@ extends Control
 ## Top-right report feed (戰報, docs/core_redesign.md section 6): the newest
 ## reports from the player's generals, newest on top, each a vague line (who
 ## and roughly where). Click one to select that group and jump to it. Reads
-## the simulation, never changes it. Layout lives in report_feed.tscn.
+## the simulation (or the SoldierWorld, setup_world), never changes it. Layout lives in report_feed.tscn.
 
 signal report_pressed(report: GroupReport)
 
@@ -15,6 +15,7 @@ var _list: VBoxContainer
 var _empty: Label
 
 var _sim: Simulation
+var _world: SoldierWorld
 ## [count, newest tick] of the reports last shown.
 var _shown: Array = []
 
@@ -24,6 +25,13 @@ func setup(sim: Simulation) -> void:
 	_list = %List
 	_empty = %Empty
 	visible = sim.armies[side] != null
+
+
+func setup_world(world: SoldierWorld) -> void:
+	_world = world
+	_list = %List
+	_empty = %Empty
+	visible = world.armies[side] != null
 
 
 ## Reports to show, newest first.
@@ -37,9 +45,9 @@ static func newest(army: Army, count: int = SHOWN) -> Array[GroupReport]:
 
 
 func _process(_delta: float) -> void:
-	if _sim == null or not visible:
+	if (_sim == null and _world == null) or not visible:
 		return
-	var army: Army = _sim.armies[side]
+	var army: Army = _sim.armies[side] if _sim != null else _world.armies[side]
 	var key: Array = [army.reports.size(), army.reports[-1].tick if not army.reports.is_empty() else -1]
 	if key == _shown:
 		return
@@ -51,7 +59,7 @@ func _process(_delta: float) -> void:
 	_empty.visible = shown.is_empty()
 	for r: GroupReport in shown:
 		var b: Button = Button.new()
-		b.text = GroupText.report_text(r, army, _sim.map)
+		b.text = GroupText.report_text(r, army, _sim.map if _sim != null else _world.map)
 		b.theme_type_variation = &"SmallButton"
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
