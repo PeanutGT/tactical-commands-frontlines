@@ -65,6 +65,21 @@ func set_cap(i: int, value: int, total_cap: int) -> int:
 	return caps[i]
 
 
+## Moves group `i` (its general and cap) one place up, so it takes number
+## key i (groups are 1–5 in the match). False for the first group or an
+## index out of range.
+func move_up(i: int) -> bool:
+	if i <= 0 or i >= generals.size() or i >= caps.size():
+		return false
+	var g: StringName = generals[i]
+	generals[i] = generals[i - 1]
+	generals[i - 1] = g
+	var c: int = caps[i]
+	caps[i] = caps[i - 1]
+	caps[i - 1] = c
+	return true
+
+
 ## Splits `total_cap` evenly over the generals picked so far.
 func spread_caps(total_cap: int) -> void:
 	caps = Army.even_caps(total_cap, generals.size()) if not generals.is_empty() else PackedInt32Array()

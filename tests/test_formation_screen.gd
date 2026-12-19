@@ -84,7 +84,7 @@ func test_caps_step_within_the_map_cap() -> void:
 	check_eq(s.loadout.caps[0], 13, "only up to what is left")
 	var row: Node = s.get_node("%CapRows").get_child(0)
 	check_eq((row.get_node("Cap") as Label).text, "13", "row shows it")
-	(row.get_child(1) as Button).pressed.emit()
+	(row.get_node("Less") as Button).pressed.emit()
 	check_eq(s.loadout.caps[0], 12, "− steps down")
 	(s.get_node("%Spread") as Button).pressed.emit()
 	check_eq(Array(s.loadout.caps), [8, 8, 8, 8, 8], "平均分配")
@@ -155,3 +155,40 @@ func test_start_side_falls_back_when_the_picks_do_not_fit() -> void:
 	check_eq(Array(sim.armies[P].generals.map(func(g: General) -> StringName: return g.id)),
 			Array(Army.default_lineup(GeneralCatalog.shared())), "the default line-up")
 	check_eq(sim.sides[P].skills, Loadout.default_skills(), "default skill cards")
+
+
+func test_specialty_column_lists_its_establishment() -> void:
+	var s: FormationScreen = _screen(Loadout.new())
+	var helan: General = GeneralCatalog.shared().find(&"helan_ce")
+	var header: String = FormationScreen.specialty_header(helan)
+	check(header.begins_with("被動：裝甲單位速度 +10%、對步兵傷害 +10%\n指揮技：突破（冷卻 90 秒）\n編制："), "passive, skill, then 編制: %s" % header)
+	for id: StringName in helan.units:
+		check(header.contains(UnitType.of(id).display_name), "編制 names %s" % id)
+	var column: Node = s.get_node("%Roster").get_child(0)
+	check_eq((column.get_child(1) as Label).text, header, "the armour column shows it")
+	s.free()
+
+
+func test_groups_move_up_to_change_their_number_key() -> void:
+	var s: FormationScreen = _screen(Loadout.starter(SIZE, TOTAL, GeneralCatalog.shared()))
+	s.step_cap(2, -3)
+	var before: Array[StringName] = s.loadout.generals.duplicate()
+	var rows: VBoxContainer = s.get_node("%CapRows")
+	check(not (rows.get_child(0).get_node("Up") as Button).visible, "the first group cannot go up")
+	(rows.get_child(2).get_node("Up") as Button).pressed.emit()
+	check_eq(s.loadout.generals[1], before[2], "third general is now group 2")
+	check_eq(s.loadout.generals[2], before[1], "and the second one group 3")
+	check_eq(Array(s.loadout.caps), [8, 5, 8, 8, 8], "caps move with their general")
+	var label: Label = s.get_node("%CapRows").get_child(1).get_child(0)
+	check(label.text.begins_with("2 %s" % GeneralCatalog.shared().find(before[2]).display_name), "row 2 shows the moved general: %s" % label.text)
+	s.free()
+
+
+func test_deck_columns_keep_cards_without_a_known_faction() -> void:
+	var ids: Array[StringName] = [&"a", &"b", &"c", &"d"]
+	var factions: Dictionary = {&"a": &"alliance", &"b": &"", &"c": &"common", &"d": &"new_kind"}
+	var cols: Array = FormationScreen.deck_columns(ids, func(id: StringName) -> StringName: return factions[id])
+	check_eq(cols, [[&"common", [&"c"]], [&"alliance", [&"a"]], [&"other", [&"b", &"d"]]], "known factions in order, the rest under 其他, empty columns left out")
+	var s: FormationScreen = _screen(Loadout.new())
+	check_eq(s._card_buttons.size(), Card.pool().size(), "every card in the pool gets a button")
+	s.free()

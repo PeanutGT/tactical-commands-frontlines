@@ -6,8 +6,10 @@ extends Node3D
 ## P pauses, R restarts, F3 hides the readout. The camera pans and zooms
 ## like the battle view (WASD, wheel, middle-drag).
 ##
-## Generals (task 5, core_redesign.md sections 6 and 12): both sides get the
-## default five generals and their squads and vehicles are dealt into the
+## Generals (task 5, core_redesign.md sections 6 and 12): the player's side
+## gets the generals and group caps of the last 編成 (task 6; the default five
+## when none is saved), the enemy the default five; their squads and
+## vehicles are dealt into the
 ## groups (what does not fit stays idle). The enemy's generals attack; the
 ## player's wait for orders. Every squad and vehicle shows a flag with a dot
 ## per soldier (SquadMarks). Left-click picks an own squad (Shift adds),
@@ -170,8 +172,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func _setup_generals() -> void:
 	var catalog: GeneralCatalog = GeneralCatalog.shared()
 	var caps: PackedInt32Array = Army.even_caps(map.config.weight_cap, GeneralRules.GENERALS_PER_SIDE)
+	# The player's side gets the last 編成 picked on the main game's screen.
+	var picks: Loadout = DeckStore.load_loadout(map.config.deck_size, map.config.weight_cap, catalog)
 	for side: int in 2:
-		if world.setup_army(side, Army.default_lineup(catalog), caps) != Army.Setup.OK:
+		var ok: Army.Setup = world.setup_army(side, picks.generals, picks.caps) if side == P \
+				else world.setup_army(side, Army.default_lineup(catalog), caps)
+		if ok != Army.Setup.OK:
 			return
 		var g: int = 0
 		for e: GroupUnit in world.group_units():
