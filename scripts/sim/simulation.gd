@@ -118,8 +118,10 @@ const KEEP: int = -1
 const ARMY_COMMANDS: Array[SimCommand.Kind] = [SimCommand.Kind.ASSIGN, SimCommand.Kind.SET_CAP,
 	SimCommand.Kind.GROUP_ORDER, SimCommand.Kind.SET_PLAN, SimCommand.Kind.RELEASE]
 
-## Why a DEPLOY was refused.
-enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE }
+## Why a DEPLOY was refused. BAD_UNIT: a deploy order naming a unit type its
+## class or the group's establishment does not allow. GROUP_FULL: no room
+## under the group's weight cap.
+enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE, BAD_UNIT, GROUP_FULL }
 ## How the match was decided (docs/core_redesign.md section 2).
 enum End { NONE, HQ_DESTROYED, INDEX, TIME }
 
@@ -170,6 +172,8 @@ var points: CapturePoints
 var poi_owner: Array[int] = []
 ## Result of each side's last DEPLOY command.
 var last_deploy: Array[Deploy] = [Deploy.OK, Deploy.OK]
+## Result of each side's last SKILL_PICK or SKILL_USE.
+var last_skill: Array[SkillPlay.Use] = [SkillPlay.Use.OK, SkillPlay.Use.OK]
 ## GameMap.Side that won, DRAW, or NO_WINNER while the match runs. Once set,
 ## step() does nothing more.
 var winner: int = NO_WINNER
@@ -277,7 +281,7 @@ func _claim_start_points() -> void:
 ## first tick.
 func setup_side(side: int, deck: Array[StringName], skills: Array[StringName] = []) -> void:
 	sides[side].setup(deck, map.config.hand_size, map.config.start_supply, rng)
-	sides[side].skills = skills.duplicate()
+	sides[side].set_skills(skills)
 
 
 ## Sets `side` up with five generals (GeneralCatalog ids) and their group
@@ -595,7 +599,7 @@ func state_hash() -> int:
 	var parts: Array = [tick, rng.state, battle.hash_parts(), points.owner, points.taker, points.progress, points.presence, winner,
 		bridges.hp, bridges.broken, bridges.fuses, map.works, map.works_hp, influence.hash_parts(), supply.hash_parts()]
 	for s: SideState in sides:
-		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns])
+		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns, s.active_skill, s.skill_switch, s.skill_cooldowns])
 	for e: SupportEffect in effects:
 		parts.append_array(e.hash_parts())
 	for st: MatchStats in stats:
@@ -609,7 +613,7 @@ func state_hash() -> int:
 		parts.append_array([u.id, u.side, u.pos, u.path_index, u.path, u.hp, u.org, u.routing, u.hold, u.target_id,
 			u.retreating, u.carrier_id, u.board_id, u.unload_ticks, u.convoy_goal, u.convoy_cells, u.aps_ticks,
 			u.boost_ticks, u.shield, u.work, u.work_ticks, u.works_queue, u.works_kind, u.convoy_route, u.stance,
-			u.attack_move, u.waypoints, u.attacked_tick, u.react_tick, u.arrow_group, u.speed_cap_mps])
+			u.attack_move, u.waypoints, u.attacked_tick, u.react_tick, u.arrow_group, u.speed_cap_mps, u.rapid_ticks, u.tired_ticks])
 	return hash(parts)
 
 
@@ -643,11 +647,16 @@ func supply_rate(side: int) -> float:
 ## Whether `side` could play the card in hand slot `slot` at `cell` now.
 ## A support card must suit its aim (Card.Aim); 運補車隊 also needs `cell2`,
 ## another point the side holds or its HQ, unless it is left at (-1, -1) to
-## check the start only.
-func can_deploy(side: int, slot: int, card: StringName, cell: Vector2i, cell2: Vector2i = Vector2i(-1, -1)) -> Deploy:
+## check the start only. A deploy order is checked for `unit_type` joining
+## `group` (DeployOrder); with no type yet, only its supply and that a foot
+## unit could stand at `cell`.
+func can_deploy(side: int, slot: int, card: StringName, cell: Vector2i, cell2: Vector2i = Vector2i(-1, -1),
+		unit_type: StringName = &"", group: int = Army.IDLE) -> Deploy:
 	var s: SideState = sides[side]
 	if card == SideState.EMPTY or slot < 0 or slot >= s.hand.size() or s.hand[slot] != card:
 		return Deploy.NOT_IN_HAND
+	if Card.is_deploy(card):
+		return _can_deploy_order(side, card, cell, unit_type, group)
 	if s.supply < Card.cost(card):
 		return Deploy.NO_SUPPLY
 	if not Card.is_unit(card):
@@ -659,6 +668,30 @@ func can_deploy(side: int, slot: int, card: StringName, cell: Vector2i, cell2: V
 	if field_weight(side) + Card.weight(card) > map.config.weight_cap:
 		return Deploy.OVER_WEIGHT
 	if not deploy_cell_ok(side, cell, UnitType.of(card).vehicle):
+		return Deploy.BAD_PLACE
+	return Deploy.OK
+
+
+func _can_deploy_order(side: int, card: StringName, cell: Vector2i, unit_type: StringName, group: int) -> Deploy:
+	var a: Army = armies[side]
+	var g: int = group if a != null and a.valid_group(group) else Army.IDLE
+	if group != Army.IDLE and g == Army.IDLE:
+		return Deploy.BAD_UNIT
+	if sides[side].supply < DeployOrder.cost(card, a, g):
+		return Deploy.NO_SUPPLY
+	if unit_type == &"":
+		return Deploy.OK if deploy_cell_ok(side, cell, false) else Deploy.BAD_PLACE
+	if not DeployOrder.choices(card, a, g).has(unit_type):
+		return Deploy.BAD_UNIT
+	var t: UnitType = UnitType.of(unit_type)
+	var w: int = t.weight
+	if a != null and g != Army.IDLE:
+		w += roundi(a.generals[g].bonus(UnitMods.Stat.WEIGHT, t))
+		if a.group_weight(g, group_units()) + w > a.caps[g]:
+			return Deploy.GROUP_FULL
+	if field_weight(side) + w > map.config.weight_cap:
+		return Deploy.OVER_WEIGHT
+	if not deploy_cell_ok(side, cell, t.vehicle):
 		return Deploy.BAD_PLACE
 	return Deploy.OK
 
@@ -705,6 +738,7 @@ func _update_cards(side: int) -> void:
 	var s: SideState = sides[side]
 	s.gain(supply_rate(side) * TICK_SEC, map.config.supply_cap)
 	s.tick_cooldowns()
+	s.tick_skills()
 
 
 ## Support cards in play; a finished one goes back to the bottom of the deck.
@@ -712,18 +746,24 @@ func _update_effects() -> void:
 	var still: Array[SupportEffect] = []
 	for e: SupportEffect in effects:
 		if Support.update(self, e):
-			sides[e.side].return_card(e.card)
+			if not e.skill:
+				sides[e.side].return_card(e.card)
 		else:
 			still.append(e)
 	effects = still
 
 
 func _run_deploy(cmd: SimCommand) -> void:
-	var r: Deploy = can_deploy(cmd.side, cmd.slot, cmd.card, cmd.target, cmd.target2)
+	var r: Deploy = can_deploy(cmd.side, cmd.slot, cmd.card, cmd.target, cmd.target2, cmd.unit_type, cmd.group)
 	if r == Deploy.OK and cmd.card == &"supply_convoy" and cmd.target2 == Vector2i(-1, -1):
 		r = Deploy.BAD_PLACE
+	if r == Deploy.OK and Card.is_deploy(cmd.card) and cmd.unit_type == &"":
+		r = Deploy.BAD_UNIT
 	last_deploy[cmd.side] = r
 	if r != Deploy.OK:
+		return
+	if Card.is_deploy(cmd.card):
+		_run_deploy_order(cmd)
 		return
 	var s: SideState = sides[cmd.side]
 	s.play(cmd.slot)
@@ -750,6 +790,37 @@ func _run_deploy(cmd: SimCommand) -> void:
 			effects.append(e)
 		else:
 			s.return_card(cmd.card)
+
+
+## A deploy order (already checked): pays, cools down like a unit card, and
+## fields the unit, which joins the named group. The unit carries its type's
+## card id, so it is worth (and refunds) what that unit card costs.
+func _run_deploy_order(cmd: SimCommand) -> void:
+	var s: SideState = sides[cmd.side]
+	var a: Army = armies[cmd.side]
+	var g: int = cmd.group if a != null and a.valid_group(cmd.group) else Army.IDLE
+	var paid: int = DeployOrder.cost(cmd.card, a, g)
+	s.play(cmd.slot)
+	s.supply -= paid
+	stats[cmd.side].cards_played += 1
+	stats[cmd.side].supply_spent += paid
+	stats[cmd.side].deployed += 1
+	var u: SimUnit = spawn(UnitType.of(cmd.unit_type), cmd.side, cmd.target)
+	u.card = cmd.unit_type
+	if a != null and g != Army.IDLE:
+		a.assign(u, g, tick, group_units())
+		a.refresh(group_units(), tick)
+	s.start_cooldown(cmd.card, roundi(Card.cooldown_sec(cmd.card) * TICK_RATE))
+
+
+# --- Skill cards ---------------------------------------------------------------
+
+## SKILL_PICK and SKILL_USE (SkillPlay has the rules).
+func _run_skill(cmd: SimCommand) -> void:
+	if cmd.kind == SimCommand.Kind.SKILL_PICK:
+		last_skill[cmd.side] = SkillPlay.pick(self, cmd.side, cmd.slot)
+	else:
+		last_skill[cmd.side] = SkillPlay.use(self, cmd.side, cmd.target, cmd.group)
 
 
 # --- 運補車隊 ------------------------------------------------------------------
@@ -1060,6 +1131,9 @@ func _run(cmd: SimCommand) -> void:
 	if cmd.kind in ARMY_COMMANDS:
 		_run_army(cmd)
 		return
+	if cmd.kind == SimCommand.Kind.SKILL_PICK or cmd.kind == SimCommand.Kind.SKILL_USE:
+		_run_skill(cmd)
+		return
 	var own: Array[SimUnit] = []
 	for id: int in cmd.unit_ids:
 		var u: SimUnit = unit(id)
@@ -1311,6 +1385,9 @@ func _update_hold(u: SimUnit) -> void:
 func _update_org(u: SimUnit) -> void:
 	if u.org >= u.type.max_org or tick - u.last_hit_tick < ORG_RECOVER_DELAY_TICKS or not unit_supplied(u):
 		return
+	# 強行軍: no recovery for a while once the march is over.
+	if u.tired_ticks > 0 and u.boost_ticks <= 0:
+		return
 	var rate: float = ORG_RECOVER_PER_SEC
 	if u.is_held():
 		rate *= ORG_RECOVER_HELD
@@ -1523,6 +1600,8 @@ func _fire() -> void:
 			wait *= SUPPRESSED_COOLDOWN
 		if not _standing(u):
 			wait *= MOVING_COOLDOWN
+		if u.rapid_ticks > 0:
+			wait /= Support.RAPID_FIRE_RATE
 		u.cooldown = maxi(1, roundi(wait * TICK_RATE))
 		var hit: bool = rng.next_float() < hit_chance(u, t)
 		var impact: Vector2i = t.pos if hit else _miss_point(t.pos)
@@ -2021,12 +2100,16 @@ func _next_works(u: SimUnit) -> void:
 		u.works_queue.pop_front()
 
 
-## 主動防護系統 and 裝甲突擊 wear off.
+## 主動防護系統, 裝甲突擊, 強行軍 and 火力壓制 wear off.
 func _update_buffs(u: SimUnit) -> void:
 	if u.aps_ticks > 0:
 		u.aps_ticks -= 1
 	if u.boost_ticks > 0:
 		u.boost_ticks -= 1
+	if u.rapid_ticks > 0:
+		u.rapid_ticks -= 1
+	if u.tired_ticks > 0:
+		u.tired_ticks -= 1
 
 
 ## Engineers (section 4.4): on a standing bridge they plant a charge, next to

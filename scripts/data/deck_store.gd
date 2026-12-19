@@ -6,16 +6,17 @@ extends RefCounted
 
 const PATH: String = "user://deck.json"
 const LOADOUT_PATH: String = "user://loadout.json"
-## Starter picks, used in order until the deck is full.
+## Starter picks, used in order until the deck is full: mostly deploy
+## orders (section 7), then buffs and support.
 const STARTER: Array[StringName] = [
-	&"infantry", &"apc", &"tank", &"scout_car", &"javelin", &"bazooka", &"mortar", &"supply_convoy",
-	&"conscripts", &"engineer", &"ifv", &"light_tank",
+	&"forced_march", &"deploy_light", &"deploy_light", &"deploy_medium", &"deploy_medium", &"deploy_heavy",
+	&"supply_convoy", &"field_mend", &"fire_suppression", &"smoke", &"deploy_light", &"artillery",
 ]
-## The AI's picks: a smaller mix that keeps engineers (field works) and the
-## barrage (lines) in an 8-card deck.
+## The AI's picks: deploy orders, the barrage (lines) and a convoy in an
+## 8-card deck.
 const AI_PICKS: Array[StringName] = [
-	&"infantry", &"tank", &"engineer", &"barrage", &"javelin", &"mortar", &"supply_convoy", &"apc",
-	&"scout_car", &"bazooka", &"ifv", &"light_tank",
+	&"deploy_light", &"deploy_light", &"deploy_medium", &"deploy_medium", &"deploy_heavy", &"barrage",
+	&"supply_convoy", &"fire_suppression", &"deploy_heavy", &"deploy_light", &"artillery", &"forced_march",
 ]
 
 
@@ -94,6 +95,6 @@ static func _fill(picks: Array[StringName], size: int) -> Array[StringName]:
 	for id: StringName in picks + Card.pool():
 		if out.size() == size:
 			break
-		if not out.has(id):
+		if out.count(id) < (Card.max_copies(id) if picks.has(id) else 1):
 			out.append(id)
 	return out

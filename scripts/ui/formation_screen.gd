@@ -16,8 +16,8 @@ enum Page { GENERALS, DECK, SKILLS }
 
 const PAGE_HINTS: Array[String] = [
 	"點將領加入或移除（%d 位，至少一位帶工兵）；欄位標題是專長與編制，名字下是兩個特質。右邊的組號就是對局裡的數字鍵，按 ↑ 調整順序。",
-	"點卡片加入或移除；可跨勢力混搭，每張卡限一張。滑鼠停在卡片上看數值。",
-	"技能牌放在手牌外，挑 %d 張。目前只記下選擇，對局中要等卡牌改版才能使用。",
+	"點卡片加入或移除；可跨勢力混搭，部署令最多 3 張（目前畫面一次放一張），其他卡限一張。滑鼠停在卡片上看數值。",
+	"技能牌放在手牌外，挑 %d 張；對局中 F5～F7 啟用、Space 發動。封鎖、奇襲、破譯情報還沒開放，選了也不能用。",
 ]
 ## Deck page column for cards outside Card.FACTIONS.
 const OTHER_CARDS: StringName = &"other"

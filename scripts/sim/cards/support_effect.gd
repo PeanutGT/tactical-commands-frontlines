@@ -18,8 +18,10 @@ var dir: Vector2 = Vector2.RIGHT
 ## 彈幕射擊: middle of the line (cells) and half its length.
 var at: Vector2 = Vector2.ZERO
 var half: float = 0.0
+## Fired from a skill card (線狀砲擊): no card goes back to the deck.
+var skill: bool = false
 
 
 ## For replay checks.
 func hash_parts() -> Array:
-	return [card, side, cell, delay, ticks_left, target_id, dir, at, half]
+	return [card, side, cell, delay, ticks_left, target_id, dir, at, half, skill]

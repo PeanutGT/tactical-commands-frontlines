@@ -4,6 +4,9 @@ extends PanelContainer
 ## colour on the top band. Layout and look live in hand_card.tscn and the
 ## project theme; this only fills them in.
 
+## Card.Kind -> the line under the name (unit cards show their weight).
+const KIND_TEXT: Array[String] = ["", "部署令", "增益", "支援"]
+
 @onready var _cost: Label = %Cost
 @onready var _key: Label = %Key
 @onready var _name: Label = %Name
@@ -28,10 +31,13 @@ func show_card(id: StringName) -> void:
 		return
 	_name.text = Card.display_name(id)
 	_cost.text = str(Card.cost(id))
-	_kind.text = "權重 %d" % Card.weight(id) if Card.is_unit(id) else "支援"
+	_kind.text = KIND_TEXT[Card.kind(id)] if not Card.is_unit(id) else "權重 %d" % Card.weight(id)
 	box.border_color = UiTheme.faction_color(Card.faction(id))
 	add_theme_stylebox_override("panel", box)
-	tooltip_text = FormationScreen.card_details(id)
+	if Card.is_deploy(id):
+		tooltip_text = "%s\n打出後選兵種與編組，冷卻 %d 秒再回牌庫" % [Card.SUPPORT_TEXT.get(id, ""), roundi(Card.cooldown_sec(id))]
+	else:
+		tooltip_text = FormationScreen.card_details(id)
 
 
 ## Dims the card when it cannot be played; the cost turns red when supply
