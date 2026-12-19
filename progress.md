@@ -1,5 +1,15 @@
 # Progress
 
+## 重設計任務6：編成畫面（2026-12-19，分支`feat/r6-roster-screen`，從`main`開出）
+- 編成畫面在階段5已經做好選5位將領（至少一位帶工兵）、專長與特質（名字不含特質）、各組權重上限、8張牌組、3張技能牌，沿用`ui/tcf_theme.tres`；這次照v1.1（任務4、5之後）補不足的地方，不另開一套
+- 專長欄標題多一行編制（`FormationScreen.specialty_header`）：被動、指揮技（含冷卻秒數）、編制；任務7的部署令從編組編制選兵種，所以選將領時就看得到能出什麼；四欄標題同高，將領按鈕對齊
+- 編組順序＝對局裡的數字鍵1–5：右側每列（第一列除外）多一顆↑，把該組（將領連同上限）往前移一位（`Loadout.move_up`）；說明文字改成提示這件事
+- 牌組頁改用`FormationScreen.deck_columns`分欄：照`Card.FACTIONS`順序，勢力不在其中的卡（例如任務7可能加入的部署令、增益卡）放進「其他」欄，不會在畫面上消失；空欄不顯示
+- 個體士兵原型場景（`scenes/proto/soldier_proto.tscn`）的我方改用上次存的編成（`DeckStore.load_loadout`）的將領與權重上限，沒有存檔時照舊用預設5位；敵方照舊用預設；這是目前唯一看得到班編組的地方
+- 卡牌邏輯沒動（任務7在做）
+- 效能：沒有改模擬，沒有量；原型場景只換了開局的將領與上限
+- 測試：新增`test_formation_screen.gd` 3項（專長欄編制、↑調整組號、其他欄）、`test_loadout.gd` 1項（`move_up`）；原本的權重測試改用按鈕名稱找−鈕；563/563
+
 ## 重設計任務5：將領命令、接手微操、戰報、快捷鍵（2026-12-18，分支`feat/r5-orders-hotkeys`，從`main`開出）
 - 照`docs/core_redesign.md` v1.1第6、12節，改寫階段3、4（PR #19、#20）已合併的命令、作戰計畫、戰報與編組列，不另開一套；舊對局的`GroupLeader`照舊，這次把同一套命令接進士兵模擬
 - 士兵模擬的將領（`SquadLeader`，模擬層）：`SoldierWorld.group_order`下命令時分配班的位置，之後每秒想一次（`SoldierRules.LEADER_TICKS`，錯開半秒）
