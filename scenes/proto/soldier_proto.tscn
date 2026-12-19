@@ -1,9 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/proto/soldier_proto.gd" id="1_proto"]
 [ext_resource type="Script" path="res://scripts/view3d/camera_rig_3d.gd" id="2_camera"]
 [ext_resource type="Script" path="res://scripts/view3d/terrain_3d.gd" id="3_terrain"]
 [ext_resource type="Script" path="res://scripts/view3d/soldiers_3d.gd" id="4_soldiers"]
+[ext_resource type="Script" path="res://scripts/proto/squad_overlay.gd" id="5_overlay"]
 
 [sub_resource type="Environment" id="Env_1"]
 background_mode = 1
@@ -34,6 +35,28 @@ script = ExtResource("3_terrain")
 script = ExtResource("4_soldiers")
 
 [node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="Overlay" type="Control" parent="Hud"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("5_overlay")
+
+[node name="Commands" type="HBoxContainer" parent="Hud"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -420.0
+offset_top = -48.0
+offset_right = -12.0
+offset_bottom = -12.0
+grow_horizontal = 0
+grow_vertical = 0
 
 [node name="Readout" type="Label" parent="Hud"]
 offset_left = 12.0

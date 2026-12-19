@@ -292,6 +292,8 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_hud.group_bar.order_pressed.connect(_selection.arm_group_order)
 	_hud.group_bar.plan_pressed.connect(_selection.set_group_plan)
 	_hud.group_bar.assign_pressed.connect(_selection.assign_selection)
+	_selection.active_group_changed.connect(_hud.group_bar.set_active)
+	_hud.unit_actions.action_pressed.connect(_selection.do_action)
 	_hud.report_feed.report_pressed.connect(_on_report_pressed)
 	_path_decals.setup(_units, style)
 	_units.group_of = _selection.group_of

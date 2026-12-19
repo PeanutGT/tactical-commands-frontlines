@@ -290,6 +290,20 @@ func under_general(id: int) -> bool:
 	return group_of.has(id) and not manual.has(id)
 
 
+## Group `g`'s conditions at this check (`held`, one per GroupReport.Kind):
+## a report goes out for each that just started, unless the group reported
+## that kind within GeneralRules.REPORT_COOLDOWN_TICKS. `at` is the group's
+## centre in cells.
+func note_reports(g: int, held: Array[bool], tick: int, at: Vector2) -> void:
+	for k: int in GroupReport.KIND_COUNT:
+		var i: int = g * GroupReport.KIND_COUNT + k
+		var was: bool = report_state[i] != 0
+		report_state[i] = 1 if held[k] else 0
+		if held[k] and not was and tick - report_ticks[i] >= GeneralRules.REPORT_COOLDOWN_TICKS:
+			report_ticks[i] = tick
+			add_report(GroupReport.make(k as GroupReport.Kind, g, tick, at))
+
+
 func add_report(r: GroupReport) -> void:
 	reports.append(r)
 	if reports.size() > GeneralRules.REPORTS_KEPT:

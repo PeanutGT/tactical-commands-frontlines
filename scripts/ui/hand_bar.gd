@@ -13,7 +13,7 @@ signal drag_changed(card: StringName)
 
 const CARD_SCENE: PackedScene = preload("res://scenes/ui/hand_card.tscn")
 const MESSAGE_SEC: float = 2.0
-## Keys that pick up hand slots 1-4 (number keys belong to control groups).
+## Keys that pick up hand slots 1-4 (number keys belong to the generals).
 const SLOT_KEYS: Array[Key] = [KEY_F1, KEY_F2, KEY_F3, KEY_F4]
 
 var side: int = GameMap.Side.PLAYER

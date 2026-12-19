@@ -1,7 +1,7 @@
 class_name Hud
 extends CanvasLayer
 ## Screen-space overlay: the battle panel, the group bar and report feed,
-## the selection, the result banner, and (F10) map info, the cell under the
+## the selection and its buttons, the result banner, and (F10) map info, the cell under the
 ## cursor and the controls.
 ## Layout and the controls text live in hud.tscn.
 
@@ -17,6 +17,7 @@ const TERRAIN_NAMES: Array[String] = [
 @onready var _selection_panel: SelectionPanel = %SelectionPanel
 @onready var group_bar: GroupBar = %GroupBar
 @onready var report_feed: ReportFeed = %ReportFeed
+@onready var unit_actions: UnitActions = %UnitActions
 
 var _map: GameMap
 var _zoom: float = 1.0
@@ -71,6 +72,7 @@ func set_cursor(cell: Vector2i) -> void:
 
 func set_selection(count: int) -> void:
 	_selected = count
+	unit_actions.set_selection(count)
 	_refresh()
 
 

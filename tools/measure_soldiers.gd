@@ -9,7 +9,11 @@ extends SceneTree
 ## memory the world added and how the battle went. A fourth argument
 ## `groups` also gives both sides five generals and spreads every squad and
 ## vehicle over their groups (the map's weight cap raised to fit them all),
-## so the group bonus refresh is measured too.
+## so the group bonus refresh is measured too. `orders` does the same and
+## then has the generals lead: every enemy group attacks the middle, the
+## player's groups take turns attacking, defending, screening, flanking and
+## standing by there, so the generals' placing, regrouping and reports
+## (SquadLeader) are measured as well.
 
 
 func _initialize() -> void:
@@ -21,8 +25,10 @@ func _initialize() -> void:
 	var mem0: float = Performance.get_monitor(Performance.MEMORY_STATIC)
 	var t_setup: int = Time.get_ticks_usec()
 	var w: SoldierWorld = SoldierBattle.make(map, per_side, 7)
-	if args.size() > 3 and args[3] == "groups":
+	if args.size() > 3 and (args[3] == "groups" or args[3] == "orders"):
 		_make_groups(w)
+	if args.size() > 3 and args[3] == "orders":
+		_give_orders(w)
 	var setup_ms: float = (Time.get_ticks_usec() - t_setup) / 1000.0
 	var mem1: float = Performance.get_monitor(Performance.MEMORY_STATIC)
 	w.profile = true
@@ -77,8 +83,21 @@ func _initialize() -> void:
 	print("setup %.0f ms; memory +%.1f MB after setup, +%.1f MB after the run" % [
 		setup_ms, (mem1 - mem0) / 1048576.0, (mem2 - mem0) / 1048576.0])
 	print("shots %d, hits %d; player %s; enemy %s" % [w.shots_fired, w.hits, counts[0], counts[1]])
+	if w.armies[0] != null:
+		print("reports: player %d, enemy %d; falling back now %d" % [w.armies[0].reports.size(), w.armies[1].reports.size(),
+			w.armies[0].falling_back.size() + w.armies[1].falling_back.size()])
 	w.dispose()
 	quit()
+
+
+func _give_orders(w: SoldierWorld) -> void:
+	var middle: Vector2i = w.map.cell_of_m(w.home_m(GameMap.Side.PLAYER).lerp(w.home_m(GameMap.Side.ENEMY), 0.5))
+	var kinds: Array[GroupOrder.Kind] = [GroupOrder.Kind.ATTACK, GroupOrder.Kind.DEFEND, GroupOrder.Kind.SCREEN,
+		GroupOrder.Kind.FLANK, GroupOrder.Kind.STANDBY]
+	for g: int in w.armies[GameMap.Side.ENEMY].group_count():
+		w.group_order(GameMap.Side.ENEMY, g, GroupOrder.Kind.ATTACK, middle)
+		w.group_order(GameMap.Side.PLAYER, g, kinds[g], middle)
+	print("orders: enemy attacks %s, player groups %s" % [middle, kinds.map(func(k: GroupOrder.Kind) -> String: return GroupOrder.NAMES[k])])
 
 
 ## Five default generals per side; squads and vehicles dealt round-robin

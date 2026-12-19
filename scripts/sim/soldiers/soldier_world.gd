@@ -38,9 +38,9 @@ var hits: int = 0
 ## When set, step() adds the microseconds of each phase to phase_us
 ## (paths, squads and vehicles moving, contact, hash, soldiers, vehicle fire).
 var profile: bool = false
-var phase_us: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0])
-var phase_worst_us: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0])
-const PHASES: Array[String] = ["paths", "move", "contact", "hash", "soldiers", "vehicle fire"]
+var phase_us: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0, 0])
+var phase_worst_us: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0, 0])
+const PHASES: Array[String] = ["paths", "move", "contact", "hash", "soldiers", "vehicle fire", "generals"]
 
 var _pathfinder: Pathfinder
 ## Squads and vehicles waiting for a path, oldest first.
@@ -247,6 +247,132 @@ func order_unload(v: CombatVehicle) -> void:
 	_unload(v, false)
 
 
+## Stops a squad or vehicle where it stands.
+func order_halt(e: GroupUnit) -> void:
+	_path_queue.erase(e)
+	e.set(&"needs_path", false)
+	e.set(&"moving", false)
+	if e is Squad:
+		var sq: Squad = e
+		sq.board_target = null
+		sq.target = sq.anchor
+	else:
+		var v: CombatVehicle = e
+		v.target = v.ground_pos()
+
+
+# --- Generals' orders and the player's (core_redesign.md sections 6 and 12) ---
+
+## Gives group `g` of `side` its general's order (GroupOrder.Kind); the
+## general carries it out at once. Every order but 待命 needs a target cell
+## on the map.
+func group_order(side: int, g: int, kind: GroupOrder.Kind, target_cell: Vector2i = GroupOrder.NO_CELL) -> bool:
+	var a: Army = armies[side]
+	if a == null or (target_cell != GroupOrder.NO_CELL and not map.in_bounds(target_cell)):
+		return false
+	if not a.set_order(g, kind, target_cell, tick):
+		return false
+	SquadLeader.dispatch(self, a, g)
+	return true
+
+
+## Switches group `g`'s battle plan; it takes effect after the transition.
+func set_plan(side: int, g: int, plan: int) -> bool:
+	var a: Army = armies[side]
+	if a == null or not a.set_plan(g, plan, tick):
+		return false
+	a.refresh(group_units(), tick)
+	return true
+
+
+## The player orders squad or vehicle `id` to move; a group member is taken
+## over until handed back. False for the other side's or a dead one.
+func command_move(side: int, id: int, target_m: Vector2) -> bool:
+	var e: GroupUnit = _own(side, id)
+	if e == null:
+		return false
+	if e is Squad:
+		if (e as Squad).riding != null:
+			return false
+		order_move(e as Squad, target_m)
+	else:
+		order_vehicle_move(e as CombatVehicle, target_m)
+	_take_over(side, id)
+	return true
+
+
+## The player sets a squad's posture; takes it over.
+func command_posture(side: int, id: int, posture: Squad.Posture) -> bool:
+	var e: GroupUnit = _own(side, id)
+	if not (e is Squad):
+		return false
+	order_stance(e as Squad, posture)
+	_take_over(side, id)
+	return true
+
+
+## The player sets a squad's formation; takes it over.
+func command_formation(side: int, id: int, shape: Squad.Shape) -> bool:
+	var e: GroupUnit = _own(side, id)
+	if not (e is Squad):
+		return false
+	order_formation(e as Squad, shape)
+	_take_over(side, id)
+	return true
+
+
+## The player tells a squad to board a vehicle of its side; takes both over.
+func command_board(side: int, id: int, vehicle_id: int) -> bool:
+	var e: GroupUnit = _own(side, id)
+	var v: GroupUnit = _own(side, vehicle_id)
+	if not (e is Squad) or not (v is CombatVehicle):
+		return false
+	order_board(e as Squad, v as CombatVehicle)
+	_take_over(side, id)
+	_take_over(side, vehicle_id)
+	return true
+
+
+## H: hands the taken-over ones among `ids` back to their generals, who send
+## them back to their places. Returns how many went back.
+func hand_back(side: int, ids: PackedInt32Array) -> int:
+	var a: Army = armies[side]
+	if a == null:
+		return 0
+	var n: int = 0
+	for id: int in ids:
+		if a.is_manual(id):
+			a.release(id)
+			n += 1
+	return n
+
+
+## Where `side` falls back to: its spawn, else its first HQ, else the middle
+## of its map edge (player west, enemy east). Metres.
+func home_m(side: int) -> Vector2:
+	var mpc: float = map.config.meters_per_cell
+	var spawn: CellGroup = map.player_spawn if side == GameMap.Side.PLAYER else map.enemy_spawn
+	if spawn != null:
+		return (spawn.center + Vector2(0.5, 0.5)) * mpc
+	for hq: CellGroup in map.hqs:
+		if hq.owner == side:
+			return (hq.center + Vector2(0.5, 0.5)) * mpc
+	var x: float = 0.0 if side == GameMap.Side.PLAYER else map.width * mpc
+	return Vector2(x, map.height * mpc * 0.5)
+
+
+func _own(side: int, id: int) -> GroupUnit:
+	var e: GroupUnit = group_unit(id)
+	if e == null or e.side != side or not e.is_alive():
+		return null
+	return e
+
+
+func _take_over(side: int, id: int) -> void:
+	if armies[side] != null:
+		armies[side].take_over(id)
+
+
 # --- Damage (also used by tests and later by cards) ---
 
 func damage(s: Soldier, amount: float) -> void:
@@ -300,6 +426,11 @@ func step() -> void:
 	var t: int = Time.get_ticks_usec() if profile else 0
 	if tick % SoldierRules.GROUP_REFRESH_TICKS == 0:
 		_update_armies()
+	if tick % SoldierRules.LEADER_TICKS == SoldierRules.LEADER_PHASE:
+		for a: Army in armies:
+			if a != null:
+				SquadLeader.think(self, a)
+	t = _lap(6, t)
 	_run_path_queue()
 	t = _lap(0, t)
 	for sq: Squad in squads:
