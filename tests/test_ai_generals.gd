@@ -1,0 +1,432 @@
+extends TestCase
+## The AI with generals (docs/core_redesign.md section 8): its own 編成,
+## group orders and plans, skill cards, engineers building objects, and
+## difficulty changing only reactions and layout.
+
+const P: int = GameMap.Side.PLAYER
+const E: int = GameMap.Side.ENEMY
+## HQs at both ends, points centred (8.5, 2.5), (26.5, 2.5) and (44.5, 2.5).
+const ROWS: Array[String] = [
+	"hhh..................................................hhh",
+	"hhh....yyy...............yyy...............yyy.......hhh",
+	"hhh....yyy...............yyy...............yyy.......hhh",
+	"ppp....yyy...............yyy...............yyy.......eee",
+	"ppp..................................................eee",
+	"ppp..................................................eee",
+	"ppp..................................................eee",
+	"........................................................",
+]
+const LEFT: int = 0
+const MIDDLE: int = 1
+const RIGHT: int = 2
+
+
+func _sim(seed_value: int = 4, rows: Array[String] = ROWS) -> Simulation:
+	var map: GameMap = map_from_rows(rows)
+	map.config.weight_cap = 40
+	map.config.hand_size = 4
+	map.config.deck_size = 8
+	map.config.start_supply = 5
+	map.config.supply_cap = 10
+	var sim: Simulation = Simulation.new(map, seed_value)
+	sim.setup_side(P, DeckStore.starter(8))
+	check(AiPlayer.setup(sim, E, seed_value).is_empty(), "the AI's 編成 is legal")
+	return sim
+
+
+func _ai(sim: Simulation, d: AiPlayer.Difficulty = AiPlayer.Difficulty.HARD) -> AiPlayer:
+	return AiPlayer.new(sim, E, d, 4)
+
+
+func _play(sim: Simulation, ai: AiPlayer, sec: float) -> void:
+	for i: int in roundi(sec * Simulation.TICK_RATE):
+		sim.step()
+		ai.update()
+
+
+func _hold(sim: Simulation, poi: int, side: int) -> void:
+	sim.poi_owner[poi] = side
+	sim.points.owner[poi] = side
+
+
+func _group_of(sim: Simulation, role: AiPlayer.Role) -> int:
+	var a: Army = sim.armies[E]
+	for g: int in a.group_count():
+		if AiPlayer.role_of(a.generals[g]) == role:
+			return g
+	return -1
+
+
+## Spawns `id` for E at `cell` straight into group `g`.
+func _member(sim: Simulation, id: StringName, cell: Vector2i, g: int) -> SimUnit:
+	var u: SimUnit = sim.spawn(UnitType.of(id), E, cell)
+	sim.armies[E].assign(u, g, sim.tick, sim.group_units())
+	return u
+
+
+func _point(sim: Simulation, poi: int) -> Vector2i:
+	return Vector2i(sim.map.pois[poi].center.floor())
+
+
+func _commands(sim: Simulation, kind: SimCommand.Kind, side: int = E) -> Array[SimCommand]:
+	var out: Array[SimCommand] = []
+	for c: SimCommand in sim.command_log:
+		if c.kind == kind and c.side == side:
+			out.append(c)
+	return out
+
+
+# --- 編成 ---------------------------------------------------------------------
+
+func test_its_loadout_is_legal_and_replays() -> void:
+	var catalog: GeneralCatalog = GeneralCatalog.shared()
+	var seen: Dictionary[String, bool] = {}
+	for s: int in range(1, 9):
+		var l: Loadout = AiLoadout.make(catalog, 8, 40, s)
+		check_eq(l.problem(8, 40, catalog), "", "seed %d is a legal 編成" % s)
+		check(l.has_engineers(catalog), "a general carries engineers")
+		check_eq(l.skills.size(), SkillCard.SKILLS_PER_SIDE, "three skill cards")
+		for id: StringName in l.skills:
+			check(SkillCard.is_ready(id), "%s can be fired" % id)
+		check(l.deck.any(func(id: StringName) -> bool: return Card.is_object(id)), "object cards for its engineers")
+		check(l.allocated() <= 40, "caps fit the map")
+		check_eq(AiLoadout.make(catalog, 8, 40, s).generals, l.generals, "same seed, same generals")
+		seen[str(l.generals)] = true
+	check(seen.size() > 1, "generals differ between seeds")
+
+
+func test_setup_gives_the_side_generals_and_skills() -> void:
+	var sim: Simulation = _sim()
+	check(sim.armies[E] != null, "the AI has an army")
+	check_eq(sim.armies[E].group_count(), 5, "five generals")
+	check_eq(sim.sides[E].skills.size(), 3, "three skill cards")
+	for r: AiPlayer.Role in [AiPlayer.Role.ASSAULT, AiPlayer.Role.HOLD, AiPlayer.Role.RECON, AiPlayer.Role.SUPPORT]:
+		check(_group_of(sim, r) >= 0, "a group for role %d" % r)
+
+
+func test_deploy_orders_join_groups_from_their_establishment() -> void:
+	var sim: Simulation = _sim()
+	var ai: AiPlayer = _ai(sim)
+	_play(sim, ai, 90.0)
+	var a: Army = sim.armies[E]
+	var fielded: int = 0
+	for u: SimUnit in sim.units:
+		if u.side != E or u.type.structure or u.card == &"":
+			continue
+		fielded += 1
+		var g: int = a.group(u.id)
+		check(g != Army.IDLE, "%s joined a group" % u.type.id)
+		if g != Army.IDLE:
+			check(a.generals[g].units.has(u.type.id), "%s is in its general's establishment" % u.type.id)
+	check(fielded >= 3, "fielded units: %d" % fielded)
+	var engineers: int = 0
+	for u: SimUnit in sim.units:
+		if u.side == E and u.type.id == &"engineer":
+			engineers += 1
+	check(engineers >= 1, "it fields an engineer for its object cards")
+
+
+func test_idle_units_join_groups() -> void:
+	var sim: Simulation = _sim()
+	var ai: AiPlayer = _ai(sim)
+	var u: SimUnit = sim.spawn(UnitType.infantry(), E, Vector2i(50, 5))
+	_play(sim, ai, 2.0)
+	check(sim.armies[E].group(u.id) != Army.IDLE, "the idle squad was put in a group")
+
+
+# --- Orders -------------------------------------------------------------------
+
+func test_assault_attacks_the_next_point_and_hold_defends_the_front() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, RIGHT, E)
+	var assault: int = _group_of(sim, AiPlayer.Role.ASSAULT)
+	var hold: int = _group_of(sim, AiPlayer.Role.HOLD)
+	_member(sim, &"tank", Vector2i(48, 5), assault)
+	_member(sim, &"infantry", Vector2i(48, 6), hold)
+	var ai: AiPlayer = _ai(sim)
+	_play(sim, ai, 2.0)
+	var a: Army = sim.armies[E]
+	check_eq(a.orders[assault].kind, GroupOrder.Kind.ATTACK, "the assault group attacks")
+	check_eq(a.orders[assault].target, _point(sim, MIDDLE), "the nearest point it does not hold")
+	check_eq(a.orders[hold].kind, GroupOrder.Kind.DEFEND, "the hold group defends")
+	check_eq(a.orders[hold].target, _point(sim, RIGHT), "at the front point")
+
+
+func test_orders_and_plans_are_not_repeated() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, RIGHT, E)
+	_member(sim, &"tank", Vector2i(48, 5), _group_of(sim, AiPlayer.Role.ASSAULT))
+	_member(sim, &"infantry", Vector2i(48, 6), _group_of(sim, AiPlayer.Role.HOLD))
+	var ai: AiPlayer = _ai(sim)
+	_play(sim, ai, 40.0)
+	var per_group: Dictionary[int, int] = {}
+	for c: SimCommand in _commands(sim, SimCommand.Kind.GROUP_ORDER):
+		per_group[c.group] = per_group.get(c.group, 0) + 1
+	for g: int in per_group.keys():
+		check(per_group[g] <= 4, "group %d got %d orders in 40 s" % [g, per_group[g]])
+	var plans: Dictionary[int, Array] = {}
+	for c: SimCommand in _commands(sim, SimCommand.Kind.SET_PLAN):
+		if not plans.has(c.group):
+			plans[c.group] = []
+		plans[c.group].append(c.tick)
+	for g: int in plans.keys():
+		var t: Array = plans[g]
+		for i: int in range(1, t.size()):
+			check(t[i] - t[i - 1] >= roundi(AiGenerals.PLAN_MIN_SEC * Simulation.TICK_RATE), "group %d switched plans %s" % [g, t])
+
+
+func test_plans_follow_the_generals_jobs() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, RIGHT, E)
+	var assault: int = _group_of(sim, AiPlayer.Role.ASSAULT)
+	var hold: int = _group_of(sim, AiPlayer.Role.HOLD)
+	var support: int = _group_of(sim, AiPlayer.Role.SUPPORT)
+	_member(sim, &"tank", Vector2i(48, 5), assault)
+	_member(sim, &"infantry", Vector2i(48, 6), hold)
+	_member(sim, &"engineer", Vector2i(50, 6), support)
+	var ai: AiPlayer = _ai(sim)
+	_play(sim, ai, 3.0)
+	var a: Army = sim.armies[E]
+	check_eq(a.plans[assault], BattlePlan.Plan.ASSAULT, "assault plan")
+	check_eq(a.plans[hold], BattlePlan.Plan.HOLD, "hold plan")
+	check_eq(a.plans[support], BattlePlan.Plan.SUPPLY, "supply plan")
+
+
+func test_a_cut_off_group_takes_the_supply_plan() -> void:
+	var sim: Simulation = _sim(4, widen_rows(ROWS, 26, 60))
+	var assault: int = _group_of(sim, AiPlayer.Role.ASSAULT)
+	var u: SimUnit = _member(sim, &"tank", Vector2i(30, 7), assault)
+	var ai: AiPlayer = _ai(sim)
+	_play(sim, ai, 3.0)
+	check(not sim.unit_supplied(u), "the tank stands out of supply")
+	check_eq(sim.armies[E].plans[assault], BattlePlan.Plan.SUPPLY, "its group goes for the supply plan")
+
+
+func test_an_attacked_point_draws_a_defender() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, MIDDLE, E)
+	_hold(sim, RIGHT, E)
+	_member(sim, &"scout_car", Vector2i(30, 6), _group_of(sim, AiPlayer.Role.RECON))
+	# A player tank on the rear point, right next to the AI's squad: seen.
+	sim.spawn(UnitType.tank(), P, Vector2i(44, 4))
+	sim.spawn(UnitType.infantry(), E, Vector2i(45, 5))
+	var ai: AiPlayer = _ai(sim)
+	_play(sim, ai, 2.0)
+	var a: Army = sim.armies[E]
+	var sent: bool = false
+	for g: int in a.group_count():
+		if a.orders[g].kind == GroupOrder.Kind.DEFEND and Vector2(a.orders[g].target).distance_to(sim.map.pois[RIGHT].center) <= 1.5:
+			sent = true
+	check(sent, "a group defends the attacked point")
+
+
+func test_a_pinned_assault_digs_in_where_it_is() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, RIGHT, E)
+	var assault: int = _group_of(sim, AiPlayer.Role.ASSAULT)
+	_member(sim, &"tank", Vector2i(40, 5), assault)
+	var ai: AiPlayer = _ai(sim)
+	_play(sim, ai, 2.0)
+	check_eq(sim.armies[E].orders[assault].kind, GroupOrder.Kind.ATTACK, "attacking first")
+	sim.armies[E].add_report(GroupReport.make(GroupReport.Kind.PINNED, assault, sim.tick, ai.generals.centre(assault)))
+	_play(sim, ai, 2.0)
+	var o: GroupOrder = sim.armies[E].orders[assault]
+	check_eq(o.kind, GroupOrder.Kind.DEFEND, "pinned down: it holds")
+	check(Vector2(o.target).distance_to(ai.generals.centre(assault)) <= 3.0, "where it stands")
+
+
+## The assault group facing a point held by three seen player squads.
+func _defended(d: AiPlayer.Difficulty) -> GroupOrder.Kind:
+	var sim: Simulation = _sim()
+	_hold(sim, RIGHT, E)
+	var assault: int = _group_of(sim, AiPlayer.Role.ASSAULT)
+	for y: int in [5, 6]:
+		_member(sim, &"tank", Vector2i(33, y), assault)
+	for x: int in [25, 26, 27]:
+		sim.spawn(UnitType.infantry(), P, Vector2i(x, 3))
+	var ai: AiPlayer = _ai(sim, d)
+	_play(sim, ai, 4.0)
+	return sim.armies[E].orders[assault].kind
+
+
+func test_hard_flanks_a_defended_point_easy_attacks_head_on() -> void:
+	check_eq(_defended(AiPlayer.Difficulty.HARD), GroupOrder.Kind.FLANK, "hard flanks")
+	check_eq(_defended(AiPlayer.Difficulty.EASY), GroupOrder.Kind.ATTACK, "easy goes straight in")
+
+
+func test_recon_screens_further_ahead_on_hard() -> void:
+	var ahead: Array[float] = []
+	for d: AiPlayer.Difficulty in [AiPlayer.Difficulty.EASY, AiPlayer.Difficulty.HARD]:
+		var sim: Simulation = _sim()
+		_hold(sim, RIGHT, E)
+		var recon: int = _group_of(sim, AiPlayer.Role.RECON)
+		_member(sim, &"scout_car", Vector2i(48, 5), recon)
+		var ai: AiPlayer = _ai(sim, d)
+		_play(sim, ai, 4.0)
+		var o: GroupOrder = sim.armies[E].orders[recon]
+		check_eq(o.kind, GroupOrder.Kind.SCREEN, "the recon group screens")
+		ahead.append(sim.map.pois[RIGHT].center.x - float(o.target.x))
+	check(ahead[1] > ahead[0] + 3.0, "hard screens further towards the next point: %s" % [ahead])
+
+
+# --- Skill cards --------------------------------------------------------------
+
+func _skill_used(sim: Simulation, id: StringName) -> bool:
+	var slot: int = sim.sides[E].skills.find(id)
+	return slot >= 0 and sim.sides[E].skill_cooldowns[slot] > 0
+
+
+func test_line_barrage_on_a_seen_cluster() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, RIGHT, E)
+	_member(sim, &"infantry", Vector2i(40, 5), _group_of(sim, AiPlayer.Role.HOLD))
+	for x: int in [33, 34, 35]:
+		sim.spawn(UnitType.infantry(), P, Vector2i(x, 5))
+	var ai: AiPlayer = _ai(sim)
+	sim.sides[E].supply = 10.0
+	_play(sim, ai, 3.0)
+	check(_skill_used(sim, &"line_barrage"), "it shelled the cluster")
+
+
+func test_no_barrage_on_enemies_it_cannot_see() -> void:
+	var sim: Simulation = _sim(4, widen_rows(ROWS, 26, 40))
+	for x: int in [10, 11, 12, 13]:
+		sim.spawn(UnitType.infantry(), P, Vector2i(x, 5))
+	var ai: AiPlayer = _ai(sim)
+	sim.sides[E].supply = 10.0
+	_play(sim, ai, 3.0)
+	check(not ai.seen_enemies().any(func(u: SimUnit) -> bool: return u.cell().x < 20), "out of its sight")
+	check(not _skill_used(sim, &"line_barrage"), "no barrage on what it cannot see")
+
+
+func test_emergency_withdraw_waits_for_the_switch() -> void:
+	var sim: Simulation = _sim(4, widen_rows(ROWS, 26, 60))
+	var assault: int = _group_of(sim, AiPlayer.Role.ASSAULT)
+	# A player tank that takes the AI tank's fire and holds its own, so the
+	# AI tank neither wins nor breaks in the test's time.
+	_member(sim, &"tank", Vector2i(40, 6), assault)
+	var p: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(37, 6))
+	p.hp = 1.0e6
+	p.stance = SimUnit.Stance.HOLD_FIRE
+	var ai: AiPlayer = _ai(sim)
+	var s: SideState = sim.sides[E]
+	s.pick_skill(s.skills.find(&"line_barrage"), 0)
+	s.hand = [SideState.EMPTY, SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
+	s.deck = []
+	s.supply = 10.0
+	_play(sim, ai, 25.0)
+	var picks: Array[SimCommand] = _commands(sim, SimCommand.Kind.SKILL_PICK)
+	var uses: Array[SimCommand] = _commands(sim, SimCommand.Kind.SKILL_USE)
+	check(_skill_used(sim, &"emergency_withdraw"), "it pulled the cut-off group out")
+	check(not picks.is_empty() and not uses.is_empty(), "switched to it, then fired it")
+	if not picks.is_empty() and not uses.is_empty():
+		check(uses[0].tick - picks[0].tick >= roundi(SkillCard.SWITCH_SEC * Simulation.TICK_RATE), "fired only after the 15 s switch")
+
+
+func test_paratroopers_on_hard_not_on_easy() -> void:
+	var dropped: Array[bool] = []
+	for d: AiPlayer.Difficulty in [AiPlayer.Difficulty.HARD, AiPlayer.Difficulty.EASY]:
+		var sim: Simulation = _sim()
+		_hold(sim, RIGHT, E)
+		_member(sim, &"scout_car", Vector2i(40, 5), _group_of(sim, AiPlayer.Role.RECON))
+		var ai: AiPlayer = _ai(sim, d)
+		sim.sides[E].hand = [SideState.EMPTY, SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
+		sim.sides[E].deck = []
+		sim.sides[E].supply = 10.0
+		_play(sim, ai, 25.0)
+		dropped.append(_skill_used(sim, &"airborne_reinforce"))
+	check(dropped[0], "hard drops paratroopers")
+	check(not dropped[1], "easy does not")
+
+
+# --- Objects and engineers ----------------------------------------------------
+
+func _object(sim: Simulation, card: StringName) -> SimUnit:
+	for u: SimUnit in sim.units:
+		if u.side == E and u.type.object_card == card and u.is_alive():
+			return u
+	return null
+
+
+## The AI with only an MG post card in hand, an engineer in its support
+## group at home, and plenty of supply.
+func _builder_setup(d: AiPlayer.Difficulty = AiPlayer.Difficulty.HARD) -> Array:
+	var sim: Simulation = _sim()
+	var eng: SimUnit = _member(sim, &"engineer", Vector2i(50, 6), _group_of(sim, AiPlayer.Role.SUPPORT))
+	var s: SideState = sim.sides[E]
+	s.hand = [&"obj_mg", SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
+	s.deck = []
+	s.supply = 10.0
+	return [sim, eng, _ai(sim, d)]
+
+
+func test_engineers_build_the_ais_blueprints() -> void:
+	var r: Array = _builder_setup()
+	var sim: Simulation = r[0]
+	var eng: SimUnit = r[1]
+	var ai: AiPlayer = r[2]
+	_play(sim, ai, 2.0)
+	var mg: SimUnit = _object(sim, &"obj_mg")
+	check(mg != null, "the MG post blueprint went down")
+	if mg == null:
+		return
+	check(sim.blueprint_cell_ok(E, mg.cell()), "in its own zone")
+	_play(sim, ai, 30.0)
+	check(not mg.is_blueprint(), "its engineer built it")
+	check(not sim.armies[E].is_manual(eng.id), "and went back to its general")
+
+
+func test_slow_orders_still_hand_the_engineer_back() -> void:
+	var r: Array = _builder_setup(AiPlayer.Difficulty.EASY)
+	var sim: Simulation = r[0]
+	var eng: SimUnit = r[1]
+	_play(sim, r[2], 45.0)
+	var mg: SimUnit = _object(sim, &"obj_mg")
+	check(mg != null and not mg.is_blueprint(), "built on easy too")
+	check(not sim.armies[E].is_manual(eng.id), "the engineer is its general's again")
+
+
+func test_a_destroyed_object_is_rebuilt_on_the_same_spot() -> void:
+	var r: Array = _builder_setup()
+	var sim: Simulation = r[0]
+	var ai: AiPlayer = r[2]
+	_play(sim, ai, 32.0)
+	var mg: SimUnit = _object(sim, &"obj_mg")
+	check(mg != null and not mg.is_blueprint(), "built first")
+	if mg == null:
+		return
+	var spot: Vector2i = mg.cell()
+	mg.hp = 0.0
+	sim.sides[E].supply = 10.0
+	_play(sim, ai, 32.0)
+	var again: SimUnit = _object(sim, &"obj_mg")
+	check(again != null and again != mg, "put down again")
+	if again != null:
+		check_eq(again.cell(), spot, "on the same spot")
+		check(not again.is_blueprint(), "and rebuilt")
+
+
+# --- Whole matches ------------------------------------------------------------
+
+func test_ai_against_ai_replays() -> void:
+	var hashes: Array[int] = []
+	for run: int in 2:
+		var map: GameMap = map_from_rows(ROWS)
+		map.config.weight_cap = 40
+		map.config.hand_size = 4
+		map.config.deck_size = 8
+		map.config.start_supply = 5
+		map.config.supply_cap = 10
+		var sim: Simulation = Simulation.new(map, 9)
+		AiPlayer.setup(sim, P, 1)
+		AiPlayer.setup(sim, E, 2)
+		var a: AiPlayer = AiPlayer.new(sim, P, AiPlayer.Difficulty.NORMAL, 1)
+		var b: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
+		for i: int in 120 * Simulation.TICK_RATE:
+			sim.step()
+			a.update()
+			b.update()
+		check(not _commands(sim, SimCommand.Kind.GROUP_ORDER, P).is_empty(), "the player AI leads its generals")
+		check(not _commands(sim, SimCommand.Kind.GROUP_ORDER, E).is_empty(), "so does the enemy AI")
+		hashes.append(sim.state_hash())
+	check_eq(hashes[0], hashes[1], "same seed, same match")

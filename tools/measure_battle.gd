@@ -1,13 +1,16 @@
 extends SceneTree
 ## Battle index cost and outcome (docs/core_redesign.md sections 2-3):
-##   godot --headless --path . --script res://tools/measure_battle.gd -- res://maps/hegu 15 7 [objects]
+##   godot --headless --path . --script res://tools/measure_battle.gd -- res://maps/hegu 15 7 [objects|generals]
 ## Plays AI against AI (map, minutes, seed) and times, once a second, a
 ## second Battle fed the same match (what the simulation runs every second)
 ## and the supply link check on its own with its cache cleared (the flood
 ## fill runs once per supply pass, about every 2 s, in the real game). Prints the whole step's cost, how
 ## the match ended, and the index's peak and final parts. With `objects`,
 ## each side starts with one of every object card built in its spawn zone
-## (the AI does not play object cards yet), to time what objects add.
+## (the AI does not play object cards yet), to time what objects add. With
+## `generals`, both sides start from the AI's own 編成 (AiPlayer.setup:
+## generals, group caps, deck with object cards, skill cards) instead of the
+## old AI deck with no generals; the AI's own think is timed too.
 
 
 func _initialize() -> void:
@@ -17,9 +20,14 @@ func _initialize() -> void:
 	var seed_value: int = int(args[2]) if args.size() > 2 else 7
 	var map: GameMap = MapLoader.load_map(dir)
 	var sim: Simulation = Simulation.new(map, seed_value)
-	sim.setup_side(GameMap.Side.PLAYER, DeckStore.ai_deck(map.config.deck_size))
-	sim.setup_side(GameMap.Side.ENEMY, DeckStore.ai_deck(map.config.deck_size))
-	if args.size() > 3 and args[3] == "objects":
+	var mode: String = args[3] if args.size() > 3 else ""
+	if mode == "generals":
+		print("AI 編成 refused: %s" % str(AiPlayer.setup(sim, GameMap.Side.PLAYER, seed_value)
+			+ AiPlayer.setup(sim, GameMap.Side.ENEMY, seed_value + 100)))
+	else:
+		sim.setup_side(GameMap.Side.PLAYER, DeckStore.ai_deck(map.config.deck_size))
+		sim.setup_side(GameMap.Side.ENEMY, DeckStore.ai_deck(map.config.deck_size))
+	if mode == "objects":
 		print("objects placed: %d" % _place_objects(sim))
 	var a: AiPlayer = AiPlayer.new(sim, GameMap.Side.PLAYER, AiPlayer.Difficulty.NORMAL, seed_value)
 	var b: AiPlayer = AiPlayer.new(sim, GameMap.Side.ENEMY, AiPlayer.Difficulty.HARD, seed_value + 100)
@@ -30,6 +38,8 @@ func _initialize() -> void:
 	var battle_worst: int = 0
 	var link_total: int = 0
 	var link_worst: int = 0
+	var ai_total: int = 0
+	var ai_worst: int = 0
 	var seconds: int = 0
 	var forced_floods: int = 0
 	var peak: float = 0.0
@@ -38,9 +48,12 @@ func _initialize() -> void:
 	while sim.tick < ticks and sim.winner == Simulation.NO_WINNER:
 		var t0: int = Time.get_ticks_usec()
 		sim.step()
+		var t1: int = Time.get_ticks_usec()
 		a.update()
 		b.update()
 		var dt: int = Time.get_ticks_usec() - t0
+		ai_total += Time.get_ticks_usec() - t1
+		ai_worst = maxi(ai_worst, Time.get_ticks_usec() - t1)
 		step_total += dt
 		step_worst = maxi(step_worst, dt)
 		if sim.tick % Simulation.TICK_RATE != 0:
@@ -71,6 +84,17 @@ func _initialize() -> void:
 	print("index final %.1f (control %.1f, war %.1f, supply %.1f, objective %.1f), range %.1f..%.1f, control level %d" % [
 		idx.total, idx.parts[0], idx.parts[1], idx.parts[2], idx.parts[3], low, peak, sim.battle.control_level])
 	print("whole step + AI: avg %.3f ms, worst %.3f ms" % [step_total / n / 1000.0, step_worst / 1000.0])
+	print("AI think only (both sides): avg %.3f ms, worst %.3f ms" % [ai_total / n / 1000.0, ai_worst / 1000.0])
+	var counts: Dictionary = {}
+	for c: SimCommand in sim.command_log:
+		var k: String = "%s/%d" % [SimCommand.Kind.keys()[c.kind], c.side]
+		counts[k] = counts.get(k, 0) + 1
+	print("commands: %s" % str(counts))
+	var objs: Array[int] = [0, 0]
+	for u: SimUnit in sim.units:
+		if u.type.is_object() and not u.is_blueprint():
+			objs[u.side] += 1
+	print("objects standing: %s, field weight %d / %d" % [str(objs), sim.field_weight(0), sim.field_weight(1)])
 	print("battle update (once a second): avg %.3f ms, worst %.3f ms" % [battle_total / s / 1000.0, battle_worst / 1000.0])
 	print("supply link flood, both sides, uncached: avg %.3f ms, worst %.3f ms" % [link_total / s / 1000.0, link_worst / 1000.0])
 	print("floods the match itself ran: %d over %d supply passes" % [sim.supply.rear_floods - forced_floods, sim.supply.rebuilds])

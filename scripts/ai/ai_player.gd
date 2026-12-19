@@ -1,20 +1,44 @@
 class_name AiPlayer
 extends RefCounted
-## Rule-based opponent (section 12). Once a second it looks at what its side
-## may know (its own units and cards, enemies its side sees now, who holds
-## each point) and sends commands, nothing else, so it plays under the same
-## fog and rules as the player. Difficulty sets how late its orders arrive and
-## how often it plays a random card instead of the best one; that randomness
-## comes from its own seeded PRNG, so a match still replays.
+## Rule-based opponent (docs/core_redesign.md section 8). Once a second it
+## looks at what its side may know (its own units, cards and generals'
+## reports, enemies its side sees now, who holds each point, the battle
+## index) and sends commands, nothing else, so it plays under the same fog,
+## control-zone and card rules as the player.
+##
+## It starts from its own 編成 (AiLoadout: five generals, group caps, deck,
+## skill cards; setup()). Its generals get group orders and battle plans
+## (AiGenerals), deploy orders join the group that wants the unit most, the
+## skill cards fire when the situation calls for them (AiSkills), and object
+## cards go down at the front with engineers walked over to build them
+## (AiObjects). Units outside any group (idle slot, or a side without
+## generals) it still moves one by one, as before the generals.
+##
+## Difficulty changes only how it reacts and lays out its forces (section
+## 8): how late its orders arrive, how often and how eagerly it uses skill
+## cards, how far ahead its recon screens and whether its assaults flank a
+## defended point. Matches still replay: nothing here draws on chance.
 
 enum Difficulty { EASY, NORMAL, HARD }
+## A group's job, from its general's specialty.
+enum Role { ASSAULT, HOLD, RECON, SUPPORT }
 
 const NAMES: Array[String] = ["簡單", "普通", "困難"]
 const THINK_TICKS: int = Simulation.TICK_RATE
 ## Orders reach the field this many ticks after the AI decides them.
 const REACTION_TICKS: Array[int] = [2 * Simulation.TICK_RATE, Simulation.TICK_RATE / 2, 0]
-## Chance of playing a random affordable card instead of the best one.
-const RANDOM_PICK: Array[float] = [0.5, 0.2, 0.0]
+## How often it looks at its skill cards (seconds).
+const SKILL_EVERY_SEC: Array[int] = [5, 2, 1]
+## Seen enemies close together it takes for a line barrage.
+const CLUSTER_MIN: Array[int] = [5, 4, 3]
+## Whether it drops paratroopers (空降增援) at all.
+const AIRBORNE: Array[bool] = [false, true, true]
+## Seen enemies on a point that make an assault group flank it instead of
+## attacking head on; 0 never flanks.
+const FLANK_DEFENDERS: Array[int] = [0, 3, 2]
+## How far from the front point towards the next target the recon group
+## screens (share of the way).
+const SCREEN_AHEAD: Array[float] = [0.0, 0.35, 0.5]
 ## Section 12: push for the enemy HQ once field weight reaches this share of the cap.
 const ATTACK_AT: float = 0.7
 ## A point or the HQ counts as attacked with a seen enemy this close (cells).
@@ -43,23 +67,54 @@ const ARROW_SPREAD_CELLS: float = 12.0
 const KEY_SITE_PULL: float = 0.5
 ## Longest barrage line the AI draws, cells (Support caps it too).
 const BARRAGE_SPAN_CELLS: float = 8.0
+## Deploy order picks: a side with no engineer wants one this much more;
+## with fewer than two and object cards in the deck, this much more.
+const FIRST_ENGINEER_SCORE: float = 12.0
+const SECOND_ENGINEER_SCORE: float = 4.0
+## Up to this much more for the emptiest group (share of its cap left).
+const ROOM_SCORE: float = 3.0
 
 var sim: Simulation
 var side: int = GameMap.Side.ENEMY
 var difficulty: Difficulty = Difficulty.NORMAL
+var generals: AiGenerals
+var skills: AiSkills
+var objects: AiObjects
 
-var _rng: SimRng
 ## Orders decided but not yet sent: [tick due, SimCommand].
 var _queue: Array = []
 ## Last cell each unit was sent to, so idle orders are not repeated.
 var _sent: Dictionary[int, Vector2i] = {}
+## Engineers at work on blueprints this second (AiObjects); left alone.
+var _reserved: Dictionary[int, bool] = {}
 
 
-func _init(p_sim: Simulation, p_side: int, p_difficulty: Difficulty, seed_value: int) -> void:
+func _init(p_sim: Simulation, p_side: int, p_difficulty: Difficulty, _seed_value: int) -> void:
 	sim = p_sim
 	side = p_side
 	difficulty = p_difficulty
-	_rng = SimRng.new(seed_value * 7919 + 17)
+	generals = AiGenerals.new(self)
+	skills = AiSkills.new(self)
+	objects = AiObjects.new(self)
+
+
+## Sets `side` of `s` up with the AI's own 編成 (AiLoadout): deck, skill
+## cards, generals and group caps. Returns what was refused (empty when
+## all went in). Call before the first tick.
+static func setup(s: Simulation, p_side: int, seed_value: int, catalog: GeneralCatalog = GeneralCatalog.shared()) -> Array[String]:
+	var cfg: MapConfig = s.map.config
+	return AiLoadout.make(catalog, cfg.deck_size, cfg.weight_cap, seed_value).start_side(s, p_side, catalog)
+
+
+static func role_of(g: General) -> Role:
+	match g.specialty:
+		General.Specialty.ARMOR:
+			return Role.ASSAULT
+		General.Specialty.GUERRILLA:
+			return Role.HOLD
+		General.Specialty.RECON:
+			return Role.RECON
+	return Role.SUPPORT
 
 
 ## Call once after every simulation tick.
@@ -73,18 +128,144 @@ func update() -> void:
 	_queue = later
 	if sim.winner != Simulation.NO_WINNER or sim.tick % THINK_TICKS != 0:
 		return
-	_play_card()
+	_reserved = objects.update_builders()
+	_play_card(skills.think())
+	if sim.armies[side] != null:
+		_assign_idle()
+		generals.think()
 	var busy: Dictionary[int, bool] = _dig_in()
 	busy.merge(_defend())
 	_advance(busy)
 
 
-func _send(cmd: SimCommand) -> void:
+## Sends `cmd` after this difficulty's reaction delay.
+func send(cmd: SimCommand) -> void:
 	var delay: int = REACTION_TICKS[difficulty]
 	if delay <= 0:
 		sim.issue(cmd)
 	else:
 		_queue.append([sim.tick + delay, cmd])
+
+
+func _send(cmd: SimCommand) -> void:
+	send(cmd)
+
+
+func skill_every_ticks() -> int:
+	return SKILL_EVERY_SEC[difficulty] * Simulation.TICK_RATE
+
+
+func cluster_min() -> int:
+	return CLUSTER_MIN[difficulty]
+
+
+func drops_paratroopers() -> bool:
+	return AIRBORNE[difficulty]
+
+
+## Whether an assault on `target` should flank it: this difficulty flanks,
+## and its side sees at least FLANK_DEFENDERS enemies on it.
+func flanks(target: Vector2i) -> bool:
+	var need: int = FLANK_DEFENDERS[difficulty]
+	if need <= 0:
+		return false
+	var n: int = 0
+	for e: SimUnit in seen_enemies():
+		if cells_of(e).distance_to(Vector2(target)) <= THREAT_CELLS:
+			n += 1
+	return n >= need
+
+
+## Where the recon group screens: SCREEN_AHEAD of the way from the front
+## point `front` to the nearest target.
+func screen_cell(front: Vector2, targets: Array[Vector2i]) -> Vector2i:
+	var goal: Vector2 = Vector2(targets[0])
+	for t: Vector2i in targets:
+		if front.distance_squared_to(Vector2(t)) < front.distance_squared_to(goal):
+			goal = Vector2(t)
+	return clamp_cell(front.lerp(goal, SCREEN_AHEAD[difficulty]))
+
+
+## Centres of the points the side holds, nearest the enemy HQ first.
+func held_points_by_front() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for i: int in sim.map.pois.size():
+		if sim.poi_owner[i] == side:
+			out.append(sim.map.pois[i].center)
+	var enemy: Vector2 = Vector2(enemy_hq_cell())
+	out.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+		var da: float = a.distance_squared_to(enemy)
+		var db: float = b.distance_squared_to(enemy)
+		return da < db or (da == db and (a.x < b.x or (a.x == b.x and a.y < b.y))))
+	return out
+
+
+## The HQ and held points with a seen enemy within THREAT_CELLS, the most
+## threatened first.
+func threatened_places() -> Array[Vector2]:
+	var places: Array[Vector2] = []
+	if sim.hq[side] != null:
+		places.append(cells_of(sim.hq[side]))
+	for i: int in sim.map.pois.size():
+		if sim.poi_owner[i] == side:
+			places.append(sim.map.pois[i].center)
+	var enemies: Array[SimUnit] = seen_enemies()
+	var out: Array[Vector2] = []
+	var counts: Dictionary[Vector2, int] = {}
+	for p: Vector2 in places:
+		var n: int = 0
+		for e: SimUnit in enemies:
+			if cells_of(e).distance_to(p) <= THREAT_CELLS:
+				n += 1
+		if n > 0:
+			out.append(p)
+			counts[p] = n
+	out.sort_custom(func(a: Vector2, b: Vector2) -> bool: return counts[a] > counts[b])
+	return out
+
+
+## Whether group `g` reported `kind` within the last `sec` seconds.
+func has_fresh_report(g: int, kind: GroupReport.Kind, sec: float) -> bool:
+	var a: Army = sim.armies[side]
+	if a == null:
+		return false
+	for r: GroupReport in a.reports:
+		if r.group == g and r.kind == kind and sim.tick - r.tick <= roundi(sec * Simulation.TICK_RATE):
+			return true
+	return false
+
+
+## Units in the idle slot (the starting squads, paratroopers, units of a
+## full group) join the group with room that suits them best, so a general
+## leads them. Those with no room left stay idle and move on their own.
+func _assign_idle() -> void:
+	var a: Army = sim.armies[side]
+	var units: Array[GroupUnit] = sim.group_units()
+	var added: PackedInt32Array = PackedInt32Array()
+	for g: int in a.group_count():
+		added.append(a.group_weight(g, units))
+	var by_group: Dictionary[int, PackedInt32Array] = {}
+	for u: SimUnit in _army():
+		if a.group(u.id) != Army.IDLE or not a.eligible(u) or u.routing or _reserved.has(u.id):
+			continue
+		var best: int = -1
+		var best_score: float = -INF
+		for g: int in a.group_count():
+			var w: int = a.weight_in(u, g)
+			if added[g] + w > a.caps[g]:
+				continue
+			var score: float = generals.type_fit(g, u.type) + ROOM_SCORE * (1.0 - float(added[g]) / float(a.caps[g]))
+			if score > best_score:
+				best = g
+				best_score = score
+		if best < 0:
+			continue
+		added[best] += a.weight_in(u, best)
+		if not by_group.has(best):
+			by_group[best] = PackedInt32Array()
+		by_group[best].append(u.id)
+	for g: int in by_group.keys():
+		send(SimCommand.assign(side, by_group[g], g))
 
 
 # --- What the AI may look at ------------------------------------------------
@@ -98,8 +279,18 @@ func _army() -> Array[SimUnit]:
 	return out
 
 
+## Own units the AI moves one by one: not led by a general, not building.
+func _free() -> Array[SimUnit]:
+	var a: Army = sim.armies[side]
+	var out: Array[SimUnit] = []
+	for u: SimUnit in _army():
+		if not _reserved.has(u.id) and (a == null or not a.under_general(u.id)):
+			out.append(u)
+	return out
+
+
 ## Enemy units its side sees now, buildings left out.
-func _seen_enemies() -> Array[SimUnit]:
+func seen_enemies() -> Array[SimUnit]:
 	var out: Array[SimUnit] = []
 	for u: SimUnit in sim.units:
 		if u.side != side and u.on_map() and not u.type.structure and sim.vision.sees(side, u):
@@ -107,32 +298,50 @@ func _seen_enemies() -> Array[SimUnit]:
 	return out
 
 
-static func _cells(u: SimUnit) -> Vector2:
+func _seen_enemies() -> Array[SimUnit]:
+	return seen_enemies()
+
+
+static func cells_of(u: SimUnit) -> Vector2:
 	return Vector2(u.pos) / Simulation.SUBCELL
 
 
-func _enemy_hq_cell() -> Vector2i:
+static func _cells(u: SimUnit) -> Vector2:
+	return cells_of(u)
+
+
+func enemy_hq_cell() -> Vector2i:
 	var h: SimUnit = sim.hq[1 - side]
 	if h != null:
 		return h.cell()
 	return Vector2i(sim.home_centre(1 - side).floor())
 
 
+func _enemy_hq_cell() -> Vector2i:
+	return enemy_hq_cell()
+
+
 # --- Cards --------------------------------------------------------------------
 
-## Section 12 rule 1: play a card whenever one is affordable.
-func _play_card() -> void:
+## Section 12 rule 1: play a card whenever one is affordable, the
+## best-scoring one. Deploy orders field the unit the AI's groups want most
+## (into that group), object cards go down where AiObjects says.
+## Supply at or below `keep` is saved for a skill card (AiSkills).
+func _play_card(keep: float = 0.0) -> void:
 	var s: SideState = sim.sides[side]
-	var enemies: Array[SimUnit] = _seen_enemies()
-	var options: Array[Array] = []  # [slot, card, cell, cell2, score, unit type]
+	var enemies: Array[SimUnit] = seen_enemies()
+	var options: Array[Array] = []  # [slot, card, cell, cell2, score, unit type, group]
 	for slot: int in s.hand.size():
 		var card: StringName = s.hand[slot]
-		# Object cards wait for task 10 (AI engineers building them).
-		if card == SideState.EMPTY or s.supply < Card.cost(card) or Card.is_object(card):
+		if card == SideState.EMPTY or s.supply < Card.cost(card) or s.supply - Card.cost(card) < keep:
 			continue
 		var plan: Array = []
 		if Card.is_deploy(card):
-			plan = _plan_deploy(card, enemies)
+			plan = _plan_deploy(slot, card, enemies)
+		elif Card.is_object(card):
+			var o: Array = objects.plan(card, enemies)
+			if not o.is_empty():
+				plan = [o[0], Vector2i(-1, -1), o[1]]
 		elif Card.is_unit(card):
 			plan = _plan_unit(card, enemies)
 		else:
@@ -140,43 +349,100 @@ func _play_card() -> void:
 		if plan.is_empty():
 			continue
 		var type: StringName = plan[3] if plan.size() > 3 else &""
-		if sim.can_deploy(side, slot, card, plan[0], plan[1], type) != Simulation.Deploy.OK:
+		var group: int = plan[4] if plan.size() > 4 else Army.IDLE
+		if sim.can_deploy(side, slot, card, plan[0], plan[1], type, group) != Simulation.Deploy.OK:
 			continue
-		options.append([slot, card, plan[0], plan[1], plan[2], type])
+		options.append([slot, card, plan[0], plan[1], plan[2], type, group])
 	if options.is_empty():
 		return
 	var pick: Array = options[0]
-	if _rng.next_float() < RANDOM_PICK[difficulty]:
-		pick = options[_rng.next_int(options.size())]
-	else:
-		for o: Array in options:
-			if o[4] > pick[4]:
-				pick = o
+	for o: Array in options:
+		if o[4] > pick[4]:
+			pick = o
 	if Card.is_deploy(pick[1]):
-		_send(SimCommand.deploy_order(side, pick[0], pick[1], pick[2], pick[5], Army.IDLE))
+		send(SimCommand.deploy_order(side, pick[0], pick[1], pick[2], pick[5], pick[6]))
 	else:
-		_send(SimCommand.deploy(side, pick[0], pick[1], pick[2], pick[3]))
+		if Card.is_object(pick[1]):
+			objects.placed(pick[1], pick[2])
+		send(SimCommand.deploy(side, pick[0], pick[1], pick[2], pick[3]))
 
 
-## [cell, cell2, score, unit type] for a deploy order (section 7): the
-## best-scoring type it may field (as a unit card, _plan_unit), into the idle
-## slot; [] when none fits now.
-func _plan_deploy(card: StringName, enemies: Array[SimUnit]) -> Array:
-	var best: Array = []
-	for id: StringName in DeployOrder.choices(card, sim.armies[side], Army.IDLE):
-		var plan: Array = _plan_unit(id, enemies)
-		if not plan.is_empty() and (best.is_empty() or plan[2] > best[2]):
-			best = plan + [id]
-	return best
+## [cell, cell2, score, unit type, group] for a deploy order (section 7):
+## the best-scoring type it may field (as a unit card, _plan_unit) into the
+## group that suits it best (AiGenerals.type_fit, room left, engineers
+## wanted); with no generals, into the idle slot. [] when none fits now.
+## Scores come first; a deploy cell is only looked for, best first, until
+## one candidate can be played.
+func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array:
+	var a: Army = sim.armies[side]
+	var groups: Array[int] = [Army.IDLE]
+	if a != null:
+		groups = []
+		for g: int in a.group_count():
+			if a.caps[g] > 0:
+				groups.append(g)
+	var engineers: int = objects.engineers().size()
+	var wants_builders: bool = false
+	for id: StringName in sim.sides[side].hand + sim.sides[side].deck:
+		wants_builders = wants_builders or Card.is_object(id)
+	var units: Array[GroupUnit] = []
+	if a != null:
+		units = sim.group_units()
+	var weight: int = sim.field_weight(side)
+	var candidates: Array[Array] = []  # [score, unit type, group]
+	for g: int in groups:
+		var room: float = 0.0
+		var left: int = 1 << 20
+		if g != Army.IDLE:
+			var used: int = a.group_weight(g, units)
+			room = ROOM_SCORE * (1.0 - float(used) / float(a.caps[g]))
+			left = a.caps[g] - used
+		for id: StringName in DeployOrder.choices(card, a, g):
+			var t: UnitType = UnitType.of(id)
+			if weight + t.weight > sim.map.config.weight_cap or t.weight > left:
+				continue
+			var score: float = unit_score(t, enemies) + room
+			if g != Army.IDLE:
+				score += generals.type_fit(g, t)
+			if id == &"engineer":
+				if engineers == 0:
+					score += FIRST_ENGINEER_SCORE
+				elif engineers < 2 and wants_builders:
+					score += SECOND_ENGINEER_SCORE
+			candidates.append([score, id, g])
+	candidates.sort_custom(func(x: Array, y: Array) -> bool:
+		return x[0] > y[0] or (x[0] == y[0] and (str(x[1]) < str(y[1]) or (x[1] == y[1] and x[2] < y[2]))))
+	var cells: Dictionary[String, Vector2i] = {}
+	for c: Array in candidates:
+		var t: UnitType = UnitType.of(c[1])
+		var key: String = "%s/%d" % [t.vehicle, c[2]]
+		if not cells.has(key):
+			cells[key] = _deploy_cell(t.vehicle, c[2])
+		var cell: Vector2i = cells[key]
+		if cell.x < 0:
+			continue
+		if sim.can_deploy(side, slot, card, cell, Vector2i(-1, -1), c[1], c[2]) == Simulation.Deploy.OK:
+			return [cell, Vector2i(-1, -1), c[0], c[1], c[2]]
+	return []
 
 
 ## [cell, cell2, score] for a unit card, or [] when it does not fit now. Seen
 ## armour calls for anti-tank weapons, a lot of seen infantry for armoured
 ## personnel carriers, otherwise the dearest unit goes first.
-func _plan_unit(card: StringName, enemies: Array[SimUnit]) -> Array:
+func _plan_unit(card: StringName, enemies: Array[SimUnit], group: int = Army.IDLE) -> Array:
 	var t: UnitType = UnitType.of(card)
 	if sim.field_weight(side) + t.weight > sim.map.config.weight_cap:
 		return []
+	var cell: Vector2i = _deploy_cell(t.vehicle, group)
+	if cell == Vector2i(-1, -1):
+		return []
+	return [cell, Vector2i(-1, -1), unit_score(t, enemies)]
+
+
+## How much the AI wants unit type `t` now: its cost, plus a lot for
+## anti-tank weapons while it sees enemy armour, or for armoured personnel
+## carriers while it sees a lot of infantry.
+static func unit_score(t: UnitType, enemies: Array[SimUnit]) -> float:
 	var armor: int = 0
 	var infantry: int = 0
 	for e: SimUnit in enemies:
@@ -189,16 +455,17 @@ func _plan_unit(card: StringName, enemies: Array[SimUnit]) -> Array:
 		score += 10.0
 	elif infantry >= 3 and t.transport_capacity > 0:
 		score += 10.0
-	var cell: Vector2i = _deploy_cell(t.vehicle)
-	if cell == Vector2i(-1, -1):
-		return []
-	return [cell, Vector2i(-1, -1), score]
+	return score
 
 
-## Where new units go: the spawn cell or held-point cell nearest the next
-## point to take (or the enemy HQ).
-func _deploy_cell(vehicle: bool) -> Vector2i:
-	var goal: Vector2 = Vector2(_targets_or_hq()[0]) + Vector2(0.5, 0.5)
+## Where new units go: the spawn cell or held-point cell nearest where the
+## group joined is headed (its general's order), or else the next point to
+## take (or the enemy HQ).
+func _deploy_cell(vehicle: bool, group: int = Army.IDLE) -> Vector2i:
+	var goal: Vector2 = Vector2(targets_or_hq()[0]) + Vector2(0.5, 0.5)
+	var army: Army = sim.armies[side]
+	if army != null and army.valid_group(group) and army.orders[group].target != GroupOrder.NO_CELL:
+		goal = Vector2(army.orders[group].target) + Vector2(0.5, 0.5)
 	var anchors: Array[Vector2] = [sim.home_centre(side)]
 	for i: int in sim.map.pois.size():
 		if sim.poi_owner[i] == side:
@@ -241,7 +508,7 @@ func _plan_support(card: StringName, enemies: Array[SimUnit]) -> Array:
 		&"call_reserves":
 			return [] if sim.sides[side].cooldowns.size() < 2 else [Vector2i(sim.home_centre(side).floor()), none, 8.0]
 		&"drone_recon":
-			return [] if not enemies.is_empty() else [_targets_or_hq()[0], none, 3.0]
+			return [] if not enemies.is_empty() else [targets_or_hq()[0], none, 3.0]
 		&"fire_suppression":
 			var front: SimUnit = _densest(_army().filter(func(u: SimUnit) -> bool: return _near_enemy(u, enemies)), true)
 			return [] if front == null else [front.cell(), none, 9.0]
@@ -356,7 +623,7 @@ func stand_cell(centre: Vector2i, vehicle: bool) -> Vector2i:
 ## the way the enemy comes, then an MG nest. Returns the engineers sent.
 func _dig_in() -> Dictionary[int, bool]:
 	var busy: Dictionary[int, bool] = {}
-	for u: SimUnit in _army():
+	for u: SimUnit in _free():
 		if u.type.id == &"engineer" and (not u.works_queue.is_empty() or u.work != SimUnit.Work.NONE):
 			busy[u.id] = true
 	if sim.tick % DIG_EVERY_TICKS != 0:
@@ -381,7 +648,7 @@ func _dig_in() -> Dictionary[int, bool]:
 					trench += 1
 	if works >= DUG_IN_CELLS + 2:
 		return busy
-	for u: SimUnit in _army():
+	for u: SimUnit in _free():
 		if u.type.id != &"engineer" or busy.has(u.id) or u.target_id != 0 or u.routing:
 			continue
 		if _cells(u).distance_to(centre) > DEFEND_REACH_CELLS:
@@ -390,9 +657,9 @@ func _dig_in() -> Dictionary[int, bool]:
 		var ahead: Vector2 = centre + toward * TRENCH_AHEAD
 		if trench < TRENCH_HALF * 2:
 			var across: Vector2 = toward.orthogonal() * TRENCH_HALF
-			_send(SimCommand.build(side, PackedInt32Array([u.id]), _clamp_cell(ahead - across), _clamp_cell(ahead + across), Works.Type.TRENCH))
+			_send(SimCommand.build(side, PackedInt32Array([u.id]), clamp_cell(ahead - across), clamp_cell(ahead + across), Works.Type.TRENCH))
 		else:
-			var spot: Vector2i = _clamp_cell(ahead - toward)
+			var spot: Vector2i = clamp_cell(ahead - toward)
 			_send(SimCommand.build(side, PackedInt32Array([u.id]), spot, spot, Works.Type.MG_NEST))
 		busy[u.id] = true
 		break
@@ -418,13 +685,13 @@ func _defend() -> Dictionary[int, bool]:
 				break
 		if threat == null:
 			continue
-		for u: SimUnit in _army():
+		for u: SimUnit in _free():
 			if busy.has(u.id) or u.target_id != 0 or _cells(u).distance_to(p) > DEFEND_REACH_CELLS:
 				continue
 			busy[u.id] = true
 			# Chasing stops where the supply range ends.
 			if _cells(u).distance_to(_cells(threat)) > 4.0 and sim.supply.in_supply(side, threat.cell()):
-				_order_move(u, threat.cell())
+				order_move(u, threat.cell())
 	return busy
 
 
@@ -447,9 +714,9 @@ func pushes_for_hq() -> bool:
 ## Section 12 rules 2 and 4: idle units take the nearest point the side does
 ## not hold, spread out; when pushes_for_hq(), everyone goes for the enemy HQ.
 func _advance(busy: Dictionary[int, bool]) -> void:
-	var army: Array[SimUnit] = _army()
+	var army: Array[SimUnit] = _free()
 	var attack: bool = pushes_for_hq()
-	var targets: Array[Vector2i] = _targets_or_hq()
+	var targets: Array[Vector2i] = targets_or_hq()
 	if attack:
 		targets = [_enemy_hq_cell()]
 	var assigned: Dictionary[Vector2i, int] = {}
@@ -462,7 +729,7 @@ func _advance(busy: Dictionary[int, bool]) -> void:
 			continue
 		if not attack and not sim.supply.in_supply(side, u.cell()) and not u.is_moving() and _near_target(u, targets) < 0:
 			# Cut off and not taking a point: fall back into supply.
-			_order_move(u, _nearest_supplied_point(u))
+			order_move(u, _nearest_supplied_point(u))
 			continue
 		var best: Vector2i = targets[0]
 		var best_d: float = INF
@@ -475,10 +742,10 @@ func _advance(busy: Dictionary[int, bool]) -> void:
 		var stand: Vector2i = best if attack else stand_cell(best, u.type.vehicle)
 		if _sent.get(u.id, Vector2i(-1, -1)) != stand or not u.is_moving():
 			if _cells(u).distance_to(Vector2(stand) + Vector2(0.5, 0.5)) > 1.5 or u.is_moving():
-				_order_move(u, stand)
+				order_move(u, stand)
 
 
-func _clamp_cell(p: Vector2) -> Vector2i:
+func clamp_cell(p: Vector2) -> Vector2i:
 	return Vector2i(clampi(floori(p.x), 0, sim.map.width - 1), clampi(floori(p.y), 0, sim.map.height - 1))
 
 
@@ -548,7 +815,7 @@ func _garrisons(u: SimUnit) -> bool:
 
 
 ## Points the side does not hold, as cells; the enemy HQ when it holds all.
-func _targets_or_hq() -> Array[Vector2i]:
+func targets_or_hq() -> Array[Vector2i]:
 	var out: Array[Vector2i] = targets()
 	if out.is_empty():
 		out.append(_enemy_hq_cell())
@@ -587,7 +854,7 @@ func _is_key_site(t: Vector2i) -> bool:
 	return false
 
 
-func _order_move(u: SimUnit, cell: Vector2i) -> void:
+func order_move(u: SimUnit, cell: Vector2i) -> void:
 	if _sent.get(u.id, Vector2i(-1, -1)) == cell and u.is_moving():
 		return
 	_sent[u.id] = cell
