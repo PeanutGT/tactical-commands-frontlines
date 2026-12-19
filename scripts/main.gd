@@ -273,8 +273,8 @@ func _on_map_changed(dir: String, loadout: Loadout, difficulty: AiPlayer.Difficu
 	get_tree().reload_current_scene()
 
 
-## Starts the match with the player's 編成 against the AI, which plays the
-## AI deck and fields no generals until it learns to lead groups.
+## Starts the match with the player's 編成 against the AI and its own 編成
+## (AiLoadout: generals, group caps, deck, skill cards).
 func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	DeckStore.save_loadout(loadout)
 	MapCatalog.save(map_dir, difficulty)
@@ -282,7 +282,9 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	var err: Array[String] = loadout.start_side(sim, GameMap.Side.PLAYER)
 	if not err.is_empty():
 		push_warning("formation refused, using defaults: %s" % "; ".join(err))
-	sim.setup_side(GameMap.Side.ENEMY, DeckStore.ai_deck(map.config.deck_size))
+	var ai_err: Array[String] = AiPlayer.setup(sim, GameMap.Side.ENEMY, sim_seed)
+	if not ai_err.is_empty():
+		push_warning("AI formation refused, using defaults: %s" % "; ".join(ai_err))
 	ai = AiPlayer.new(sim, GameMap.Side.ENEMY, difficulty, sim_seed)
 	_hud.set_difficulty(AiPlayer.NAMES[difficulty])
 	_units.setup(sim, style)
