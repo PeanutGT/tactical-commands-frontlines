@@ -406,6 +406,25 @@ func test_a_destroyed_object_is_rebuilt_on_the_same_spot() -> void:
 		check(not again.is_blueprint(), "and rebuilt")
 
 
+func test_an_object_card_stuck_without_engineers_goes_down_after_a_while() -> void:
+	var sim: Simulation = _sim()
+	var s: SideState = sim.sides[E]
+	s.hand = [&"obj_mg", SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
+	s.deck = []
+	s.supply = 10.0
+	var ai: AiPlayer = _ai(sim)
+	_play(sim, ai, AiObjects.STUCK_SEC - 2.0)
+	check(_object(sim, &"obj_mg") == null, "no engineer: it waits first")
+	_play(sim, ai, 4.0)
+	var mg: SimUnit = _object(sim, &"obj_mg")
+	check(mg != null and mg.is_blueprint(), "then the blueprint goes down for engineers still to come, freeing the hand")
+	check_eq(s.hand[0], SideState.EMPTY, "the card left the hand")
+	var eng: SimUnit = _member(sim, &"engineer", Vector2i(50, 6), _group_of(sim, AiPlayer.Role.SUPPORT))
+	_play(sim, ai, 40.0)
+	check(mg != null and not mg.is_blueprint(), "an engineer that turns up builds it")
+	check(eng.is_alive(), "with the engineer")
+
+
 # --- Whole matches ------------------------------------------------------------
 
 func test_ai_against_ai_replays() -> void:

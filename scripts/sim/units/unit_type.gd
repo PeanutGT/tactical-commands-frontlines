@@ -166,13 +166,19 @@ static func _from_row(row: Array) -> UnitType:
 	return t
 
 
-## Section 11 總部: 2000 health and a self-defence gun (range 8, damage 30).
+## Section 11 總部 health (task 11 balance: was 2000).
+const HQ_HP: float = 4000.0
+
+
+## Section 11 總部: HQ_HP health and a self-defence gun (range 8, damage 30).
 ## Armour, penetration, suppression and reload are starting values.
 static func hq() -> UnitType:
 	var t: UnitType = UnitType.new(&"hq", "總部", Kind.ARMOR, 0.0)
 	t.structure = true
 	t.echelon = Echelon.COMPANY
-	t.max_hp = 2000.0
+	# Task 11 balance: was 2000; with shields down at minute 4–6 on 河城 and
+	# 高台, HQs fell within about 3 minutes and most matches ended by minute 9.
+	t.max_hp = HQ_HP
 	t.max_org = 1000000.0
 	t.weight = 0
 	t.weapon = Weapon.new(30.0, MapScale.standard_cells_to_meters(8.0), 3.0, 14, 30.0)

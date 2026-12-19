@@ -53,6 +53,8 @@ var manual: Dictionary[int, bool] = {}
 var falling_back: Dictionary[int, bool] = {}
 ## Newest last, at most GeneralRules.REPORTS_KEPT.
 var reports: Array[GroupReport] = []
+## Per group, its record over the match (results screen).
+var records: Array[GroupRecord] = []
 ## Per group and GroupReport.Kind (group * KIND_COUNT + kind): tick of the
 ## last such report, and whether the condition held at the last check.
 var report_ticks: PackedInt32Array = PackedInt32Array()
@@ -101,6 +103,7 @@ static func create(p_side: int, ids: Array[StringName], p_caps: PackedInt32Array
 		a.orders.append(GroupOrder.make(GroupOrder.Kind.STANDBY, GroupOrder.NO_CELL, 0))
 		a.plans.append(BattlePlan.Plan.NONE)
 		a.plan_ticks.append(-GeneralRules.PLAN_TRANSITION_TICKS)
+		a.records.append(GroupRecord.new())
 	a.report_ticks.resize(ids.size() * GroupReport.KIND_COUNT)
 	a.report_ticks.fill(-GeneralRules.REPORT_COOLDOWN_TICKS)
 	a.report_state.resize(ids.size() * GroupReport.KIND_COUNT)
@@ -305,6 +308,8 @@ func note_reports(g: int, held: Array[bool], tick: int, at: Vector2) -> void:
 
 
 func add_report(r: GroupReport) -> void:
+	if r.kind == GroupReport.Kind.SUPPLY_CUT and r.group >= 0 and r.group < records.size():
+		records[r.group].supply_cuts += 1
 	reports.append(r)
 	if reports.size() > GeneralRules.REPORTS_KEPT:
 		reports = reports.slice(reports.size() - GeneralRules.REPORTS_KEPT)

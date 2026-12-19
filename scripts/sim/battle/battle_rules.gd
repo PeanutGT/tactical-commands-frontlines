@@ -12,11 +12,15 @@ const WIN_HOLD_SEC: float = 60.0
 const WIN_HOLD_TICKS: int = int(WIN_HOLD_SEC * Simulation.TICK_RATE)
 
 ## Phases. Deploy: HQs shielded, the index stays at 0. Engage: the index
-## counts. Decisive: shields drop, from DECISIVE_SEC on or once an enemy
-## fighting unit comes within HQ_APPROACH_M of either HQ after deployment.
+## counts. Decisive: shields drop, from DECISIVE_SEC on or once enemy
+## fighting units have stayed within HQ_APPROACH_M of either HQ for
+## HQ_APPROACH_HOLD_SEC on end after deployment (task 11 balance, was any
+## enemy within 300 m: on 河城 and 高台 that dropped the shields around
+## minute 4 and most matches ended by HQ in 6–9 minutes).
 const DEPLOY_SEC: float = 180.0
 const DECISIVE_SEC: float = 720.0
-const HQ_APPROACH_M: float = 300.0
+const HQ_APPROACH_M: float = 150.0
+const HQ_APPROACH_HOLD_SEC: int = 30
 
 ## Control level shown on the panel instead of a number: the control part
 ## (of CAPS[CONTROL]) from which 略優 / 優勢 / 大優 show. Dropping back a level
@@ -48,3 +52,9 @@ const HIGH_GROUND_LEVEL: int = 1
 
 ## Recent events kept for the panel.
 const EVENTS_KEPT: int = 6
+## The results screen's timeline: a sample of the index this often (seconds)
+## from the end of deployment, and at most this many events of the match.
+const TIMELINE_SEC: int = 5
+const TIMELINE_EVENTS_KEPT: int = 400
+## War: a destroyed object counts its card's cost, a blueprint this share of it.
+const BLUEPRINT_VALUE_SHARE: float = 0.5
