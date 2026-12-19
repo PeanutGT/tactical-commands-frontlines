@@ -132,3 +132,16 @@ func test_save_round_trip_and_repair() -> void:
 	check_eq(fixed.problem(SIZE, TOTAL, _catalog()), "", "broken save repaired")
 	check_eq(fixed.generals, Army.default_lineup(_catalog()), "default line-up")
 	check_eq(fixed.skills, Loadout.default_skills(), "default skill cards")
+
+
+func test_move_group_up_swaps_general_and_cap() -> void:
+	var l: Loadout = Loadout.starter(SIZE, TOTAL, _catalog())
+	l.set_cap(3, 5, TOTAL)
+	var before: Array[StringName] = l.generals.duplicate()
+	check(l.move_up(3), "moved")
+	check_eq(l.generals[2], before[3], "now group 3")
+	check_eq(l.generals[3], before[2], "swapped with the one above")
+	check_eq(Array(l.caps), [8, 8, 5, 8, 8], "cap moved along")
+	check(not l.move_up(0), "the first stays first")
+	check(not l.move_up(5), "out of range")
+	check_eq(l.generals.size(), 5, "nothing lost")

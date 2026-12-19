@@ -15,13 +15,17 @@ signal map_changed(map_dir: String, loadout: Loadout, difficulty: AiPlayer.Diffi
 enum Page { GENERALS, DECK, SKILLS }
 
 const PAGE_HINTS: Array[String] = [
-	"點將領加入或移除（%d 位，至少一位帶工兵）；欄位標題是專長，名字下是兩個特質；滑鼠停在將領上看編制與指揮技。",
-	"點卡片加入或移除；可跨勢力混搭，每張卡限一張。滑鼠停在卡片上看數值。",
-	"技能牌放在手牌外，挑 %d 張。目前只記下選擇，對局中要等卡牌改版才能使用。",
+	"點將領加入或移除（%d 位，至少一位帶工兵）；欄位標題是專長與編制，名字下是兩個特質。右邊的組號就是對局裡的數字鍵，按 ↑ 調整順序。",
+	"點卡片加入或移除；可跨勢力混搭，部署令最多 3 張（目前畫面一次放一張），其他卡限一張。滑鼠停在卡片上看數值。",
+	"技能牌放在手牌外，挑 %d 張；對局中 F5～F7 啟用、Space 發動。封鎖、奇襲、破譯情報還沒開放，選了也不能用。",
 ]
+## Deck page column for cards outside Card.FACTIONS.
+const OTHER_CARDS: StringName = &"other"
+const OTHER_CARDS_TITLE: String = "其他"
 ## Group cap step per press; Shift-click steps by CAP_BIG_STEP.
 const CAP_BIG_STEP: int = 5
 const GENERAL_MIN_HEIGHT: float = 84.0
+const HEADER_MIN_HEIGHT: float = 96.0
 
 var loadout: Loadout = Loadout.new()
 var page: Page = Page.GENERALS
@@ -149,9 +153,11 @@ func _build_roster() -> void:
 		title.theme_type_variation = &"FactionTitle"
 		col.add_child(title)
 		var passive: Label = Label.new()
-		passive.text = "被動：%s\n指揮技：%s" % [members[0].passive_text, members[0].skill.display_name]
+		passive.text = specialty_header(members[0])
 		passive.theme_type_variation = &"Dim"
 		passive.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# Same height in every column, so the generals line up.
+		passive.custom_minimum_size.y = HEADER_MIN_HEIGHT
 		col.add_child(passive)
 		for g: General in members:
 			col.add_child(_general_button(g))
@@ -169,18 +175,35 @@ func _general_button(g: General) -> Button:
 
 
 func _build_cards() -> void:
-	for faction: StringName in Card.FACTIONS:
+	for column: Array in deck_columns(Card.pool(), Card.faction):
+		var faction: StringName = column[0]
 		var col: VBoxContainer = VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_columns.add_child(col)
 		var title: Label = Label.new()
-		title.text = Card.FACTION_NAMES[faction]
+		title.text = Card.FACTION_NAMES.get(faction, OTHER_CARDS_TITLE)
 		title.theme_type_variation = &"FactionTitle"
 		title.add_theme_color_override("font_color", UiTheme.faction_color(faction))
 		col.add_child(title)
-		for id: StringName in Card.pool():
-			if Card.faction(id) == faction:
-				col.add_child(_card_button(id))
+		for id: StringName in column[1]:
+			col.add_child(_card_button(id))
+
+
+## The deck page's columns: [faction, card ids] for each of Card.FACTIONS in
+## order, then OTHER_CARDS with every card whose faction is none of them (so
+## a new kind of card still shows up); empty columns are left out.
+static func deck_columns(ids: Array[StringName], faction_of: Callable) -> Array:
+	var by: Dictionary[StringName, Array] = {}
+	for f: StringName in Card.FACTIONS + [OTHER_CARDS]:
+		by[f] = []
+	for id: StringName in ids:
+		var f: StringName = faction_of.call(id)
+		by[f if Card.FACTIONS.has(f) else OTHER_CARDS].append(id)
+	var out: Array = []
+	for f: StringName in by:
+		if not by[f].is_empty():
+			out.append([f, by[f]])
+	return out
 
 
 func _card_button(id: StringName) -> Button:
@@ -214,7 +237,8 @@ func _toggle_button(border: Color) -> Button:
 	return b
 
 
-## One row per picked general, in group order: name, −, cap, +.
+## One row per picked general, in group order (the match's number keys):
+## number and name, ↑ (not on the first), −, cap, +.
 func _rebuild_cap_rows() -> void:
 	for c: Node in _cap_rows.get_children():
 		_cap_rows.remove_child(c)
@@ -227,19 +251,29 @@ func _rebuild_cap_rows() -> void:
 		name_label.text = "%d %s" % [i + 1, str(loadout.generals[i]) if g == null else "%s・%s" % [g.display_name, g.specialty_name]]
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_label)
-		row.add_child(_cap_step_button("−", i, -1))
+		var up: Button = Button.new()
+		up.name = "Up"
+		up.text = "↑"
+		up.theme_type_variation = &"SmallButton"
+		up.custom_minimum_size = Vector2(32, 28)
+		up.tooltip_text = "往前移一組（對局中按 %d 選這組）" % i
+		up.visible = i > 0
+		up.pressed.connect(move_up.bind(i))
+		row.add_child(up)
+		row.add_child(_cap_step_button("Less", "−", i, -1))
 		var value: Label = Label.new()
 		value.name = "Cap"
 		value.custom_minimum_size.x = 36
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(value)
-		row.add_child(_cap_step_button("+", i, 1))
+		row.add_child(_cap_step_button("More", "+", i, 1))
 		_cap_rows.add_child(row)
 	_refresh()
 
 
-func _cap_step_button(label: String, i: int, dir: int) -> Button:
+func _cap_step_button(node_name: String, label: String, i: int, dir: int) -> Button:
 	var b: Button = Button.new()
+	b.name = node_name
 	b.text = label
 	b.theme_type_variation = &"SmallButton"
 	b.custom_minimum_size = Vector2(32, 28)
@@ -250,6 +284,20 @@ func _cap_step_button(label: String, i: int, dir: int) -> Button:
 
 
 # --- Text ---------------------------------------------------------------------
+
+## Specialty column header: passive, command skill and the establishment
+## (編制) its groups deploy from.
+static func specialty_header(g: General) -> String:
+	return "被動：%s\n指揮技：%s（冷卻 %d 秒）\n編制：%s" % [
+		g.passive_text, g.skill.display_name, roundi(g.skill_cooldown_sec()), establishment_text(g)]
+
+
+static func establishment_text(g: General) -> String:
+	var units: PackedStringArray = PackedStringArray()
+	for id: StringName in g.units:
+		units.append(UnitType.of(id).display_name if UnitType.ids().has(id) else str(id))
+	return "、".join(units)
+
 
 ## Button text: name (and 帶工兵), then the two traits. The name says nothing
 ## about the traits; they are spelled out under it.
@@ -262,12 +310,9 @@ static func general_text(g: General) -> String:
 
 ## Tooltip: specialty, passive, command skill and establishment.
 static func general_details(g: General) -> String:
-	var units: PackedStringArray = PackedStringArray()
-	for id: StringName in g.units:
-		units.append(UnitType.of(id).display_name if UnitType.ids().has(id) else str(id))
 	return "專長：%s\n被動：%s\n指揮技：%s（%s，冷卻 %d 秒）\n編制：%s" % [
 		g.specialty_name, g.passive_text, g.skill.display_name, g.skill.text,
-		roundi(g.skill_cooldown_sec()), "、".join(units)]
+		roundi(g.skill_cooldown_sec()), establishment_text(g)]
 
 
 ## One-line stats for tooltips.
@@ -300,6 +345,12 @@ func step_cap(i: int, delta: int) -> void:
 	if i >= 0 and i < loadout.caps.size():
 		loadout.set_cap(i, loadout.caps[i] + delta, _total_cap)
 	_refresh()
+
+
+## Moves group `i` one place up (its general and cap), rebuilding the rows.
+func move_up(i: int) -> void:
+	if loadout.move_up(i):
+		_rebuild_cap_rows()
 
 
 func _on_spread() -> void:
