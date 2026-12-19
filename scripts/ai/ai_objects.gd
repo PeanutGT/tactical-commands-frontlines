@@ -26,6 +26,10 @@ const SCORE: Dictionary[StringName, float] = {
 ## putting a lost object back where it stood.
 const SEEN_ARMOR_SCORE: float = 6.0
 const REBUILD_SCORE: float = 3.0
+## With no engineer on the field for this long (seconds), an object card goes
+## down anyway as a blueprint for engineers still to come, so it does not
+## hold a hand slot all match.
+const STUCK_SEC: float = 60.0
 
 var ai: AiPlayer
 ## Engineer id -> id of the blueprint it was sent to.
@@ -34,6 +38,8 @@ var builders: Dictionary[int, int] = {}
 var sites: Dictionary[StringName, Vector2i] = {}
 ## Engineer id -> tick its hand-back has surely run by; left alone till then.
 var _handing_back: Dictionary[int, int] = {}
+## Tick since which the side has had no engineer on the field (-1: it has one).
+var _no_engineer_since: int = -1
 
 
 func _init(p_ai: AiPlayer) -> void:
@@ -41,11 +47,19 @@ func _init(p_ai: AiPlayer) -> void:
 
 
 ## [cell, score] for putting object card `card` down now, [] when not worth
-## it: no engineer to build it, a blueprint still waiting, or no free spot.
+## it: a blueprint still waiting, no free spot, or no engineer to build it
+## (until STUCK_SEC without one).
 func plan(card: StringName, enemies: Array[SimUnit]) -> Array:
 	var sim: Simulation = ai.sim
-	if engineers().is_empty() or not _blueprints().is_empty():
+	if not _blueprints().is_empty():
 		return []
+	if engineers().is_empty():
+		if _no_engineer_since < 0:
+			_no_engineer_since = sim.tick
+		if sim.tick - _no_engineer_since < roundi(STUCK_SEC * Simulation.TICK_RATE):
+			return []
+	else:
+		_no_engineer_since = -1
 	var score: float = SCORE.get(card, 3.0)
 	if card == &"obj_at_gun":
 		for e: SimUnit in enemies:

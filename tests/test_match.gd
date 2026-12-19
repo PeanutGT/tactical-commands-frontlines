@@ -37,7 +37,7 @@ func _dummy(hp: float = 10000.0) -> UnitType:
 func test_each_side_gets_an_hq_building() -> void:
 	var sim: Simulation = _sim()
 	check(sim.hq[P] != null and sim.hq[E] != null, "both HQs")
-	check_eq(sim.hq_hp(P), 2000.0, "2000 health")
+	check_eq(sim.hq_hp(P), UnitType.HQ_HP, "%d health" % UnitType.HQ_HP)
 	check(sim.hq[P].type.structure and not sim.hq[P].can_move(), "a building that never moves")
 	check_eq(sim.field_weight(P), 0, "weighs nothing")
 	check(sim.vision.sees(E, sim.hq[P]), "always known to the enemy")
@@ -65,7 +65,7 @@ func test_units_can_shoot_the_hq() -> void:
 	sim.step()
 	# Deep in enemy ground the tank is out of supply range: 80% firepower.
 	var supply: float = 1.0 if sim.unit_supplied(tank) else Simulation.UNSUPPLIED_FIREPOWER
-	check(absf(sim.hq_hp(P) - (2000.0 - 50.0 * Simulation.DAMAGE_SCALE * supply)) < 0.001, "tank shell through the HQ's own block, hp %f" % sim.hq_hp(P))
+	check(absf(sim.hq_hp(P) - (UnitType.HQ_HP - 50.0 * Simulation.DAMAGE_SCALE * supply)) < 0.001, "tank shell through the HQ's own block, hp %f" % sim.hq_hp(P))
 
 
 func test_destroying_the_hq_wins() -> void:
