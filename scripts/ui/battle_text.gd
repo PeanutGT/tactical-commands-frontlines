@@ -77,6 +77,9 @@ static func event_text(e: BattleEvent, names: PackedStringArray) -> String:
 			return words + signed(e.delta)
 		BattleEvent.Kind.TRUCK_LOST:
 			return ("我方補給車被擊毀" if e.side == p else "擊毀敵方補給車") + signed(e.delta)
+		BattleEvent.Kind.OBJECT_LOST:
+			var what: String = FieldObject.display_name(e.card) if e.card != &"" else "物件"
+			return ("我方%s被摧毀" % what if e.side == p else "摧毀敵方" + what) + signed(e.delta)
 		BattleEvent.Kind.HOLD_STARTED:
 			if e.side == p:
 				return "我方達+%d，維持%d秒即獲勝" % [BattleRules.WIN_INDEX, BattleRules.WIN_HOLD_SEC]

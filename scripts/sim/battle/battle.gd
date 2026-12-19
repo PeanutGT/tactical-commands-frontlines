@@ -24,13 +24,15 @@ var index: BattleIndex = BattleIndex.new()
 ## Ticks of deployment and the tick shields drop at the latest; settable for tests.
 var deploy_ticks: int = roundi(BattleRules.DEPLOY_SEC * Simulation.TICK_RATE)
 var decisive_ticks: int = roundi(BattleRules.DECISIVE_SEC * Simulation.TICK_RATE)
-## Tick an enemy first came near an HQ after deployment, or -1.
+## Tick enemies near an HQ had stayed HQ_APPROACH_HOLD_SEC after deployment, or -1.
 var approached_tick: int = -1
 var sites: Array[KeySite] = []
 ## Side holding each site now, or BattleIndex.NO_SIDE.
 var site_holder: Array[int] = []
 ## Newest last, at most BattleRules.EVENTS_KEPT.
 var events: Array[BattleEvent] = []
+## The index over the match and all its events, for the results screen.
+var timeline: BattleTimeline = BattleTimeline.new()
 ## Supply trucks each side has lost since deployment ended.
 var trucks_lost: Array[int] = [0, 0]
 ## GameMap.Side that has held ±WIN_INDEX long enough, or NO_SIDE.
@@ -46,6 +48,9 @@ var _lost_at_start: Array[float] = [0.0, 0.0]
 var _counting: bool = false
 var _decisive_told: bool = false
 var _map_value: float = 0.0
+var _next_sample: int = 0
+## Seconds on end some enemy has been near an HQ during engagement.
+var _near_hq_sec: int = 0
 
 
 func _init(map: GameMap) -> void:
@@ -99,8 +104,18 @@ static func soldiers_lost(u: SimUnit) -> int:
 
 
 ## `u` leaves the field: killed (`dead`: all its soldiers), or driven off
-## with the soldiers it has lost.
+## with the soldiers it has lost. A destroyed object counts its card's cost
+## (a blueprint BLUEPRINT_VALUE_SHARE of it); other buildings count nothing.
 func note_gone(u: SimUnit, dead: bool, tick: int) -> void:
+	if u.type.is_object() and dead:
+		var v: float = object_value(u)
+		_gone_value[u.side] += v
+		if _counting:
+			var d: float = BattleRules.CAPS[BattleIndex.Part.WAR] * v / BattleRules.WAR_FULL_VALUE
+			var ev: BattleEvent = BattleEvent.make(tick, BattleEvent.Kind.OBJECT_LOST, u.side, d if u.side == GameMap.Side.ENEMY else -d)
+			ev.card = u.type.object_card
+			_add(ev)
+		return
 	if u.type.structure:
 		return
 	var down: int = maxi(1, u.type.figures) if dead else soldiers_lost(u)
@@ -109,6 +124,12 @@ func note_gone(u: SimUnit, dead: bool, tick: int) -> void:
 		trucks_lost[u.side] += 1
 		var step: float = BattleRules.CAPS[BattleIndex.Part.SUPPLY] * BattleRules.SUPPLY_TRUCK_WEIGHT / BattleRules.SUPPLY_TRUCK_FULL
 		_add(BattleEvent.make(tick, BattleEvent.Kind.TRUCK_LOST, u.side, step if u.side == GameMap.Side.ENEMY else -step))
+
+
+## What a destroyed object `u` is worth for the war part.
+static func object_value(u: SimUnit) -> float:
+	var v: float = float(Card.cost(u.card)) if u.card != &"" else float(u.type.cost)
+	return v * BattleRules.BLUEPRINT_VALUE_SHARE if u.is_blueprint() else v
 
 
 ## Soldier value each side has lost since deployment ended: units gone, and
@@ -132,12 +153,17 @@ func update(sim: Simulation) -> void:
 		for s: int in 2:
 			_lost_at_start[s] = _lost_total(sim, s)
 		_add(BattleEvent.make(tick, BattleEvent.Kind.DEPLOY_OVER))
-	if ph == Phase.ENGAGE and _enemy_near_hq(sim):
-		approached_tick = tick
+	if ph == Phase.ENGAGE:
+		_near_hq_sec = _near_hq_sec + 1 if _enemy_near_hq(sim) else 0
+		if _near_hq_sec >= BattleRules.HQ_APPROACH_HOLD_SEC:
+			approached_tick = tick
 	if phase(tick) == Phase.DECISIVE and not _decisive_told:
 		_decisive_told = true
 		_add(BattleEvent.make(tick, BattleEvent.Kind.DECISIVE))
 	index.evaluate(measure(sim))
+	if tick >= _next_sample:
+		timeline.record(tick, index)
+		_next_sample = tick + BattleRules.TIMELINE_SEC * Simulation.TICK_RATE
 	var level: int = next_control_level(index.parts[BattleIndex.Part.CONTROL], control_level)
 	if level != control_level:
 		control_level = level
@@ -151,6 +177,13 @@ func update(sim: Simulation) -> void:
 			_add(BattleEvent.make(tick, BattleEvent.Kind.HOLD_BROKEN, before))
 		if index.leader != BattleIndex.NO_SIDE:
 			_add(BattleEvent.make(tick, BattleEvent.Kind.HOLD_STARTED, index.leader))
+
+
+## The match ended at `tick`: a last sample of the index for the timeline
+## (none if it ended while deploying).
+func close(tick: int) -> void:
+	if _counting:
+		timeline.record(tick, index)
 
 
 ## Each part's lead as a share of what maxes it out (BattleIndex.evaluate).
@@ -234,7 +267,7 @@ static func _level_side(level: int) -> int:
 
 
 func hash_parts() -> Array:
-	return [index.hash_parts(), approached_tick, site_holder, trucks_lost, won, _gone_value, control_level]
+	return [index.hash_parts(), approached_tick, site_holder, trucks_lost, won, _gone_value, control_level, _near_hq_sec]
 
 
 func _update_sites(sim: Simulation, tick: int) -> void:
@@ -297,6 +330,7 @@ static func _side_sign(side: int) -> float:
 
 
 func _add(e: BattleEvent) -> void:
+	timeline.add_event(e)
 	events.append(e)
 	if events.size() > BattleRules.EVENTS_KEPT:
 		events.pop_front()
