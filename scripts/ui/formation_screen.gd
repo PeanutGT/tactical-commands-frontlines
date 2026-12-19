@@ -2,8 +2,9 @@ class_name FormationScreen
 extends Control
 ## Pre-match 編成 screen (docs/core_redesign.md section 2): pick five generals
 ## (any mix, at least one carrying engineers) and each group's weight cap,
-## the map's deck size of cards (section 7: any mix of factions, each card
-## once) and the skill cards. Three pages switched by the step buttons on
+## the map's deck size of cards (section 7: any mix of factions; each deploy
+## order up to Card.DEPLOY_COPIES times, set with its − and + buttons, any
+## other card once) and the skill cards. Three pages switched by the step buttons on
 ## top. Also picks the AI's difficulty and the map. Edits a Loadout; the
 ## layout lives in formation_screen.tscn, the lists are built from the data.
 
@@ -16,7 +17,7 @@ enum Page { GENERALS, DECK, SKILLS }
 
 const PAGE_HINTS: Array[String] = [
 	"點將領加入或移除（%d 位，至少一位帶工兵）；欄位標題是專長與編制，名字下是兩個特質。右邊的組號就是對局裡的數字鍵，按 ↑ 調整順序。",
-	"點卡片加入或移除；可跨勢力混搭，部署令最多 3 張（目前畫面一次放一張），其他卡限一張。滑鼠停在卡片上看數值。",
+	"點卡片加入或移除；可跨勢力混搭，部署令最多 3 張（按 －／＋ 調張數），其他卡限一張。物件牌要工兵到場建造。滑鼠停在卡片上看數值。",
 	"技能牌放在手牌外，挑 %d 張；對局中 F5～F7 啟用、Space 發動。封鎖、奇襲、破譯情報還沒開放，選了也不能用。",
 ]
 ## Deck page column for cards outside Card.FACTIONS.
@@ -35,6 +36,9 @@ var _total_cap: int = 0
 var _catalog: GeneralCatalog
 var _general_buttons: Dictionary[StringName, Button] = {}
 var _card_buttons: Dictionary[StringName, Button] = {}
+## − and + beside cards a deck may hold more than once (deploy orders).
+var _minus_buttons: Dictionary[StringName, Button] = {}
+var _plus_buttons: Dictionary[StringName, Button] = {}
 var _skill_buttons: Dictionary[StringName, Button] = {}
 var _step_buttons: Array[Button] = []
 var _map_dirs: PackedStringArray = PackedStringArray()
@@ -186,7 +190,10 @@ func _build_cards() -> void:
 		title.add_theme_color_override("font_color", UiTheme.faction_color(faction))
 		col.add_child(title)
 		for id: StringName in column[1]:
-			col.add_child(_card_button(id))
+			if Card.max_copies(id) > 1:
+				col.add_child(_copies_row(id))
+			else:
+				col.add_child(_card_button(id))
 
 
 ## The deck page's columns: [faction, card ids] for each of Card.FACTIONS in
@@ -208,19 +215,50 @@ static func deck_columns(ids: Array[StringName], faction_of: Callable) -> Array:
 
 func _card_button(id: StringName) -> Button:
 	var b: Button = _toggle_button(UiTheme.faction_color(Card.faction(id)))
-	b.text = "%s   費 %d｜權重 %d" % [Card.display_name(id), Card.cost(id), Card.weight(id)] if Card.is_unit(id) \
-		else "%s   費 %d｜支援" % [Card.display_name(id), Card.cost(id)]
+	b.text = card_button_text(id, 0)
 	b.tooltip_text = card_details(id)
 	b.toggled.connect(func(_on: bool) -> void: _on_card(id))
 	_card_buttons[id] = b
 	return b
 
 
+## A card the deck may hold several of: its toggle button (in or out), then
+## − and + for one copy less or more.
+func _copies_row(id: StringName) -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	var b: Button = _card_button(id)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(b)
+	var minus: Button = Button.new()
+	minus.text = "－"
+	minus.tooltip_text = "少一張"
+	minus.pressed.connect(func() -> void: _on_copies(id, -1))
+	row.add_child(minus)
+	_minus_buttons[id] = minus
+	var plus: Button = Button.new()
+	plus.text = "＋"
+	plus.tooltip_text = "多一張（最多 %d 張）" % Card.max_copies(id)
+	plus.pressed.connect(func() -> void: _on_copies(id, 1))
+	row.add_child(plus)
+	_plus_buttons[id] = plus
+	return row
+
+
+## Deck page label of card `id` with `count` copies in the deck (×n shown
+## from two on): name, cost, then its weight or what kind of card it is.
+static func card_button_text(id: StringName, count: int) -> String:
+	var copies: String = " ×%d" % count if count > 1 else ""
+	if Card.is_unit(id):
+		return "%s%s   費 %d｜權重 %d" % [Card.display_name(id), copies, Card.cost(id), Card.weight(id)]
+	return "%s%s   費 %d｜%s" % [Card.display_name(id), copies, Card.cost(id), HandCard.KIND_TEXT[Card.kind(id)]]
+
+
 func _build_skills() -> void:
 	for id: StringName in SkillCard.ids():
 		var b: Button = _toggle_button(UiTheme.UNKNOWN)
-		b.text = "%s   費 %d\n%s" % [SkillCard.display_name(id), SkillCard.cost(id), SkillCard.text(id)]
-		b.tooltip_text = "對局中還不能使用：等卡牌改版"
+		b.text = "%s   費 %d%s\n%s" % [SkillCard.display_name(id), SkillCard.cost(id),
+			"" if SkillCard.is_ready(id) else "（未開放）", SkillCard.text(id)]
+		b.tooltip_text = "對局中 F5～F7 啟用、Space 發動" if SkillCard.is_ready(id) else "還沒開放：選了對局中也不能啟用"
 		b.custom_minimum_size = Vector2(360, 64)
 		b.toggled.connect(func(_on: bool) -> void: _on_skill(id))
 		_skills.add_child(b)
@@ -317,8 +355,12 @@ static func general_details(g: General) -> String:
 
 ## One-line stats for tooltips.
 static func card_details(id: StringName) -> String:
+	if Card.is_deploy(id):
+		return "%s\n打出後選編組與兵種，冷卻 %d 秒再回牌庫；最多帶 %d 張" % [Card.text(id), roundi(Card.cooldown_sec(id)), Card.max_copies(id)]
+	if Card.is_object(id):
+		return "%s\n放下藍圖後要工兵到場建造（%d 秒），未完成沒有效果且容易被毀；被毀後回牌庫底部" % [Card.text(id), roundi(FieldObject.BUILD_SEC)]
 	if not Card.is_unit(id):
-		return Card.SUPPORT_TEXT.get(id, "") + "\n效果結束回牌庫底部"
+		return Card.text(id) + "\n效果結束回牌庫底部"
 	var t: UnitType = UnitType.of(id)
 	var text: String = "血 %d｜裝甲 %d｜組織 %d｜速度 %.1f 格/秒" % [t.max_hp, t.armor, t.max_org, t.speed_mps / MapScale.STANDARD_METERS_PER_CELL]
 	if t.weapon != null:
@@ -363,6 +405,15 @@ func _on_card(id: StringName) -> void:
 	_refresh()
 
 
+## One copy of `id` more (`delta` 1) or less (−1).
+func _on_copies(id: StringName, delta: int) -> void:
+	if delta > 0:
+		loadout.add_card(id, _deck_size)
+	else:
+		loadout.remove_card(id)
+	_refresh()
+
+
 func _on_skill(id: StringName) -> void:
 	loadout.toggle_skill(id)
 	_refresh()
@@ -374,10 +425,16 @@ func _refresh() -> void:
 		var on: bool = loadout.generals.has(id)
 		_general_buttons[id].set_pressed_no_signal(on)
 		_general_buttons[id].disabled = not on and full
+	var full_deck: bool = loadout.deck.size() >= _deck_size
 	for id: StringName in _card_buttons:
-		var on: bool = loadout.deck.has(id)
-		_card_buttons[id].set_pressed_no_signal(on)
-		_card_buttons[id].disabled = not on and loadout.deck.size() >= _deck_size
+		var n: int = loadout.deck.count(id)
+		_card_buttons[id].set_pressed_no_signal(n > 0)
+		_card_buttons[id].disabled = n == 0 and full_deck
+		_card_buttons[id].text = card_button_text(id, n)
+	for id: StringName in _plus_buttons:
+		var n: int = loadout.deck.count(id)
+		_plus_buttons[id].disabled = full_deck or n >= Card.max_copies(id)
+		_minus_buttons[id].disabled = n == 0
 	for id: StringName in _skill_buttons:
 		var on: bool = loadout.skills.has(id)
 		_skill_buttons[id].set_pressed_no_signal(on)

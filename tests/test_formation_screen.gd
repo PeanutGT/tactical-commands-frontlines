@@ -192,3 +192,34 @@ func test_deck_columns_keep_cards_without_a_known_faction() -> void:
 	var s: FormationScreen = _screen(Loadout.new())
 	check_eq(s._card_buttons.size(), Card.pool().size(), "every card in the pool gets a button")
 	s.free()
+
+
+func test_deck_takes_a_second_and_third_copy_of_a_deploy_order() -> void:
+	var start: Loadout = Loadout.starter(SIZE, TOTAL, GeneralCatalog.shared())
+	start.deck = [&"deploy_light"] as Array[StringName]
+	var s: FormationScreen = _screen(start)
+	var plus: Button = s._plus_buttons[&"deploy_light"]
+	var minus: Button = s._minus_buttons[&"deploy_light"]
+	plus.pressed.emit()
+	check_eq(s.loadout.deck.count(&"deploy_light"), 2, "+ adds a second copy")
+	plus.pressed.emit()
+	check_eq(s.loadout.deck.count(&"deploy_light"), 3, "+ adds a third copy")
+	check(plus.disabled, "no fourth copy")
+	plus.pressed.emit()
+	check_eq(s.loadout.deck.count(&"deploy_light"), 3, "still three")
+	check(s._card_buttons[&"deploy_light"].text.contains("×3"), "the button shows the count")
+	minus.pressed.emit()
+	check_eq(s.loadout.deck.count(&"deploy_light"), 2, "− takes one out")
+	check(not s._plus_buttons.has(&"smoke"), "single-copy cards have no + or −")
+	s.free()
+
+
+func test_card_details_by_kind() -> void:
+	check(FormationScreen.card_details(&"deploy_light").contains("冷卻"), "deploy order cools down")
+	check(not FormationScreen.card_details(&"deploy_light").contains("效果結束"), "and has no effect to end")
+	check(FormationScreen.card_details(&"obj_camp").contains("工兵"), "object needs engineers")
+	check(FormationScreen.card_details(&"obj_camp").contains("被毀"), "and comes back when destroyed")
+	check(FormationScreen.card_button_text(&"obj_mg", 0).contains("物件"), "object button says object")
+	check(FormationScreen.card_button_text(&"deploy_heavy", 0).contains("部署令"), "deploy button says deploy order")
+	check(FormationScreen.card_button_text(&"forced_march", 0).contains("增益"), "buff button says buff")
+	check(FormationScreen.card_button_text(&"deploy_heavy", 2).contains("×2"), "count shown")

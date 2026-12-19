@@ -82,10 +82,10 @@ func cell_visible(side: int, cell: Vector2i) -> bool:
 	return fog[side][map.index_of(cell)] == Fog.VISIBLE
 
 
-## Own units and buildings are always known; enemies only while someone has
-## eyes on them.
+## Own units and HQs are always known; enemies (objects too) only while
+## someone has eyes on them.
 func sees(side: int, u: SimUnit) -> bool:
-	return u.side == side or u.type.structure or seen[side].has(u.id)
+	return u.side == side or (u.type.structure and not u.type.is_object()) or seen[side].has(u.id)
 
 
 func add_smoke(centre: Vector2, r: float) -> void:
@@ -181,7 +181,10 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = []) -> void:
 		for d: Vector3 in drones[side]:
 			_watch(side, _disc(Vector2(d.x, d.y), d.z), units)
 	for u: SimUnit in units:
-		if not u.on_map() or not u.is_alive() or u.type.kind == UnitType.Kind.AIR or u.type.structure:
+		if not u.on_map() or not u.is_alive() or u.type.kind == UnitType.Kind.AIR:
+			continue
+		# The HQ has its own lookout above; a built object sees like a unit.
+		if u.type.structure and (not u.type.is_object() or u.is_blueprint()):
 			continue
 		_serial += 1
 		_light_view(u.side, _view(u.cell(), sight_cells(u), 0))

@@ -79,12 +79,29 @@ func _draw() -> void:
 	if Card.is_support(card):
 		_draw_support(s)
 		return
+	if Card.is_object(card):
+		_draw_object(s)
+		return
 	for c: Vector2i in _spawn_cells:
 		draw_rect(Rect2(Vector2(c) * s, Vector2(s, s)), ZONE)
 	_draw_own_zone(s)
 	if _sim.map.in_bounds(_cursor):
 		var ok: bool = _sim.deploy_cell_ok(side, _cursor, UnitType.of(card).vehicle)
 		draw_rect(Rect2(Vector2(_cursor) * s, Vector2(s, s)), OK if ok else BAD, false, 2.0)
+
+
+## Where an object blueprint may go (spawn and control zone), how far its
+## engineers must stand, and whether the cursor cell is free.
+func _draw_object(s: float) -> void:
+	for c: Vector2i in _spawn_cells:
+		draw_rect(Rect2(Vector2(c) * s, Vector2(s, s)), ZONE)
+	_draw_own_zone(s)
+	if not _sim.map.in_bounds(_cursor):
+		return
+	var at: Vector2 = (Vector2(_cursor) + Vector2(0.5, 0.5)) * s
+	draw_arc(at, _sim.map.meters_to_cells(FieldObject.BUILD_REACH_M) * s, 0.0, TAU, 32, REACH, 1.5, true)
+	var ok: bool = ObjectWorks.can_place(_sim, side, card, _cursor)
+	draw_rect(Rect2(Vector2(_cursor) * s, Vector2(s, s)), OK if ok else BAD, false, 2.0)
 
 
 ## The side's control zone, one square per coarse cell it controls.

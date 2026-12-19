@@ -127,7 +127,8 @@ func _play_card() -> void:
 	var options: Array[Array] = []  # [slot, card, cell, cell2, score, unit type]
 	for slot: int in s.hand.size():
 		var card: StringName = s.hand[slot]
-		if card == SideState.EMPTY or s.supply < Card.cost(card):
+		# Object cards wait for task 10 (AI engineers building them).
+		if card == SideState.EMPTY or s.supply < Card.cost(card) or Card.is_object(card):
 			continue
 		var plan: Array = []
 		if Card.is_deploy(card):

@@ -101,6 +101,15 @@ func flat(stat: Stat) -> int:
 	return roundi(_sum[stat])
 
 
+## A copy with every percentage stat `f` times as strong (flat stats kept);
+## 通訊站 (FieldObject.COMM_BOOST) uses it.
+func scaled(f: float) -> UnitMods:
+	var m: UnitMods = UnitMods.new()
+	for i: int in STAT_COUNT:
+		m._sum[i] = _sum[i] if FLAT.has(i) else _sum[i] * f
+	return m
+
+
 func is_empty() -> bool:
 	for v: float in _sum:
 		if v != 0.0:

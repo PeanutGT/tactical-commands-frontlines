@@ -34,6 +34,12 @@ const TRUCK_RADIUS_M: float = 150.0
 ## Field works (Works.Type order). Works belong to nobody on the map, so a
 ## work counts for the side whose nearest unit stands within WORKS_HOLD_M;
 ## nobody there (or both sides as near) and it counts for nobody.
+## Built objects (object cards, FieldObject); a field camp counts as much as
+## a held point.
+const OBJECT_STRENGTH: float = 8.0
+const OBJECT_RADIUS_M: float = 200.0
+const CAMP_STRENGTH: float = 20.0
+const CAMP_RADIUS_M: float = 300.0
 const WORKS_STRENGTH: Array[float] = [0.0, 3.0, 1.0, 8.0, 4.0]
 const WORKS_RADIUS_M: float = 80.0
 const WORKS_HOLD_M: float = 60.0

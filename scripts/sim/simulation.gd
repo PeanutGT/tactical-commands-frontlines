@@ -312,6 +312,11 @@ func spawn(type: UnitType, side: int, cell: Vector2i) -> SimUnit:
 	return u
 
 
+## Sight is worked out again on the next tick (an object finished).
+func mark_vision_dirty() -> void:
+	_vision_dirty = true
+
+
 ## Null once the unit has died.
 func unit(id: int) -> SimUnit:
 	return _by_id.get(id)
@@ -360,6 +365,7 @@ func step() -> void:
 		_move(u)
 	_separate()
 	_carry()
+	ObjectWorks.update(self)
 	points.update(units)
 	_update_supply()
 	if influence.starts_cycle():
@@ -386,6 +392,7 @@ func _update_armies() -> void:
 	for a: Army in armies:
 		if a != null:
 			a.refresh(list, tick)
+	ObjectWorks.boost_commands(self)
 
 
 ## Every unit as something a group can hold (Army works on GroupUnits).
@@ -583,6 +590,8 @@ func damage_taken(t: SimUnit) -> float:
 	if t.type.kind == UnitType.Kind.INFANTRY and t.on_map() and map.works_at(t.cell()) == Works.Type.TRENCH:
 		m = minf(m, FieldWorks.TRENCH_DAMAGE_TAKEN)
 	m *= t.mods.mult(UnitMods.Stat.DAMAGE_TAKEN)
+	if t.is_blueprint():
+		m *= FieldObject.BLUEPRINT_DAMAGE_TAKEN
 	if t.on_map() and in_open(t.cell()):
 		m *= t.mods.mult(UnitMods.Stat.DAMAGE_TAKEN_OPEN)
 	return m
@@ -613,7 +622,8 @@ func state_hash() -> int:
 		parts.append_array([u.id, u.side, u.pos, u.path_index, u.path, u.hp, u.org, u.routing, u.hold, u.target_id,
 			u.retreating, u.carrier_id, u.board_id, u.unload_ticks, u.convoy_goal, u.convoy_cells, u.aps_ticks,
 			u.boost_ticks, u.shield, u.work, u.work_ticks, u.works_queue, u.works_kind, u.convoy_route, u.stance,
-			u.attack_move, u.waypoints, u.attacked_tick, u.react_tick, u.arrow_group, u.speed_cap_mps, u.rapid_ticks, u.tired_ticks])
+			u.attack_move, u.waypoints, u.attacked_tick, u.react_tick, u.arrow_group, u.speed_cap_mps, u.rapid_ticks, u.tired_ticks,
+			u.build_left, u.dismantled])
 	return hash(parts)
 
 
@@ -659,6 +669,8 @@ func can_deploy(side: int, slot: int, card: StringName, cell: Vector2i, cell2: V
 		return _can_deploy_order(side, card, cell, unit_type, group)
 	if s.supply < Card.cost(card):
 		return Deploy.NO_SUPPLY
+	if Card.is_object(card):
+		return Deploy.OK if ObjectWorks.can_place(self, side, card, cell) else Deploy.BAD_PLACE
 	if not Card.is_unit(card):
 		if not Support.can_aim(self, side, card, cell):
 			return Deploy.BAD_PLACE
@@ -696,12 +708,13 @@ func _can_deploy_order(side: int, card: StringName, cell: Vector2i, unit_type: S
 	return Deploy.OK
 
 
-## Section 7: inside the side's own spawn zone, or near a point it holds
-## that no enemy stands on, on ground the unit can stand on.
+## Section 7: inside the side's own spawn zone or control zone, or next to
+## one of its built field camps (野戰營地), on ground the unit can stand on.
 func deploy_cell_ok(side: int, cell: Vector2i, vehicle: bool) -> bool:
 	if not Movement.passable(map, cell, vehicle):
 		return false
-	return map.terrain_at(cell) == _spawn_terrain(side) or in_own_zone(side, cell)
+	return map.terrain_at(cell) == _spawn_terrain(side) or in_own_zone(side, cell) \
+		or ObjectWorks.near_camp(self, side, cell)
 
 
 ## Section 11: whether `cell` lies in `side`'s control zone (controlled for
@@ -766,6 +779,14 @@ func _run_deploy(cmd: SimCommand) -> void:
 		_run_deploy_order(cmd)
 		return
 	var s: SideState = sides[cmd.side]
+	if Card.is_object(cmd.card):
+		# The card stays out while its object stands (ObjectWorks).
+		s.play(cmd.slot)
+		s.supply -= Card.cost(cmd.card)
+		stats[cmd.side].cards_played += 1
+		stats[cmd.side].supply_spent += Card.cost(cmd.card)
+		ObjectWorks.place(self, cmd.side, cmd.card, cmd.target)
+		return
 	s.play(cmd.slot)
 	s.supply -= Card.cost(cmd.card)
 	stats[cmd.side].cards_played += 1
@@ -898,8 +919,8 @@ func _update_supply() -> void:
 
 
 ## Everything handing out supply: each side's HQ and spawn zone, the points
-## it holds, its live supply trucks and the routes of its convoys on the way.
-## Future field camps go here too (SupplyRules.CAMP_SUPPLY).
+## it holds, its built field camps, its live supply trucks and the routes of
+## its convoys on the way.
 func supply_sources() -> Array[SupplySource]:
 	if _home_sources.is_empty():
 		_home_sources = _gather_home_sources()
@@ -908,6 +929,7 @@ func supply_sources() -> Array[SupplySource]:
 		if poi_owner[i] != CellGroup.NO_OWNER:
 			for c: Vector2i in map.pois[i].cells:
 				out.append(SupplySource.make(poi_owner[i], c, SupplyRules.POINT_SUPPLY))
+	out.append_array(ObjectWorks.supply_sources(self))
 	for u: SimUnit in units:
 		if not u.is_alive() or not u.on_map():
 			continue
@@ -1586,7 +1608,7 @@ func _fire() -> void:
 			continue
 		if u.cooldown > 0:
 			u.cooldown -= 1
-		if u.routing or not u.on_map():
+		if u.routing or not u.on_map() or u.is_blueprint():
 			continue
 		var t: SimUnit = _current_target(u)
 		if t == null or u.cooldown > 0:
@@ -1846,15 +1868,22 @@ func _remove_gone() -> void:
 				for id: int in u.passengers:
 					unit(id).hp *= 1.0 - WRECKED_CARRIER_LOSS
 				_eject(u)
-			if u.is_convoy():
-				# A truck shot up delivers nothing; its card goes straight back.
+			if u.is_convoy() or u.type.is_object():
+				# A truck shot up delivers nothing, a destroyed object (or
+				# blueprint) is gone: either card goes straight back.
 				sides[u.side].return_card(u.card)
+			if u.type.object_card == &"obj_camp":
+				supply.mark_dirty()
 		elif u.is_convoy() and convoy_arrived(u):
 			retreated.append(u)
 			battle.note_gone(u, false, tick)
 			var cs: SideState = sides[u.side]
 			cs.gain(convoy_payout(u.convoy_cells), map.config.supply_cap)
 			cs.return_card(u.card)
+		elif u.dismantled:
+			# An object that became map works (鐵絲網): its card goes back.
+			retreated.append(u)
+			sides[u.side].return_card(u.card)
 		elif leaving.has(u.id):
 			retreated.append(u)
 			battle.note_gone(u, false, tick)
