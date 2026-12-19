@@ -51,6 +51,9 @@ func _draw() -> void:
 		if t != null and _layer.shows(t):
 			draw_line(_at(u), _at(t), Color(_style.unit_colors[GameMap.Side.ENEMY], 0.6), 1.0)
 	for u: SimUnit in _sim.units:
+		if u.type.is_object() and _layer.shows(u):
+			ObjectArt.draw(self, u, _at(u), _style.unit_colors[u.side], s)
+	for u: SimUnit in _sim.units:
 		if not _layer.shows(u) or u.type.structure:
 			continue
 		var p: Vector2 = _at(u)

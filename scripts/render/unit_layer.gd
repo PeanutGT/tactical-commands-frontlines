@@ -130,6 +130,8 @@ func world_pos(u: SimUnit) -> Vector2:
 
 ## Rough radius in world pixels, used for clicking on a unit.
 func pick_radius(u: SimUnit) -> float:
+	if u.type.is_object():
+		return ObjectArt.BOX * 0.5 * UNIT_SCALE * float(_style.cell_px)
 	if u.type.structure:
 		return HQ_PICK * float(_style.cell_px)
 	var cells: float = vehicle_footprint(u.type).x * 0.5 if u.type.vehicle else INFANTRY_RADIUS
@@ -262,6 +264,9 @@ func _draw() -> void:
 			draw_line(world_pos(u), world_pos(t), tc, 1.0)
 	# Unit figures, bars and markers are drawn UNIT_SCALE times their cell size.
 	s *= UNIT_SCALE
+	for u: SimUnit in sim.units:
+		if u.type.is_object() and shows(u):
+			ObjectArt.draw(self, u, world_pos(u), _style.unit_colors[u.side], s)
 	for u: SimUnit in sim.units:
 		if not shows(u) or u.type.structure:
 			continue

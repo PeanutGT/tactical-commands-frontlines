@@ -1,11 +1,13 @@
 extends SceneTree
 ## Battle index cost and outcome (docs/core_redesign.md sections 2-3):
-##   godot --headless --path . --script res://tools/measure_battle.gd -- res://maps/hegu 15 7
+##   godot --headless --path . --script res://tools/measure_battle.gd -- res://maps/hegu 15 7 [objects]
 ## Plays AI against AI (map, minutes, seed) and times, once a second, a
 ## second Battle fed the same match (what the simulation runs every second)
 ## and the supply link check on its own with its cache cleared (the flood
 ## fill runs once per supply pass, about every 2 s, in the real game). Prints the whole step's cost, how
-## the match ended, and the index's peak and final parts.
+## the match ended, and the index's peak and final parts. With `objects`,
+## each side starts with one of every object card built in its spawn zone
+## (the AI does not play object cards yet), to time what objects add.
 
 
 func _initialize() -> void:
@@ -17,6 +19,8 @@ func _initialize() -> void:
 	var sim: Simulation = Simulation.new(map, seed_value)
 	sim.setup_side(GameMap.Side.PLAYER, DeckStore.ai_deck(map.config.deck_size))
 	sim.setup_side(GameMap.Side.ENEMY, DeckStore.ai_deck(map.config.deck_size))
+	if args.size() > 3 and args[3] == "objects":
+		print("objects placed: %d" % _place_objects(sim))
 	var a: AiPlayer = AiPlayer.new(sim, GameMap.Side.PLAYER, AiPlayer.Difficulty.NORMAL, seed_value)
 	var b: AiPlayer = AiPlayer.new(sim, GameMap.Side.ENEMY, AiPlayer.Difficulty.HARD, seed_value + 100)
 	var shadow: Battle = Battle.new(map)
@@ -71,3 +75,20 @@ func _initialize() -> void:
 	print("supply link flood, both sides, uncached: avg %.3f ms, worst %.3f ms" % [link_total / s / 1000.0, link_worst / 1000.0])
 	print("floods the match itself ran: %d over %d supply passes" % [sim.supply.rear_floods - forced_floods, sim.supply.rebuilds])
 	quit()
+
+
+## One of every object card for each side, built, on free spawn-zone cells.
+func _place_objects(sim: Simulation) -> int:
+	var placed: int = 0
+	for side: int in 2:
+		var zone: CellGroup = sim.map.player_spawn if side == GameMap.Side.PLAYER else sim.map.enemy_spawn
+		if zone == null:
+			continue
+		var cards: Array[StringName] = FieldObject.ids()
+		for c: Vector2i in zone.cells:
+			if cards.is_empty():
+				break
+			if ObjectWorks.can_place(sim, side, cards[0], c):
+				ObjectWorks.finish(sim, ObjectWorks.place(sim, side, cards.pop_front(), c))
+				placed += 1
+	return placed

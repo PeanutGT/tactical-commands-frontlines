@@ -39,7 +39,8 @@ static func cell_values(map: GameMap) -> PackedFloat32Array:
 
 ## Everything pushing influence this tick: units on the map (by weight and
 ## the share of figures left; routing ones count less), HQs, held points,
-## supply trucks and field works someone stands by.
+## supply trucks, built objects (ObjectWorks.sources) and field works
+## someone stands by.
 func sources(sim: Simulation) -> Array[InfluenceSource]:
 	var out: Array[InfluenceSource] = []
 	var tile_m: float = sim.map.config.meters_per_cell
@@ -65,6 +66,7 @@ func sources(sim: Simulation) -> Array[InfluenceSource]:
 		var c: Vector2 = sim.map.pois[i].center
 		out.append(InfluenceSource.make(side, Vector3(c.x * tile_m, c.y * tile_m, 0.0),
 			InfluenceRules.POINT_STRENGTH, InfluenceRules.POINT_RADIUS_M))
+	out.append_array(ObjectWorks.sources(sim))
 	if _works_revision != sim.map_revision or _works_revision < 0:
 		_works_revision = sim.map_revision
 		_works_cells.clear()

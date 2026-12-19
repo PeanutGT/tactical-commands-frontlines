@@ -5,7 +5,7 @@ extends PanelContainer
 ## project theme; this only fills them in.
 
 ## Card.Kind -> the line under the name (unit cards show their weight).
-const KIND_TEXT: Array[String] = ["", "部署令", "增益", "支援"]
+const KIND_TEXT: Array[String] = ["", "部署令", "增益", "支援", "物件"]
 
 @onready var _cost: Label = %Cost
 @onready var _key: Label = %Key
@@ -35,7 +35,7 @@ func show_card(id: StringName) -> void:
 	box.border_color = UiTheme.faction_color(Card.faction(id))
 	add_theme_stylebox_override("panel", box)
 	if Card.is_deploy(id):
-		tooltip_text = "%s\n打出後選兵種與編組，冷卻 %d 秒再回牌庫" % [Card.SUPPORT_TEXT.get(id, ""), roundi(Card.cooldown_sec(id))]
+		tooltip_text = "%s\n打出後選兵種與編組，冷卻 %d 秒再回牌庫" % [Card.text(id), roundi(Card.cooldown_sec(id))]
 	else:
 		tooltip_text = FormationScreen.card_details(id)
 

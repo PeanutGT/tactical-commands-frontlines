@@ -89,6 +89,11 @@ var work_since: int = 0
 var works_queue: Array[Vector2i] = []
 var works_kind: int = 0
 var stance: Stance = Stance.FREE
+## Object blueprint (FieldObject): engineer work still needed, in ticks of
+## one engineer; 0 once built (and for every other unit).
+var build_left: float = 0.0
+## An object that turned into map works (鐵絲網) and leaves the field.
+var dismantled: bool = false
 ## The current move is an attack-move: stop to fight anything it can shoot,
 ## then go on.
 var attack_move: bool = false
@@ -149,6 +154,11 @@ func is_held() -> bool:
 ## Held units, units digging in or out and buildings cannot move.
 func can_move() -> bool:
 	return hold == Hold.NONE and not type.structure
+
+
+## An object still waiting for engineers: no effect, breaks easily.
+func is_blueprint() -> bool:
+	return build_left > 0.0
 
 
 func is_convoy() -> bool:

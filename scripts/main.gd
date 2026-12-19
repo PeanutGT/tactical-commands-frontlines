@@ -47,6 +47,7 @@ const AIM_REFUSED: Array[String] = [
 	"要點在己方裝甲單位上",
 	"200 m 內要有己方單位",
 ]
+const OBJECT_REFUSED: String = "藍圖要放在己方出兵區或控制區域的空地，離其他物件 30 m 以上"
 const CONVOY_PROMPT: String = "運補車隊：點另一個己方據點或總部當終點（右鍵取消）"
 const BARRAGE_PROMPT: String = "彈幕射擊：點第二點畫出彈幕線（最長 200 m；右鍵取消）"
 const RESULT_TEXT: Array[String] = ["勝利", "敗北", "平手"]
@@ -594,7 +595,12 @@ func _on_card_dropped(slot: int, card: StringName, screen_pos: Vector2) -> void:
 	var cell: Vector2i = _screen_cell(screen_pos)
 	var r: Simulation.Deploy = sim.can_deploy(GameMap.Side.PLAYER, slot, card, cell)
 	if r != Simulation.Deploy.OK:
-		_hand.flash(AIM_REFUSED[Card.aim(card)] if r == Simulation.Deploy.BAD_PLACE and Card.is_support(card) else DEPLOY_REFUSED[r])
+		var why: String = DEPLOY_REFUSED[r]
+		if r == Simulation.Deploy.BAD_PLACE and Card.is_support(card):
+			why = AIM_REFUSED[Card.aim(card)]
+		elif r == Simulation.Deploy.BAD_PLACE and Card.is_object(card):
+			why = OBJECT_REFUSED
+		_hand.flash(why)
 	elif Card.is_deploy(card):
 		_picking = [slot, card, cell]
 		var g: int = Hotkeys.order_group(sim.armies[GameMap.Side.PLAYER], _selection.selected_ids(), _selection.active_group)
