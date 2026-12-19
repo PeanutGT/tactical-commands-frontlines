@@ -1,0 +1,126 @@
+class_name DeployPicker
+extends PanelContainer
+## Pops up when a deploy order (docs/core_redesign.md section 7) is dropped
+## on the map: a row of groups (the five generals and 閒置) and the unit
+## types the chosen group's establishment allows for that order, with weight.
+## Picking a type plays the order (`chosen`); right-click, Esc or 取消 calls
+## it off (`cancelled`). Reads the simulation, never changes it.
+
+signal chosen(unit_type: StringName, group: int)
+signal cancelled
+
+var side: int = GameMap.Side.PLAYER
+var _sim: Simulation
+var _card: StringName = &""
+var _cell: Vector2i = Vector2i.ZERO
+var _slot: int = -1
+var group: int = Army.IDLE
+var _box: VBoxContainer
+var _groups: HBoxContainer
+var _types: VBoxContainer
+
+
+func _ready() -> void:
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_box = VBoxContainer.new()
+	add_child(_box)
+	_groups = HBoxContainer.new()
+	_box.add_child(_groups)
+	_types = VBoxContainer.new()
+	_box.add_child(_types)
+
+
+## Opens for hand slot `slot` holding deploy order `card`, dropped at `cell`,
+## next to screen point `at`; starts on group `g`.
+func open(sim: Simulation, slot: int, card: StringName, cell: Vector2i, g: int, at: Vector2) -> void:
+	_sim = sim
+	_slot = slot
+	_card = card
+	_cell = cell
+	var a: Army = sim.armies[side]
+	group = g if a != null and a.valid_group(g) else Army.IDLE
+	_rebuild()
+	visible = true
+	reset_size()
+	var view: Vector2 = get_viewport_rect().size
+	position = (at + Vector2(16, -size.y * 0.5)).clamp(Vector2(8, 8), view - size - Vector2(8, 8))
+
+
+func close() -> void:
+	visible = false
+	_sim = null
+
+
+## [unit type, Simulation.Deploy] for each type `card` may field for group
+## `g` at `cell` now.
+static func options(sim: Simulation, side: int, slot: int, card: StringName, cell: Vector2i, g: int) -> Array:
+	var out: Array = []
+	for id: StringName in DeployOrder.choices(card, sim.armies[side], g):
+		out.append([id, sim.can_deploy(side, slot, card, cell, Vector2i(-1, -1), id, g)])
+	return out
+
+
+func _rebuild() -> void:
+	for c: Node in _groups.get_children():
+		c.queue_free()
+	for c: Node in _types.get_children():
+		c.queue_free()
+	var a: Army = _sim.armies[side]
+	var title: Label = Label.new()
+	title.text = "%s：選兵種" % Card.display_name(_card)
+	_groups.add_child(title)
+	if a != null:
+		for g: int in a.group_count():
+			_groups.add_child(_group_button(a.generals[g].display_name, g))
+	_groups.add_child(_group_button("閒置", Army.IDLE))
+	var opts: Array = options(_sim, side, _slot, _card, _cell, group)
+	if opts.is_empty():
+		var none: Label = Label.new()
+		none.text = "這個編組的編制沒有這級兵種"
+		_types.add_child(none)
+	for o: Array in opts:
+		var t: UnitType = UnitType.of(o[0])
+		var b: Button = Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text = "%s　權重 %d" % [t.display_name, t.weight]
+		b.tooltip_text = FormationScreen.card_details(o[0])
+		if o[1] != Simulation.Deploy.OK:
+			b.disabled = true
+			b.text += "（%s）" % REFUSED.get(o[1], "不能出")
+		var id: StringName = o[0]
+		b.pressed.connect(func() -> void: chosen.emit(id, group))
+		_types.add_child(b)
+	var cancel: Button = Button.new()
+	cancel.text = "取消（右鍵）"
+	cancel.focus_mode = Control.FOCUS_NONE
+	cancel.pressed.connect(func() -> void: cancelled.emit())
+	_types.add_child(cancel)
+
+
+const REFUSED: Dictionary = {
+	Simulation.Deploy.NO_SUPPLY: "補給不足",
+	Simulation.Deploy.OVER_WEIGHT: "超過權重上限",
+	Simulation.Deploy.GROUP_FULL: "編組已滿",
+	Simulation.Deploy.BAD_PLACE: "這裡不能出",
+}
+
+
+func _group_button(text: String, g: int) -> Button:
+	var b: Button = Button.new()
+	b.text = text
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.button_pressed = g == group
+	b.pressed.connect(func() -> void:
+		group = g
+		_rebuild())
+	return b
+
+
+func _gui_input(event: InputEvent) -> void:
+	var mb: InputEventMouseButton = event as InputEventMouseButton
+	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+		cancelled.emit()
+		accept_event()

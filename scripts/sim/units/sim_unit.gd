@@ -73,6 +73,11 @@ var convoy_route: Array[Vector2i] = []
 ## the 附加裝甲 shield soaking up damage first.
 var aps_ticks: int = 0
 var boost_ticks: int = 0
+## 火力壓制: ticks left firing faster.
+var rapid_ticks: int = 0
+## 強行軍: ticks left before organization recovers again (it does not while
+## this runs and the march's boost is over).
+var tired_ticks: int = 0
 var shield: float = 0.0
 var work: Work = Work.NONE
 var work_ticks: int = 0

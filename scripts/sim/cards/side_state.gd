@@ -16,8 +16,48 @@ var hand: Array[StringName] = []
 ## Cards waiting to go back to the bottom of the deck: [card id, ticks left].
 var cooldowns: Array = []
 ## Skill cards picked on the 編成 screen (SkillCard ids), kept outside the
-## hand. Nothing plays them yet.
+## hand; slot i is F5+i.
 var skills: Array[StringName] = []
+## Skill slot active now, -1 before the first pick.
+var active_skill: int = -1
+## Ticks until the active skill may fire after a switch (also blocks the
+## next switch).
+var skill_switch: int = 0
+## Per skill slot: ticks until it may fire again.
+var skill_cooldowns: PackedInt32Array = PackedInt32Array()
+
+
+## Takes the skill cards picked on the 編成 screen; none active yet.
+func set_skills(ids: Array[StringName]) -> void:
+	skills = ids.duplicate()
+	active_skill = -1
+	skill_switch = 0
+	skill_cooldowns = PackedInt32Array()
+	skill_cooldowns.resize(skills.size())
+
+
+## Makes skill slot `slot` the active one: the first pick is at once, a
+## switch takes `switch_ticks` (and none may start while one runs). False
+## when nothing changed.
+func pick_skill(slot: int, switch_ticks: int) -> bool:
+	if slot < 0 or slot >= skills.size() or slot == active_skill or skill_switch > 0:
+		return false
+	skill_switch = 0 if active_skill < 0 else switch_ticks
+	active_skill = slot
+	return true
+
+
+## Active skill card id, &"" for none.
+func active_skill_id() -> StringName:
+	return skills[active_skill] if active_skill >= 0 and active_skill < skills.size() else &""
+
+
+func tick_skills() -> void:
+	if skill_switch > 0:
+		skill_switch -= 1
+	for i: int in skill_cooldowns.size():
+		if skill_cooldowns[i] > 0:
+			skill_cooldowns[i] -= 1
 
 
 ## Shuffles `cards` with `rng` and deals the hand.

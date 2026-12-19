@@ -21,7 +21,12 @@ extends RefCounted
 ## at `target`; SET_PLAN switches `group` to `plan` (a BattlePlan.Plan);
 ## RELEASE hands the given units back to their generals (H). Any other order
 ## naming a group member takes it over for the player.
-enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER, BUILD, STANCE, ASSIGN, SET_CAP, GROUP_ORDER, SET_PLAN, RELEASE }
+## A deploy order's DEPLOY (Card.is_deploy) also names the unit type to field
+## in `unit_type` and the group it joins in `group` (Army.IDLE for idle).
+## SKILL_PICK makes skill slot `slot` the active one; SKILL_USE fires the
+## active skill at `target` (a cell) or for `group`, as SkillCard.target says.
+enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER, BUILD, STANCE, ASSIGN, SET_CAP, GROUP_ORDER, SET_PLAN, RELEASE,
+	SKILL_PICK, SKILL_USE }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -31,6 +36,8 @@ var target_unit: int = 0
 var target2: Vector2i = Vector2i(-1, -1)
 var slot: int = -1
 var card: StringName = &""
+## DEPLOY of a deploy order: the unit type (UnitType id) it fields.
+var unit_type: StringName = &""
 ## BUILD: Works.Type to build.
 var works: int = 0
 var queued: bool = false
@@ -96,6 +103,31 @@ static func deploy(p_side: int, p_slot: int, p_card: StringName, cell: Vector2i,
 	c.card = p_card
 	c.target = cell
 	c.target2 = cell2
+	return c
+
+
+## Plays deploy order `p_card` from hand slot `p_slot`: a `p_unit_type` at
+## `cell`, joining group `p_group` (Army.IDLE for the idle slot).
+static func deploy_order(p_side: int, p_slot: int, p_card: StringName, cell: Vector2i, p_unit_type: StringName,
+		p_group: int = -1) -> SimCommand:
+	var c: SimCommand = deploy(p_side, p_slot, p_card, cell)
+	c.unit_type = p_unit_type
+	c.group = p_group
+	return c
+
+
+static func pick_skill(p_side: int, p_slot: int) -> SimCommand:
+	var c: SimCommand = _make(Kind.SKILL_PICK, p_side, PackedInt32Array())
+	c.slot = p_slot
+	return c
+
+
+## Fires the active skill at `cell` (SkillCard.Target.SEEN_CELL) or for group
+## `p_group` (Target.GROUP).
+static func use_skill(p_side: int, cell: Vector2i, p_group: int = -1) -> SimCommand:
+	var c: SimCommand = _make(Kind.SKILL_USE, p_side, PackedInt32Array())
+	c.target = cell
+	c.group = p_group
 	return c
 
 

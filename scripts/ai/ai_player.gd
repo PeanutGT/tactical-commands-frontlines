@@ -124,17 +124,24 @@ func _enemy_hq_cell() -> Vector2i:
 func _play_card() -> void:
 	var s: SideState = sim.sides[side]
 	var enemies: Array[SimUnit] = _seen_enemies()
-	var options: Array[Array] = []  # [slot, card, cell, cell2, score]
+	var options: Array[Array] = []  # [slot, card, cell, cell2, score, unit type]
 	for slot: int in s.hand.size():
 		var card: StringName = s.hand[slot]
 		if card == SideState.EMPTY or s.supply < Card.cost(card):
 			continue
-		var plan: Array = _plan_unit(card, enemies) if Card.is_unit(card) else _plan_support(card, enemies)
+		var plan: Array = []
+		if Card.is_deploy(card):
+			plan = _plan_deploy(card, enemies)
+		elif Card.is_unit(card):
+			plan = _plan_unit(card, enemies)
+		else:
+			plan = _plan_support(card, enemies)
 		if plan.is_empty():
 			continue
-		if sim.can_deploy(side, slot, card, plan[0], plan[1]) != Simulation.Deploy.OK:
+		var type: StringName = plan[3] if plan.size() > 3 else &""
+		if sim.can_deploy(side, slot, card, plan[0], plan[1], type) != Simulation.Deploy.OK:
 			continue
-		options.append([slot, card, plan[0], plan[1], plan[2]])
+		options.append([slot, card, plan[0], plan[1], plan[2], type])
 	if options.is_empty():
 		return
 	var pick: Array = options[0]
@@ -144,7 +151,22 @@ func _play_card() -> void:
 		for o: Array in options:
 			if o[4] > pick[4]:
 				pick = o
-	_send(SimCommand.deploy(side, pick[0], pick[1], pick[2], pick[3]))
+	if Card.is_deploy(pick[1]):
+		_send(SimCommand.deploy_order(side, pick[0], pick[1], pick[2], pick[5], Army.IDLE))
+	else:
+		_send(SimCommand.deploy(side, pick[0], pick[1], pick[2], pick[3]))
+
+
+## [cell, cell2, score, unit type] for a deploy order (section 7): the
+## best-scoring type it may field (as a unit card, _plan_unit), into the idle
+## slot; [] when none fits now.
+func _plan_deploy(card: StringName, enemies: Array[SimUnit]) -> Array:
+	var best: Array = []
+	for id: StringName in DeployOrder.choices(card, sim.armies[side], Army.IDLE):
+		var plan: Array = _plan_unit(id, enemies)
+		if not plan.is_empty() and (best.is_empty() or plan[2] > best[2]):
+			best = plan + [id]
+	return best
 
 
 ## [cell, cell2, score] for a unit card, or [] when it does not fit now. Seen
@@ -219,10 +241,30 @@ func _plan_support(card: StringName, enemies: Array[SimUnit]) -> Array:
 			return [] if sim.sides[side].cooldowns.size() < 2 else [Vector2i(sim.home_centre(side).floor()), none, 8.0]
 		&"drone_recon":
 			return [] if not enemies.is_empty() else [_targets_or_hq()[0], none, 3.0]
+		&"fire_suppression":
+			var front: SimUnit = _densest(_army().filter(func(u: SimUnit) -> bool: return _near_enemy(u, enemies)), true)
+			return [] if front == null else [front.cell(), none, 9.0]
+		&"field_mend":
+			for u: SimUnit in _army():
+				if u.hp < u.type.max_hp * 0.6:
+					return [u.cell(), none, 7.0]
+			return []
+		&"forced_march":
+			var movers: Array = _army().filter(func(u: SimUnit) -> bool: return u.is_moving())
+			var m: SimUnit = _densest(movers, false)
+			return [] if m == null or not enemies.is_empty() else [m.cell(), none, 2.0]
 		&"aps", &"armored_assault":
 			var a: SimUnit = _densest(_army().filter(func(u: SimUnit) -> bool: return u.type.kind == UnitType.Kind.ARMOR), true)
 			return [] if a == null or enemies.is_empty() else [a.cell(), none, 6.0]
 	return []
+
+
+## Within THREAT_CELLS of a seen enemy.
+static func _near_enemy(u: SimUnit, enemies: Array[SimUnit]) -> bool:
+	for e: SimUnit in enemies:
+		if _cells(u).distance_to(_cells(e)) <= THREAT_CELLS:
+			return true
+	return false
 
 
 ## Truck from the held point furthest from home back to the HQ: the longer

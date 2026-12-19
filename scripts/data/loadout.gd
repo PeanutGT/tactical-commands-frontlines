@@ -24,7 +24,7 @@ static func starter(deck_size: int, total_cap: int, catalog: GeneralCatalog) -> 
 
 
 static func default_skills() -> Array[StringName]:
-	return SkillCard.ids().slice(0, SkillCard.SKILLS_PER_SIDE)
+	return SkillCard.ready_ids().slice(0, SkillCard.SKILLS_PER_SIDE)
 
 
 func copy() -> Loadout:
@@ -88,10 +88,32 @@ func has_engineers(catalog: GeneralCatalog) -> bool:
 
 # --- Cards --------------------------------------------------------------------
 
-## Adds card `id` to the deck (when it holds fewer than `size`) or takes it
-## out. False when nothing changed.
+## Adds one copy of card `id` to the deck (when it holds fewer than `size`)
+## or takes every copy out. False when nothing changed.
 func toggle_card(id: StringName, size: int) -> bool:
+	if deck.has(id):
+		while deck.has(id):
+			deck.erase(id)
+		return true
 	return _toggle(deck, id, size)
+
+
+## Adds one more copy of card `id` (when the deck holds fewer than `size`
+## cards and fewer than Card.max_copies of it). False when nothing changed.
+func add_card(id: StringName, size: int) -> bool:
+	if deck.size() >= size or deck.count(id) >= Card.max_copies(id):
+		return false
+	deck.append(id)
+	return true
+
+
+## Takes one copy of card `id` out of the deck. False when it held none.
+func remove_card(id: StringName) -> bool:
+	var i: int = deck.rfind(id)
+	if i < 0:
+		return false
+	deck.remove_at(i)
+	return true
 
 
 func toggle_skill(id: StringName) -> bool:

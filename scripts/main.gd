@@ -34,7 +34,9 @@ const DEPLOY_REFUSED: Dictionary[Simulation.Deploy, String] = {
 	Simulation.Deploy.NOT_IN_HAND: "這張卡已不在手上",
 	Simulation.Deploy.NO_SUPPLY: "補給不足",
 	Simulation.Deploy.OVER_WEIGHT: "超過權重上限",
-	Simulation.Deploy.BAD_PLACE: "只能出在己方出兵區或沒有敵人的己方據點附近",
+	Simulation.Deploy.BAD_PLACE: "只能出在己方出兵區或己方控制區域",
+	Simulation.Deploy.BAD_UNIT: "這個編組的編制不能出這個兵種",
+	Simulation.Deploy.GROUP_FULL: "編組權重已滿",
 }
 ## Why a support card could not be dropped there, per Card.Aim.
 const AIM_REFUSED: Array[String] = [
@@ -43,6 +45,7 @@ const AIM_REFUSED: Array[String] = [
 	"運補車隊要從沒有敵人的己方據點出發",
 	"要點在看得到的敵方單位或橋上",
 	"要點在己方裝甲單位上",
+	"200 m 內要有己方單位",
 ]
 const CONVOY_PROMPT: String = "運補車隊：點另一個己方據點或總部當終點（右鍵取消）"
 const BARRAGE_PROMPT: String = "彈幕射擊：點第二點畫出彈幕線（最長 200 m；右鍵取消）"
@@ -110,6 +113,10 @@ var _cards_played: int = 0
 ## Last card-drop check for the pointer: [slot, cell, tick / 10] and result.
 var _drag_check: Array = []
 var _drag_ok: bool = false
+## Deploy order dropped and waiting for its unit type: [slot, card, cell].
+var _picking: Array = []
+var _deploy_picker: DeployPicker
+var _skill_bar: SkillBar
 
 ## Gap between under-attack alerts, and how far from the last one a new one
 ## must be to sound sooner.
@@ -304,7 +311,42 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_battle3d.start_match(sim, _units, _fog, style, _selection)
 	_hand.drag_changed.connect(_deploy.set_card)
 	_hand.card_dropped.connect(_on_card_dropped)
+	_build_card_rework_ui()
 	_frame_start()
+
+
+## Section 7: the deploy order's unit picker and the skill card bar (above
+## the minimap).
+func _build_card_rework_ui() -> void:
+	_deploy_picker = DeployPicker.new()
+	_hud.add_child(_deploy_picker)
+	_deploy_picker.chosen.connect(_on_deploy_type_chosen)
+	_deploy_picker.cancelled.connect(_cancel_deploy_pick)
+	_skill_bar = SkillBar.new()
+	_skill_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_KEEP_SIZE)
+	_skill_bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_skill_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_skill_bar.offset_right = -12.0
+	_skill_bar.offset_bottom = -220.0
+	_hud.add_child(_skill_bar)
+	_skill_bar.setup(sim)
+	_skill_bar.picked.connect(_selection.pick_skill)
+
+
+func _on_deploy_type_chosen(unit_type: StringName, group: int) -> void:
+	if _picking.is_empty():
+		return
+	var r: Simulation.Deploy = sim.can_deploy(GameMap.Side.PLAYER, _picking[0], _picking[1], _picking[2], Vector2i(-1, -1), unit_type, group)
+	if r == Simulation.Deploy.OK:
+		sim.issue(SimCommand.deploy_order(GameMap.Side.PLAYER, _picking[0], _picking[1], _picking[2], unit_type, group))
+	else:
+		_hand.flash(DEPLOY_REFUSED[r])
+	_cancel_deploy_pick()
+
+
+func _cancel_deploy_pick() -> void:
+	_picking = []
+	_deploy_picker.close()
 
 
 ## A report clicked: select that group and jump to it (to where it reported
@@ -401,6 +443,8 @@ func _on_escape() -> void:
 		return
 	if _hand.dragging_slot >= 0:
 		_hand._end_drag()
+	elif not _picking.is_empty():
+		_cancel_deploy_pick()
 	elif not _convoy.is_empty():
 		_cancel_second_click()
 	elif _selection.busy():
@@ -544,12 +588,17 @@ func set_view_3d(on: bool) -> void:
 
 
 ## A card from the hand let go over the map: play it there, or say why not.
-## 運補車隊 then waits for a click on its destination.
+## A deploy order then waits for its unit type and group (DeployPicker),
+## 運補車隊 for a click on its destination.
 func _on_card_dropped(slot: int, card: StringName, screen_pos: Vector2) -> void:
 	var cell: Vector2i = _screen_cell(screen_pos)
 	var r: Simulation.Deploy = sim.can_deploy(GameMap.Side.PLAYER, slot, card, cell)
 	if r != Simulation.Deploy.OK:
 		_hand.flash(AIM_REFUSED[Card.aim(card)] if r == Simulation.Deploy.BAD_PLACE and Card.is_support(card) else DEPLOY_REFUSED[r])
+	elif Card.is_deploy(card):
+		_picking = [slot, card, cell]
+		var g: int = Hotkeys.order_group(sim.armies[GameMap.Side.PLAYER], _selection.selected_ids(), _selection.active_group)
+		_deploy_picker.open(sim, slot, card, cell, g, screen_pos)
 	elif card == &"supply_convoy":
 		_convoy = [slot, card, cell]
 		_hand.set_prompt(CONVOY_PROMPT)
@@ -566,6 +615,11 @@ func _on_card_dropped(slot: int, card: StringName, screen_pos: Vector2) -> void:
 ## of its line), a left click picks it and a right click calls it off.
 func _input(event: InputEvent) -> void:
 	var mb: InputEventMouseButton = event as InputEventMouseButton
+	if not _picking.is_empty() and mb != null and mb.pressed and not _deploy_picker.get_global_rect().has_point(mb.position):
+		# A click off the deploy order's picker calls it off.
+		_cancel_deploy_pick()
+		get_viewport().set_input_as_handled()
+		return
 	if _convoy.is_empty() or mb == null or not mb.pressed:
 		return
 	if mb.button_index == MOUSE_BUTTON_LEFT and _convoy[1] == &"barrage":

@@ -39,6 +39,17 @@ const ADDON_SHIELD: float = 200.0
 const ADDON_SEC: float = 30.0
 ## A unit-targeted card picks the unit nearest the drop within this many cells.
 const PICK_CELLS: float = 2.0
+## Section 7 增益卡 reach the side's own units within this (200 m).
+const BUFF_RADIUS: float = 10.0
+## 強行軍: speed +40% (ASSAULT_SPEED) for MARCH_SEC, then no organization
+## recovery for MARCH_TIRED_SEC.
+const MARCH_SEC: float = 10.0
+const MARCH_TIRED_SEC: float = 5.0
+## 火力壓制: fire rate +25% for RAPID_FIRE_SEC.
+const RAPID_FIRE_RATE: float = 1.25
+const RAPID_FIRE_SEC: float = 12.0
+## 戰地修復: back this share of full strength (HP).
+const MEND_SHARE: float = 0.15
 
 
 ## Whether `card` may be dropped on `cell` by `side` right now.
@@ -55,6 +66,8 @@ static func can_aim(sim: Simulation, side: int, card: StringName, cell: Vector2i
 			return missile_target(sim, side, cell) != null or _standing_bridge(sim, cell) >= 0
 		Card.Aim.OWN_ARMOR:
 			return own_armor_near(sim, side, cell) != null
+		Card.Aim.OWN_UNITS:
+			return not own_units_within(sim, side, cell, BUFF_RADIUS).is_empty()
 	return true
 
 
@@ -99,6 +112,19 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 			e.ticks_left = _ticks(ASSAULT_SEC)
 			for u: SimUnit in _own_armor_within(sim, side, cell, ASSAULT_RADIUS):
 				u.boost_ticks = e.ticks_left
+		&"forced_march":
+			e.ticks_left = _ticks(MARCH_SEC)
+			for u: SimUnit in own_units_within(sim, side, cell, BUFF_RADIUS):
+				u.boost_ticks = maxi(u.boost_ticks, e.ticks_left)
+				u.tired_ticks = maxi(u.tired_ticks, _ticks(MARCH_SEC + MARCH_TIRED_SEC))
+		&"fire_suppression":
+			e.ticks_left = _ticks(RAPID_FIRE_SEC)
+			for u: SimUnit in own_units_within(sim, side, cell, BUFF_RADIUS):
+				u.rapid_ticks = maxi(u.rapid_ticks, e.ticks_left)
+		&"field_mend":
+			for u: SimUnit in own_units_within(sim, side, cell, BUFF_RADIUS):
+				u.hp = minf(u.type.max_hp, u.hp + u.type.max_hp * MEND_SHARE)
+			return null
 		&"call_reserves":
 			for c: Array in sim.sides[side].cooldowns:
 				c[1] = ceili(c[1] * 0.5)
@@ -155,9 +181,11 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 	at = e.at
 	var half: float = e.half
 	var w: float = sim.std_cells(LINE_HALF_WIDTH)
+	# 線狀砲擊 (a skill card) is a heavier 彈幕射擊.
+	var dmg: float = SkillPlay.LINE_DAMAGE if e.card == &"line_barrage" else BARRAGE_DAMAGE
 	for u: SimUnit in sim.ground_units():
 		if _line_distance(Vector2(u.pos) / Simulation.SUBCELL, at, e.dir, half) <= w:
-			sim.support_strike(e.side, u, BARRAGE_DAMAGE, BARRAGE_PEN, BARRAGE_SUP, false, Simulation.cell_center(e.cell))
+			sim.support_strike(e.side, u, dmg, BARRAGE_PEN, BARRAGE_SUP, false, Simulation.cell_center(e.cell))
 	var hit: Dictionary[int, bool] = {}
 	for k: int in range(-ceili(half), ceili(half) + 1):
 		var p: Vector2 = at + e.dir * clampf(k, -half, half)
@@ -166,14 +194,14 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 		if k % 2 == 0:
 			sim.add_blast(e.side, Vector2i((p * Simulation.SUBCELL).round()), w)
 	for b: int in hit:
-		sim.damage_bridge(b, BARRAGE_DAMAGE * Simulation.DAMAGE_SCALE)
+		sim.damage_bridge(b, dmg * Simulation.DAMAGE_SCALE)
 	var reach: float = half + w + 1.0
 	var works: Array[Vector2i] = []
 	for y: int in range(floori(at.y - reach), ceili(at.y + reach) + 1):
 		for x: int in range(floori(at.x - reach), ceili(at.x + reach) + 1):
 			if _line_distance(Vector2(x, y) + Vector2(0.5, 0.5), at, e.dir, half) <= w:
 				works.append(Vector2i(x, y))
-	sim.damage_works_cells(works, BARRAGE_DAMAGE * Simulation.DAMAGE_SCALE)
+	sim.damage_works_cells(works, dmg * Simulation.DAMAGE_SCALE)
 
 
 static func _finish(sim: Simulation, e: SupportEffect) -> void:
@@ -244,6 +272,18 @@ static func _nearest(sim: Simulation, cell: Vector2i, ok: Callable) -> SimUnit:
 			best_d = d
 			best = u
 	return best
+
+
+## The side's own units on the map within `radius` standard cells of `cell`:
+## not buildings, supply trucks or passengers.
+static func own_units_within(sim: Simulation, side: int, cell: Vector2i, radius: float) -> Array[SimUnit]:
+	var out: Array[SimUnit] = []
+	var r: float = sim.std_cells(radius)
+	for u: SimUnit in sim.ground_units():
+		if u.side == side and not u.type.structure and not u.is_convoy() and u.on_map() \
+				and (Vector2(u.pos) / Simulation.SUBCELL).distance_to(_centre(cell)) <= r:
+			out.append(u)
+	return out
 
 
 static func _own_armor_within(sim: Simulation, side: int, cell: Vector2i, radius: float) -> Array[SimUnit]:
