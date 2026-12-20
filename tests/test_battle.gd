@@ -89,7 +89,7 @@ func test_shielded_hq_takes_no_damage() -> void:
 	var tank: SimUnit = sim.spawn(UnitType.tank(), E, Vector2i(9, 1))
 	tank.hp = 100000.0
 	_run(sim, SEC)
-	check_eq(sim.hq_hp(P), 2000.0, "untouched while shielded")
+	check_eq(sim.hq_hp(P), UnitType.HQ_HP, "untouched while shielded")
 	check(tank.target_id != sim.hq[P].id, "no unit picks a shielded HQ")
 	sim.battle.deploy_ticks = sim.tick
 	sim.battle.decisive_ticks = sim.tick
@@ -98,7 +98,7 @@ func test_shielded_hq_takes_no_damage() -> void:
 	_run(sim, SEC)
 	check_eq(sim.phase(), Battle.Phase.DECISIVE, "decisive")
 	check(not sim.hq_shielded(), "shields down")
-	check(sim.hq_hp(P) < 2000.0, "now it takes damage: %f" % sim.hq_hp(P))
+	check(sim.hq_hp(P) < UnitType.HQ_HP, "now it takes damage: %f" % sim.hq_hp(P))
 
 
 func test_shields_drop_at_twelve_minutes() -> void:
@@ -116,18 +116,32 @@ func test_shields_drop_at_twelve_minutes() -> void:
 func test_an_enemy_near_an_hq_after_deployment_drops_the_shields() -> void:
 	var sim: Simulation = _sim()
 	sim.battle.deploy_ticks = 2 * SEC
-	# 8.5 cells (170 m) from the player's HQ centre, inside 300 m.
-	sim.spawn(_dummy(), E, Vector2i(10, 1))
+	# 5.5 cells (110 m) from the player's HQ centre, inside 150 m.
+	sim.spawn(_dummy(), E, Vector2i(7, 1))
 	_run(sim, SEC)
 	check_eq(sim.phase(), Battle.Phase.DEPLOY, "not while deploying")
+	_run(sim, (BattleRules.HQ_APPROACH_HOLD_SEC - 1) * SEC)
+	check_eq(sim.phase(), Battle.Phase.ENGAGE, "a raid has to stay a while")
 	_run(sim, 2 * SEC)
-	check_eq(sim.phase(), Battle.Phase.DECISIVE, "decisive once deployment is over")
+	check_eq(sim.phase(), Battle.Phase.DECISIVE, "decisive once it has stayed %d s" % BattleRules.HQ_APPROACH_HOLD_SEC)
 	var far: Simulation = _sim()
 	far.battle.deploy_ticks = 2 * SEC
-	# 20.5 cells (410 m) away.
-	far.spawn(_dummy(), E, Vector2i(22, 1))
-	_run(far, 3 * SEC)
-	check_eq(far.phase(), Battle.Phase.ENGAGE, "410 m is not near")
+	# 8.5 cells (170 m) away.
+	far.spawn(_dummy(), E, Vector2i(10, 1))
+	_run(far, (BattleRules.HQ_APPROACH_HOLD_SEC + 5) * SEC)
+	check_eq(far.phase(), Battle.Phase.ENGAGE, "170 m is not near")
+
+
+func test_a_raid_that_leaves_starts_the_count_again() -> void:
+	var sim: Simulation = _sim()
+	sim.battle.deploy_ticks = 2 * SEC
+	var u: SimUnit = sim.spawn(_dummy(), E, Vector2i(7, 1))
+	_run(sim, (BattleRules.HQ_APPROACH_HOLD_SEC - 5) * SEC)
+	u.pos = Vector2i(22, 1) * Simulation.SUBCELL
+	_run(sim, 2 * SEC)
+	u.pos = Vector2i(7, 1) * Simulation.SUBCELL
+	_run(sim, (BattleRules.HQ_APPROACH_HOLD_SEC - 5) * SEC)
+	check_eq(sim.phase(), Battle.Phase.ENGAGE, "two short visits do not add up")
 
 
 func test_soldier_value_splits_the_card_over_its_soldiers() -> void:

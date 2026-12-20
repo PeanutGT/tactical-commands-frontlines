@@ -426,9 +426,46 @@ func _update_battle() -> void:
 	for side: int in stats.size():
 		stats[side].peak_points = maxi(stats[side].peak_points, points.held_by(side))
 	battle.update(self)
+	if battle.phase(tick) != Battle.Phase.DEPLOY:
+		_record_control()
 	for side: int in stats.size():
 		var t: float = battle.index.total * (1.0 if side == GameMap.Side.PLAYER else -1.0)
 		stats[side].peak_index = maxi(stats[side].peak_index, roundi(t))
+
+
+## Dead unit `u` for the group records: a loss for its group, a kill for
+## the group of whoever shot it last (support strikes credit nobody).
+func _record_kill(u: SimUnit) -> void:
+	var a: Army = armies[u.side]
+	if a != null and a.group(u.id) != Army.IDLE:
+		a.records[a.group(u.id)].losses += 1
+	var killer: SimUnit = unit(u.attacker_id) if u.attacker_id != 0 else null
+	if killer == null or killer.side == u.side:
+		return
+	var ka: Army = armies[killer.side]
+	if ka != null and ka.group(killer.id) != Army.IDLE:
+		ka.records[ka.group(killer.id)].kills += 1
+
+
+## A second of control time for each group whose centre stands on ground
+## its side controls.
+func _record_control() -> void:
+	for a: Army in armies:
+		if a == null:
+			continue
+		var sum: Array[Vector2] = []
+		sum.resize(a.group_count())
+		sum.fill(Vector2.ZERO)
+		var n: PackedInt32Array = PackedInt32Array()
+		n.resize(a.group_count())
+		for u: SimUnit in units:
+			var g: int = a.group(u.id) if u.side == a.side else Army.IDLE
+			if g != Army.IDLE and u.on_map() and u.is_alive():
+				sum[g] += Vector2(u.pos) / SUBCELL
+				n[g] += 1
+		for g: int in a.group_count():
+			if n[g] > 0 and influence.controller_at(Vector2i((sum[g] / n[g]).floor())) == a.side:
+				a.records[g].control_sec += 1
 
 
 ## Section 2 of docs/core_redesign.md: an HQ destroyed (shields are down by
@@ -439,14 +476,14 @@ func _check_end() -> void:
 	if lost[0] or lost[1]:
 		end_reason = End.HQ_DESTROYED
 		winner = DRAW if lost[0] and lost[1] else (1 if lost[0] else 0)
-		return
-	if battle.won != BattleIndex.NO_SIDE:
+	elif battle.won != BattleIndex.NO_SIDE:
 		end_reason = End.INDEX
 		winner = battle.won
-		return
-	if map.config.time_limit_sec > 0 and tick >= map.config.time_limit_sec * TICK_RATE:
+	elif map.config.time_limit_sec > 0 and tick >= map.config.time_limit_sec * TICK_RATE:
 		end_reason = End.TIME
 		winner = _leader()
+	if winner != NO_WINNER:
+		battle.close(tick)
 
 
 func _leader() -> int:
@@ -1864,6 +1901,7 @@ func _remove_gone() -> void:
 			if not u.type.structure:
 				stats[u.side].lost += 1
 				stats[1 - u.side].kills += 1
+				_record_kill(u)
 			if not u.passengers.is_empty():
 				for id: int in u.passengers:
 					unit(id).hp *= 1.0 - WRECKED_CARRIER_LOSS

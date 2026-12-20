@@ -51,11 +51,6 @@ const OBJECT_REFUSED: String = "藍圖要放在己方出兵區或控制區域的
 const CONVOY_PROMPT: String = "運補車隊：點另一個己方據點或總部當終點（右鍵取消）"
 const BARRAGE_PROMPT: String = "彈幕射擊：點第二點畫出彈幕線（最長 200 m；右鍵取消）"
 const RESULT_TEXT: Array[String] = ["勝利", "敗北", "平手"]
-const END_TEXT: Dictionary[Simulation.End, String] = {
-	Simulation.End.HQ_DESTROYED: "總部被摧毀",
-	Simulation.End.INDEX: "戰局指數維持優勢",
-	Simulation.End.TIME: "時間到",
-}
 
 @onready var _terrain: TerrainLayer = $TerrainLayer
 @onready var _markers: MapMarkers = $Markers
@@ -557,8 +552,7 @@ func _show_result() -> void:
 	paused = false
 	_update_speed_tag()
 	sfx.play(&"victory" if sim.winner == GameMap.Side.PLAYER else &"defeat")
-	var index: BattleIndex = sim.battle.index
-	_menu.show_result(r, "%s｜戰局指數%s\n%s" % [END_TEXT[sim.end_reason], BattleText.signed(index.total), BattleText.result_parts(index)], col, sim.stats)
+	_menu.show_result(r, ResultSummary.from_sim(sim, sim.end_reason, sim.winner), col, sim.stats)
 
 
 func _screen_cell(screen_pos: Vector2) -> Vector2i:

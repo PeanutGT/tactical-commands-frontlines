@@ -58,7 +58,7 @@ func test_pushes_for_the_hq_when_the_points_are_its() -> void:
 	var sim: Simulation = _sim()
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
 	_play(sim, ai, 240 * Simulation.TICK_RATE)
-	check(sim.hq_hp(P) < 2000.0 or sim.winner == E, "the player's HQ came under fire")
+	check(sim.hq_hp(P) < UnitType.HQ_HP or sim.winner == E, "the player's HQ came under fire")
 
 
 func test_easy_answers_later_than_hard() -> void:
