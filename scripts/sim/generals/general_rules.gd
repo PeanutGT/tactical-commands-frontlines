@@ -5,6 +5,8 @@ extends RefCounted
 
 ## Generals each side picks; each leads one group.
 const GENERALS_PER_SIDE: int = 5
+## A general commands at most this many units, whatever his weight cap.
+const MAX_UNITS: int = 10
 ## A unit that just joined a group gets no formation bonus, and does not count
 ## towards one, for this long.
 const SETTLE_SEC: float = 5.0

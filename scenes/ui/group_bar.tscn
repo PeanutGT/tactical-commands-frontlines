@@ -8,14 +8,9 @@ mouse_filter = 2
 theme_override_constants/separation = 4
 script = ExtResource("1_bar")
 
-[node name="Rows" type="VBoxContainer" parent="."]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 2
-
 [node name="Actions" type="PanelContainer" parent="."]
 layout_mode = 2
+size_flags_horizontal = 0
 mouse_filter = 2
 theme_type_variation = &"HudBox"
 
@@ -79,3 +74,9 @@ focus_mode = 0
 theme_type_variation = &"SmallButton"
 tooltip_text = "把選取的單位移出編組（回到閒置）"
 text = "移出選取"
+
+[node name="Rows" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6

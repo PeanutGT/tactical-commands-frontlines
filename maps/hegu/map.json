@@ -13,13 +13,13 @@
   "tileM": 20,
   "tacticalM": 5,
   "coarseM": 40,
-  "weightCap": 40,
+  "weightCap": 100,
   "deckSize": 8,
   "handSize": 4,
   "startSupply": 5,
   "supplyCap": 10,
   "timeLimitSec": 1200,
-  "startPoints": 2,
+  "startPoints": 4,
   "pointValueRadiusM": 100,
   "points": [
     {

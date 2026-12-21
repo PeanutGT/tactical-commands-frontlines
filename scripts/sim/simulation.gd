@@ -120,7 +120,7 @@ const ARMY_COMMANDS: Array[SimCommand.Kind] = [SimCommand.Kind.ASSIGN, SimComman
 
 ## Why a DEPLOY was refused. BAD_UNIT: a deploy order naming a unit type its
 ## class or the group's establishment does not allow. GROUP_FULL: no room
-## under the group's weight cap.
+## under the group's weight cap, or already GeneralRules.MAX_UNITS units.
 enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE, BAD_UNIT, GROUP_FULL }
 ## How the match was decided (docs/core_redesign.md section 2).
 enum End { NONE, HQ_DESTROYED, INDEX, TIME }
@@ -249,10 +249,12 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 
 ## Each side starts holding the map's start_points points nearest its spawn
 ## zone (河城: its rear high ground and its bridgehead square), each with an
-## infantry squad on it.
+## infantry squad on it. Only points nearer its own spawn than the enemy's:
+## those on the middle line stay neutral.
 func _claim_start_points() -> void:
 	for side: int in 2:
 		var home: CellGroup = _spawn_zone(side)
+		var away: CellGroup = _spawn_zone(1 - side)
 		if home == null:
 			continue
 		var order: Array[int] = []
@@ -266,6 +268,9 @@ func _claim_start_points() -> void:
 		for i: int in order:
 			if claimed >= map.config.start_points:
 				break
+			var c_at: Vector2 = map.pois[i].center
+			if away != null and c_at.distance_to(home.center) >= c_at.distance_to(away.center) - 1.0:
+				continue
 			if poi_owner[i] == CellGroup.NO_OWNER:
 				poi_owner[i] = side
 				claimed += 1
@@ -736,7 +741,7 @@ func _can_deploy_order(side: int, card: StringName, cell: Vector2i, unit_type: S
 	var w: int = t.weight
 	if a != null and g != Army.IDLE:
 		w += roundi(a.generals[g].bonus(UnitMods.Stat.WEIGHT, t))
-		if a.group_weight(g, group_units()) + w > a.caps[g]:
+		if a.group_weight(g, group_units()) + w > a.caps[g] or a.is_full(g, group_units()):
 			return Deploy.GROUP_FULL
 	if field_weight(side) + w > map.config.weight_cap:
 		return Deploy.OVER_WEIGHT

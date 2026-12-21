@@ -211,3 +211,18 @@ func test_only_own_live_units_can_be_moved() -> void:
 	var truck: SimUnit = sim.spawn(UnitType.supply_truck(), P, Vector2i(5, 6))
 	truck.convoy_goal = SimUnit.GOAL_HQ
 	check(not sim.armies[P].can_assign(truck, QI, sim.group_units()), "nor a supply truck on its run")
+
+
+func test_a_general_commands_at_most_ten_units() -> void:
+	var map: GameMap = map_from_rows(ROWS)
+	map.config.weight_cap = 100
+	var sim: Simulation = Simulation.new(map, 7)
+	check_eq(sim.setup_army(P, LINEUP, PackedInt32Array([60, 10, 10, 10, 10])), Army.Setup.OK, "a roomy cap")
+	var a: Army = sim.armies[P]
+	var many: Array[SimUnit] = []
+	for i: int in GeneralRules.MAX_UNITS + 1:
+		many.append(sim.spawn(UnitType.infantry(), P, Vector2i(3 + i * 2, 5)))
+	_assign(sim, many, HELAN)
+	check_eq(a.members(HELAN, sim.group_units()).size(), GeneralRules.MAX_UNITS, "ten join, weight would allow more")
+	check(a.is_full(HELAN, sim.group_units()), "full")
+	check_eq(a.group(many[-1].id), Army.IDLE, "the eleventh stays idle")

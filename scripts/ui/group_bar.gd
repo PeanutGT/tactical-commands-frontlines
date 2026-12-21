@@ -1,13 +1,15 @@
 class_name GroupBar
 extends Control
-## Left-side group bar (docs/core_redesign.md section 6): one row per general
-## with weight / cap, the order, the plan (and its switch countdown) and how
-## many members are under the player's own orders. Works on the card-unit
-## Simulation (setup) or the SoldierWorld (setup_world). Click a row (or press
-## 1–5 / Tab) to pick that group and select its units (click it again to
-## jump to it). The buttons
-## under the rows give the picked group an order, switch its plan, or move
-## the selection in or out of it. Reads the simulation, never changes it:
+## Bottom general bar (docs/core_redesign.md section 6, laid out like HOI4's
+## army cards): one GeneralCard per general with weight / cap, unit count,
+## the order, the plan (and its switch countdown), how many members are under
+## the player's own orders, and weight and strength bars. Works on the
+## card-unit Simulation (setup) or the SoldierWorld (setup_world). Click a
+## card (or press 1–5 / Tab) to pick that group and select its units (click it
+## again to jump to it); right-click a card to put the selected units under
+## that general. The panel above the cards gives the picked group an order,
+## switches its plan, or moves the selection in or out of it. Reads the
+## simulation, never changes it:
 ## everything goes out as signals. Layout lives in group_bar.tscn.
 
 signal group_pressed(group: int, again: bool)
@@ -15,6 +17,9 @@ signal order_pressed(group: int, kind: GroupOrder.Kind)
 signal plan_pressed(group: int, plan: BattlePlan.Plan)
 ## Army.IDLE takes the selection out of its group.
 signal assign_pressed(group: int)
+
+## Each general's card in the bottom bar.
+const CARD_SIZE: Vector2 = Vector2(140, 74)
 
 ## Order buttons in the order section 6 lists them.
 const ORDER_BUTTONS: Array[GroupOrder.Kind] = [
@@ -31,14 +36,14 @@ var side: int = GameMap.Side.PLAYER
 ## The group the buttons act on.
 var active: int = 0
 
-var _rows: VBoxContainer
+var _rows: HBoxContainer
 var _title: Label
 var _orders: HBoxContainer
 var _plans: HBoxContainer
 
 var _sim: Simulation
 var _world: SoldierWorld
-var _row_buttons: Array[Button] = []
+var _row_buttons: Array[GeneralCard] = []
 var _plan_buttons: Array[Button] = []
 
 
@@ -74,12 +79,19 @@ func _build(army: Army) -> void:
 		return
 	var rows: ButtonGroup = ButtonGroup.new()
 	for g: int in army.group_count():
-		var b: Button = _small_button("")
+		var b: GeneralCard = GeneralCard.new()
+		b.theme_type_variation = &"SmallButton"
+		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true
 		b.button_group = rows
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size.x = 250.0
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.custom_minimum_size = CARD_SIZE
+		b.clip_text = true
+		b.specialty = army.generals[g].specialty
+		b.tooltip_text = "左鍵：選這一部（再點跳過去）\n右鍵：把選取的單位編入%s部" % army.generals[g].display_name
 		b.pressed.connect(_on_row.bind(g))
+		b.assign_requested.connect(func() -> void: assign_pressed.emit(g))
 		_rows.add_child(b)
 		_row_buttons.append(b)
 	_row_buttons[0].set_pressed_no_signal(true)
@@ -125,9 +137,10 @@ func _process(_delta: float) -> void:
 	var army: Army = _army()
 	var units: Array[GroupUnit] = _units()
 	for g: int in _row_buttons.size():
-		var text: String = row_text_for(army, units, _tick(), g)
+		var text: String = card_text_for(army, units, _tick(), g)
 		if _row_buttons[g].text != text:
 			_row_buttons[g].text = text
+		_row_buttons[g].set_bars(float(army.group_weight(g, units)) / maxi(1, army.caps[g]), strength(army, units, g))
 	var title: String = "%s部" % army.generals[active].display_name
 	if _title.text != title:
 		_title.text = title
@@ -135,12 +148,32 @@ func _process(_delta: float) -> void:
 		_plan_buttons[i].set_pressed_no_signal(army.plans[active] == PLAN_BUTTONS[i])
 
 
-## Highlights general `g`'s row as the current one (1–5, Tab).
+## Highlights general `g`'s card as the current one (1–5, Tab).
 func set_active(g: int) -> void:
 	if g < 0 or g >= _row_buttons.size():
 		return
 	active = g
 	_row_buttons[g].set_pressed_no_signal(true)
+
+
+## The card's text: "1 賀蘭策", "裝甲　6/8　3/10支", then the order and plan (and
+## how many members the player has taken over).
+static func card_text_for(army: Army, units: Array[GroupUnit], tick: int, g: int) -> String:
+	var lines: PackedStringArray = row_text_for(army, units, tick, g).split("\n")
+	var gen: General = army.generals[g]
+	return "%d %s\n%s　%d/%d　%d/%d支\n%s" % [g + 1, gen.display_name, gen.specialty_name, army.group_weight(g, units), army.caps[g],
+		army.members(g, units).size(), GeneralRules.MAX_UNITS, lines[1]]
+
+
+## Members' average strength (GroupUnit.strength), 0 with no members.
+static func strength(army: Army, units: Array[GroupUnit], g: int) -> float:
+	var members: Array[GroupUnit] = army.members(g, units)
+	if members.is_empty():
+		return 0.0
+	var sum: float = 0.0
+	for u: GroupUnit in members:
+		sum += u.strength()
+	return sum / members.size()
 
 
 func _on_row(g: int) -> void:

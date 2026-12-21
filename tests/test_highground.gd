@@ -108,8 +108,8 @@ func test_gaotai_points_reachable() -> void:
 
 func test_gaotai_start_points() -> void:
 	var sim: Simulation = Simulation.new(_map(), 1)
-	check_eq(sim.points_held(P), 2, "player starts with 2")
-	check_eq(sim.points_held(E), 2, "enemy starts with 2")
+	check_eq(sim.points_held(P), 4, "player starts with 4")
+	check_eq(sim.points_held(E), 4, "enemy starts with 4")
 
 
 ## The centre plateau is only climbed by its ramps: a vehicle at its west

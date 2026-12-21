@@ -114,8 +114,8 @@ func test_hegu_point_values() -> void:
 ## Each side starts with its rear depot village and main town.
 func test_hegu_start_points() -> void:
 	var sim: Simulation = Simulation.new(_map(), 1)
-	check_eq(sim.points_held(P), 2, "player starts with 2")
-	check_eq(sim.points_held(E), 2, "enemy starts with 2")
+	check_eq(sim.points_held(P), 4, "player starts with 4")
+	check_eq(sim.points_held(E), 4, "enemy starts with 4")
 	for i: int in sim.map.pois.size():
 		var own: int = sim.points.owner[i]
 		if own == P:

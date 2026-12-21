@@ -36,7 +36,7 @@ const DEPLOY_REFUSED: Dictionary[Simulation.Deploy, String] = {
 	Simulation.Deploy.OVER_WEIGHT: "超過權重上限",
 	Simulation.Deploy.BAD_PLACE: "只能出在己方出兵區或己方控制區域",
 	Simulation.Deploy.BAD_UNIT: "這個編組的編制不能出這個兵種",
-	Simulation.Deploy.GROUP_FULL: "編組權重已滿",
+	Simulation.Deploy.GROUP_FULL: "編組已滿（權重上限或最多 10 支）",
 }
 ## Why a support card could not be dropped there, per Card.Aim.
 const AIM_REFUSED: Array[String] = [
@@ -83,6 +83,10 @@ var _terrain_2d_stale: bool = false
 ## 運補車隊 dropped and waiting for its destination: [slot, card, start cell].
 var _convoy: Array = []
 var paused: bool = false
+## Before the battle: both sides place units for free (BattleSetup); the
+## simulation does not step until 開戰.
+var setting_up: bool = false
+var _setup: SetupPanel
 var speed_index: int = DEFAULT_SPEED
 ## "再來一局": the reloaded scene starts the next match straight away with
 ## the saved 編成 and difficulty, skipping the 編成 screen.
@@ -281,6 +285,7 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	if not ai_err.is_empty():
 		push_warning("AI formation refused, using defaults: %s" % "; ".join(ai_err))
 	ai = AiPlayer.new(sim, GameMap.Side.ENEMY, difficulty, sim_seed)
+	BattleSetup.auto(sim, GameMap.Side.ENEMY, sim_seed)
 	_hud.set_difficulty(AiPlayer.NAMES[difficulty])
 	_units.setup(sim, style)
 	_fog.setup(sim, style)
@@ -310,7 +315,66 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_hand.drag_changed.connect(_deploy.set_card)
 	_hand.card_dropped.connect(_on_card_dropped)
 	_build_card_rework_ui()
+	_begin_setup()
 	_frame_start()
+
+
+## Opens the pre-battle deployment: the hand waits, the setup panel shows.
+func _begin_setup() -> void:
+	if _setup == null:
+		_setup = SetupPanel.new()
+		_hud.add_child(_setup)
+		_setup.position = Vector2(12, 50)
+		_setup.auto_pressed.connect(func() -> void:
+			BattleSetup.auto(sim, GameMap.Side.PLAYER, sim_seed + 1)
+			_after_setup_change())
+		_setup.start_pressed.connect(_end_setup)
+	setting_up = true
+	_setup.setup(sim)
+	_setup.visible = true
+	_hand.visible = false
+
+
+func _end_setup() -> void:
+	setting_up = false
+	_setup.clear_pick()
+	_setup.visible = false
+	_hand.visible = true
+	_hand.flash("開戰！")
+
+
+func _after_setup_change() -> void:
+	_setup.refresh()
+	_units.capture_tick()
+	_battle3d.units.capture_tick()
+
+
+## Setup clicks on the map: left places the picked unit type, right takes
+## back one of the player's units under the cursor (or drops the pick).
+func _setup_click(mb: InputEventMouseButton) -> void:
+	var cell: Vector2i = _screen_cell(mb.position)
+	var p: int = GameMap.Side.PLAYER
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		if _setup.picked.is_empty():
+			return
+		var r: BattleSetup.Result = BattleSetup.check(sim, p, _setup.picked[0], _setup.picked[1], cell)
+		if r != BattleSetup.Result.OK:
+			_setup.flash(SetupPanel.refused_text(r))
+			return
+		BattleSetup.place(sim, p, _setup.picked[0], _setup.picked[1], cell)
+		_after_setup_change()
+	elif not _setup.picked.is_empty():
+		_setup.clear_pick()
+	else:
+		var near: SimUnit = null
+		for u: SimUnit in sim.units:
+			if u.side == p and not u.type.structure and Vector2(u.cell()).distance_to(Vector2(cell)) <= 1.5:
+				near = u
+				break
+		if near != null and BattleSetup.remove(sim, p, near.id):
+			_selection.prune_dead()
+			_after_setup_change()
+	get_viewport().set_input_as_handled()
 
 
 ## Section 7: the deploy order's unit picker and the skill card bar (above
@@ -365,7 +429,7 @@ func _frame_start() -> void:
 func _process(delta: float) -> void:
 	if map == null:
 		return
-	if sim != null and not paused:
+	if sim != null and not paused and not setting_up:
 		_tick_time += delta * SPEEDS[speed_index]
 		var ticks: int = 0
 		while _tick_time >= Simulation.TICK_SEC and ticks < MAX_TICKS_PER_FRAME and sim.winner == Simulation.NO_WINNER:
@@ -439,7 +503,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _on_escape() -> void:
 	if sim == null or sim.winner != Simulation.NO_WINNER:
 		return
-	if _hand.dragging_slot >= 0:
+	if setting_up and not _setup.picked.is_empty():
+		_setup.clear_pick()
+	elif _hand.dragging_slot >= 0:
 		_hand._end_drag()
 	elif not _picking.is_empty():
 		_cancel_deploy_pick()
@@ -617,6 +683,10 @@ func _on_card_dropped(slot: int, card: StringName, screen_pos: Vector2) -> void:
 ## of its line), a left click picks it and a right click calls it off.
 func _input(event: InputEvent) -> void:
 	var mb: InputEventMouseButton = event as InputEventMouseButton
+	if setting_up and mb != null and mb.pressed and mb.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		if get_viewport().gui_get_hovered_control() == null and (mb.button_index == MOUSE_BUTTON_RIGHT or not _setup.picked.is_empty()):
+			_setup_click(mb)
+		return
 	if not _picking.is_empty() and mb != null and mb.pressed and not _deploy_picker.get_global_rect().has_point(mb.position):
 		# A click off the deploy order's picker calls it off.
 		_cancel_deploy_pick()

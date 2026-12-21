@@ -4,7 +4,7 @@
   "files": { "terrain": "terrain.png", "height": "height.png" },
   "size": { "w": 128, "h": 128 },
   "metersPerCell": 20,
-  "weightCap": 40,
+  "weightCap": 100,
   "deckSize": 8,
   "handSize": 4,
   "startSupply": 5,

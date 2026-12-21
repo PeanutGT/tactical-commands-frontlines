@@ -28,6 +28,10 @@ func is_alive() -> bool:
 	return not dead
 
 
+func strength() -> float:
+	return clampf(hp / SoldierRules.VEHICLE_HP, 0.0, 1.0) if not dead else 0.0
+
+
 ## Its share of the card's weight, rounded up, at least 1.
 func base_weight() -> int:
 	return maxi(1, ceili(float(type.weight) / maxi(1, type.figures)))

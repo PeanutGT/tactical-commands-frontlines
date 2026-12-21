@@ -1,7 +1,8 @@
 class_name HandBar
 extends Control
-## Bottom-of-screen hand (section 7): one card per hand slot, with supply,
-## field weight, the draw pile and cooling cards above it. Press a card and
+## Left-side hand (section 7; the generals' cards sit along the bottom, as in
+## HOI4): one card per hand slot two by two, with supply, field weight, the
+## draw pile and cooling cards above them. Press a card and
 ## drag it onto the map to play it, or press F1-F4 to pick a card up and click
 ## the map; right-click or drop it back on the bar to cancel. Reads the
 ## simulation, never changes it. Layout lives in hand_bar.tscn; one
@@ -22,7 +23,7 @@ var dragging_slot: int = -1
 @onready var _status: Label = %Status
 @onready var _queue: Label = %Queue
 @onready var _gauge: SupplyGauge = %Gauge
-@onready var _bar: HBoxContainer = %Cards
+@onready var _bar: GridContainer = %Cards
 @onready var _ghost: Label = %Ghost
 
 var _sim: Simulation

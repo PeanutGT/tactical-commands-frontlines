@@ -187,6 +187,11 @@ func members(g: int, units: Array[GroupUnit]) -> Array[GroupUnit]:
 	return out
 
 
+## Group `g` already has GeneralRules.MAX_UNITS units.
+func is_full(g: int, units: Array[GroupUnit]) -> bool:
+	return members(g, units).size() >= GeneralRules.MAX_UNITS
+
+
 func group_weight(g: int, units: Array[GroupUnit]) -> int:
 	var w: int = 0
 	for u: GroupUnit in members(g, units):
@@ -204,7 +209,8 @@ func field_weight(units: Array[GroupUnit]) -> int:
 
 
 ## Whether `u` may move to group `g` (or IDLE): the group must have room
-## under its cap, and the side must stay under the map's cap.
+## under its cap and fewer than GeneralRules.MAX_UNITS units, and the side
+## must stay under the map's cap.
 func can_assign(u: GroupUnit, g: int, units: Array[GroupUnit]) -> bool:
 	if not eligible(u) or g < IDLE or g >= group_count():
 		return false
@@ -212,7 +218,7 @@ func can_assign(u: GroupUnit, g: int, units: Array[GroupUnit]) -> bool:
 	if g == from or g == IDLE:
 		return true
 	var w: int = weight_in(u, g)
-	if group_weight(g, units) + w > caps[g]:
+	if group_weight(g, units) + w > caps[g] or is_full(g, units):
 		return false
 	var grows: int = w - weight_in(u, from)
 	return grows <= 0 or field_weight(units) + grows <= total_cap

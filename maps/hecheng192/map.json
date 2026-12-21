@@ -4,11 +4,11 @@
   "name": "河城（大）",
   "files": { "terrain": "terrain.png", "height": "height.png", "works": "works.png" },
   "metersPerCell": 20,
-  "weightCap": 40,
+  "weightCap": 100,
   "deckSize": 8,
   "handSize": 4,
   "startSupply": 5,
   "supplyCap": 10,
   "timeLimitSec": 900,
-  "startPoints": 2
+  "startPoints": 4
 }

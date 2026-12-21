@@ -82,15 +82,15 @@ func test_hecheng192_layout() -> void:
 
 func test_hecheng192_start_points() -> void:
 	var sim: Simulation = Simulation.new(_hecheng192(), 1)
-	check_eq(sim.points_held(P), 2, "player starts with 2")
-	check_eq(sim.points_held(E), 2, "enemy starts with 2")
-	check_eq(sim.poi_owner.count(CellGroup.NO_OWNER), 7, "7 neutral")
+	check_eq(sim.points_held(P), 4, "player starts with 4")
+	check_eq(sim.points_held(E), 4, "enemy starts with 4")
+	check_eq(sim.poi_owner.count(CellGroup.NO_OWNER), 3, "3 neutral")
 	var mine: Array[float] = []
 	for i: int in sim.map.pois.size():
 		if sim.poi_owner[i] == P:
 			mine.append(sim.map.elevation_at(Vector2i(sim.map.pois[i].center.floor())))
 	mine.sort()
-	check_eq(mine, [1.0, 3.0] as Array[float], "player: the square and the high ground, as on the 128 map")
+	check_eq(mine, [0.0, 1.0, 1.0, 3.0] as Array[float], "player: the square, the high ground and two nearer neutral points")
 
 
 ## Every point can be reached on foot and by vehicle from each spawn zone.

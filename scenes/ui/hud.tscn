@@ -41,11 +41,6 @@ size_flags_horizontal = 0
 mouse_filter = 2
 theme_type_variation = &"HudPanel"
 
-[node name="GroupBar" parent="TopLeft" instance=ExtResource("7_groups")]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 0
-
 [node name="ReportFeed" parent="." instance=ExtResource("8_reports")]
 unique_name_in_owner = true
 anchors_preset = 1
@@ -73,7 +68,7 @@ text = "出牌　拖曳手牌到地圖，或按 F1～F4 拿起卡再點地圖
 移動　右鍵；點敵人攻擊；點己方運兵車上車；Shift＋右鍵排隊
 攻擊移動　Q 再點目的地（遇敵停下開火）；Alt＋右鍵：攻擊箭頭（全隊同速推進）
 強制攻擊　Ctrl＋右鍵　E 開火姿態：自由／只還擊／禁止
-將領　1～5 選該部（連按兩下跳過去）；Ctrl＋1～5 編入；Tab 下一位將領
+將領　下方將領卡或 1～5 選該部（連按兩下跳過去）；右鍵將領卡或 Ctrl＋1～5 編入；Tab 下一位將領
 　　　Z 攻擊　X 防守　C 掩護　V 迂迴（再點地圖指定目標，右鍵取消）　B 待命
 　　　直接對編組單位下令即接手；H 交還將領（閒置單位：駐守）
 　　　計畫切換 10 秒後生效；點戰報跳到該部
@@ -144,6 +139,16 @@ grow_vertical = 0
 script = ExtResource("5_minimap")
 
 [node name="Hand" parent="." instance=ExtResource("3_hand")]
+
+[node name="GroupBar" parent="." instance=ExtResource("7_groups")]
+unique_name_in_owner = true
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 320.0
+offset_top = -12.0
+offset_bottom = -12.0
+grow_vertical = 0
 
 [node name="Result" type="Label" parent="."]
 unique_name_in_owner = true

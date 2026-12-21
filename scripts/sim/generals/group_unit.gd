@@ -23,6 +23,11 @@ func can_join_group() -> bool:
 	return is_alive()
 
 
+## Share of full fighting strength left, 0..1 (the general card's bar).
+func strength() -> float:
+	return 1.0
+
+
 ## Weight against the caps before the general's additions.
 func base_weight() -> int:
 	return type.weight

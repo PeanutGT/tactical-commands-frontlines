@@ -72,6 +72,15 @@ func test_bar_and_feed_build_in_a_scene() -> void:
 	(bar.get_node("%Rows").get_child(2) as Button).pressed.emit()
 	(bar.get_node("%Orders").get_child(0) as Button).pressed.emit()
 	check_eq(got, [[2, GroupOrder.Kind.ATTACK]], "orders go to the picked group")
+	var assigned: Array[int] = []
+	bar.assign_pressed.connect(func(g: int) -> void: assigned.append(g))
+	var right: InputEventMouseButton = InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	(bar.get_node("%Rows").get_child(3) as GeneralCard)._gui_input(right)
+	check_eq(assigned, [3] as Array[int], "right-click a general's card: put the selection under it")
+	var card: String = (bar.get_node("%Rows").get_child(0) as GeneralCard).text
+	check_eq(card.get_slice("\n", 0), "1 " + sim.armies[P].generals[0].display_name, "card: number and name first")
 	sim.armies[P].add_report(GroupReport.make(GroupReport.Kind.PINNED, 2, 0, Vector2(5, 5)))
 	feed._process(0.0)
 	var list: Node = feed.get_node("%List")
@@ -108,7 +117,7 @@ func test_bar_and_feed_also_read_the_soldier_world() -> void:
 	feed.setup_world(world)
 	bar._process(0.0)
 	check(bar.visible and feed.visible, "shown with generals")
-	check_eq((bar.get_node("%Rows").get_child(1) as Button).text, GroupBar.row_text_for(a, world.group_units(), world.tick, 1), "row from the soldier world")
+	check_eq((bar.get_node("%Rows").get_child(1) as Button).text, GroupBar.card_text_for(a, world.group_units(), world.tick, 1), "card from the soldier world")
 	a.add_report(GroupReport.make(GroupReport.Kind.CONTACT, 1, 0, Vector2(5, 5)))
 	feed._process(0.0)
 	check_eq(feed.get_node("%List").get_child_count(), 1, "one report")

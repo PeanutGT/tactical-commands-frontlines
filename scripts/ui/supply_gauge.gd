@@ -1,10 +1,10 @@
 class_name SupplyGauge
 extends Control
-## One cell per point of supply up to the cap, filled as supply comes in; the
-## number and income on the left, field weight on the right.
+## One cell per point of supply up to the cap, filled as supply comes in;
+## above them the number and income on the left, field weight on the right.
 
-const GAUGE_H: float = 34.0
-const LABEL_W: float = 150.0
+const GAUGE_H: float = 50.0
+const TEXT_H: float = 30.0
 const WEIGHT_W: float = 92.0
 
 var supply: float = 0.0
@@ -35,12 +35,12 @@ func _draw() -> void:
 	draw_string(UiTheme.stencil(700), Vector2(w - WEIGHT_W + 22.0, 25.0), "%d/%d" % [weight, weight_cap], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UiTheme.HOSTILE if over else UiTheme.TEXT)
 	if cap <= 0:
 		return
-	var x0: float = LABEL_W
-	var span: float = w - LABEL_W - WEIGHT_W - 16.0
+	var x0: float = 10.0
+	var span: float = w - 20.0
 	var gap: float = 3.0
 	var cell_w: float = (span - gap * (cap - 1)) / cap
 	for i: int in cap:
-		var r: Rect2 = Rect2(x0 + i * (cell_w + gap), 9.0, cell_w, GAUGE_H - 18.0)
+		var r: Rect2 = Rect2(x0 + i * (cell_w + gap), TEXT_H + 2.0, cell_w, GAUGE_H - TEXT_H - 10.0)
 		draw_rect(r, Color(UiTheme.FRIEND, 0.12))
 		var fill: float = clampf(supply - i, 0.0, 1.0)
 		if fill > 0.0:
@@ -49,5 +49,5 @@ func _draw() -> void:
 		var end: float = x0 + mini(pending_cost, cap) * (cell_w + gap) - gap
 		var short: bool = supply < pending_cost
 		var c: Color = UiTheme.HOSTILE if short else UiTheme.UNKNOWN
-		draw_line(Vector2(x0, 5.0), Vector2(end, 5.0), c, 2.0)
-		draw_line(Vector2(end, 5.0), Vector2(end, 9.0), c, 2.0)
+		draw_line(Vector2(x0, TEXT_H - 2.0), Vector2(end, TEXT_H - 2.0), c, 2.0)
+		draw_line(Vector2(end, TEXT_H - 2.0), Vector2(end, TEXT_H + 2.0), c, 2.0)
