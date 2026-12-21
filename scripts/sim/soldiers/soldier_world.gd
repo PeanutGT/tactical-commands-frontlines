@@ -962,7 +962,16 @@ func _soldier_fire(s: Soldier) -> void:
 	var mods: UnitMods = s.squad.mods
 	var reach: float = w.range_m * mods.mult(UnitMods.Stat.RANGE)
 	var range2: float = reach * reach
+	# Anti-armour weapons go for vehicles first.
+	if w.vs_vehicles and w.pierce >= MG_FROM_PIERCE:
+		var armour: CombatVehicle = _nearest_vehicle(here, range2, s.squad.contact_vehicles)
+		if armour != null:
+			_shoot_vehicle(w, mods, here, s.suppression, armour)
+			s.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
+			return
 	for o: Squad in s.squad.contact_squads:
+		if not w.vs_soldiers:
+			break
 		for t: Soldier in o.soldiers:
 			if t.state != Soldier.State.OK or t.mounted:
 				continue
@@ -978,7 +987,7 @@ func _soldier_fire(s: Soldier) -> void:
 		_shoot_soldier(w, mods, here, s.suppression, s.side, best)
 		s.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
 		return
-	var veh: CombatVehicle = _nearest_vehicle(here, range2, s.squad.contact_vehicles)
+	var veh: CombatVehicle = _nearest_vehicle(here, range2, s.squad.contact_vehicles) if w.vs_vehicles else null
 	if veh != null:
 		_shoot_vehicle(w, mods, here, s.suppression, veh)
 		s.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
@@ -1058,7 +1067,26 @@ func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 			suppress(o, suppression * SoldierRules.SUPPRESS_SPLASH_FACTOR)
 	if rng.next_float() < p:
 		hits += 1
-		damage(t, SoldierCombat.shot_damage(w, mods, t.squad.mods, t.cover, false))
+		var dmg: float = SoldierCombat.shot_damage(w, mods, t.squad.mods, t.cover, false)
+		damage(t, dmg)
+		if w.splash_m > 0.0:
+			_splash(at, w.splash_m, dmg, shooter_side, t)
+
+
+## Blast of `full` damage at `at` falling off to nothing at `radius`, on
+## the enemies of `shooter_side` standing there (`skip` already took it).
+func _splash(at: Vector2, radius: float, full: float, shooter_side: int, skip: Soldier) -> void:
+	_near.clear()
+	_hash.query(at, radius, _near)
+	var hurt: Array[Soldier] = []
+	for i: int in _near:
+		var o: Soldier = soldiers[i]
+		if o != skip and o.side != shooter_side and o.is_ok():
+			hurt.append(o)
+	for o: Soldier in hurt:
+		var d: float = at.distance_to(o.ground_pos())
+		if d < radius:
+			damage(o, full * (1.0 - d / radius) * (1.0 - o.cover))
 
 
 func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, v: CombatVehicle) -> void:

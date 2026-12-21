@@ -14,6 +14,9 @@ var suppress: float = 0.0
 var pierce: int = 0
 var vs_soldiers: bool = true
 var vs_vehicles: bool = true
+## Blast radius around a hit soldier; others in it take damage falling off
+## to nothing at the edge (0: the hit man only).
+var splash_m: float = 0.0
 
 
 ## A card vehicle's main gun on the soldiers' scale (SoldierRules CARD_*).
@@ -21,6 +24,7 @@ static func from_card(w: Weapon) -> SoldierWeapon:
 	var out: SoldierWeapon = make(&"main", w.range_m * SoldierRules.CARD_RANGE_SCALE, w.damage * SoldierRules.CARD_DAMAGE_SCALE,
 		w.cooldown_sec, SoldierRules.MAIN_GUN_HIT_NEAR, SoldierRules.MAIN_GUN_HIT_FAR, w.suppression)
 	out.pierce = w.penetration
+	out.splash_m = w.splash_m * SoldierRules.CARD_RANGE_SCALE
 	out.vs_soldiers = w.targets == Weapon.Targets.GROUND or w.targets == Weapon.Targets.INFANTRY_ONLY
 	out.vs_vehicles = w.targets == Weapon.Targets.GROUND or w.targets == Weapon.Targets.ARMOR_ONLY
 	return out

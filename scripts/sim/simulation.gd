@@ -521,7 +521,9 @@ func squad_world() -> SoldierWorld:
 func spawn_squad(type: UnitType, side: int, cell: Vector2i) -> Squad:
 	var at: Vector2 = (Vector2(cell) + Vector2(0.5, 0.5)) * map.config.meters_per_cell
 	var n: int = maxi(1, type.figures)
-	var sq: Squad = squad_world().add_squad(side, at, n, n >= SQUAD_MEDIC_FROM, n >= SQUAD_MG_FROM, type.id)
+	var rifles: bool = SquadLoadout.is_rifle_card(type.id)
+	var sq: Squad = squad_world().add_squad(side, at, n, rifles and n >= SQUAD_MEDIC_FROM, rifles and n >= SQUAD_MG_FROM, type.id)
+	SquadLoadout.apply(sq)
 	_vision_dirty = true
 	return sq
 

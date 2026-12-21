@@ -158,3 +158,57 @@ func test_squads_step_with_the_match_and_replay() -> void:
 		check(sq.anchor.x > start.x + 10.0, "walked east (10 s at walking pace): %s" % sq.anchor)
 		hashes.append(sim.state_hash())
 	check_eq(hashes[0], hashes[1], "same seed, same orders, same match")
+
+
+# --- Infantry weapons (slice 3) -------------------------------------------------
+
+func _squad(sim: Simulation, card: StringName) -> Squad:
+	return sim.field_card(card, P, Vector2i(5, 3)) as Squad
+
+
+func test_rifle_cards_keep_riflemen_machine_gun_and_medic() -> void:
+	var sq: Squad = _squad(_sim(), &"infantry")
+	check_eq(sq.soldiers[1].role, Soldier.Role.MG, "a machine gunner")
+	check_eq(sq.soldiers[sq.soldiers.size() - 1].role, Soldier.Role.MEDIC, "a medic")
+	check_eq(sq.soldiers[0].weapon.name, &"rifle", "the leader has a rifle")
+
+
+func test_weapon_teams_carry_their_card_weapon() -> void:
+	var sim: Simulation = _sim()
+	var jav: Squad = _squad(sim, &"javelin")
+	check_eq(jav.soldiers[0].weapon.name, &"rifle", "the team leader keeps a rifle")
+	for i: int in range(1, jav.soldiers.size()):
+		var w: SoldierWeapon = jav.soldiers[i].weapon
+		check(w.pierce >= UnitType.of(&"tank").armor, "javelins go through tank armour")
+		check(not w.vs_soldiers, "and are for armour only")
+	var sniper: Squad = _squad(sim, &"sniper")
+	for s: Soldier in sniper.soldiers:
+		check(s.weapon.range_m > SoldierRules.RIFLE_RANGE_M * 2.0, "every sniper outranges rifles: %.0f" % s.weapon.range_m)
+		check(not s.weapon.vs_vehicles, "snipers shoot men only")
+	var thermo: Squad = _squad(sim, &"thermobaric")
+	check(thermo.soldiers[1].weapon.splash_m > 0.0, "thermobaric rockets blast an area")
+
+
+func test_conscripts_shoot_worse_than_special_forces() -> void:
+	var sim: Simulation = _sim()
+	var c: Squad = _squad(sim, &"conscripts")
+	var sf: Squad = _squad(sim, &"sf_recon")
+	check(c.soldiers[0].weapon.hit_near < sf.soldiers[0].weapon.hit_near, "conscripts miss more")
+
+
+func test_javelin_team_kills_a_tank() -> void:
+	var sim: Simulation = _sim()
+	sim.field_card(&"javelin", P, Vector2i(8, 3))
+	var tank: CombatVehicle = sim.field_card(&"tank", E, Vector2i(26, 3)) as CombatVehicle
+	var section: Array[CombatVehicle] = sim.soldier_world.section(tank.id)
+	var hp0: float = 0.0
+	for v: CombatVehicle in section:
+		hp0 += v.hp
+	for i: int in 40 * Simulation.TICK_RATE:
+		sim.step()
+	var hp1: float = 0.0
+	for v: CombatVehicle in section:
+		hp1 += v.hp
+	check(hp1 < hp0, "the javelins hit the tanks: %.0f of %.0f left" % [hp1, hp0])
+	var jav: SoldierWeapon = SoldierWeapon.from_card(UnitType.of(&"javelin").weapon)
+	check(SoldierCombat.damage(jav, true, tank.armor) >= tank.max_hp * 0.3, "one javelin hit takes a third of a tank")
