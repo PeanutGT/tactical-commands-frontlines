@@ -178,6 +178,8 @@ var units: Array[SimUnit] = []
 ## Squads of individual soldiers (SQUAD_CARDS), in their own world; null
 ## until the first squad comes in (squad_world).
 var soldier_world: SoldierWorld = null
+## Fire between it and the card units, support shells on it, its ammunition.
+var cross_fire: CrossFire
 var _seed: int = 1
 ## Every command in the order it ran; with the seed this replays the match.
 var command_log: Array[SimCommand] = []
@@ -255,6 +257,7 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	map = p_map
 	rng = SimRng.new(seed_value)
 	_seed = seed_value
+	cross_fire = CrossFire.new(self)
 	_pathfinder = Pathfinder.new(map)
 	_pathfinder.prepare()
 	_subcells_per_tick_per_mps = MapScale.meters_to_cells(1.0, map.config.meters_per_cell) * SUBCELL / TICK_RATE * SPEED_SCALE
@@ -410,6 +413,7 @@ func step() -> void:
 		# Same clock as the match (the armies' tick stamps), made mid-match.
 		soldier_world.tick = tick
 		soldier_world.step()
+		cross_fire.update()
 	ObjectWorks.update(self)
 	points.update(units)
 	_update_supply()
@@ -1921,6 +1925,9 @@ func _fire() -> void:
 		if u.routing or not u.on_map() or u.is_blueprint():
 			continue
 		var t: SimUnit = _current_target(u)
+		if t == null and u.cooldown <= 0 and may_fire(u) and cross_fire.card_unit_fire(u):
+			u.cooldown = maxi(1, roundi(u.type.weapon.cooldown_sec * TICK_RATE))
+			continue
 		if t == null or u.cooldown > 0:
 			continue
 		var w: Weapon = u.type.weapon
@@ -2095,6 +2102,28 @@ func _hit(src: SimUnit, v: SimUnit) -> void:
 		v.attacker_id = src.id
 	_strike(src.side, v, shot_damage(src, v), w.suppression * firepower(src) * pen_factor(src, v),
 		w.targets == Weapon.Targets.ARMOR_ONLY, src.pos)
+
+
+## A shot from the soldiers' world landing on card unit `v` (CrossFire):
+## card-scale damage, penetration against its armour as for a support shell.
+func world_strike(side: int, v: SimUnit, damage: float, penetration: int, suppression: float, anti_armor: bool, from_m: Vector2) -> void:
+	var f: float = Weapon.pen_factor(penetration, v.type.armor)
+	v.attacker_id = 0
+	_strike(side, v, damage * DAMAGE_SCALE * f, suppression * f, anti_armor, _subcells(from_m))
+
+
+## A drawn shot between the soldiers' world and a card unit (metres).
+func add_world_shot(side: int, from_m: Vector2, to_m: Vector2, hit: bool) -> void:
+	var s: Shot = Shot.new()
+	s.side = side
+	s.from = _subcells(from_m)
+	s.to = _subcells(to_m)
+	s.hit = hit
+	shots.append(s)
+
+
+func _subcells(at_m: Vector2) -> Vector2i:
+	return Vector2i((at_m / map.config.meters_per_cell * SUBCELL).round())
 
 
 ## A support card's shell or missile landing on `v` (Support): the pacing

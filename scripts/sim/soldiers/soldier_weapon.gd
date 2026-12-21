@@ -17,6 +17,36 @@ var vs_vehicles: bool = true
 ## Blast radius around a hit soldier; others in it take damage falling off
 ## to nothing at the edge (0: the hit man only).
 var splash_m: float = 0.0
+## Rounds carried when full (Peanut 2026-12-21, 3B: shots use ammunition,
+## supply refills it); 0 for never running out (the prototype).
+var max_ammo: int = 0
+var ammo: int = 0
+
+
+## Fills up with `rounds` and keeps count from now on.
+func arm(rounds: int) -> void:
+	max_ammo = rounds
+	ammo = rounds
+
+
+func can_fire() -> bool:
+	return max_ammo <= 0 or ammo > 0
+
+
+func spend() -> void:
+	if max_ammo > 0:
+		ammo = maxi(0, ammo - 1)
+
+
+## Share of a full load left (1 for unlimited).
+func ammo_share() -> float:
+	return float(ammo) / max_ammo if max_ammo > 0 else 1.0
+
+
+## Takes `rounds` more, up to a full load.
+func refill(rounds: int) -> void:
+	if max_ammo > 0:
+		ammo = mini(max_ammo, ammo + rounds)
 
 
 ## A card vehicle's main gun on the soldiers' scale (SoldierRules CARD_*).

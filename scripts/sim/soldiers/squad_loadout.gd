@@ -5,7 +5,8 @@ extends RefCounted
 ## machine gunner from three men and a medic from four (SoldierWorld
 ## add_squad); a weapon team's leader keeps a rifle and everyone else
 ## carries the card's weapon, scaled to the soldiers' world
-## (SoldierWeapon.from_card). Some cards also shoot better or worse.
+## (SoldierWeapon.from_card). Some cards also shoot better or worse. Every
+## weapon carries SoldierRules ammunition.
 
 ## Cards whose men are riflemen (the card weapon is the rifle itself).
 const RIFLE_CARDS: Array[StringName] = [&"infantry", &"conscripts", &"mech_infantry", &"engineer", &"sf_recon"]
@@ -28,6 +29,9 @@ static func apply(sq: Squad) -> void:
 		if special and (s.slot > 0 or ALL_CARRY.has(card)):
 			s.weapon = SoldierWeapon.from_card(sq.type.weapon)
 			s.role = Soldier.Role.RIFLE
+		var rounds: int = SoldierRules.CARD_AMMO.get(card, SoldierRules.CARD_AMMO_DEFAULT) if s.weapon.name == &"main" \
+			else SoldierRules.AMMO.get(s.weapon.name, SoldierRules.CARD_AMMO_DEFAULT)
+		s.weapon.arm(rounds)
 		if acc != 1.0:
 			s.weapon.hit_near = minf(1.0, s.weapon.hit_near * acc)
 			s.weapon.hit_far = minf(1.0, s.weapon.hit_far * acc)

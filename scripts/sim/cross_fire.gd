@@ -1,0 +1,237 @@
+class_name CrossFire
+extends RefCounted
+## Where the soldiers' world meets the match's card units (core_redesign.md
+## section 10): squads and vehicles shoot the HQs, buildings and card units
+## left (bridge layer, recovery vehicle, aircraft) when nothing of their own
+## world is in reach, card units shoot back at soldiers and vehicles, support
+## shells land on both, and supply refills ammunition (Peanut 2026-12-21, 3B).
+##
+## Card units fight at the card scale and soldiers at their own: a shot from
+## the soldiers' world loses SoldierRules.CARD_DAMAGE_SCALE on the way to a
+## card unit and a card gun gains it on the way back (SoldierWeapon.from_card).
+
+## How often squads and vehicles look for card units to shoot (0.5 s).
+const SCAN_TICKS: int = 10
+## Share of a support shell's card damage a soldier in the blast takes, and
+## the chance he is caught at all (shells scatter; a full hit kills).
+const BLAST_SHARE: float = 0.5
+const BLAST_HIT_CHANCE: float = 0.6
+## Lying flat halves blast damage.
+const BLAST_PRONE: float = 0.5
+## Anti-armour shots (by penetration) are halved by 主動防護系統 as a card
+## unit's are.
+const ANTI_ARMOR_PIERCE: int = 8
+
+var _sim: Simulation
+## Squad or vehicle id -> the card unit it fires at while nothing of its own
+## world is in reach.
+var targets: Dictionary[int, int] = {}
+## Card unit guns on the soldiers' scale, by card id (never run out).
+var _guns: Dictionary[StringName, SoldierWeapon] = {}
+
+
+func _init(sim: Simulation) -> void:
+	_sim = sim
+
+
+## Once a tick, after the soldiers' world has stepped.
+func update() -> void:
+	var w: SoldierWorld = _sim.soldier_world
+	if w == null:
+		return
+	if _sim.tick % SCAN_TICKS == 0:
+		_scan(w)
+	for sq: Squad in w.squads:
+		_squad_fire(w, sq)
+	for v: CombatVehicle in w.vehicles:
+		_vehicle_fire(v)
+	if _sim.tick % Simulation.TICK_RATE == 0:
+		_resupply(w)
+
+
+# --- Soldiers' world shooting card units ---------------------------------------
+
+func _scan(w: SoldierWorld) -> void:
+	targets.clear()
+	var enemies: Array[SimUnit] = _sim.ground_units()
+	if enemies.is_empty():
+		return
+	for sq: Squad in w.squads:
+		if sq.riding == null and not sq.is_wiped_out() and not sq.in_contact:
+			_pick(w, sq.id, sq.side, sq.center, _squad_reach(sq), enemies)
+	for v: CombatVehicle in w.vehicles:
+		if not v.dead and not v.in_contact and v.reach_m() > 0.0:
+			_pick(w, v.id, v.side, v.ground_pos(), v.reach_m() * v.mods.mult(UnitMods.Stat.RANGE), enemies)
+
+
+func _squad_reach(sq: Squad) -> float:
+	var r: float = 0.0
+	for s: Soldier in sq.soldiers:
+		if s.is_ok():
+			r = maxf(r, s.weapon.range_m)
+	return r * sq.mods.mult(UnitMods.Stat.RANGE)
+
+
+## Nearest enemy card unit within `reach` of `at` in a clear line.
+func _pick(w: SoldierWorld, id: int, side: int, at: Vector2, reach: float, enemies: Array[SimUnit]) -> void:
+	var best: SimUnit = null
+	var best_d2: float = reach * reach
+	for u: SimUnit in enemies:
+		if u.side == side or (u.type.id == &"hq" and _sim.hq_shielded()):
+			continue
+		var p: Vector2 = _metres(u)
+		var d2: float = at.distance_squared_to(p)
+		if d2 <= best_d2 and w.line_of_sight(at, p):
+			best = u
+			best_d2 = d2
+	if best != null:
+		targets[id] = best.id
+
+
+func _squad_fire(w: SoldierWorld, sq: Squad) -> void:
+	if sq.in_contact or sq.riding != null or not targets.has(sq.id):
+		return
+	var t: SimUnit = _sim.unit(targets[sq.id])
+	if t == null or not t.is_alive():
+		return
+	var at: Vector2 = _metres(t)
+	for s: Soldier in sq.soldiers:
+		if not s.is_ok() or s.mounted or s.role == Soldier.Role.MEDIC or s.cooldown > 0.0:
+			continue
+		if _shoot_card_unit(s.weapon, sq.mods, s.ground_pos(), s.suppression, sq.side, t, at):
+			s.cooldown = s.weapon.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
+
+
+func _vehicle_fire(v: CombatVehicle) -> void:
+	if v.dead or v.in_contact or not targets.has(v.id):
+		return
+	var t: SimUnit = _sim.unit(targets[v.id])
+	if t == null or not t.is_alive():
+		return
+	var at: Vector2 = _metres(t)
+	if v.weapon != null and v.cooldown <= 0.0 and _shoot_card_unit(v.weapon, v.mods, v.ground_pos(), 0.0, v.side, t, at):
+		v.cooldown = v.weapon.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
+	if v.mg != null and v.mg_cooldown <= 0.0 and _shoot_card_unit(v.mg, v.mods, v.ground_pos(), 0.0, v.side, t, at):
+		v.mg_cooldown = v.mg.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
+
+
+## One shot of `w` at card unit `t`; false when it cannot fire at it.
+func _shoot_card_unit(w: SoldierWeapon, mods: UnitMods, from: Vector2, suppression: float, side: int, t: SimUnit, at: Vector2) -> bool:
+	if not w.can_fire():
+		return false
+	if (t.type.kind == UnitType.Kind.INFANTRY and not w.vs_soldiers) or (t.type.kind != UnitType.Kind.INFANTRY and not w.vs_vehicles):
+		return false
+	var d: float = from.distance_to(at)
+	var p: float = SoldierCombat.hit_chance(w, d, suppression, Soldier.Stance.STAND, 0.0, t.pos != t.prev_pos,
+		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY))
+	if p <= 0.0:
+		return false
+	w.spend()
+	_sim.add_world_shot(side, from, at, _sim.rng.next_float() < p)
+	if _sim.shots.back().hit:
+		var dmg: float = w.damage / SoldierRules.CARD_DAMAGE_SCALE * mods.mult(UnitMods.Stat.FIREPOWER)
+		_sim.world_strike(side, t, dmg, w.pierce, w.suppress / SoldierRules.CARD_DAMAGE_SCALE, w.pierce >= ANTI_ARMOR_PIERCE, from)
+	return true
+
+
+# --- Card units shooting the soldiers' world -----------------------------------
+
+## Card unit `u` fires its gun at the nearest soldier or vehicle in reach
+## and in a clear line; false when there is none.
+func card_unit_fire(u: SimUnit) -> bool:
+	var w: SoldierWorld = _sim.soldier_world
+	if w == null or u.type.weapon == null or u.type.weapon.targets == Weapon.Targets.AIR_ONLY:
+		return false
+	var gun: SoldierWeapon = _gun(u.type)
+	var here: Vector2 = _metres(u)
+	var reach: float = gun.range_m * u.mods.mult(UnitMods.Stat.RANGE)
+	var r2: float = reach * reach
+	var man: Soldier = null
+	var best_d2: float = r2
+	if gun.vs_soldiers:
+		for sq: Squad in w.squads:
+			if sq.side == u.side or sq.riding != null or here.distance_to(sq.center) > reach + SoldierRules.COHESION_M:
+				continue
+			for s: Soldier in sq.soldiers:
+				if s.state != Soldier.State.OK or s.mounted:
+					continue
+				var d2: float = here.distance_squared_to(s.ground_pos())
+				if d2 <= best_d2 and w.line_of_sight(here, s.ground_pos()):
+					man = s
+					best_d2 = d2
+	var car: CombatVehicle = null
+	if gun.vs_vehicles:
+		for v: CombatVehicle in w.vehicles:
+			if v.side == u.side or v.dead:
+				continue
+			var d2: float = here.distance_squared_to(v.ground_pos())
+			if d2 <= best_d2 and w.line_of_sight(here, v.ground_pos()):
+				car = v
+				best_d2 = d2
+	if car != null:
+		w.shoot_vehicle(gun, u.mods, here, 0.0, car)
+		_sim.add_world_shot(u.side, here, car.ground_pos(), true)
+		return true
+	if man != null:
+		w.shoot_soldier(gun, u.mods, here, 0.0, u.side, man)
+		_sim.add_world_shot(u.side, here, man.ground_pos(), true)
+		return true
+	return false
+
+
+func _gun(t: UnitType) -> SoldierWeapon:
+	if not _guns.has(t.id):
+		_guns[t.id] = SoldierWeapon.from_card(t.weapon)
+	return _guns[t.id]
+
+
+# --- Support shells ------------------------------------------------------------
+
+## A support shell of `side` going off over every soldier and vehicle (friend
+## and foe) whose cell position `caught` takes (Callable(Vector2) -> bool),
+## with the card's damage, penetration and suppression.
+func blast(side: int, caught: Callable, card_damage: float, penetration: int, suppression: float) -> void:
+	var w: SoldierWorld = _sim.soldier_world
+	if w == null:
+		return
+	var mpc: float = _sim.map.config.meters_per_cell
+	var full: float = card_damage * Simulation.DAMAGE_SCALE * SoldierRules.CARD_DAMAGE_SCALE
+	for s: Soldier in w.soldiers:
+		if not s.is_ok() or s.mounted or not caught.call(s.ground_pos() / mpc):
+			continue
+		w.suppress(s, suppression)
+		if _sim.rng.next_float() >= BLAST_HIT_CHANCE:
+			continue
+		var dmg: float = full * BLAST_SHARE * (1.0 - s.cover)
+		if s.stance == Soldier.Stance.PRONE:
+			dmg *= BLAST_PRONE
+		w.damage(s, dmg)
+	for v: CombatVehicle in w.vehicles:
+		if not v.dead and caught.call(v.ground_pos() / mpc):
+			w.damage_vehicle(v, full / (1.0 + maxi(0, v.armor - penetration) * SoldierRules.ARMOR_K))
+
+
+# --- Ammunition ----------------------------------------------------------------
+
+## Once a second: squads and vehicles in their side's supply take
+## AMMO_REFILL_PER_SEC of a full load.
+func _resupply(w: SoldierWorld) -> void:
+	for sq: Squad in w.squads:
+		if sq.is_wiped_out() or not _sim.world_supplied(sq):
+			continue
+		for s: Soldier in sq.soldiers:
+			if s.is_ok():
+				_refill(s.weapon)
+	for v: CombatVehicle in w.vehicles:
+		if not v.dead and _sim.world_supplied(v):
+			_refill(v.weapon)
+			_refill(v.mg)
+
+
+static func _refill(w: SoldierWeapon) -> void:
+	if w != null and w.max_ammo > 0:
+		w.refill(ceili(w.max_ammo * SoldierRules.AMMO_REFILL_PER_SEC))
+
+
+func _metres(u: SimUnit) -> Vector2:
+	return Vector2(u.pos) / Simulation.SUBCELL * _sim.map.config.meters_per_cell

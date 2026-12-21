@@ -155,6 +155,10 @@ func add_section(side: int, at_m: Vector2, card: StringName) -> Array[CombatVehi
 		v.speed_mps = SoldierRules.VEHICLE_MPS * t.speed_mps / SoldierRules.CARD_SPEED_REF_MPS
 		v.weapon = SoldierWeapon.from_card(t.weapon) if t.weapon != null else null
 		v.mg = SoldierWeapon.vehicle_mg() if v.weapon != null and not t.weapon.indirect and v.weapon.pierce >= MG_FROM_PIERCE else null
+		if v.weapon != null:
+			v.weapon.arm(SoldierRules.CARD_AMMO.get(card, SoldierRules.CARD_AMMO_DEFAULT))
+		if v.mg != null:
+			v.mg.arm(SoldierRules.AMMO[&"vehicle_mg"])
 		v.section = out[0].id if not out.is_empty() else v.id
 		v.slot = i
 		out.append(v)
@@ -540,9 +544,9 @@ func state_hash() -> int:
 	d.append(tick)
 	d.append(rng.state)
 	for s: Soldier in soldiers:
-		d.append_array([s.pos.x, s.pos.y, s.pos.z, s.hp, s.suppression, s.state, s.stance, s.morale])
+		d.append_array([s.pos.x, s.pos.y, s.pos.z, s.hp, s.suppression, s.state, s.stance, s.morale, s.weapon.ammo])
 	for v: CombatVehicle in vehicles:
-		d.append_array([v.pos.x, v.pos.y, v.hp])
+		d.append_array([v.pos.x, v.pos.y, v.hp, v.weapon.ammo if v.weapon != null else 0, v.mg.ammo if v.mg != null else 0])
 	var parts: Array = [d]
 	for a: Army in armies:
 		if a != null:
@@ -956,6 +960,9 @@ func _move_soldier(s: Soldier, dir: Vector2, dist: float) -> void:
 
 func _soldier_fire(s: Soldier) -> void:
 	var w: SoldierWeapon = s.weapon
+	if not w.can_fire():
+		s.cooldown = SoldierRules.THINK_SEC
+		return
 	var here: Vector2 = s.ground_pos()
 	var best: Soldier = null
 	var best_score: float = INF
@@ -1011,6 +1018,8 @@ func _vehicle_fire(v: CombatVehicle, dt: float) -> void:
 ## One shot of gun `w` from `v`; returns its next cooldown. Soldiers first,
 ## unless `vehicles_first` (a main gun beside a machine gun goes for armour).
 func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> float:
+	if not w.can_fire():
+		return SoldierRules.THINK_SEC
 	var here: Vector2 = v.ground_pos()
 	var reach: float = w.range_m * v.mods.mult(UnitMods.Stat.RANGE)
 	var range2: float = reach * reach
@@ -1050,10 +1059,20 @@ func _nearest_vehicle(here: Vector2, range2: float, among: Array[CombatVehicle])
 	return best
 
 
+## A shot from outside this world (a card unit in a match).
+func shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, shooter_side: int, t: Soldier) -> void:
+	_shoot_soldier(w, mods, from, shooter_suppression, shooter_side, t)
+
+
+func shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, v: CombatVehicle) -> void:
+	_shoot_vehicle(w, mods, from, shooter_suppression, v)
+
+
 ## `mods`: the shooter's group bonuses (range, hit chance, firepower and
 ## damage against infantry); the target's own add its damage taken.
 func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, shooter_side: int, t: Soldier) -> void:
 	shots_fired += 1
+	w.spend()
 	var at: Vector2 = t.ground_pos()
 	var p: float = SoldierCombat.hit_chance(w, from.distance_to(at), shooter_suppression, t.stance, t.cover, t.moving,
 		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY))
@@ -1091,6 +1110,7 @@ func _splash(at: Vector2, radius: float, full: float, shooter_side: int, skip: S
 
 func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, v: CombatVehicle) -> void:
 	shots_fired += 1
+	w.spend()
 	var p: float = SoldierCombat.hit_chance(w, from.distance_to(v.ground_pos()), shooter_suppression, Soldier.Stance.STAND, 0.0, v.moving,
 		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY))
 	if rng.next_float() < p:

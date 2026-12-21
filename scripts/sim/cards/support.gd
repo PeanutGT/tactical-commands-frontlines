@@ -175,6 +175,8 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 		for u: SimUnit in sim.ground_units():
 			if (Vector2(u.pos) / Simulation.SUBCELL).distance_to(at) <= r:
 				sim.support_strike(e.side, u, ARTILLERY_DAMAGE * power, ARTILLERY_PEN, ARTILLERY_SUP * power, false, Simulation.cell_center(e.cell))
+		sim.cross_fire.blast(e.side, func(p: Vector2) -> bool: return p.distance_to(at) <= r,
+			ARTILLERY_DAMAGE * power, ARTILLERY_PEN, ARTILLERY_SUP * power)
 		sim.damage_bridges_near(at, r, ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE)
 		sim.damage_works_near(at, r, ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE)
 		sim.add_blast(e.side, Simulation.cell_center(e.cell), r)
@@ -187,6 +189,10 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 	for u: SimUnit in sim.ground_units():
 		if _line_distance(Vector2(u.pos) / Simulation.SUBCELL, at, e.dir, half) <= w:
 			sim.support_strike(e.side, u, dmg, BARRAGE_PEN, BARRAGE_SUP * power, false, Simulation.cell_center(e.cell))
+	var line_at: Vector2 = at
+	var dir: Vector2 = e.dir
+	sim.cross_fire.blast(e.side, func(p: Vector2) -> bool: return _line_distance(p, line_at, dir, half) <= w,
+		dmg, BARRAGE_PEN, BARRAGE_SUP * power)
 	var hit: Dictionary[int, bool] = {}
 	for k: int in range(-ceili(half), ceili(half) + 1):
 		var p: Vector2 = at + e.dir * clampf(k, -half, half)

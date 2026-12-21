@@ -116,6 +116,13 @@ const MAIN_GUN_HIT_FAR: float = 0.2
 ## Each point of armour above the weapon's penetration cuts damage this much
 ## more (rifle, penetration 0, against a tank's 14: about 5 %).
 const ARMOR_K: float = 1.4
+## Rounds carried (3B), by weapon name; a card weapon ("main") by its card.
+const AMMO: Dictionary[StringName, int] = {&"rifle": 90, &"mg": 300, &"vehicle_mg": 500}
+const CARD_AMMO: Dictionary[StringName, int] = {&"sniper": 25, &"javelin": 4, &"loitering": 3, &"bazooka": 6,
+	&"thermobaric": 4, &"spg": 20, &"mrl": 8, &"mortar": 24, &"aa_vehicle": 40}
+const CARD_AMMO_DEFAULT: int = 30
+## Share of a full load refilled each second in supply.
+const AMMO_REFILL_PER_SEC: float = 0.05
 ## Gap between the vehicles of one card when they come in.
 const SECTION_SPACING_M: float = 18.0
 ## Damage each passenger takes when its vehicle is destroyed.

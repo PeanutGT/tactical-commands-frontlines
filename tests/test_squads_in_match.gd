@@ -212,3 +212,57 @@ func test_javelin_team_kills_a_tank() -> void:
 	check(hp1 < hp0, "the javelins hit the tanks: %.0f of %.0f left" % [hp1, hp0])
 	var jav: SoldierWeapon = SoldierWeapon.from_card(UnitType.of(&"javelin").weapon)
 	check(SoldierCombat.damage(jav, true, tank.armor) >= tank.max_hp * 0.3, "one javelin hit takes a third of a tank")
+
+
+# --- Cross-fire and ammunition (slice 4) -----------------------------------------
+
+func test_squad_and_card_unit_shoot_each_other() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(8, 3)) as Squad
+	var foe: SimUnit = sim.spawn(UnitType.infantry(), E, Vector2i(14, 3))
+	var hp0: float = foe.hp
+	for i: int in 20 * Simulation.TICK_RATE:
+		sim.step()
+	check(foe.hp < hp0 or not foe.is_alive(), "the squad shot the card unit: %.0f of %.0f" % [foe.hp, hp0])
+	var hurt: int = 0
+	for s: Soldier in sq.soldiers:
+		if s.hp < 100.0:
+			hurt += 1
+	check(hurt >= 1, "and the card unit shot back")
+
+
+func test_shells_land_on_soldiers() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(8, 3)) as Squad
+	sim.step()
+	var at: Vector2 = sq.center / sim.map.config.meters_per_cell
+	sim.cross_fire.blast(E, func(p: Vector2) -> bool: return p.distance_to(at) <= 3.0, Support.ARTILLERY_DAMAGE, Support.ARTILLERY_PEN, 30.0)
+	var down: int = 0
+	for s: Soldier in sq.soldiers:
+		if not s.is_ok():
+			down += 1
+		check(s.suppression > 0.0 or not s.is_ok(), "everyone in the blast is suppressed")
+	check(down >= 1, "and some are hit: %d" % down)
+
+
+func test_shots_use_ammunition_and_supply_refills_it() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(1, 1)) as Squad
+	var w: SoldierWeapon = sq.soldiers[0].weapon
+	check_eq(w.ammo, SoldierRules.AMMO[&"rifle"], "a full load")
+	w.ammo = 0
+	check(not w.can_fire(), "an empty rifle does not fire")
+	for i: int in 2 * Simulation.TICK_RATE:
+		sim.step()
+	check(sim.world_supplied(sq), "standing at home is in supply")
+	check(w.ammo > 0, "supply brought some back: %d" % w.ammo)
+
+
+func test_vehicles_carry_ammunition() -> void:
+	var sim: Simulation = _sim()
+	var v: CombatVehicle = sim.field_card(&"javelin", P, Vector2i(1, 1)) as CombatVehicle
+	check(v == null, "javelins are a squad")
+	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(2, 2)) as CombatVehicle
+	check(tank.weapon.max_ammo > 0 and tank.mg.max_ammo > 0, "main gun and machine gun both count rounds")
+	var jav: Squad = sim.squads_of(P)[0]
+	check_eq(jav.soldiers[1].weapon.max_ammo, SoldierRules.CARD_AMMO[&"javelin"], "a javelin team carries few missiles")
