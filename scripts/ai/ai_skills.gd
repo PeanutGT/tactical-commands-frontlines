@@ -61,16 +61,16 @@ func think() -> float:
 func wanted() -> Array:
 	var sim: Simulation = ai.sim
 	var s: SideState = sim.sides[ai.side]
-	var enemies: Array[SimUnit] = ai.seen_enemies()
+	var enemies: Array[Vector2] = ai.enemy_spots()
 	var none: Vector2i = Vector2i(-1, -1)
 	if _ready(s, &"emergency_withdraw"):
 		var g: int = _cut_off_group(enemies)
 		if g >= 0:
 			return [&"emergency_withdraw", none, g]
 	if _ready(s, &"line_barrage"):
-		var c: SimUnit = _cluster(enemies, ai.cluster_min())
-		if c != null:
-			return [&"line_barrage", c.cell(), -1]
+		var c: Vector2 = cluster_spot(enemies, ai.cluster_min())
+		if c.x >= 0.0:
+			return [&"line_barrage", Vector2i(c.floor()), -1]
 	if _ready(s, &"airborne_reinforce") and ai.drops_paratroopers():
 		var cell: Vector2i = _drop_cell()
 		if cell.x >= 0:
@@ -90,7 +90,7 @@ func _keep() -> float:
 
 ## A group with CUT_SHARE of its members out of supply and a seen enemy near
 ## its middle; -1 for none.
-func _cut_off_group(enemies: Array[SimUnit]) -> int:
+func _cut_off_group(enemies: Array[Vector2]) -> int:
 	var a: Army = ai.sim.armies[ai.side]
 	if a == null:
 		return -1
@@ -100,24 +100,24 @@ func _cut_off_group(enemies: Array[SimUnit]) -> int:
 		var c: Vector2 = ai.generals.centre(g)
 		if c.x < 0.0:
 			continue
-		for e: SimUnit in enemies:
-			if AiPlayer.cells_of(e).distance_to(c) <= WITHDRAW_ENEMY_CELLS:
+		for e: Vector2 in enemies:
+			if e.distance_to(c) <= WITHDRAW_ENEMY_CELLS:
 				return g
 	return -1
 
 
-## The seen enemy with at least `n - 1` other seen enemies within
-## CLUSTER_CELLS (the most), null for none.
-func _cluster(enemies: Array[SimUnit], n: int) -> SimUnit:
-	var best: SimUnit = null
+## cluster on enemy spots (cells): the spot with at least `n - 1` others
+## within CLUSTER_CELLS (the most), (-1, -1) for none.
+static func cluster_spot(spots: Array[Vector2], n: int) -> Vector2:
+	var best: Vector2 = Vector2(-1, -1)
 	var best_n: int = n - 1
-	for e: SimUnit in enemies:
+	for i: int in spots.size():
 		var k: int = 0
-		for f: SimUnit in enemies:
-			if f != e and AiPlayer.cells_of(e).distance_to(AiPlayer.cells_of(f)) <= CLUSTER_CELLS:
+		for j: int in spots.size():
+			if i != j and spots[i].distance_to(spots[j]) <= CLUSTER_CELLS:
 				k += 1
-		if k >= best_n and (best == null or k > best_n):
-			best = e
+		if k >= best_n and (best.x < 0.0 or k > best_n):
+			best = spots[i]
 			best_n = k
 	return best
 

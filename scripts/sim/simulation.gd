@@ -180,6 +180,8 @@ var units: Array[SimUnit] = []
 var soldier_world: SoldierWorld = null
 ## Fire between it and the card units, support shells on it, its ammunition.
 var cross_fire: CrossFire
+## Engineer squads digging field works.
+var squad_works: SquadWorks
 var _seed: int = 1
 ## Every command in the order it ran; with the seed this replays the match.
 var command_log: Array[SimCommand] = []
@@ -258,6 +260,7 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	rng = SimRng.new(seed_value)
 	_seed = seed_value
 	cross_fire = CrossFire.new(self)
+	squad_works = SquadWorks.new(self)
 	_pathfinder = Pathfinder.new(map)
 	_pathfinder.prepare()
 	_subcells_per_tick_per_mps = MapScale.meters_to_cells(1.0, map.config.meters_per_cell) * SUBCELL / TICK_RATE * SPEED_SCALE
@@ -414,6 +417,7 @@ func step() -> void:
 		soldier_world.tick = tick
 		soldier_world.step()
 		cross_fire.update()
+		squad_works.update()
 	ObjectWorks.update(self)
 	points.update(units, _world_presence())
 	_update_supply()
@@ -639,7 +643,23 @@ func _run_world(cmd: SimCommand) -> void:
 	if mine.is_empty():
 		return
 	var mpc: float = map.config.meters_per_cell
+	if cmd.kind != SimCommand.Kind.BUILD:
+		for e: GroupUnit in mine:
+			squad_works.cancel(e.id)
 	match cmd.kind:
+		SimCommand.Kind.BUILD:
+			if not FieldWorks.is_buildable_kind(cmd.works) or not map.in_bounds(cmd.target):
+				return
+			var cells: Array[Vector2i] = [cmd.target]
+			if FieldWorks.is_line_kind(cmd.works) and map.in_bounds(cmd.target2):
+				cells = works_line(cmd.target, cmd.target2)
+			var squads: Array[Squad] = []
+			for e: GroupUnit in mine:
+				if e is Squad:
+					squads.append(e as Squad)
+					w.order_halt(e)
+					_take_world(e)
+			squad_works.order(squads, cmd.works, cells)
 		SimCommand.Kind.MOVE, SimCommand.Kind.ATTACK:
 			var to: Vector2 = (Vector2(cmd.target) + Vector2(0.5, 0.5)) * mpc
 			if cmd.kind == SimCommand.Kind.ATTACK:
@@ -672,6 +692,12 @@ func _run_world(cmd: SimCommand) -> void:
 		SimCommand.Kind.SQUAD_FORMATION:
 			for e: GroupUnit in mine:
 				w.command_formation(cmd.side, e.id, cmd.stance as Squad.Shape)
+
+
+## The player's order takes `e` over from its general.
+func _take_world(e: GroupUnit) -> void:
+	if armies[e.side] != null:
+		armies[e.side].take_over(e.id)
 
 
 ## Card unit, squad or vehicle `id`, or null.
@@ -926,7 +952,8 @@ func in_open(c: Vector2i) -> bool:
 ## side's supply or cards; for replay checks.
 func state_hash() -> int:
 	var parts: Array = [tick, rng.state, battle.hash_parts(), points.owner, points.taker, points.progress, points.presence, winner,
-		bridges.hp, bridges.broken, bridges.fuses, map.works, map.works_hp, influence.hash_parts(), supply.hash_parts()]
+		bridges.hp, bridges.broken, bridges.fuses, map.works, map.works_hp, influence.hash_parts(), supply.hash_parts(),
+		squad_works.hash_parts()]
 	for s: SideState in sides:
 		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns, s.active_skill, s.skill_switch, s.skill_cooldowns])
 	for e: SupportEffect in effects:

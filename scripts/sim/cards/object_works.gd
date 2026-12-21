@@ -138,11 +138,21 @@ static func _build(sim: Simulation, blueprints: Array[SimUnit]) -> void:
 		if u.type.id == &"engineer" and u.on_map() and u.is_alive() and not u.routing and not u.is_moving() \
 				and u.work == SimUnit.Work.NONE:
 			engineers.append(u)
+	var squads: Array[Squad] = []
+	if sim.soldier_world != null:
+		for sq: Squad in sim.soldier_world.squads:
+			if sq.type.id == &"engineer" and sq.riding == null and not sq.moving and not sq.needs_path \
+					and not sq.is_wiped_out() and not sim.squad_works.busy(sq.id):
+				squads.append(sq)
+	var reach_cells: float = reach / Simulation.SUBCELL
 	for b: SimUnit in blueprints:
 		var pace: float = 0.0
 		for e: SimUnit in engineers:
 			if e.side == b.side and float((e.pos - b.pos).length_squared()) <= reach2:
 				pace += maxf(UnitMods.MIN_MULT, 1.0 + e.mods.total(UnitMods.Stat.WORKS_SPEED))
+		for sq: Squad in squads:
+			if sq.side == b.side and sim.world_cells(sq).distance_to(Vector2(b.pos) / Simulation.SUBCELL) <= reach_cells:
+				pace += maxf(UnitMods.MIN_MULT, 1.0 + sq.mods.total(UnitMods.Stat.WORKS_SPEED))
 		if pace <= 0.0:
 			continue
 		var work: float = minf(pace, b.build_left)

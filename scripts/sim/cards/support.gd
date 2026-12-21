@@ -19,6 +19,8 @@ const DRONE_SEC: float = 15.0
 const MISSILE_DAMAGE: float = 250.0
 const MISSILE_PEN: int = 24
 const MISSILE_SUP: float = 40.0
+## A missile aimed at a squad hits those within this many cells of it.
+const MISSILE_SQUAD_CELLS: float = 0.3
 const APS_RADIUS: float = 6.0
 const APS_SEC: float = 10.0
 ## Anti-armour hits on a protected vehicle do this share of their damage.
@@ -63,11 +65,13 @@ static func can_aim(sim: Simulation, side: int, card: StringName, cell: Vector2i
 			var p: int = sim.near_own_point(side, cell)
 			return p >= 0 and not sim.points.under_attack(p, side) and Movement.passable(sim.map, cell, true)
 		Card.Aim.ENEMY:
-			return missile_target(sim, side, cell) != null or _standing_bridge(sim, cell) >= 0
+			return missile_target(sim, side, cell) != null or world_missile_target(sim, side, cell) != null \
+				or _standing_bridge(sim, cell) >= 0
 		Card.Aim.OWN_ARMOR:
-			return own_armor_near(sim, side, cell) != null
+			return own_armor_near(sim, side, cell) != null or own_section_near(sim, side, cell) != null
 		Card.Aim.OWN_UNITS:
-			return not own_units_within(sim, side, cell, BUFF_RADIUS).is_empty()
+			return not own_units_within(sim, side, cell, BUFF_RADIUS).is_empty() \
+				or not world_within(sim, side, cell, BUFF_RADIUS, false).is_empty()
 	return true
 
 
@@ -95,7 +99,11 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 			sim.vision.add_drone(side, _centre(cell), sim.std_cells(DRONE_RADIUS))
 		&"precision_missile":
 			var t: SimUnit = missile_target(sim, side, cell)
-			if t != null:
+			var wt: GroupUnit = world_missile_target(sim, side, cell)
+			if wt != null and (t == null or sim.world_cells(wt).distance_to(_centre(cell))
+					< (Vector2(t.pos) / Simulation.SUBCELL).distance_to(_centre(cell))):
+				_world_missile(sim, side, wt)
+			elif t != null:
 				sim.support_strike(side, t, MISSILE_DAMAGE, MISSILE_PEN, MISSILE_SUP, true, Simulation.cell_center(cell))
 				sim.add_blast(side, t.pos, 0.5)
 			else:
@@ -108,22 +116,33 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 			e.ticks_left = _ticks(APS_SEC)
 			for u: SimUnit in _own_armor_within(sim, side, cell, APS_RADIUS):
 				u.aps_ticks = e.ticks_left
+			for w: GroupUnit in world_within(sim, side, cell, APS_RADIUS, true):
+				w.aps_until = sim.tick + e.ticks_left
 		&"armored_assault":
 			e.ticks_left = _ticks(ASSAULT_SEC)
 			for u: SimUnit in _own_armor_within(sim, side, cell, ASSAULT_RADIUS):
 				u.boost_ticks = e.ticks_left
+			for w: GroupUnit in world_within(sim, side, cell, ASSAULT_RADIUS, true):
+				w.boost_until = sim.tick + e.ticks_left
 		&"forced_march":
 			e.ticks_left = _ticks(MARCH_SEC)
 			for u: SimUnit in own_units_within(sim, side, cell, BUFF_RADIUS):
 				u.boost_ticks = maxi(u.boost_ticks, e.ticks_left)
 				u.tired_ticks = maxi(u.tired_ticks, _ticks(MARCH_SEC + MARCH_TIRED_SEC))
+			for w: GroupUnit in world_within(sim, side, cell, BUFF_RADIUS, false):
+				w.boost_until = maxi(w.boost_until, sim.tick + e.ticks_left)
 		&"fire_suppression":
 			e.ticks_left = _ticks(RAPID_FIRE_SEC)
 			for u: SimUnit in own_units_within(sim, side, cell, BUFF_RADIUS):
 				u.rapid_ticks = maxi(u.rapid_ticks, e.ticks_left)
+			for w: GroupUnit in world_within(sim, side, cell, BUFF_RADIUS, false):
+				w.rapid_until = maxi(w.rapid_until, sim.tick + e.ticks_left)
 		&"field_mend":
 			for u: SimUnit in own_units_within(sim, side, cell, BUFF_RADIUS):
 				u.hp = minf(u.max_hp(), u.hp + u.max_hp() * MEND_SHARE)
+			for w: GroupUnit in world_within(sim, side, cell, BUFF_RADIUS, false):
+				if w is Squad:
+					mend_squad(sim.soldier_world, w as Squad)
 			return null
 		&"call_reserves":
 			for c: Array in sim.sides[side].cooldowns:
@@ -133,13 +152,24 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 			var r: SimUnit = own_armor_near(sim, side, cell)
 			if r != null:
 				r.hp = minf(r.type.max_hp, r.hp + REPAIR_HP)
+			else:
+				for v: CombatVehicle in _section_of(sim, own_section_near(sim, side, cell)):
+					v.hp = minf(v.max_hp, v.hp + _per_vehicle(v, REPAIR_HP))
 			return null
 		&"addon_armor":
 			var a: SimUnit = own_armor_near(sim, side, cell)
+			var sec: Array[CombatVehicle] = []
 			if a == null:
+				sec = _section_of(sim, own_section_near(sim, side, cell))
+			if a == null and sec.is_empty():
 				return null
-			a.shield = ADDON_SHIELD
-			e.target_id = a.id
+			if a != null:
+				a.shield = ADDON_SHIELD
+				e.target_id = a.id
+			else:
+				for v: CombatVehicle in sec:
+					v.shield = _per_vehicle(v, ADDON_SHIELD)
+				e.target_id = sec[0].section
 			e.ticks_left = _ticks(ADDON_SEC)
 		_:
 			return null
@@ -154,9 +184,9 @@ static func update(sim: Simulation, e: SupportEffect) -> bool:
 			return false
 		_land(sim, e)
 		return true
-	if e.card == &"addon_armor":
+	if e.card == &"addon_armor" and sim.unit(e.target_id) != null:
 		var a: SimUnit = sim.unit(e.target_id)
-		if a == null or a.shield <= 0.0:
+		if a.shield <= 0.0:
 			return true
 	e.ticks_left -= 1
 	if e.ticks_left > 0:
@@ -223,6 +253,9 @@ static func _finish(sim: Simulation, e: SupportEffect) -> void:
 			var a: SimUnit = sim.unit(e.target_id)
 			if a != null:
 				a.shield = 0.0
+			elif sim.soldier_world != null:
+				for v: CombatVehicle in sim.soldier_world.section(e.target_id):
+					v.shield = 0.0
 
 
 ## Damage and suppression multiplier of shells landing at `at` (cells):
@@ -324,6 +357,105 @@ static func _own_armor_within(sim: Simulation, side: int, cell: Vector2i, radius
 				and (Vector2(u.pos) / Simulation.SUBCELL).distance_to(_centre(cell)) <= r:
 			out.append(u)
 	return out
+
+
+# --- Squads and vehicles ------------------------------------------------------
+
+## The side's own squads (not riding) and vehicles within `radius` standard
+## cells of `cell`; only vehicles of armour cards with `armor_only`.
+static func world_within(sim: Simulation, side: int, cell: Vector2i, radius: float, armor_only: bool) -> Array[GroupUnit]:
+	var out: Array[GroupUnit] = []
+	if sim.soldier_world == null:
+		return out
+	var r: float = sim.std_cells(radius)
+	var at: Vector2 = _centre(cell)
+	if not armor_only:
+		for sq: Squad in sim.squads_of(side):
+			if sq.riding == null and sim.world_cells(sq).distance_to(at) <= r:
+				out.append(sq)
+	for v: CombatVehicle in sim.vehicles_of(side):
+		if (not armor_only or v.type.kind == UnitType.Kind.ARMOR) and sim.world_cells(v).distance_to(at) <= r:
+			out.append(v)
+	return out
+
+
+## The enemy squad or vehicle `side` sees nearest `cell` within PICK_CELLS.
+static func world_missile_target(sim: Simulation, side: int, cell: Vector2i) -> GroupUnit:
+	if sim.soldier_world == null:
+		return null
+	var at: Vector2 = _centre(cell)
+	var best: GroupUnit = null
+	var best_d: float = sim.std_cells(PICK_CELLS)
+	var foes: Array[GroupUnit] = []
+	foes.append_array(sim.squads_of(1 - side))
+	foes.append_array(sim.vehicles_of(1 - side))
+	for e: GroupUnit in foes:
+		if e is Squad and (e as Squad).riding != null:
+			continue
+		var d: float = sim.world_cells(e).distance_to(at)
+		if d <= best_d and sim.vision.sees_id(side, e.id, e.side):
+			best_d = d
+			best = e
+	return best
+
+
+## The missile on a vehicle (its armour against the missile's penetration,
+## halved by 主動防護) or into a squad (a small blast where it stands).
+static func _world_missile(sim: Simulation, side: int, t: GroupUnit) -> void:
+	var at: Vector2 = sim.world_cells(t)
+	sim.add_blast(side, Vector2i((at * Simulation.SUBCELL).round()), 0.5)
+	if t is CombatVehicle:
+		var v: CombatVehicle = t
+		var dmg: float = MISSILE_DAMAGE * Simulation.DAMAGE_SCALE * SoldierRules.CARD_DAMAGE_SCALE \
+			/ (1.0 + maxi(0, v.armor - MISSILE_PEN) * SoldierRules.ARMOR_K)
+		if sim.tick < v.aps_until:
+			dmg *= APS_TAKEN
+		sim.soldier_world.damage_vehicle(v, dmg)
+		return
+	sim.cross_fire.blast(side, func(c: Vector2) -> bool: return c.distance_to(at) <= MISSILE_SQUAD_CELLS,
+		MISSILE_DAMAGE, MISSILE_PEN, MISSILE_SUP)
+
+
+## The section (first vehicle) of the side's own armour nearest `cell`
+## within PICK_CELLS, or null.
+static func own_section_near(sim: Simulation, side: int, cell: Vector2i) -> CombatVehicle:
+	var at: Vector2 = _centre(cell)
+	var best: CombatVehicle = null
+	var best_d: float = sim.std_cells(PICK_CELLS)
+	for v: CombatVehicle in sim.vehicles_of(side) if sim.soldier_world != null else []:
+		var d: float = sim.world_cells(v).distance_to(at)
+		if v.type.kind == UnitType.Kind.ARMOR and d <= best_d:
+			best_d = d
+			best = v
+	return best
+
+
+static func _section_of(sim: Simulation, v: CombatVehicle) -> Array[CombatVehicle]:
+	var out: Array[CombatVehicle] = []
+	if v == null:
+		return out
+	for o: CombatVehicle in sim.soldier_world.section(v.section):
+		if not o.dead:
+			out.append(o)
+	return out
+
+
+## A card-unit amount of health (repair, add-on armour) for one of the
+## card's vehicles.
+static func _per_vehicle(v: CombatVehicle, card_amount: float) -> float:
+	return card_amount * SoldierRules.CARD_DAMAGE_SCALE / maxi(1, v.type.figures)
+
+
+## 戰地急救 on a squad: MEND_SHARE of its men (at least one) who are down
+## get back up, and the rest heal MEND_SHARE of their health.
+static func mend_squad(w: SoldierWorld, sq: Squad) -> void:
+	var up: int = maxi(1, ceili(sq.soldiers.size() * MEND_SHARE))
+	for s: Soldier in sq.soldiers:
+		if s.state == Soldier.State.WOUNDED and up > 0:
+			w.revive(s, SoldierRules.SOLDIER_HP * MEND_SHARE)
+			up -= 1
+		elif s.is_ok():
+			s.hp = minf(SoldierRules.SOLDIER_HP, s.hp + SoldierRules.SOLDIER_HP * MEND_SHARE)
 
 
 static func _standing_bridge(sim: Simulation, cell: Vector2i) -> int:

@@ -9,6 +9,8 @@ extends GroupUnit
 var pos: Vector3 = Vector3.ZERO
 var facing: Vector2 = Vector2.RIGHT
 var hp: float = SoldierRules.VEHICLE_HP
+## 附加裝甲 left: soaks damage before the hull.
+var shield: float = 0.0
 var max_hp: float = SoldierRules.VEHICLE_HP
 ## Card armour; -1 for the prototype's flat VEHICLE_ARMOR.
 var armor: int = -1

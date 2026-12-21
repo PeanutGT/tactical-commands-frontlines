@@ -661,7 +661,8 @@ func _engineer_ids() -> PackedInt32Array:
 	var out: PackedInt32Array = PackedInt32Array()
 	for id: int in selected_ids():
 		var u: SimUnit = _sim.unit(id)
-		if u != null and u.type.id == &"engineer":
+		var sq: Squad = _sim.squad(id)
+		if (u != null and u.type.id == &"engineer") or (sq != null and sq.type.id == &"engineer"):
 			out.append(id)
 	return out
 

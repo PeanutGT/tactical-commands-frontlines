@@ -170,8 +170,8 @@ func flanks(target: Vector2i) -> bool:
 	if need <= 0:
 		return false
 	var n: int = 0
-	for e: SimUnit in seen_enemies():
-		if cells_of(e).distance_to(Vector2(target)) <= THREAT_CELLS:
+	for p: Vector2 in enemy_spots():
+		if p.distance_to(Vector2(target)) <= THREAT_CELLS:
 			n += 1
 	return n >= need
 
@@ -209,13 +209,13 @@ func threatened_places() -> Array[Vector2]:
 	for i: int in sim.map.pois.size():
 		if sim.poi_owner[i] == side:
 			places.append(sim.map.pois[i].center)
-	var enemies: Array[SimUnit] = seen_enemies()
+	var enemies: Array[Vector2] = enemy_spots()
 	var out: Array[Vector2] = []
 	var counts: Dictionary[Vector2, int] = {}
 	for p: Vector2 in places:
 		var n: int = 0
-		for e: SimUnit in enemies:
-			if cells_of(e).distance_to(p) <= THREAT_CELLS:
+		for e: Vector2 in enemies:
+			if e.distance_to(p) <= THREAT_CELLS:
 				n += 1
 		if n > 0:
 			out.append(p)
@@ -304,6 +304,64 @@ func seen_enemies() -> Array[SimUnit]:
 
 func _seen_enemies() -> Array[SimUnit]:
 	return seen_enemies()
+
+
+## Enemy squads and vehicles its side sees now (riders left out).
+func seen_world_enemies() -> Array[GroupUnit]:
+	var out: Array[GroupUnit] = []
+	if sim.soldier_world == null:
+		return out
+	for sq: Squad in sim.squads_of(1 - side):
+		if sq.riding == null and sim.vision.sees_id(side, sq.id, sq.side):
+			out.append(sq)
+	for v: CombatVehicle in sim.vehicles_of(1 - side):
+		if sim.vision.sees_id(side, v.id, v.side):
+			out.append(v)
+	return out
+
+
+## Where every seen enemy stands (cells): card units, squads and vehicles.
+func enemy_spots() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for e: SimUnit in seen_enemies():
+		out.append(_cells(e))
+	for e: GroupUnit in seen_world_enemies():
+		out.append(sim.world_cells(e))
+	return out
+
+
+## Where its own card units, squads and vehicles stand (cells); with
+## `armor_only` armour cards only.
+func own_spots(armor_only: bool) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for u: SimUnit in _army():
+		if not armor_only or u.type.kind == UnitType.Kind.ARMOR:
+			out.append(_cells(u))
+	if sim.soldier_world != null:
+		if not armor_only:
+			for sq: Squad in sim.squads_of(side):
+				if sq.riding == null:
+					out.append(sim.world_cells(sq))
+		for v: CombatVehicle in sim.vehicles_of(side):
+			if not armor_only or v.type.kind == UnitType.Kind.ARMOR:
+				out.append(sim.world_cells(v))
+	return out
+
+
+## The spot with the most others within 3 cells, (-1, -1) for none; with
+## `allow_alone` false a lone one does not count.
+static func densest_spot(spots: Array[Vector2], allow_alone: bool) -> Vector2:
+	var best: Vector2 = Vector2(-1, -1)
+	var best_n: int = 0 if allow_alone else 1
+	for i: int in spots.size():
+		var n: int = 0
+		for j: int in spots.size():
+			if i != j and spots[i].distance_to(spots[j]) <= 3.0:
+				n += 1
+		if (allow_alone and best.x < 0.0) or n > best_n:
+			best = spots[i]
+			best_n = n
+	return best
 
 
 static func cells_of(u: SimUnit) -> Vector2:
@@ -405,7 +463,7 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 			var t: UnitType = UnitType.of(id)
 			if weight + t.weight > sim.map.config.weight_cap or t.weight > left:
 				continue
-			var score: float = unit_score(t, enemies) + room
+			var score: float = unit_score(t, enemies, seen_world_enemies()) + room
 			if g != Army.IDLE:
 				score += generals.type_fit(g, t)
 			if id == &"engineer":
@@ -440,16 +498,24 @@ func _plan_unit(card: StringName, enemies: Array[SimUnit], group: int = Army.IDL
 	var cell: Vector2i = _deploy_cell(t.vehicle, group)
 	if cell == Vector2i(-1, -1):
 		return []
-	return [cell, Vector2i(-1, -1), unit_score(t, enemies)]
+	return [cell, Vector2i(-1, -1), unit_score(t, enemies, seen_world_enemies())]
 
 
 ## How much the AI wants unit type `t` now: its cost, plus a lot for
 ## anti-tank weapons while it sees enemy armour, or for armoured personnel
 ## carriers while it sees a lot of infantry.
-static func unit_score(t: UnitType, enemies: Array[SimUnit]) -> float:
+static func unit_score(t: UnitType, enemies: Array[SimUnit], world: Array[GroupUnit] = []) -> float:
 	var armor: int = 0
 	var infantry: int = 0
-	for e: SimUnit in enemies:
+	var seen: Array[GroupUnit] = []
+	seen.append_array(enemies)
+	# A section's vehicles count once, as the card would.
+	var sections: Dictionary[int, bool] = {}
+	for e: GroupUnit in world:
+		if not sections.has(e.section_key()):
+			sections[e.section_key()] = true
+			seen.append(e)
+	for e: GroupUnit in seen:
 		if e.type.kind == UnitType.Kind.ARMOR:
 			armor += 1
 		elif e.type.kind == UnitType.Kind.INFANTRY:
@@ -490,45 +556,70 @@ func _plan_support(card: StringName, enemies: Array[SimUnit]) -> Array:
 		&"supply_convoy":
 			return _plan_convoy()
 		&"artillery":
-			var c: SimUnit = _densest(enemies, false)
-			return [] if c == null else [c.cell(), none, 20.0]
+			var c: Vector2 = densest_spot(enemy_spots(), false)
+			return [] if c.x < 0.0 else [Vector2i(c.floor()), none, 20.0]
 		&"barrage":
-			var c: SimUnit = _densest(enemies, false)
-			if c == null:
+			var spots: Array[Vector2] = enemy_spots()
+			var c: Vector2 = densest_spot(spots, false)
+			if c.x < 0.0:
 				return []
-			var line: Array[Vector2i] = barrage_line_for(enemies, c)
+			var line: Array[Vector2i] = barrage_line_at(spots, c)
 			return [line[0], line[1], 20.0]
 		&"precision_missile":
 			var best: SimUnit = null
 			for e: SimUnit in enemies:
 				if e.type.kind == UnitType.Kind.ARMOR and (best == null or e.type.cost > best.type.cost):
 					best = e
-			return [] if best == null else [best.cell(), none, 15.0]
+			if best != null:
+				return [best.cell(), none, 15.0]
+			var tank: GroupUnit = null
+			for e: GroupUnit in seen_world_enemies():
+				if e is CombatVehicle and e.type.kind == UnitType.Kind.ARMOR and (tank == null or e.type.cost > tank.type.cost):
+					tank = e
+			return [] if tank == null else [Vector2i(sim.world_cells(tank).floor()), none, 15.0]
 		&"field_repair", &"addon_armor":
 			for u: SimUnit in _army():
 				if u.type.kind == UnitType.Kind.ARMOR and u.hp < u.max_hp() * 0.5:
 					return [u.cell(), none, 12.0]
+			if sim.soldier_world != null:
+				for v: CombatVehicle in sim.vehicles_of(side):
+					if v.type.kind == UnitType.Kind.ARMOR and v.hp < v.max_hp * 0.5:
+						return [Vector2i(sim.world_cells(v).floor()), none, 12.0]
 			return []
 		&"call_reserves":
 			return [] if sim.sides[side].cooldowns.size() < 2 else [Vector2i(sim.home_centre(side).floor()), none, 8.0]
 		&"drone_recon":
-			return [] if not enemies.is_empty() else [targets_or_hq()[0], none, 3.0]
+			return [] if not enemy_spots().is_empty() else [targets_or_hq()[0], none, 3.0]
 		&"fire_suppression":
-			var front: SimUnit = _densest(_army().filter(func(u: SimUnit) -> bool: return _near_enemy(u, enemies)), true)
-			return [] if front == null else [front.cell(), none, 9.0]
+			var foes: Array[Vector2] = enemy_spots()
+			var near: Array[Vector2] = own_spots(false).filter(func(p: Vector2) -> bool: return _near_any(p, foes))
+			var front: Vector2 = densest_spot(near, true)
+			return [] if front.x < 0.0 else [Vector2i(front.floor()), none, 9.0]
 		&"field_mend":
 			for u: SimUnit in _army():
 				if u.hp < u.type.max_hp * 0.6:
 					return [u.cell(), none, 7.0]
+			if sim.soldier_world != null:
+				for sq: Squad in sim.squads_of(side):
+					if sq.riding == null and sq.strength() < 0.6:
+						return [Vector2i(sim.world_cells(sq).floor()), none, 7.0]
 			return []
 		&"forced_march":
 			var movers: Array = _army().filter(func(u: SimUnit) -> bool: return u.is_moving())
 			var m: SimUnit = _densest(movers, false)
 			return [] if m == null or not enemies.is_empty() else [m.cell(), none, 2.0]
 		&"aps", &"armored_assault":
-			var a: SimUnit = _densest(_army().filter(func(u: SimUnit) -> bool: return u.type.kind == UnitType.Kind.ARMOR), true)
-			return [] if a == null or enemies.is_empty() else [a.cell(), none, 6.0]
+			var a: Vector2 = densest_spot(own_spots(true), true)
+			return [] if a.x < 0.0 or enemy_spots().is_empty() else [Vector2i(a.floor()), none, 6.0]
 	return []
+
+
+## Within THREAT_CELLS of any of `spots`.
+static func _near_any(p: Vector2, spots: Array[Vector2]) -> bool:
+	for e: Vector2 in spots:
+		if p.distance_to(e) <= THREAT_CELLS:
+			return true
+	return false
 
 
 ## Within THREAT_CELLS of a seen enemy.
@@ -582,12 +673,20 @@ func _densest(units: Array, allow_alone: bool) -> SimUnit:
 ## Ends of a barrage line laid along the spread of the enemies within 5
 ## cells of `c` (their longest axis), centred on them.
 func barrage_line_for(enemies: Array[SimUnit], c: SimUnit) -> Array[Vector2i]:
+	var spots: Array[Vector2] = []
+	for e: SimUnit in enemies:
+		spots.append(_cells(e))
+	return barrage_line_at(spots, _cells(c))
+
+
+## barrage_line_for on enemy spots (cells) around `c`.
+func barrage_line_at(spots: Array[Vector2], c: Vector2) -> Array[Vector2i]:
 	var near: Array[Vector2] = []
 	var mid: Vector2 = Vector2.ZERO
-	for e: SimUnit in enemies:
-		if _cells(e).distance_to(_cells(c)) <= 5.0:
-			near.append(_cells(e))
-			mid += _cells(e)
+	for e: Vector2 in spots:
+		if e.distance_to(c) <= 5.0:
+			near.append(e)
+			mid += e
 	mid /= float(near.size())
 	var far: Vector2 = near[0]
 	for p: Vector2 in near:
@@ -855,6 +954,23 @@ func _is_key_site(t: Vector2i) -> bool:
 		if Vector2i(s.center.floor()) == t:
 			return true
 	return false
+
+
+## Where a card unit, squad or vehicle is, in cells.
+func cells_any(e: GroupUnit) -> Vector2:
+	return _cells(e as SimUnit) if e is SimUnit else sim.world_cells(e)
+
+
+## order_move for a card unit, squad or vehicle.
+func order_move_any(e: GroupUnit, cell: Vector2i) -> void:
+	if e is SimUnit:
+		order_move(e as SimUnit, cell)
+		return
+	var going: bool = e.get(&"moving") or e.get(&"needs_path")
+	if _sent.get(e.id, Vector2i(-1, -1)) == cell and going:
+		return
+	_sent[e.id] = cell
+	_send(SimCommand.move(side, PackedInt32Array([e.id]), cell))
 
 
 func order_move(u: SimUnit, cell: Vector2i) -> void:

@@ -478,6 +478,9 @@ func suppress(s: Soldier, amount: float) -> void:
 func damage_vehicle(v: CombatVehicle, amount: float) -> void:
 	if v.dead:
 		return
+	var soaked: float = minf(v.shield, amount)
+	v.shield -= soaked
+	amount -= soaked
 	v.hp -= amount
 	if v.hp <= 0.0:
 		v.hp = 0.0
@@ -546,7 +549,10 @@ func state_hash() -> int:
 	for s: Soldier in soldiers:
 		d.append_array([s.pos.x, s.pos.y, s.pos.z, s.hp, s.suppression, s.state, s.stance, s.morale, s.weapon.ammo])
 	for v: CombatVehicle in vehicles:
-		d.append_array([v.pos.x, v.pos.y, v.hp, v.weapon.ammo if v.weapon != null else 0, v.mg.ammo if v.mg != null else 0])
+		d.append_array([v.pos.x, v.pos.y, v.hp, v.weapon.ammo if v.weapon != null else 0, v.mg.ammo if v.mg != null else 0,
+			v.shield, v.boost_until, v.rapid_until, v.aps_until])
+	for sq: Squad in squads:
+		d.append_array([sq.boost_until, sq.rapid_until])
 	var parts: Array = [d]
 	for a: Army in armies:
 		if a != null:
@@ -632,7 +638,7 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 	if not sq.moving:
 		return
 	var speed: float = SoldierRules.WALK_MPS * Movement.terrain_speed(map, map.cell_of_m(sq.anchor), false)
-	speed *= SoldierRules.STANCE_SPEED[_move_stance(sq)] * sq.mods.mult(UnitMods.Stat.SPEED)
+	speed *= SoldierRules.STANCE_SPEED[_move_stance(sq)] * sq.mods.mult(UnitMods.Stat.SPEED) * boost(sq)
 	if lag > SoldierRules.COHESION_M:
 		speed *= SoldierRules.COHESION_SLOW
 	_walk(sq, speed * dt)
@@ -690,7 +696,7 @@ func _advance_vehicle(v: CombatVehicle, dt: float) -> void:
 		return
 	if v.moving:
 		_walk(v, v.speed_mps * Movement.terrain_speed(map, map.cell_of_m(v.ground_pos()), true)
-			* v.mods.mult(UnitMods.Stat.SPEED) * dt)
+			* v.mods.mult(UnitMods.Stat.SPEED) * boost(v) * dt)
 	if v.passengers != null:
 		for s: Soldier in v.passengers.soldiers:
 			if s.mounted:
@@ -903,7 +909,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		if (to_cover or (patient != null and sq.in_contact)) and d > SoldierRules.CATCH_UP_M:
 			s.stance = Soldier.Stance.CROUCH
 		var speed: float = SoldierRules.WALK_MPS * Movement.terrain_speed(map, map.cell_of_m(here), false)
-		speed *= SoldierRules.STANCE_SPEED[s.stance] * sq.mods.mult(UnitMods.Stat.SPEED)
+		speed *= SoldierRules.STANCE_SPEED[s.stance] * sq.mods.mult(UnitMods.Stat.SPEED) * boost(sq)
 		if patient != null or d > SoldierRules.CATCH_UP_M:
 			speed *= SoldierRules.RUN_FACTOR
 		_move_soldier(s, to / d, minf(speed * dt, d))
@@ -924,6 +930,12 @@ func _patient_for(medic: Soldier) -> Soldier:
 				best_d2 = d2
 				best = o
 	return best
+
+
+## A wounded soldier back on his feet with `hp` (a support card's aid).
+func revive(s: Soldier, hp: float) -> void:
+	_revive(s)
+	s.hp = maxf(s.hp, hp)
 
 
 func _revive(s: Soldier) -> void:
@@ -974,7 +986,7 @@ func _soldier_fire(s: Soldier) -> void:
 		var armour: CombatVehicle = _nearest_vehicle(here, range2, s.squad.contact_vehicles)
 		if armour != null:
 			_shoot_vehicle(w, mods, here, s.suppression, armour, s.squad.fire_scale)
-			s.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
+			s.cooldown = _reload(w, s.squad)
 			return
 	for o: Squad in s.squad.contact_squads:
 		if not w.vs_soldiers:
@@ -992,12 +1004,12 @@ func _soldier_fire(s: Soldier) -> void:
 				best = t
 	if best != null:
 		_shoot_soldier(w, mods, here, s.suppression, s.side, best, s.squad.fire_scale)
-		s.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
+		s.cooldown = _reload(w, s.squad)
 		return
 	var veh: CombatVehicle = _nearest_vehicle(here, range2, s.squad.contact_vehicles) if w.vs_vehicles else null
 	if veh != null:
 		_shoot_vehicle(w, mods, here, s.suppression, veh, s.squad.fire_scale)
-		s.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
+		s.cooldown = _reload(w, s.squad)
 	else:
 		s.cooldown = SoldierRules.THINK_SEC
 
@@ -1017,6 +1029,17 @@ func _vehicle_fire(v: CombatVehicle, dt: float) -> void:
 
 ## One shot of gun `w` from `v`; returns its next cooldown. Soldiers first,
 ## unless `vehicles_first` (a main gun beside a machine gun goes for armour).
+## Seconds to the next shot of `w`, quicker under 火力壓制.
+func _reload(w: SoldierWeapon, e: GroupUnit) -> float:
+	var wait: float = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
+	return wait / Support.RAPID_FIRE_RATE if tick < e.rapid_until else wait
+
+
+## Speed factor of `e` under 強行軍 and the like.
+func boost(e: GroupUnit) -> float:
+	return Support.ASSAULT_SPEED if tick < e.boost_until else 1.0
+
+
 func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> float:
 	if not w.can_fire():
 		return SoldierRules.THINK_SEC
@@ -1026,7 +1049,7 @@ func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> f
 	var veh: CombatVehicle = _nearest_vehicle(here, range2, v.contact_vehicles) if w.vs_vehicles else null
 	if vehicles_first and veh != null:
 		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale)
-		return w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
+		return _reload(w, v)
 	var best: Soldier = null
 	if w.vs_soldiers:
 		var best_d2: float = range2
@@ -1039,10 +1062,10 @@ func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> f
 						best = t
 	if best != null:
 		_shoot_soldier(w, v.mods, here, 0.0, v.side, best, v.fire_scale)
-		return w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
+		return _reload(w, v)
 	if veh != null:
 		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale)
-		return w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
+		return _reload(w, v)
 	return SoldierRules.THINK_SEC
 
 
@@ -1119,7 +1142,10 @@ func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY))
 	if rng.next_float() < p:
 		hits += 1
-		damage_vehicle(v, SoldierCombat.shot_damage(w, mods, v.mods, 0.0, true, v.armor) * scale)
+		var dmg: float = SoldierCombat.shot_damage(w, mods, v.mods, 0.0, true, v.armor) * scale
+		if w.pierce >= MG_FROM_PIERCE and tick < v.aps_until:
+			dmg *= Support.APS_TAKEN
+		damage_vehicle(v, dmg)
 
 
 # --- Helpers ---

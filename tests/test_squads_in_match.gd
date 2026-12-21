@@ -398,3 +398,119 @@ func test_general_bar_lists_squads_with_their_state() -> void:
 	check((lines[1][1] as String).contains("4/4輛"), "vehicles left: %s" % lines[1][1])
 	check_eq((lines[1][0] as PackedInt32Array).size(), 4, "the line picks the whole section")
 	check(GroupBar.card_text_for(sim.armies[P], sim.group_units(), 0, 0).contains("2/10支"), "the card counts cards, not vehicles")
+
+
+# --- Support cards, skills, engineers and the AI (slice 7) -------------------------
+
+func _step(sim: Simulation, sec: float) -> void:
+	for i: int in roundi(sec * Simulation.TICK_RATE):
+		sim.step()
+
+
+func test_buff_cards_reach_squads_and_vehicles() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(3, 3)) as Squad
+	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(4, 4)) as CombatVehicle
+	sim.step()
+	check(Support.can_aim(sim, P, &"forced_march", Vector2i(3, 3)), "squads count as own units to aim at")
+	Support.play(sim, P, &"forced_march", Vector2i(3, 3))
+	check(sq.boost_until > sim.tick and tank.boost_until > sim.tick, "強行軍 speeds both up")
+	check_eq(sim.soldier_world.boost(sq), Support.ASSAULT_SPEED, "at the card's rate")
+	Support.play(sim, P, &"fire_suppression", Vector2i(3, 3))
+	check(sq.rapid_until > sim.tick, "火力壓制 quickens fire")
+	Support.play(sim, P, &"aps", Vector2i(4, 4))
+	check(tank.aps_until > sim.tick, "主動防護 on the tank")
+	check(sq.aps_until <= sim.tick, "but not on infantry")
+
+
+func test_mend_repair_and_addon_armor_on_squads_and_sections() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(3, 3)) as Squad
+	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(4, 4)) as CombatVehicle
+	sim.step()
+	sim.soldier_world.wound(sq.soldiers[1])
+	sim.soldier_world.wound(sq.soldiers[2])
+	Support.play(sim, P, &"field_mend", Vector2i(3, 3))
+	var up: int = 0
+	for s: Soldier in sq.soldiers:
+		if s.is_ok():
+			up += 1
+	check_eq(up, sq.soldiers.size() - 2 + maxi(1, ceili(sq.soldiers.size() * Support.MEND_SHARE)), "some of the wounded get up")
+	tank.hp = tank.max_hp * 0.3
+	check(Support.can_aim(sim, P, &"field_repair", Vector2i(4, 4)), "a tank section is own armour")
+	Support.play(sim, P, &"field_repair", Vector2i(4, 4))
+	check(tank.hp > tank.max_hp * 0.3, "repaired: %.0f / %.0f" % [tank.hp, tank.max_hp])
+	var e: SupportEffect = Support.play(sim, P, &"addon_armor", Vector2i(4, 4))
+	check(e != null, "add-on armour runs")
+	for v: CombatVehicle in sim.soldier_world.section(tank.id):
+		check(v.shield > 0.0, "every vehicle of the section shielded")
+	var before: float = tank.hp
+	sim.soldier_world.damage_vehicle(tank, tank.shield * 0.5)
+	check_eq(tank.hp, before, "the shield soaks the hit")
+	sim.effects.append(e)
+	_step(sim, Support.ADDON_SEC + 1.0)
+	check_eq(tank.shield, 0.0, "and is gone when it runs out")
+
+
+func test_precision_missile_hits_a_seen_vehicle() -> void:
+	var sim: Simulation = _sim()
+	sim.field_card(&"infantry", P, Vector2i(10, 4))
+	var tank: CombatVehicle = sim.field_card(&"tank", E, Vector2i(13, 4)) as CombatVehicle
+	_step(sim, 1.0)
+	var cell: Vector2i = Vector2i(sim.world_cells(tank).floor())
+	check(Support.can_aim(sim, P, &"precision_missile", cell), "a seen tank is a target")
+	var hp: float = tank.hp
+	Support.play(sim, P, &"precision_missile", cell)
+	check(tank.hp < hp, "hit: %.0f -> %.0f" % [hp, tank.hp])
+
+
+func test_engineer_squad_digs_a_trench() -> void:
+	var sim: Simulation = _sim()
+	var eng: Squad = sim.field_card(&"engineer", P, Vector2i(5, 3), CEN) as Squad
+	sim.step()
+	var a: Vector2i = Vector2i(8, 3)
+	var b: Vector2i = Vector2i(8, 4)
+	sim.issue(SimCommand.build(P, PackedInt32Array([eng.id]), a, b, Works.Type.TRENCH))
+	sim.step()
+	check(sim.squad_works.busy(eng.id), "the squad takes the job")
+	check(sim.armies[P].is_manual(eng.id), "under the player's orders")
+	_step(sim, 90.0)
+	check_eq(sim.map.works_at(a), Works.Type.TRENCH, "first cell dug")
+	check_eq(sim.map.works_at(b), Works.Type.TRENCH, "second cell dug")
+	check(not sim.squad_works.busy(eng.id), "job done")
+
+
+func test_engineer_squad_builds_a_blueprint() -> void:
+	var sim: Simulation = _sim()
+	var eng: Squad = sim.field_card(&"engineer", P, Vector2i(3, 3)) as Squad
+	sim.step()
+	var bp: SimUnit = ObjectWorks.place(sim, P, &"obj_wire", Vector2i(3, 4))
+	var left: float = bp.build_left
+	_step(sim, 2.0)
+	check(bp.build_left < left, "the squad works on it: %.1f -> %.1f" % [left, bp.build_left])
+	check(eng != null, "engineer squad")
+
+
+func test_withdraw_skill_boosts_and_hands_back_squads() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(3, 3), CEN) as Squad
+	sim.issue(SimCommand.move(P, PackedInt32Array([sq.id]), Vector2i(10, 3)))
+	sim.step()
+	check(sim.armies[P].is_manual(sq.id), "taken over first")
+	SkillPlay._withdraw(sim, P, CEN)
+	check(not sim.armies[P].is_manual(sq.id), "back with its general")
+	check(sq.boost_until > sim.tick, "and runs faster")
+
+
+func test_ai_sees_squads_for_its_shells() -> void:
+	var sim: Simulation = _sim()
+	for c: Vector2i in [Vector2i(12, 4), Vector2i(13, 4), Vector2i(12, 5)]:
+		sim.field_card(&"infantry", P, c)
+	sim.field_card(&"infantry", E, Vector2i(16, 4))
+	_step(sim, 1.0)
+	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.NORMAL, 3)
+	check_eq(ai.enemy_spots().size(), 3, "three squads seen")
+	var plan: Array = ai._plan_support(&"artillery", ai.seen_enemies())
+	check(not plan.is_empty(), "artillery has a target")
+	check((Vector2(plan[0]) - Vector2(12.5, 4.5)).length() < 2.5, "on the squads: %s" % plan[0])
+	check_eq(AiSkills.cluster_spot(ai.enemy_spots(), 3).x >= 0.0, true, "a cluster for 線狀砲擊")

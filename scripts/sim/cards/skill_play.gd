@@ -133,6 +133,23 @@ static func _withdraw(sim: Simulation, side: int, g: int) -> void:
 			sim.lead_stop(u)
 		else:
 			sim.lead_move(u, GroupLeader.nearest_supply(sim, u), false)
+	var mpc: float = sim.map.config.meters_per_cell
+	for e: GroupUnit in sim.world_members(side, g):
+		a.release(e.id)
+		e.boost_until = maxi(e.boost_until, sim.tick + boost)
+		var at: Vector2 = sim.world_cells(e)
+		if sim.world_supplied(e):
+			sim.soldier_world.order_halt(e)
+			continue
+		var best: Vector2 = sim.home_centre(side)
+		for i: int in sim.map.pois.size():
+			if sim.poi_owner[i] == side and at.distance_to(sim.map.pois[i].center) < at.distance_to(best):
+				best = sim.map.pois[i].center
+		# Still the general's: moved, not taken over.
+		if e is Squad:
+			sim.soldier_world.order_move(e as Squad, best * mpc)
+		else:
+			sim.soldier_world.order_vehicle_move(e as CombatVehicle, best * mpc)
 
 
 ## Foot cells for the paradrop around `cell`, nearest first (up to 40 tried).

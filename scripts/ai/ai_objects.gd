@@ -62,7 +62,10 @@ func plan(card: StringName, enemies: Array[SimUnit]) -> Array:
 		_no_engineer_since = -1
 	var score: float = SCORE.get(card, 3.0)
 	if card == &"obj_at_gun":
-		for e: SimUnit in enemies:
+		var seen: Array[GroupUnit] = []
+		seen.append_array(enemies)
+		seen.append_array(ai.seen_world_enemies())
+		for e: GroupUnit in seen:
 			if e.type.kind == UnitType.Kind.ARMOR:
 				score += SEEN_ARMOR_SCORE
 				break
@@ -106,9 +109,9 @@ func update_builders() -> Dictionary[int, bool]:
 	var a: Army = sim.armies[ai.side]
 	var done: PackedInt32Array = PackedInt32Array()
 	for id: int in builders.keys():
-		var e: SimUnit = sim.unit(id)
+		var e: GroupUnit = sim.any_unit(id)
 		var b: SimUnit = sim.unit(builders[id])
-		if e == null or e.routing or e.retreating:
+		if e == null or not e.is_alive() or (e is SimUnit and ((e as SimUnit).routing or (e as SimUnit).retreating)):
 			builders.erase(id)
 		elif b == null or not b.is_alive() or not b.is_blueprint():
 			builders.erase(id)
@@ -123,14 +126,14 @@ func update_builders() -> Dictionary[int, bool]:
 		for id: int in builders.keys():
 			if builders[id] == b.id:
 				sent += 1
-		for e: SimUnit in _nearest_free_engineers(b, BUILDERS - sent):
+		for e: GroupUnit in _nearest_free_engineers(b, BUILDERS - sent):
 			builders[e.id] = b.id
 		for id: int in builders.keys():
-			var e: SimUnit = sim.unit(id)
+			var e: GroupUnit = sim.any_unit(id)
 			# order_move skips one already on its way there; anything else
 			# (idle, or walked off by its general) is sent (again).
-			if builders[id] == b.id and AiPlayer.cells_of(e).distance_to(AiPlayer.cells_of(b)) > reach:
-				ai.order_move(e, _beside(b, e.type.vehicle))
+			if builders[id] == b.id and ai.cells_any(e).distance_to(AiPlayer.cells_of(b)) > reach:
+				ai.order_move_any(e, _beside(b, e.type.vehicle))
 	var out: Dictionary[int, bool] = {}
 	for id: int in builders.keys():
 		out[id] = true
@@ -145,11 +148,16 @@ func update_builders() -> Dictionary[int, bool]:
 
 
 ## The side's live engineers on the map.
-func engineers() -> Array[SimUnit]:
-	var out: Array[SimUnit] = []
+## Engineer squads count too.
+func engineers() -> Array[GroupUnit]:
+	var out: Array[GroupUnit] = []
 	for u: SimUnit in ai.sim.units:
 		if u.side == ai.side and u.type.id == &"engineer" and u.on_map() and u.is_alive() and not u.retreating:
 			out.append(u)
+	if ai.sim.soldier_world != null:
+		for sq: Squad in ai.sim.squads_of(ai.side):
+			if sq.type.id == &"engineer" and sq.riding == null:
+				out.append(sq)
 	return out
 
 
@@ -161,17 +169,17 @@ func _blueprints() -> Array[SimUnit]:
 	return out
 
 
-func _nearest_free_engineers(b: SimUnit, n: int) -> Array[SimUnit]:
-	var free: Array[SimUnit] = []
+func _nearest_free_engineers(b: SimUnit, n: int) -> Array[GroupUnit]:
+	var free: Array[GroupUnit] = []
 	if n <= 0:
 		return free
-	for e: SimUnit in engineers():
-		if not builders.has(e.id) and not e.routing and e.board_id == 0:
+	for e: GroupUnit in engineers():
+		if not builders.has(e.id) and not (e is SimUnit and ((e as SimUnit).routing or (e as SimUnit).board_id != 0)):
 			free.append(e)
 	var at: Vector2 = AiPlayer.cells_of(b)
-	free.sort_custom(func(x: SimUnit, y: SimUnit) -> bool:
-		var dx: float = AiPlayer.cells_of(x).distance_squared_to(at)
-		var dy: float = AiPlayer.cells_of(y).distance_squared_to(at)
+	free.sort_custom(func(x: GroupUnit, y: GroupUnit) -> bool:
+		var dx: float = ai.cells_any(x).distance_squared_to(at)
+		var dy: float = ai.cells_any(y).distance_squared_to(at)
 		return dx < dy or (dx == dy and x.id < y.id))
 	return free.slice(0, n)
 

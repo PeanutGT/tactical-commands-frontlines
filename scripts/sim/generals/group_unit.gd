@@ -13,6 +13,13 @@ var type: UnitType
 var mods: UnitMods = UnitMods.new()
 ## Damage of its shots: 1 in supply, less cut off (set by the match once a second).
 var fire_scale: float = 1.0
+## Support card and skill effects on a squad or vehicle (Support,
+## SkillPlay), as the match tick each one lasts until: faster (強行軍、裝甲
+## 突擊、緊急撤退), quicker fire (火力壓制), anti-tank hits halved (主動防護).
+## SimUnit keeps its own countdowns instead.
+var boost_until: int = 0
+var rapid_until: int = 0
+var aps_until: int = 0
 
 
 ## Takes new bonuses (Army.refresh); SimUnit also keeps its health share.
