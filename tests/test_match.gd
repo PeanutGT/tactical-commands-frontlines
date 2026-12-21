@@ -140,10 +140,11 @@ func test_hecheng_start_points() -> void:
 func test_starting_points_come_with_infantry() -> void:
 	var sim: Simulation = _sim(1)
 	var squads: Array[int] = [0, 0]
-	for u: SimUnit in sim.units:
-		if u.type.id == &"infantry":
-			squads[u.side] += 1
-			check(Vector2(u.pos).distance_to(sim.map.pois[u.side].center * Simulation.SUBCELL) < Simulation.SUBCELL,
-				"squad %d stands on its side's point" % u.id)
-			check_eq(u.card, &"", "no card behind it")
+	var mpc: float = sim.map.config.meters_per_cell
+	for side: int in 2:
+		for sq: Squad in sim.squads_of(side):
+			check_eq(sq.type.id, &"infantry", "an infantry squad of soldiers")
+			squads[side] += 1
+			check(sq.anchor.distance_to((sim.map.pois[side].center.floor() + Vector2(0.5, 0.5)) * mpc) < mpc,
+				"squad %d stands on its side's point" % sq.id)
 	check_eq(squads, [1, 1] as Array[int], "one squad per starting point")

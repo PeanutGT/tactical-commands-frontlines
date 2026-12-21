@@ -110,9 +110,15 @@ func test_deploy_orders_join_groups_from_their_establishment() -> void:
 	_play(sim, ai, 90.0)
 	var a: Army = sim.armies[E]
 	var fielded: int = 0
+	var fielded_units: Array[GroupUnit] = []
 	for u: SimUnit in sim.units:
-		if u.side != E or u.type.structure or u.card == &"":
-			continue
+		if u.side == E and not u.type.structure and u.card != &"":
+			fielded_units.append(u)
+	# Infantry comes in as squads (the first ones hold the starting points).
+	var squads: Array[Squad] = sim.squads_of(E)
+	for i: int in range(mini(squads.size(), sim.map.config.start_points), squads.size()):
+		fielded_units.append(squads[i])
+	for u: GroupUnit in fielded_units:
 		fielded += 1
 		var g: int = a.group(u.id)
 		check(g != Army.IDLE, "%s joined a group" % u.type.id)
@@ -120,7 +126,7 @@ func test_deploy_orders_join_groups_from_their_establishment() -> void:
 			check(a.generals[g].units.has(u.type.id), "%s is in its general's establishment" % u.type.id)
 	check(fielded >= 3, "fielded units: %d" % fielded)
 	var engineers: int = 0
-	for u: SimUnit in sim.units:
+	for u: GroupUnit in sim.group_units():
 		if u.side == E and u.type.id == &"engineer":
 			engineers += 1
 	check(engineers >= 1, "it fields an engineer for its object cards")

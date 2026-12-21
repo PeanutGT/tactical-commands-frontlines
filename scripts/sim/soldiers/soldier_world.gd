@@ -53,6 +53,9 @@ var _near: PackedInt32Array = PackedInt32Array()
 var _los: Dictionary[int, bool] = {}
 var _think_ticks: int = 1
 var _next_id: int = 1
+## Run inside a match (Simulation.soldier_world): the match owns the armies,
+## refreshes the group bonuses and leads the groups, so step() skips both.
+var hosted: bool = false
 
 
 func _init(p_map: GameMap, seed_value: int) -> void:
@@ -64,6 +67,11 @@ func _init(p_map: GameMap, seed_value: int) -> void:
 	var mpc: float = map.config.meters_per_cell
 	_hash = SpatialHash.new(Vector2(map.width, map.height) * mpc, SoldierRules.HASH_CELL_M)
 	_think_ticks = maxi(1, roundi(SoldierRules.THINK_SEC * SoldierRules.TICK_RATE))
+
+
+## Ids handed out from `first` on, so they never clash with the host's.
+func set_first_id(first: int) -> void:
+	_next_id = maxi(_next_id, first)
 
 
 # --- Setup ---
@@ -123,6 +131,15 @@ func add_vehicle(side: int, at_m: Vector2, card: StringName = &"apc") -> CombatV
 
 ## Breaks the soldier and squad reference cycles so the world can be freed
 ## (RefCounted does not collect cycles). The world is empty afterwards.
+## Takes `sq` and its soldiers off the field without a trace (pre-battle
+## setup taking a placement back).
+func remove_squad(sq: Squad) -> void:
+	for s: Soldier in sq.soldiers:
+		soldiers.erase(s)
+	squads.erase(sq)
+	_path_queue.erase(sq)
+
+
 func dispose() -> void:
 	for s: Soldier in soldiers:
 		s.squad = null
@@ -424,9 +441,9 @@ func damage_vehicle(v: CombatVehicle, amount: float) -> void:
 func step() -> void:
 	var dt: float = SoldierRules.TICK_SEC
 	var t: int = Time.get_ticks_usec() if profile else 0
-	if tick % SoldierRules.GROUP_REFRESH_TICKS == 0:
+	if not hosted and tick % SoldierRules.GROUP_REFRESH_TICKS == 0:
 		_update_armies()
-	if tick % SoldierRules.LEADER_TICKS == SoldierRules.LEADER_PHASE:
+	if not hosted and tick % SoldierRules.LEADER_TICKS == SoldierRules.LEADER_PHASE:
 		for a: Army in armies:
 			if a != null:
 				SquadLeader.think(self, a)

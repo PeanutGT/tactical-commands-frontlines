@@ -159,10 +159,24 @@ class Shell:
 	var land_tick: int
 
 
+## Unit cards that come in as squads of individual soldiers (SoldierWorld)
+## instead of one card unit (Peanut, 2026-12-21; default answer 2A).
+const SQUAD_CARDS: Array[StringName] = [&"infantry", &"conscripts", &"mech_infantry", &"engineer"]
+## Squads and soldiers take ids from here on, clear of the card units'.
+const SQUAD_FIRST_ID: int = 1000000
+const SQUAD_SEED_OFFSET: int = 7919
+## A squad of at least this many has a machine gunner, and a medic.
+const SQUAD_MG_FROM: int = 3
+const SQUAD_MEDIC_FROM: int = 4
+
 var map: GameMap
 var rng: SimRng
 var tick: int = 0
 var units: Array[SimUnit] = []
+## Squads of individual soldiers (SQUAD_CARDS), in their own world; null
+## until the first squad comes in (squad_world).
+var soldier_world: SoldierWorld = null
+var _seed: int = 1
 ## Every command in the order it ran; with the seed this replays the match.
 var command_log: Array[SimCommand] = []
 ## Shots fired and units killed in the last tick.
@@ -238,6 +252,7 @@ var _supply_owners: Array[int] = []
 func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	map = p_map
 	rng = SimRng.new(seed_value)
+	_seed = seed_value
 	_pathfinder = Pathfinder.new(map)
 	_pathfinder.prepare()
 	_subcells_per_tick_per_mps = MapScale.meters_to_cells(1.0, map.config.meters_per_cell) * SUBCELL / TICK_RATE * SPEED_SCALE
@@ -294,7 +309,10 @@ func _claim_start_points() -> void:
 				# 2026-10-23). It has no card, so it never cools down or refunds.
 				var c: Vector2i = Vector2i(map.pois[i].center.floor())
 				if Movement.passable(map, c, false):
-					spawn(UnitType.infantry(), side, c)
+					if is_squad_card(&"infantry"):
+						spawn_squad(UnitType.infantry(), side, c)
+					else:
+						spawn(UnitType.infantry(), side, c)
 
 
 ## Shuffles `deck` (from the seeded PRNG) and deals `side` its opening hand
@@ -386,6 +404,8 @@ func step() -> void:
 		_move(u)
 	_separate()
 	_carry()
+	if soldier_world != null:
+		soldier_world.step()
 	ObjectWorks.update(self)
 	points.update(units)
 	_update_supply()
@@ -420,7 +440,57 @@ func _update_armies() -> void:
 func group_units() -> Array[GroupUnit]:
 	var out: Array[GroupUnit] = []
 	out.assign(units)
+	if soldier_world != null:
+		out.append_array(soldier_world.squads)
 	return out
+
+
+# --- Squads of individual soldiers (core_redesign.md section 10) -------------
+
+## Whether unit card `id` comes in as a squad of individual soldiers.
+static func is_squad_card(id: StringName) -> bool:
+	return SQUAD_CARDS.has(id)
+
+
+## The soldiers' world, made on first use (it builds its own cover table and
+## path finder, so matches and tests without squads skip that). It shares
+## this match's armies and is stepped by it.
+func squad_world() -> SoldierWorld:
+	if soldier_world == null:
+		soldier_world = SoldierWorld.new(map, _seed + SQUAD_SEED_OFFSET)
+		soldier_world.hosted = true
+		soldier_world.set_first_id(SQUAD_FIRST_ID)
+		soldier_world.armies = armies
+	return soldier_world
+
+
+## A squad of `type` (one of SQUAD_CARDS) for `side` standing on `cell`:
+## as many soldiers as the card has figures, with a machine gunner from
+## three and a medic from four.
+func spawn_squad(type: UnitType, side: int, cell: Vector2i) -> Squad:
+	var at: Vector2 = (Vector2(cell) + Vector2(0.5, 0.5)) * map.config.meters_per_cell
+	var n: int = maxi(1, type.figures)
+	var sq: Squad = squad_world().add_squad(side, at, n, n >= SQUAD_MEDIC_FROM, n >= SQUAD_MG_FROM, type.id)
+	_vision_dirty = true
+	return sq
+
+
+## Squads of `side` still on the field.
+func squads_of(side: int) -> Array[Squad]:
+	var out: Array[Squad] = []
+	if soldier_world == null:
+		return out
+	for sq: Squad in soldier_world.squads:
+		if sq.side == side and sq.is_alive():
+			out.append(sq)
+	return out
+
+
+## Squad `id`, or null.
+func squad(id: int) -> Squad:
+	if soldier_world == null:
+		return null
+	return soldier_world.group_unit(id) as Squad
 
 
 ## Live units of `side` in group `g` (Army.IDLE for the idle slot).
@@ -682,6 +752,8 @@ func state_hash() -> int:
 			u.boost_ticks, u.shield, u.work, u.work_ticks, u.works_queue, u.works_kind, u.convoy_route, u.stance,
 			u.attack_move, u.waypoints, u.attacked_tick, u.react_tick, u.arrow_group, u.speed_cap_mps, u.rapid_ticks, u.tired_ticks,
 			u.build_left, u.dismantled, u.ambush_armed, u.ambush_tick])
+	if soldier_world != null:
+		parts.append(soldier_world.state_hash())
 	return hash(parts)
 
 
@@ -693,6 +765,8 @@ func field_weight(side: int) -> int:
 	for u: SimUnit in units:
 		if u.side == side:
 			w += unit_weight(u)
+	for sq: Squad in squads_of(side):
+		w += armies[side].unit_weight(sq) if armies[side] != null else sq.base_weight()
 	return w
 
 
@@ -900,8 +974,13 @@ func _run_deploy_order(cmd: SimCommand) -> void:
 	stats[cmd.side].cards_played += 1
 	stats[cmd.side].supply_spent += paid
 	stats[cmd.side].deployed += 1
-	var u: SimUnit = spawn(UnitType.of(cmd.unit_type), cmd.side, cmd.target)
-	u.card = cmd.unit_type
+	var u: GroupUnit
+	if is_squad_card(cmd.unit_type):
+		u = spawn_squad(UnitType.of(cmd.unit_type), cmd.side, cmd.target)
+	else:
+		var su: SimUnit = spawn(UnitType.of(cmd.unit_type), cmd.side, cmd.target)
+		su.card = cmd.unit_type
+		u = su
 	if a != null and g != Army.IDLE:
 		a.assign(u, g, tick, group_units())
 		a.refresh(group_units(), tick)

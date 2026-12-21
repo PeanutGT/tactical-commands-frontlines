@@ -22,6 +22,9 @@ const SIDE_COLORS: Array[Color] = [Color(0.35, 0.55, 0.95), Color(0.9, 0.3, 0.25
 const WOUNDED_DARKEN: float = 0.55
 const MOUNTED_HIDDEN: bool = true
 
+## Room added when the buffers grow, so they do not resize every squad.
+const GROW_SPARE: int = 64
+
 var _world: SoldierWorld
 var _field: HeightField
 var _mpc: float = 20.0
@@ -45,6 +48,12 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 func refresh() -> void:
 	if _world == null:
 		return
+	# Squads come in during a match: grow the buffers (a resize clears them,
+	# and everything is written again below anyway).
+	if _men.multimesh.instance_count < _world.soldiers.size():
+		_men.multimesh.instance_count = _world.soldiers.size() + GROW_SPARE
+	if _cars.multimesh.instance_count < _world.vehicles.size():
+		_cars.multimesh.instance_count = _world.vehicles.size() + GROW_SPARE
 	var mm: MultiMesh = _men.multimesh
 	var n: int = 0
 	for s: Soldier in _world.soldiers:

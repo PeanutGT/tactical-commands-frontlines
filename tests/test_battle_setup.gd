@@ -31,7 +31,7 @@ func test_places_for_free_inside_supply() -> void:
 	var sim: Simulation = _sim()
 	var supply: float = sim.sides[P].supply
 	check_eq(BattleSetup.limit(sim), 25, "half of 50")
-	var u: SimUnit = BattleSetup.place(sim, P, &"tank", 0, Vector2i(4, 4))
+	var u: GroupUnit = BattleSetup.place(sim, P, &"tank", 0, Vector2i(4, 4))
 	check(u != null, "placed near home")
 	check_eq(sim.armies[P].group(u.id), 0, "under 賀蘭策")
 	check_eq(sim.sides[P].supply, supply, "no supply spent")
@@ -54,7 +54,7 @@ func test_half_the_weight_cap_at_most() -> void:
 func test_take_back_and_closed_after_start() -> void:
 	var sim: Simulation = _sim()
 	var before: int = sim.field_weight(P)
-	var u: SimUnit = BattleSetup.place(sim, P, &"tank", 0, Vector2i(4, 4))
+	var u: GroupUnit = BattleSetup.place(sim, P, &"tank", 0, Vector2i(4, 4))
 	check(BattleSetup.remove(sim, P, u.id), "taken back")
 	check(sim.unit(u.id) == null, "gone")
 	check_eq(sim.field_weight(P), before, "weight freed")
@@ -69,9 +69,10 @@ func test_ai_fills_its_setup() -> void:
 	var w: int = sim.field_weight(E)
 	check(w > BattleSetup.limit(sim) / 2 and w <= BattleSetup.limit(sim), "most of the limit used: %d" % w)
 	var eng: bool = false
-	for u: SimUnit in sim.units:
+	for u: GroupUnit in sim.group_units():
 		if u.side == E and not u.type.structure:
-			check(sim.supply.in_supply(E, u.cell()), "in its own supply")
+			var at: Vector2i = (u as SimUnit).cell() if u is SimUnit else sim.map.cell_of_m((u as Squad).anchor)
+			check(sim.supply.in_supply(E, at), "in its own supply")
 			eng = eng or (u.type.id == &"engineer" and sim.armies[E].group(u.id) == Army.IDLE)
 	check(eng, "an engineer kept idle")
 	var hashes: Array[int] = []

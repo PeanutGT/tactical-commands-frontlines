@@ -35,6 +35,7 @@ var supply_side: int = GameMap.Side.PLAYER
 const SUPPLY_OVERLAY_STRENGTH: float = 0.55
 
 var _sim: Simulation
+var _soldiers: Soldiers3D
 var _supply_tex: ImageTexture
 var _supply_revision: int = -1
 
@@ -91,8 +92,21 @@ func set_supply_overlay(on: bool) -> void:
 
 
 func _process(_delta: float) -> void:
+	_refresh_soldiers()
 	if supply_shown and _sim != null and _sim.supply.revision != _supply_revision:
 		_update_supply()
+
+
+## Individual soldiers of the match's squads (made with the first squad).
+func _refresh_soldiers() -> void:
+	if _sim == null or _sim.soldier_world == null:
+		return
+	if _soldiers == null:
+		_soldiers = Soldiers3D.new()
+		_soldiers.name = "Soldiers"
+		add_child(_soldiers)
+		_soldiers.setup(_sim.soldier_world, terrain.field)
+	_soldiers.refresh()
 
 
 ## Copies the shown side's supply table into the overlay texture (only when

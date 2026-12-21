@@ -368,11 +368,18 @@ func _setup_click(mb: InputEventMouseButton) -> void:
 	elif not _setup.picked.is_empty():
 		_setup.clear_pick()
 	else:
-		var near: SimUnit = null
+		var near: GroupUnit = null
 		for u: SimUnit in sim.units:
 			if u.side == p and not u.type.structure and Vector2(u.cell()).distance_to(Vector2(cell)) <= 1.5:
 				near = u
 				break
+		if near == null:
+			var mpc: float = sim.map.config.meters_per_cell
+			var at_m: Vector2 = (Vector2(cell) + Vector2(0.5, 0.5)) * mpc
+			for sq: Squad in sim.squads_of(p):
+				if sq.center.distance_to(at_m) <= 1.5 * mpc:
+					near = sq
+					break
 		if near != null and BattleSetup.remove(sim, p, near.id):
 			_selection.prune_dead()
 			_after_setup_change()
