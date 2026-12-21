@@ -27,7 +27,7 @@ extends RefCounted
 ## active skill at `target` (a cell) or for `group`, as SkillCard.target says.
 ## GENERAL_SKILL uses `group`'s general's command skill (GeneralSkills).
 enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER, BUILD, STANCE, ASSIGN, SET_CAP, GROUP_ORDER, SET_PLAN, RELEASE,
-	SKILL_PICK, SKILL_USE, GENERAL_SKILL }
+	SKILL_PICK, SKILL_USE, GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -146,6 +146,20 @@ static func build(p_side: int, ids: PackedInt32Array, from: Vector2i, to: Vector
 
 static func retreat(p_side: int, ids: PackedInt32Array) -> SimCommand:
 	return _make(Kind.RETREAT, p_side, ids)
+
+
+## Squads' posture (Squad.Posture) in `stance`.
+static func squad_posture(p_side: int, ids: PackedInt32Array, posture: int) -> SimCommand:
+	var c: SimCommand = _make(Kind.SQUAD_POSTURE, p_side, ids)
+	c.stance = posture
+	return c
+
+
+## Squads' formation (Squad.Shape) in `stance`.
+static func squad_formation(p_side: int, ids: PackedInt32Array, shape: int) -> SimCommand:
+	var c: SimCommand = _make(Kind.SQUAD_FORMATION, p_side, ids)
+	c.stance = shape
+	return c
 
 
 static func board(p_side: int, ids: PackedInt32Array, transport_id: int) -> SimCommand:

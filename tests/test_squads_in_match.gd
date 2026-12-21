@@ -316,3 +316,85 @@ func test_cut_off_squads_shoot_weaker() -> void:
 		sim.step()
 	check(not sim.world_supplied(sq), "far from home")
 	check(absf(sq.fire_scale - Simulation.UNSUPPLIED_FIREPOWER) < 0.001, "shoots at the cut-off rate")
+
+
+# --- Orders and the three-level pick (slice 6) -------------------------------------
+
+func _ctl(sim: Simulation) -> SelectionController:
+	var ctl: SelectionController = SelectionController.new()
+	var layer: UnitLayer = UnitLayer.new()
+	layer.sim = sim
+	ctl.setup(sim, layer, StylePack.new(), null)
+	return ctl
+
+
+func test_player_orders_move_squads_and_vehicles() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(3, 3), CEN) as Squad
+	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(4, 5), 0) as CombatVehicle
+	sim.issue(SimCommand.move(P, PackedInt32Array([sq.id, tank.id]), Vector2i(12, 4)))
+	sim.step()
+	check(sim.armies[P].is_manual(sq.id), "the squad is taken over from its general")
+	check(sq.target.distance_to((Vector2(12, 4) + Vector2(0.5, 0.5)) * 20.0) < 60.0, "and heads for the cell: %s" % sq.target)
+	check(tank.needs_path or tank.moving, "the tank drives too")
+	sim.issue(SimCommand.squad_posture(P, PackedInt32Array([sq.id]), Squad.Posture.PRONE))
+	sim.issue(SimCommand.squad_formation(P, PackedInt32Array([sq.id]), Squad.Shape.COLUMN))
+	sim.step()
+	check_eq(sq.posture, Squad.Posture.PRONE, "posture order")
+	check_eq(sq.formation, Squad.Shape.COLUMN, "formation order")
+
+
+func test_squads_board_a_transport() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(3, 3)) as Squad
+	var apc: CombatVehicle = sim.field_card(&"apc", P, Vector2i(4, 3)) as CombatVehicle
+	sim.issue(SimCommand.board(P, PackedInt32Array([sq.id]), apc.id))
+	for i: int in 40 * Simulation.TICK_RATE:
+		sim.step()
+	check(sq.riding == apc, "the squad got in")
+
+
+func test_clicks_step_from_group_to_squad_to_soldier() -> void:
+	var sim: Simulation = _sim()
+	var a: Squad = sim.field_card(&"infantry", P, Vector2i(3, 3), CEN) as Squad
+	var b: Squad = sim.field_card(&"infantry", P, Vector2i(3, 6), CEN) as Squad
+	var ctl: SelectionController = _ctl(sim)
+	var levels: Array[Array] = ctl.world_levels(a)
+	check_eq(levels.size(), 3, "group, squad, soldier")
+	check_eq(levels[0][0], PackedInt32Array([a.id, b.id]), "the general's whole group first")
+	ctl._drill(a, a.soldiers[2], false)
+	check_eq(ctl.selected_ids(), PackedInt32Array([a.id, b.id]), "click 1: the group")
+	ctl._drill(a, a.soldiers[2], false)
+	check_eq(ctl.selected_ids(), PackedInt32Array([a.id]), "click 2: the squad")
+	check_eq(ctl.focus_soldier, 0, "no single soldier yet")
+	ctl._drill(a, a.soldiers[2], false)
+	check_eq(ctl.focus_soldier, a.soldiers[2].id, "click 3: the one soldier")
+	ctl._drill(a, a.soldiers[2], false)
+	check_eq(ctl.selected_ids(), PackedInt32Array([a.id, b.id]), "click 4: back to the group")
+	ctl.free()
+
+
+func test_vehicle_levels_are_group_section_vehicle() -> void:
+	var sim: Simulation = _sim()
+	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(4, 5), 0) as CombatVehicle
+	sim.field_card(&"infantry", P, Vector2i(3, 3), 0)
+	var ctl: SelectionController = _ctl(sim)
+	var levels: Array[Array] = ctl.world_levels(sim.soldier_world.section(tank.id)[1])
+	check_eq(levels.size(), 3, "group, section, vehicle")
+	check_eq(levels[1][0].size(), UnitType.of(&"tank").figures, "the section is the card's vehicles")
+	check_eq(levels[2][0].size(), 1, "then one vehicle")
+	ctl.free()
+
+
+func test_general_bar_lists_squads_with_their_state() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(3, 3), 0) as Squad
+	sim.field_card(&"tank", P, Vector2i(4, 5), 0)
+	sim.soldier_world.kill(sq.soldiers[0])
+	var lines: Array[Array] = GroupBar.member_lines(sim, sim.armies[P], 0)
+	check_eq(lines.size(), 2, "one line per card")
+	check((lines[0][1] as String).contains("8/9人"), "men left: %s" % lines[0][1])
+	check((lines[0][1] as String).contains("彈 100%"), "and ammunition: %s" % lines[0][1])
+	check((lines[1][1] as String).contains("4/4輛"), "vehicles left: %s" % lines[1][1])
+	check_eq((lines[1][0] as PackedInt32Array).size(), 4, "the line picks the whole section")
+	check(GroupBar.card_text_for(sim.armies[P], sim.group_units(), 0, 0).contains("2/10支"), "the card counts cards, not vehicles")

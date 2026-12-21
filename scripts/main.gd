@@ -306,6 +306,7 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_hud.group_bar.assign_pressed.connect(_selection.assign_selection)
 	_hud.group_bar.skill_pressed.connect(_selection.use_group_skill)
 	_hud.group_bar.cap_pressed.connect(_selection.change_group_cap)
+	_hud.group_bar.member_pressed.connect(_selection.select_ids)
 	_selection.active_group_changed.connect(_hud.group_bar.set_active)
 	_hud.unit_actions.action_pressed.connect(_selection.do_action)
 	_hud.report_feed.report_pressed.connect(_on_report_pressed)

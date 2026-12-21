@@ -90,6 +90,11 @@ var _marker_attack: bool = false
 var active_group: int = 0
 ## Skill slot F5–F7 got ready for Space, -1 for none.
 var skill_slot: int = -1
+## The one soldier picked at the third click level (his squad is what is
+## selected and takes orders); 0 for none.
+var focus_soldier: int = 0
+## Pick radius around a soldier or vehicle, in cells.
+const WORLD_PICK_CELLS: float = 0.6
 ## Space pressed on a skill aimed at a place: the next left click fires it.
 var _skill_aim: bool = false
 
@@ -149,6 +154,9 @@ func _select_general(g: int, focus: bool, add: bool) -> bool:
 	for u: SimUnit in _sim.group_members(army.side, g):
 		if _selectable(u):
 			_layer.selected[u.id] = true
+	for e: GroupUnit in _sim.world_members(army.side, g):
+		_layer.selected[e.id] = true
+	focus_soldier = 0
 	selection_changed.emit(_layer.selected.size())
 	if focus:
 		_focus_selection()
@@ -171,6 +179,9 @@ func select_idle(add: bool) -> void:
 	for u: SimUnit in _sim.units:
 		if u.side == side and _selectable(u) and (army == null or army.group(u.id) == Army.IDLE):
 			_layer.selected[u.id] = true
+	for e: GroupUnit in _world_own():
+		if army == null or army.group(e.id) == Army.IDLE:
+			_layer.selected[e.id] = true
 	selection_changed.emit(_layer.selected.size())
 
 
@@ -380,7 +391,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			var world: Vector2 = _to_world(mb.position)
 			var t: SimUnit = _unit_at(world, -1 if mb.ctrl_pressed else 1 - side)
 			var ride: SimUnit = null if mb.ctrl_pressed else _unit_at(world, side)
-			if t != null and not mb.alt_pressed:
+			var foe: GroupUnit = _world_at(world, 1 - side)
+			var own_car: GroupUnit = null if mb.ctrl_pressed else _world_at(world, side)
+			if foe != null and t == null and not mb.alt_pressed:
+				_order_world_attack(foe)
+			elif own_car is CombatVehicle and (own_car as CombatVehicle).type.transport_capacity > 0 and _selected_squads().size() > 0:
+				_order_world_board(own_car as CombatVehicle)
+			elif t != null and not mb.alt_pressed:
 				_order_attack(t)
 			elif mb.alt_pressed:
 				_order_arrow(world)
@@ -496,6 +513,10 @@ func do_action(action: StringName) -> void:
 	if ids.is_empty():
 		return
 	if ACTION_SHAPES.has(action):
+		# A squad's own formation: Formation's shapes minus NONE are Squad's.
+		var squads: PackedInt32Array = _selected_squads()
+		if not squads.is_empty():
+			_sim.issue(SimCommand.squad_formation(side, squads, int(ACTION_SHAPES[action]) - 1))
 		_set_formation(ids, ACTION_SHAPES[action])
 		return
 	match action:
@@ -522,11 +543,32 @@ static func split_hand_back(army: Army, ids: PackedInt32Array) -> Array[PackedIn
 	return [back, hold]
 
 
+## Squads' posture names (Squad.Posture order).
+const POSTURE_NAMES: Array[String] = ["自動", "站姿", "蹲姿", "臥姿"]
+
+
+## Next posture after the first selected squad's, for every selected squad.
+func _cycle_posture(ids: PackedInt32Array) -> void:
+	var squads: PackedInt32Array = _selected_squads()
+	if squads.is_empty():
+		return
+	var next: int = (int(_sim.squad(squads[0]).posture) + 1) % POSTURE_NAMES.size()
+	_sim.issue(SimCommand.squad_posture(side, squads, next))
+	order_note.emit("姿勢：%s" % POSTURE_NAMES[next])
+
+
 ## Next fire stance after the first selected unit's, for every selected unit.
 func _cycle_stance(ids: PackedInt32Array) -> void:
 	if ids.is_empty():
 		return
-	var first: SimUnit = _sim.unit(ids[0])
+	var first: SimUnit = null
+	for id: int in ids:
+		first = _sim.unit(id)
+		if first != null:
+			break
+	if first == null:
+		_cycle_posture(ids)
+		return
 	var next: int = (int(first.stance) + 1) % STANCE_NAMES.size()
 	_sim.issue(SimCommand.set_stance(side, ids, next))
 	order_note.emit("開火姿態：%s" % STANCE_NAMES[next])
@@ -538,11 +580,17 @@ func _select_all() -> void:
 	for u: SimUnit in _sim.units:
 		if u.side == side and _selectable(u) and _layer.shows(u):
 			_layer.selected[u.id] = true
+	for e: GroupUnit in _world_own():
+		_layer.selected[e.id] = true
+	focus_soldier = 0
 	selection_changed.emit(_layer.selected.size())
 
 
 ## Double-click: every own unit of the clicked unit's type that shows on screen.
 func _select_same_type(world: Vector2, add: bool) -> void:
+	if _world_at(world, side) != null:
+		_select_click(world, add)
+		return
 	var picked: SimUnit = _unit_at(world, side)
 	if picked == null or not _selectable(picked):
 		_select_click(world, add)
@@ -594,11 +642,14 @@ func _on_group_key(group: int, key: InputEventKey) -> void:
 		_groups.store(group, ids)
 		order_note.emit("編組 %s：%d 個單位" % [label, ids.size()] if not ids.is_empty() else "編組 %s 已清除" % label)
 		return
-	var members: PackedInt32Array = _groups.members(group, func(id: int) -> bool: return _sim.unit(id) != null)
+	var members: PackedInt32Array = _groups.members(group, func(id: int) -> bool:
+		var e: GroupUnit = _sim.any_unit(id)
+		return e != null and e.is_alive())
 	if not key.shift_pressed:
 		_layer.selected.clear()
 	for id: int in members:
-		if _selectable(_sim.unit(id)):
+		var u: SimUnit = _sim.unit(id)
+		if u == null or _selectable(u):
 			_layer.selected[id] = true
 	selection_changed.emit(_layer.selected.size())
 	if _groups.tap(group, Time.get_ticks_msec()) and not key.shift_pressed:
@@ -683,7 +734,12 @@ func _focus_selection() -> void:
 		return
 	var sum: Vector2 = Vector2.ZERO
 	for id: int in _layer.selected:
-		sum += _layer.world_pos(_sim.unit(id))
+		var u: SimUnit = _sim.unit(id)
+		var e: GroupUnit = _sim.any_unit(id)
+		if u != null:
+			sum += _layer.world_pos(u)
+		elif e != null:
+			sum += _px(_sim.world_cells(e))
 	focus_requested.emit(sum / float(_layer.selected.size()))
 
 
@@ -750,10 +806,165 @@ func prune_dead() -> void:
 		if _sim.unit(id) == null:
 			_formation.erase(id)
 	for id: int in _layer.selected.keys():
-		if _sim.unit(id) == null:
+		var e: GroupUnit = _sim.any_unit(id)
+		if e == null or not e.is_alive():
 			_layer.selected.erase(id)
 	if _layer.selected.size() != before:
 		selection_changed.emit(_layer.selected.size())
+
+
+# --- Squads and vehicles (Peanut 2026-12-21: group > squad > unit) ----------
+
+## Own squads and vehicles still fighting (passengers too).
+func _world_own() -> Array[GroupUnit]:
+	var out: Array[GroupUnit] = []
+	out.append_array(_sim.squads_of(side))
+	out.append_array(_sim.vehicles_of(side))
+	return out
+
+
+## A point in cells as view pixels.
+func _px(cells: Vector2) -> Vector2:
+	return cells * float(_style.cell_px)
+
+
+## The squad (by its nearest soldier) or vehicle of `of_side` under `world`
+## (view pixels), or null; enemies only when seen.
+func _world_at(world: Vector2, of_side: int) -> GroupUnit:
+	if _sim.soldier_world == null:
+		return null
+	var at: Vector2 = world / float(_style.cell_px) * _sim.map.config.meters_per_cell
+	var reach: float = WORLD_PICK_CELLS * _sim.map.config.meters_per_cell
+	var best: GroupUnit = null
+	var best_d: float = reach
+	for v: CombatVehicle in _sim.soldier_world.vehicles:
+		if v.side != of_side or v.dead or not _sim.vision.sees_id(side, v.id, v.side):
+			continue
+		var d: float = v.ground_pos().distance_to(at)
+		if d <= best_d * 1.5:
+			best = v
+			best_d = d / 1.5
+	for sq: Squad in _sim.soldier_world.squads:
+		if sq.side != of_side or sq.riding != null or not _sim.vision.sees_id(side, sq.id, sq.side) \
+				or sq.center.distance_to(at) > SoldierRules.COHESION_M * 2.0 + reach:
+			continue
+		for s: Soldier in sq.soldiers:
+			if s.state == Soldier.State.DEAD:
+				continue
+			var d: float = s.ground_pos().distance_to(at)
+			if d < best_d:
+				best = sq
+				best_d = d
+	return best
+
+
+## The soldier of `e` (a squad) nearest `world`, or null.
+func _soldier_at(world: Vector2, e: GroupUnit) -> Soldier:
+	if not (e is Squad):
+		return null
+	var at: Vector2 = world / float(_style.cell_px) * _sim.map.config.meters_per_cell
+	var best: Soldier = null
+	var best_d: float = INF
+	for s: Soldier in (e as Squad).soldiers:
+		if s.state != Soldier.State.DEAD and s.ground_pos().distance_to(at) < best_d:
+			best = s
+			best_d = s.ground_pos().distance_to(at)
+	return best
+
+
+## The levels a click on `e` steps through, each [ids, one soldier]: its
+## general's whole group, its squad or section (the card), then the single
+## soldier (his squad stays what takes orders) or vehicle. Repeats dropped.
+func world_levels(e: GroupUnit) -> Array[Array]:
+	var levels: Array[Array] = []
+	var army: Army = _sim.armies[side]
+	var g: int = army.group(e.id) if army != null else Army.IDLE
+	if g != Army.IDLE:
+		var all: PackedInt32Array = PackedInt32Array()
+		for u: SimUnit in _sim.group_members(side, g):
+			if _selectable(u):
+				all.append(u.id)
+		for m: GroupUnit in _sim.world_members(side, g):
+			all.append(m.id)
+		all.sort()
+		levels.append([all, false])
+	var card: PackedInt32Array = PackedInt32Array()
+	if e is CombatVehicle:
+		for v: CombatVehicle in _sim.soldier_world.section((e as CombatVehicle).section):
+			if not v.dead:
+				card.append(v.id)
+	else:
+		card.append(e.id)
+	card.sort()
+	_add_level(levels, card, false)
+	_add_level(levels, PackedInt32Array([e.id]), e is Squad)
+	return levels
+
+
+static func _add_level(levels: Array[Array], ids: PackedInt32Array, one_soldier: bool) -> void:
+	if levels.is_empty() or levels.back()[0] != ids or levels.back()[1] != one_soldier:
+		levels.append([ids, one_soldier])
+
+
+## A click on own `e` (soldier `s` of a squad) steps one level down from
+## what is selected now (world_levels), back to the top after the last;
+## anything else selected starts at the top.
+func _drill(e: GroupUnit, s: Soldier, add: bool) -> void:
+	var levels: Array[Array] = world_levels(e)
+	var now: PackedInt32Array = selected_ids()
+	var next: int = 0
+	for i: int in levels.size():
+		if levels[i][0] == now and levels[i][1] == (focus_soldier != 0):
+			next = (i + 1) % levels.size()
+			break
+	if not add:
+		_layer.selected.clear()
+	for id: int in levels[next][0]:
+		_layer.selected[id] = true
+	focus_soldier = s.id if levels[next][1] and s != null else 0
+	var army: Army = _sim.armies[side]
+	if army != null and army.group(e.id) != Army.IDLE:
+		set_active_group(army.group(e.id))
+	selection_changed.emit(_layer.selected.size())
+
+
+## Selects exactly `ids` (a line of the general bar's member list).
+func select_ids(ids: PackedInt32Array) -> void:
+	_layer.selected.clear()
+	focus_soldier = 0
+	for id: int in ids:
+		var e: GroupUnit = _sim.any_unit(id)
+		if e != null and e.side == side and e.is_alive():
+			_layer.selected[id] = true
+	selection_changed.emit(_layer.selected.size())
+
+
+func _selected_squads() -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	for id: int in selected_ids():
+		if _sim.squad(id) != null:
+			out.append(id)
+	return out
+
+
+func _order_world_attack(t: GroupUnit) -> void:
+	var ids: PackedInt32Array = selected_ids()
+	if ids.is_empty():
+		return
+	ordered.emit()
+	_sim.issue(SimCommand.attack(side, ids, t.id))
+	_marker_pos = _px(_sim.world_cells(t))
+	_marker_left = MARKER_SEC
+	_marker_attack = true
+	queue_redraw()
+
+
+func _order_world_board(v: CombatVehicle) -> void:
+	ordered.emit()
+	_sim.issue(SimCommand.board(side, _selected_squads(), v.id))
+	_marker_pos = _px(_sim.world_cells(v))
+	_marker_left = MARKER_SEC
+	queue_redraw()
 
 
 ## Closest unit of `of_side` under `world` (-1 = any side), or null.
@@ -771,6 +982,11 @@ func _unit_at(world: Vector2, of_side: int) -> SimUnit:
 
 
 func _select_click(world: Vector2, add: bool) -> void:
+	var hit: GroupUnit = _world_at(world, side)
+	if hit != null:
+		_drill(hit, _soldier_at(world, hit), add)
+		return
+	focus_soldier = 0
 	var best: SimUnit = _unit_at(world, side)
 	if best != null and not _selectable(best):
 		best = null
@@ -788,9 +1004,13 @@ func _select_click(world: Vector2, add: bool) -> void:
 func _select_box(screen_rect: Rect2, add: bool) -> void:
 	if not add:
 		_layer.selected.clear()
+	focus_soldier = 0
 	for u: SimUnit in _sim.units:
 		if u.side == side and _selectable(u) and screen_rect.has_point(view.world_to_screen(_layer.world_pos(u))):
 			_layer.selected[u.id] = true
+	for e: GroupUnit in _world_own():
+		if screen_rect.has_point(view.world_to_screen(_px(_sim.world_cells(e)))):
+			_layer.selected[e.id] = true
 	selection_changed.emit(_layer.selected.size())
 
 

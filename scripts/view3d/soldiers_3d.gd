@@ -24,11 +24,16 @@ const MOUNTED_HIDDEN: bool = true
 
 ## Room added when the buffers grow, so they do not resize every squad.
 const GROW_SPARE: int = 64
+const SELECTED_LIGHTEN: float = 0.5
 
 var _world: SoldierWorld
 ## In a match: Callable(id, side) -> bool, whether the viewer knows squad or
 ## vehicle `id` (fog); unset draws everything (the prototype).
 var shown: Callable
+## In a match: ids of the selected squads and vehicles (drawn lighter), and
+## Callable() -> int, the one soldier picked (drawn white).
+var selected: Dictionary[int, bool] = {}
+var focus: Callable
 var _field: HeightField
 var _mpc: float = 20.0
 var _men: MultiMeshInstance3D
@@ -71,6 +76,8 @@ func refresh() -> void:
 		elif s.stance == Soldier.Stance.CROUCH:
 			size.y *= CROUCH_HEIGHT
 		var color: Color = SIDE_COLORS[s.side]
+		if selected.has(s.squad.id):
+			color = Color.WHITE if focus.is_valid() and focus.call() == s.id else color.lightened(SELECTED_LIGHTEN)
 		if s.state == Soldier.State.WOUNDED:
 			color = color.darkened(WOUNDED_DARKEN)
 		mm.set_instance_transform(n, _xform(Vector2(s.pos.x, s.pos.y), s.squad.facing, size))
@@ -83,6 +90,8 @@ func refresh() -> void:
 		if shown.is_valid() and not shown.call(v.id, v.side):
 			continue
 		var color: Color = SIDE_COLORS[v.side].lightened(0.2)
+		if selected.has(v.id):
+			color = color.lightened(SELECTED_LIGHTEN)
 		if v.dead:
 			color = Color(0.2, 0.2, 0.2)
 		vm.set_instance_transform(n, _xform(v.ground_pos(), v.facing, VEHICLE_M))

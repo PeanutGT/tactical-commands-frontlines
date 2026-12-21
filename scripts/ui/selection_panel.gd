@@ -4,6 +4,8 @@ extends Control
 ## health and organization bars with numbers, status and weapon. Several:
 ## one row each with small bars. Reads the simulation, never changes it.
 
+## Ammunition bar of squads and vehicles.
+const AMMO_COLOR: Color = Color(0.85, 0.75, 0.35)
 const WIDTH: float = 300.0
 const PAD: float = 10.0
 const ROW_H: float = 22.0
@@ -36,7 +38,7 @@ func _process(_delta: float) -> void:
 func _ids() -> Array[int]:
 	var out: Array[int] = []
 	for id: int in _units.selected:
-		if _sim.unit(id) != null:
+		if _sim.any_unit(id) != null:
 			out.append(id)
 	out.sort()
 	return out
@@ -47,7 +49,7 @@ func _draw() -> void:
 		return
 	draw_style_box(UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1), Rect2(Vector2.ZERO, size))
 	var ids: Array[int] = _ids()
-	if ids.size() == 1:
+	if ids.size() == 1 and _sim.unit(ids[0]) != null:
 		_draw_one(_sim.unit(ids[0]))
 	else:
 		_draw_many(ids)
@@ -79,6 +81,33 @@ func _bar_line(top: Vector2, w: float, label: String, v: float, vmax: float, col
 	draw_string(UiTheme.stencil(600), top + Vector2(0, 11), "%d / %d" % [ceili(v), roundi(vmax)], HORIZONTAL_ALIGNMENT_RIGHT, w, 14, UiTheme.TEXT)
 
 
+## A squad or vehicle: name and men or health, strength bar and ammunition bar.
+func _draw_world_row(e: GroupUnit, y: float, w: float) -> void:
+	if e == null:
+		return
+	var font: Font = UiTheme.text_font()
+	draw_rect(Rect2(PAD, y + 4, 3, ROW_H - 8), UiTheme.faction_color(e.type.faction))
+	var name: String = e.type.display_name
+	var ammo: float = 1.0
+	if e is Squad:
+		var sq: Squad = e
+		name += " %d/%d" % [sq.alive_count(), sq.soldiers.size()]
+		var n: int = 0
+		ammo = 0.0
+		for s: Soldier in sq.soldiers:
+			if s.is_ok():
+				ammo += s.weapon.ammo_share()
+				n += 1
+		ammo = ammo / n if n > 0 else 0.0
+	elif (e as CombatVehicle).weapon != null:
+		ammo = (e as CombatVehicle).weapon.ammo_share()
+	draw_string(font, Vector2(PAD + 8, y + 15), name, HORIZONTAL_ALIGNMENT_LEFT, 130, 13, UiTheme.TEXT)
+	var bx: float = PAD + 144.0
+	var bw: float = w - 144.0
+	_bar(Rect2(bx, y + 5, bw, BAR_H), clampf(e.strength(), 0.0, 1.0), _hp_color(e.strength()))
+	_bar(Rect2(bx, y + 5 + BAR_H + 2, bw, BAR_H - 2), clampf(ammo, 0.0, 1.0), AMMO_COLOR)
+
+
 func _draw_many(ids: Array[int]) -> void:
 	var font: Font = UiTheme.text_font()
 	var w: float = WIDTH - PAD * 2.0
@@ -86,6 +115,10 @@ func _draw_many(ids: Array[int]) -> void:
 	var y: float = PAD + 24.0
 	for i: int in mini(ids.size(), MAX_ROWS):
 		var u: SimUnit = _sim.unit(ids[i])
+		if u == null:
+			_draw_world_row(_sim.any_unit(ids[i]), y, w)
+			y += ROW_H
+			continue
 		draw_rect(Rect2(PAD, y + 4, 3, ROW_H - 8), UiTheme.faction_color(u.type.faction))
 		draw_string(font, Vector2(PAD + 8, y + 15), u.type.display_name, HORIZONTAL_ALIGNMENT_LEFT, 130, 13, UiTheme.TEXT)
 		var bx: float = PAD + 144.0

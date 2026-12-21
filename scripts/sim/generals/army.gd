@@ -195,6 +195,14 @@ func members(g: int, units: Array[GroupUnit]) -> Array[GroupUnit]:
 	return out
 
 
+## Cards of group `g` on the field (a section's vehicles count once).
+func card_count(g: int, units: Array[GroupUnit]) -> int:
+	var keys: Dictionary[int, bool] = {}
+	for u: GroupUnit in members(g, units):
+		keys[u.section_key()] = true
+	return keys.size()
+
+
 ## Group `g` already has GeneralRules.MAX_UNITS cards on the field (the
 ## vehicles of one card count once); never for `joining` when a vehicle of
 ## its section is already in.

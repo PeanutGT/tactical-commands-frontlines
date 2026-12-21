@@ -626,6 +626,54 @@ func _world_presence() -> Array[Vector3]:
 	return out
 
 
+## The player's orders to squads and vehicles among `cmd.unit_ids` (each
+## is taken over from its general); card units are left to _run. Several
+## moving to one cell spread out across the way, GROUP_LINE_SPACING_M apart.
+func _run_world(cmd: SimCommand) -> void:
+	var w: SoldierWorld = soldier_world
+	var mine: Array[GroupUnit] = []
+	for id: int in cmd.unit_ids:
+		var e: GroupUnit = w.group_unit(id)
+		if e != null and e.side == cmd.side and e.is_alive():
+			mine.append(e)
+	if mine.is_empty():
+		return
+	var mpc: float = map.config.meters_per_cell
+	match cmd.kind:
+		SimCommand.Kind.MOVE, SimCommand.Kind.ATTACK:
+			var to: Vector2 = (Vector2(cmd.target) + Vector2(0.5, 0.5)) * mpc
+			if cmd.kind == SimCommand.Kind.ATTACK:
+				var t: GroupUnit = any_unit(cmd.target_unit)
+				if t == null:
+					return
+				to = world_cells(t) * mpc if not (t is SimUnit) else Vision.at_of(t as SimUnit) * mpc
+			var from: Vector2 = Vector2.ZERO
+			for e: GroupUnit in mine:
+				from += SquadLeader.pos_of(e)
+			from /= mine.size()
+			var across: Vector2 = (to - from).orthogonal().normalized() if to != from else Vector2.DOWN
+			for i: int in mine.size():
+				var off: float = (i - (mine.size() - 1) * 0.5) * SoldierRules.GROUP_LINE_SPACING_M
+				w.command_move(cmd.side, mine[i].id, to + across * off)
+		SimCommand.Kind.STOP, SimCommand.Kind.HOLD:
+			for e: GroupUnit in mine:
+				w.order_halt(e)
+				w.command_move(cmd.side, e.id, SquadLeader.pos_of(e))
+		SimCommand.Kind.LOAD:
+			for e: GroupUnit in mine:
+				w.command_board(cmd.side, e.id, cmd.target_unit)
+		SimCommand.Kind.UNLOAD:
+			for e: GroupUnit in mine:
+				if e is CombatVehicle:
+					w.order_unload(e as CombatVehicle)
+		SimCommand.Kind.SQUAD_POSTURE:
+			for e: GroupUnit in mine:
+				w.command_posture(cmd.side, e.id, cmd.stance as Squad.Posture)
+		SimCommand.Kind.SQUAD_FORMATION:
+			for e: GroupUnit in mine:
+				w.command_formation(cmd.side, e.id, cmd.stance as Squad.Shape)
+
+
 ## Card unit, squad or vehicle `id`, or null.
 func any_unit(id: int) -> GroupUnit:
 	var u: SimUnit = unit(id)
@@ -1456,6 +1504,8 @@ func _run(cmd: SimCommand) -> void:
 	if cmd.kind == SimCommand.Kind.SKILL_PICK or cmd.kind == SimCommand.Kind.SKILL_USE:
 		_run_skill(cmd)
 		return
+	if soldier_world != null:
+		_run_world(cmd)
 	var own: Array[SimUnit] = []
 	for id: int in cmd.unit_ids:
 		var u: SimUnit = unit(id)
