@@ -8,7 +8,8 @@ extends Control
 ## card (or press 1–5 / Tab) to pick that group and select its units (click it
 ## again to jump to it); right-click a card to put the selected units under
 ## that general. The panel above the cards gives the picked group an order,
-## switches its plan, or moves the selection in or out of it. Reads the
+## switches its plan, uses its general's command skill, changes its weight
+## cap, or moves the selection in or out of it. Reads the
 ## simulation, never changes it:
 ## everything goes out as signals. Layout lives in group_bar.tscn.
 
@@ -17,9 +18,15 @@ signal order_pressed(group: int, kind: GroupOrder.Kind)
 signal plan_pressed(group: int, plan: BattlePlan.Plan)
 ## Army.IDLE takes the selection out of its group.
 signal assign_pressed(group: int)
+signal skill_pressed(group: int)
+## The picked group's weight cap should change by `delta`.
+signal cap_pressed(group: int, delta: int)
+
+## Shift + −／＋ changes the cap this much.
+const CAP_STEP_SHIFT: int = 5
 
 ## Each general's card in the bottom bar.
-const CARD_SIZE: Vector2 = Vector2(140, 74)
+const CARD_SIZE: Vector2 = Vector2(156, 74)
 
 ## Order buttons in the order section 6 lists them.
 const ORDER_BUTTONS: Array[GroupOrder.Kind] = [
@@ -40,6 +47,8 @@ var _rows: HBoxContainer
 var _title: Label
 var _orders: HBoxContainer
 var _plans: HBoxContainer
+var _skill: Button
+var _cap_text: Label
 
 var _sim: Simulation
 var _world: SoldierWorld
@@ -55,6 +64,9 @@ func setup(sim: Simulation) -> void:
 func setup_world(world: SoldierWorld) -> void:
 	_world = world
 	_build(world.armies[side])
+	# The soldier world has no command skills or in-match cap changes yet.
+	(%Skill as Control).get_parent().visible = false
+	(%CapText as Control).get_parent().visible = false
 
 
 func _army() -> Army:
@@ -74,6 +86,8 @@ func _build(army: Army) -> void:
 	_title = %Title
 	_orders = %Orders
 	_plans = %Plans
+	_skill = %Skill
+	_cap_text = %CapText
 	visible = army != null
 	if army == null:
 		return
@@ -108,6 +122,9 @@ func _build(army: Army) -> void:
 		b.pressed.connect(_on_plan.bind(plan))
 		_plans.add_child(b)
 		_plan_buttons.append(b)
+	_skill.pressed.connect(func() -> void: skill_pressed.emit(active))
+	(%CapDown as Button).pressed.connect(func() -> void: cap_pressed.emit(active, -_cap_step()))
+	(%CapUp as Button).pressed.connect(func() -> void: cap_pressed.emit(active, _cap_step()))
 	(%Assign as Button).pressed.connect(func() -> void: assign_pressed.emit(active))
 	(%Unassign as Button).pressed.connect(func() -> void: assign_pressed.emit(Army.IDLE))
 
@@ -146,6 +163,39 @@ func _process(_delta: float) -> void:
 		_title.text = title
 	for i: int in PLAN_BUTTONS.size():
 		_plan_buttons[i].set_pressed_no_signal(army.plans[active] == PLAN_BUTTONS[i])
+	if _sim == null:
+		return
+	var skill: String = skill_text(army, active, _sim.tick)
+	if _skill.text != skill:
+		_skill.text = skill
+		_skill.tooltip_text = "%s（冷卻 %d 秒）" % [army.generals[active].skill.text, roundi(army.generals[active].skill_cooldown_sec())]
+	_skill.disabled = army.skill_cooldown_left(active, _sim.tick) > 0.0
+	var cap: String = cap_text(army, active)
+	if _cap_text.text != cap:
+		_cap_text.text = cap
+
+
+## Skill button: its name, "生效中 N 秒" while it runs, the cooldown left.
+static func skill_text(army: Army, g: int, tick: int) -> String:
+	var skill: CommandSkill = army.generals[g].skill
+	if army.skill_active(g, tick):
+		return "%s 生效中 %d 秒" % [skill.display_name, ceili(float(army.skill_until_tick[g] - tick) / Simulation.TICK_RATE)]
+	var left: float = army.skill_cooldown_left(g, tick)
+	if left > 0.0:
+		return "%s 冷卻 %d 秒" % [skill.display_name, ceili(left)]
+	return skill.display_name
+
+
+## "24（可分 6）": the group's cap and how much of the map's cap is unassigned.
+static func cap_text(army: Army, g: int) -> String:
+	var used: int = 0
+	for c: int in army.caps:
+		used += c
+	return "%d（可分 %d）" % [army.caps[g], army.total_cap - used]
+
+
+func _cap_step() -> int:
+	return CAP_STEP_SHIFT if Input.is_key_pressed(KEY_SHIFT) else 1
 
 
 ## Highlights general `g`'s card as the current one (1–5, Tab).

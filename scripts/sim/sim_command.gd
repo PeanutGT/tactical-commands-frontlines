@@ -25,8 +25,9 @@ extends RefCounted
 ## in `unit_type` and the group it joins in `group` (Army.IDLE for idle).
 ## SKILL_PICK makes skill slot `slot` the active one; SKILL_USE fires the
 ## active skill at `target` (a cell) or for `group`, as SkillCard.target says.
+## GENERAL_SKILL uses `group`'s general's command skill (GeneralSkills).
 enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER, BUILD, STANCE, ASSIGN, SET_CAP, GROUP_ORDER, SET_PLAN, RELEASE,
-	SKILL_PICK, SKILL_USE }
+	SKILL_PICK, SKILL_USE, GENERAL_SKILL }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -182,6 +183,12 @@ static func set_plan(p_side: int, p_group: int, p_plan: int) -> SimCommand:
 	var c: SimCommand = _make(Kind.SET_PLAN, p_side, PackedInt32Array())
 	c.group = p_group
 	c.plan = p_plan
+	return c
+
+
+static func general_skill(p_side: int, p_group: int) -> SimCommand:
+	var c: SimCommand = _make(Kind.GENERAL_SKILL, p_side, PackedInt32Array())
+	c.group = p_group
 	return c
 
 

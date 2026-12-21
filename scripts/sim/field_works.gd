@@ -68,8 +68,11 @@ static func needs_work(map: GameMap, c: Vector2i, kind: int) -> bool:
 	return can_build(map, c)
 
 
+## What an engineer builds on a plain order, for free: trenches only
+## (Peanut, 2026-12-17, 6A). Wire, MG nests, observation posts and the
+## rest come from object cards.
 static func is_buildable_kind(kind: int) -> bool:
-	return kind > Works.Type.NONE and kind < Works.COUNT
+	return kind == Works.Type.TRENCH
 
 
 ## Trenches and wire go along a line; a nest or a post takes one cell.

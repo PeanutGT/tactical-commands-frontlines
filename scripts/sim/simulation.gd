@@ -25,6 +25,19 @@ const LOW_GROUND_DAMAGE: float = 0.8
 const HIGH_GROUND_RANGE_M: float = MapScale.STANDARD_METERS_PER_CELL
 ## A chasing unit re-plans its path at most this often when the target moves.
 const CHASE_REPATH_TICKS: int = 10
+## Paths searched in the same tick are shared: a unit starting within
+## SHARE_START_CELLS of an earlier search's start and heading within
+## SHARE_DEST_CELLS of its goal takes that path shifted sideways by the gap
+## between the two starts, so units keep their own lanes, and searches only
+## the last stretch to its own cell. Where the shifted path is blocked (a
+## bridge), it walks onto the path itself SHARE_JOIN_CELLS in and leaves it
+## SHARE_JOIN_CELLS before its end. A general ordering 45 units across a
+## 384-wide map took seconds with one full search each. Only paths at least
+## SHARE_MIN_CELLS long are shared.
+const SHARE_START_CELLS: int = 8
+const SHARE_DEST_CELLS: int = 12
+const SHARE_JOIN_CELLS: int = 8
+const SHARE_MIN_CELLS: int = 30
 ## Direct-fire guns shoot on the move, this much slower; indirect fire
 ## (mortars, artillery) needs to stand still.
 const MOVING_COOLDOWN: float = 1.5
@@ -116,7 +129,7 @@ const SUPPLY_PROBES: int = 8
 const KEEP: int = -1
 ## Commands about generals and groups rather than unit orders.
 const ARMY_COMMANDS: Array[SimCommand.Kind] = [SimCommand.Kind.ASSIGN, SimCommand.Kind.SET_CAP,
-	SimCommand.Kind.GROUP_ORDER, SimCommand.Kind.SET_PLAN, SimCommand.Kind.RELEASE]
+	SimCommand.Kind.GROUP_ORDER, SimCommand.Kind.SET_PLAN, SimCommand.Kind.RELEASE, SimCommand.Kind.GENERAL_SKILL]
 
 ## Why a DEPLOY was refused. BAD_UNIT: a deploy order naming a unit type its
 ## class or the group's establishment does not allow. GROUP_FULL: no room
@@ -207,6 +220,9 @@ var _pending: Array[SimCommand] = []
 ## Arrow groups halted this tick (_update_arrows).
 var _halted: Dictionary[int, bool] = {}
 var _pathfinder: Pathfinder
+## This tick's shareable searches: [from, goal, vehicle, path].
+var _shared_paths: Array = []
+var _shared_tick: int = -1
 ## Sub-cells per tick for 1 m/s on this map.
 var _subcells_per_tick_per_mps: float = 0.0
 ## A unit arrived since the last sight pass.
@@ -617,7 +633,7 @@ func shot_damage(u: SimUnit, t: SimUnit) -> float:
 		dmg *= u.mods.mult(UnitMods.Stat.DAMAGE_VS_ROUTING)
 	if t.type.structure:
 		dmg *= u.mods.mult(UnitMods.Stat.DAMAGE_VS_STRUCTURE)
-	return dmg
+	return dmg * GeneralSkills.ambush_mult(u, tick)
 
 
 ## Fraction of incoming damage `t` takes: holding position (more in cover)
@@ -665,7 +681,7 @@ func state_hash() -> int:
 			u.retreating, u.carrier_id, u.board_id, u.unload_ticks, u.convoy_goal, u.convoy_cells, u.aps_ticks,
 			u.boost_ticks, u.shield, u.work, u.work_ticks, u.works_queue, u.works_kind, u.convoy_route, u.stance,
 			u.attack_move, u.waypoints, u.attacked_tick, u.react_tick, u.arrow_group, u.speed_cap_mps, u.rapid_ticks, u.tired_ticks,
-			u.build_left, u.dismantled])
+			u.build_left, u.dismantled, u.ambush_armed, u.ambush_tick])
 	return hash(parts)
 
 
@@ -709,7 +725,7 @@ func can_deploy(side: int, slot: int, card: StringName, cell: Vector2i, cell2: V
 		return Deploy.NOT_IN_HAND
 	if Card.is_deploy(card):
 		return _can_deploy_order(side, card, cell, unit_type, group)
-	if s.supply < Card.cost(card):
+	if s.supply < support_cost(side, card, cell):
 		return Deploy.NO_SUPPLY
 	if Card.is_object(card):
 		return Deploy.OK if ObjectWorks.can_place(self, side, card, cell) else Deploy.BAD_PLACE
@@ -748,6 +764,21 @@ func _can_deploy_order(side: int, card: StringName, cell: Vector2i, unit_type: S
 	if not deploy_cell_ok(side, cell, t.vehicle):
 		return Deploy.BAD_PLACE
 	return Deploy.OK
+
+
+## Supply support card `card` costs dropped at `cell`: a buff card also pays
+## the most any general of the units it reaches adds (手續繁多), at least 1.
+func support_cost(side: int, card: StringName, cell: Vector2i) -> int:
+	var c: int = Card.cost(card)
+	var a: Army = armies[side]
+	if a == null or not Card.is_buff(card):
+		return c
+	var extra: int = 0
+	for u: SimUnit in Support.own_units_within(self, side, cell, Support.BUFF_RADIUS):
+		var g: int = a.group(u.id)
+		if g != Army.IDLE:
+			extra = maxi(extra, a.generals[g].card_cost_delta())
+	return maxi(1, c + extra) if extra != 0 else c
 
 
 ## Section 7: inside the side's own spawn zone or control zone, or next to
@@ -829,10 +860,11 @@ func _run_deploy(cmd: SimCommand) -> void:
 		stats[cmd.side].supply_spent += Card.cost(cmd.card)
 		ObjectWorks.place(self, cmd.side, cmd.card, cmd.target)
 		return
+	var cost: int = support_cost(cmd.side, cmd.card, cmd.target)
 	s.play(cmd.slot)
-	s.supply -= Card.cost(cmd.card)
+	s.supply -= cost
 	stats[cmd.side].cards_played += 1
-	stats[cmd.side].supply_spent += Card.cost(cmd.card)
+	stats[cmd.side].supply_spent += cost
 	if Card.is_unit(cmd.card) or cmd.card == &"supply_convoy":
 		stats[cmd.side].deployed += 1
 	if Card.is_unit(cmd.card):
@@ -1025,16 +1057,25 @@ func unit_supplied(u: SimUnit) -> bool:
 	if extra <= 0.0:
 		return false
 	# SHORTCUT: looks at SUPPLY_PROBES cells on a circle of the extra range
-	# and half of it, as the crow flies; a real flood fill per group would
-	# respect water and walls.
+	# and half of it, each reached in a straight line over ground infantry
+	# can cross (no reaching over a river); cheaper than a flood fill per group.
 	var r: float = MapScale.meters_to_cells(SupplyRules.STRETCH_BASE_M * extra, map.config.meters_per_cell)
 	var at: Vector2 = Vector2(u.pos) / SUBCELL
 	for ring: float in [r * 0.5, r]:
 		for i: int in SUPPLY_PROBES:
-			var c: Vector2i = Vector2i((at + Vector2.from_angle(TAU * i / SUPPLY_PROBES) * ring).floor())
-			if supply.in_supply(u.side, c):
+			var dir: Vector2 = Vector2.from_angle(TAU * i / SUPPLY_PROBES)
+			var c: Vector2i = Vector2i((at + dir * ring).floor())
+			if supply.in_supply(u.side, c) and _open_line(at, dir, ring):
 				return true
 	return false
+
+
+## Every cell `at + dir * k` for k up to `length` is passable on foot.
+func _open_line(at: Vector2, dir: Vector2, length: float) -> bool:
+	for k: int in range(1, ceili(length) + 1):
+		if not Movement.passable(map, Vector2i((at + dir * minf(k, length)).floor()), false):
+			return false
+	return true
 
 
 ## Share of full firepower: fewer figures fire less, out of supply −20%, and
@@ -1273,6 +1314,8 @@ func _run_army(cmd: SimCommand) -> void:
 			a.set_cap(cmd.group, cmd.cap, group_units())
 		SimCommand.Kind.SET_PLAN:
 			a.set_plan(cmd.group, cmd.plan, tick)
+		SimCommand.Kind.GENERAL_SKILL:
+			GeneralSkills.use(self, cmd.side, cmd.group)
 		SimCommand.Kind.GROUP_ORDER:
 			if cmd.order >= 0 and cmd.order < GroupOrder.KIND_COUNT and a.set_order(cmd.group, cmd.order as GroupOrder.Kind, cmd.target, tick):
 				GroupLeader.dispatch(self, a, cmd.group)
@@ -1407,8 +1450,71 @@ func _path_to(u: SimUnit, dest: Vector2i) -> void:
 			if Movement.passable(map, dest + off, u.type.vehicle):
 				dest += off
 				break
-	u.path = Movement.smooth(map, from, _pathfinder.find_path(from, dest, u.type.vehicle), u.type.vehicle)
+	u.path = Movement.smooth(map, from, _search(from, dest, u.type.vehicle), u.type.vehicle)
 	u.path_index = 0
+
+
+## Raw path `from` -> `dest`, reusing a search made this tick when one starts
+## and ends close by (see SHARE_START_CELLS).
+func _search(from: Vector2i, dest: Vector2i, vehicle: bool) -> Array[Vector2i]:
+	if _shared_tick != tick:
+		_shared_paths.clear()
+		_shared_tick = tick
+	for e: Array in _shared_paths:
+		var s: Vector2i = e[0]
+		var d: Vector2i = e[1]
+		if e[2] == vehicle and _chebyshev(s, from) <= SHARE_START_CELLS and _chebyshev(d, dest) <= SHARE_DEST_CELLS:
+			var joined: Array[Vector2i] = _join_path(from, dest, vehicle, s, e[3])
+			if not joined.is_empty():
+				return joined
+	var raw: Array[Vector2i] = _pathfinder.find_path(from, dest, vehicle)
+	if raw.size() >= SHARE_MIN_CELLS and raw.back() == dest:
+		_shared_paths.append([from, dest, vehicle, raw])
+	return raw
+
+
+## `shared` (searched from `shared_from`) shifted to start at `from`, or else
+## joined SHARE_JOIN_CELLS in, then on to `dest` from SHARE_JOIN_CELLS before
+## its end; empty when an end cannot be reached.
+func _join_path(from: Vector2i, dest: Vector2i, vehicle: bool, shared_from: Vector2i, shared: Array[Vector2i]) -> Array[Vector2i]:
+	var a: int = SHARE_JOIN_CELLS
+	var b: int = shared.size() - 1 - SHARE_JOIN_CELLS
+	if b <= a:
+		return []
+	var shifted: Array[Vector2i] = _shifted(from, from - shared_from, shared, b, vehicle)
+	if not shifted.is_empty():
+		var rest: Array[Vector2i] = _pathfinder.find_path(shifted.back(), dest, vehicle)
+		if shifted.back() == dest or (not rest.is_empty() and rest.back() == dest):
+			shifted.append_array(rest)
+			return shifted
+	var head: Array[Vector2i] = _pathfinder.find_path(from, shared[a], vehicle)
+	if from != shared[a] and (head.is_empty() or head.back() != shared[a]):
+		return []
+	var tail: Array[Vector2i] = _pathfinder.find_path(shared[b], dest, vehicle)
+	if shared[b] != dest and (tail.is_empty() or tail.back() != dest):
+		return []
+	var out: Array[Vector2i] = head
+	out.append_array(shared.slice(a + 1, b + 1))
+	out.append_array(tail)
+	return out
+
+
+## `path[0..last]` moved by `delta`, when every step of it from `from` is
+## one a unit may take; empty otherwise.
+func _shifted(from: Vector2i, delta: Vector2i, path: Array[Vector2i], last: int, vehicle: bool) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var prev: Vector2i = from
+	for k: int in last + 1:
+		var c: Vector2i = path[k] + delta
+		if not Movement.can_step(map, prev, c, vehicle):
+			return []
+		out.append(c)
+		prev = c
+	return out
+
+
+static func _chebyshev(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
 
 
 ## Cell offsets around a target, nearest first, enough for `count` units
@@ -1447,7 +1553,7 @@ func _update_hold(u: SimUnit) -> void:
 ## held or in forest, slower on the move (but not while routing). A routing
 ## unit rallies at RALLY_AT and stops where it is.
 func _update_org(u: SimUnit) -> void:
-	if u.org >= u.type.max_org or tick - u.last_hit_tick < ORG_RECOVER_DELAY_TICKS or not unit_supplied(u):
+	if u.org >= u.max_org() or tick - u.last_hit_tick < ORG_RECOVER_DELAY_TICKS or not unit_supplied(u):
 		return
 	# 強行軍: no recovery for a while once the march is over.
 	if u.tired_ticks > 0 and u.boost_ticks <= 0:
@@ -1460,8 +1566,8 @@ func _update_org(u: SimUnit) -> void:
 	if u.is_moving() and not u.routing:
 		rate *= ORG_RECOVER_MOVING
 	rate *= u.mods.mult(UnitMods.Stat.ORG_REGEN)
-	u.org = minf(u.type.max_org, u.org + rate * TICK_SEC)
-	if u.routing and u.org >= u.type.max_org * RALLY_AT:
+	u.org = minf(u.max_org(), u.org + rate * TICK_SEC)
+	if u.routing and u.org >= u.max_org() * RALLY_AT:
 		u.routing = false
 		u.clear_path()
 
@@ -1667,6 +1773,7 @@ func _fire() -> void:
 		if u.rapid_ticks > 0:
 			wait /= Support.RAPID_FIRE_RATE
 		u.cooldown = maxi(1, roundi(wait * TICK_RATE))
+		GeneralSkills.fired(u, tick)
 		var hit: bool = rng.next_float() < hit_chance(u, t)
 		var impact: Vector2i = t.pos if hit else _miss_point(t.pos)
 		if w.indirect:
@@ -2068,6 +2175,7 @@ func change_cells(cells: Array[Vector2i], terrain: int = KEEP, works: int = KEEP
 ## the view is told to redraw.
 func _cells_changed(cells: Array[Vector2i], sight: bool = true) -> void:
 	_pathfinder.refresh(cells)
+	_shared_paths.clear()
 	if sight:
 		vision.invalidate(cells)
 		_vision_dirty = true

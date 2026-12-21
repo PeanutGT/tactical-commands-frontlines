@@ -38,6 +38,9 @@ const REAR_RANK_M: float = 60.0
 const ARRIVE_M: float = 30.0
 ## 迂迴: the flank waypoint sits this far to the side of the target.
 const FLANK_OFFSET_M: float = 400.0
+## A flank side that reaches out less than this share of the offset (map
+## edge, river) is only used when the other side is no better.
+const FLANK_MIN_SHARE: float = 0.5
 ## 迂迴 turns into the attack once this share of the group reached the waypoint.
 const FLANK_ARRIVED_SHARE: float = 0.5
 ## A unit below this share of its organization falls back FALLBACK_M towards

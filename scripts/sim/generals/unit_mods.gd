@@ -8,9 +8,10 @@ extends RefCounted
 ## Applied by the simulation: SPEED, FIREPOWER, DAMAGE_VS_INFANTRY,
 ## DAMAGE_VS_ROUTING, DAMAGE_TAKEN, DAMAGE_TAKEN_OPEN, VISION, VISION_STILL,
 ## VISION_FOREST, SPOTTED_IN_COVER, ORG_REGEN, RANGE, ACCURACY, WORKS_SPEED,
-## TRENCH_WIRE_SPEED, REPAIR_SPEED, SUPPLY_RANGE, DAMAGE_VS_STRUCTURE and WEIGHT.
-## The rest are worked out here but nothing reads them yet (cards, command skills,
-## health and organization caps, the battle index's losses).
+## TRENCH_WIRE_SPEED, REPAIR_SPEED, SUPPLY_RANGE, DAMAGE_VS_STRUCTURE, WEIGHT,
+## MAX_HP and MAX_ORG (SimUnit.max_hp), CASUALTY_LOSS (Battle.loss_value),
+## ARTILLERY_CARD (Support.artillery_mult), CARD_COST (deploy orders),
+## SKILL_COOLDOWN and DECRYPT_SELF_VISION (command skills).
 
 enum Stat {
 	SPEED,

@@ -123,7 +123,7 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 				u.rapid_ticks = maxi(u.rapid_ticks, e.ticks_left)
 		&"field_mend":
 			for u: SimUnit in own_units_within(sim, side, cell, BUFF_RADIUS):
-				u.hp = minf(u.type.max_hp, u.hp + u.type.max_hp * MEND_SHARE)
+				u.hp = minf(u.max_hp(), u.hp + u.max_hp() * MEND_SHARE)
 			return null
 		&"call_reserves":
 			for c: Array in sim.sides[side].cooldowns:
@@ -169,11 +169,12 @@ static func update(sim: Simulation, e: SupportEffect) -> bool:
 ## and wear down bridges.
 static func _land(sim: Simulation, e: SupportEffect) -> void:
 	var at: Vector2 = _centre(e.cell)
+	var power: float = artillery_mult(sim, e.side, at if e.card == &"artillery" else e.at)
 	if e.card == &"artillery":
 		var r: float = sim.std_cells(ARTILLERY_RADIUS)
 		for u: SimUnit in sim.ground_units():
 			if (Vector2(u.pos) / Simulation.SUBCELL).distance_to(at) <= r:
-				sim.support_strike(e.side, u, ARTILLERY_DAMAGE, ARTILLERY_PEN, ARTILLERY_SUP, false, Simulation.cell_center(e.cell))
+				sim.support_strike(e.side, u, ARTILLERY_DAMAGE * power, ARTILLERY_PEN, ARTILLERY_SUP * power, false, Simulation.cell_center(e.cell))
 		sim.damage_bridges_near(at, r, ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE)
 		sim.damage_works_near(at, r, ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE)
 		sim.add_blast(e.side, Simulation.cell_center(e.cell), r)
@@ -182,10 +183,10 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 	var half: float = e.half
 	var w: float = sim.std_cells(LINE_HALF_WIDTH)
 	# 線狀砲擊 (a skill card) is a heavier 彈幕射擊.
-	var dmg: float = SkillPlay.LINE_DAMAGE if e.card == &"line_barrage" else BARRAGE_DAMAGE
+	var dmg: float = (SkillPlay.LINE_DAMAGE if e.card == &"line_barrage" else BARRAGE_DAMAGE) * power
 	for u: SimUnit in sim.ground_units():
 		if _line_distance(Vector2(u.pos) / Simulation.SUBCELL, at, e.dir, half) <= w:
-			sim.support_strike(e.side, u, dmg, BARRAGE_PEN, BARRAGE_SUP, false, Simulation.cell_center(e.cell))
+			sim.support_strike(e.side, u, dmg, BARRAGE_PEN, BARRAGE_SUP * power, false, Simulation.cell_center(e.cell))
 	var hit: Dictionary[int, bool] = {}
 	for k: int in range(-ceili(half), ceili(half) + 1):
 		var p: Vector2 = at + e.dir * clampf(k, -half, half)
@@ -206,6 +207,8 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 
 static func _finish(sim: Simulation, e: SupportEffect) -> void:
 	match e.card:
+		GeneralSkills.DECRYPT_EFFECT:
+			sim.vision.reveal[e.side] = maxi(0, sim.vision.reveal[e.side] - 1)
 		&"smoke":
 			sim.vision.remove_smoke(_centre(e.cell), sim.std_cells(SMOKE_RADIUS))
 		&"drone_recon":
@@ -214,6 +217,27 @@ static func _finish(sim: Simulation, e: SupportEffect) -> void:
 			var a: SimUnit = sim.unit(e.target_id)
 			if a != null:
 				a.shield = 0.0
+
+
+## Damage and suppression multiplier of shells landing at `at` (cells):
+## each group whose general raises artillery cards (塞巴斯蒂安・洛克伍德, +15%)
+## adds its bonus while one of its recon units sees that spot.
+static func artillery_mult(sim: Simulation, side: int, at: Vector2) -> float:
+	var a: Army = sim.armies[side]
+	if a == null:
+		return 1.0
+	var m: UnitMods = UnitMods.new()
+	for g: int in a.group_count():
+		var bonus: float = a.generals[g].side_bonus(UnitMods.Stat.ARTILLERY_CARD)
+		if bonus == 0.0:
+			continue
+		for gu: GroupUnit in a.members(g, sim.group_units()):
+			var u: SimUnit = gu as SimUnit
+			if u != null and FormationBonus.role_of(u.type) == FormationBonus.Role.RECON and u.on_map() \
+					and (Vector2(u.pos) / Simulation.SUBCELL).distance_to(at) <= sim.vision.sight_cells(u):
+				m.add(UnitMods.Stat.ARTILLERY_CARD, bonus)
+				break
+	return m.mult(UnitMods.Stat.ARTILLERY_CARD)
 
 
 ## Distance from `p` to the segment of half-length `half` through `at` along `dir`.

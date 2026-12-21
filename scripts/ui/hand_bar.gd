@@ -80,7 +80,7 @@ func _process(delta: float) -> void:
 	for c: Array in s.cooldowns:
 		cooling.append("%s %d 秒" % [Card.display_name(c[0]), ceili(float(c[1]) / Simulation.TICK_RATE)])
 	for e: SupportEffect in _sim.effects:
-		if e.side == side:
+		if e.side == side and not Card.display_name(e.card).is_empty():
 			cooling.append("%s 生效中" % Card.display_name(e.card))
 	for u: SimUnit in _sim.units:
 		if u.side == side and u.is_convoy():
@@ -89,6 +89,8 @@ func _process(delta: float) -> void:
 	_queue.text = "牌庫 %d 張，下一張 %s" % [s.deck.size(), next]
 	if not cooling.is_empty():
 		_queue.text += "｜冷卻 " + "、".join(cooling)
+	if GeneralSkills.decrypting(_sim, side):
+		_queue.text += "｜" + decrypt_text(_sim.sides[1 - side])
 
 	for i: int in s.hand.size():
 		var id: StringName = s.hand[i]
@@ -100,6 +102,16 @@ func _process(delta: float) -> void:
 		_cards[i].set_state(affordable, playable, i == dragging_slot)
 	if dragging_slot >= 0:
 		_ghost.position = get_local_mouse_position() + Vector2(14, -10)
+
+
+## What 破譯 shows of the enemy: the cards in hand and the next one drawn.
+static func decrypt_text(enemy: SideState) -> String:
+	var hand: PackedStringArray = PackedStringArray()
+	for id: StringName in enemy.hand:
+		if id != SideState.EMPTY:
+			hand.append(Card.display_name(id))
+	var next: String = Card.display_name(enemy.deck[0]) if not enemy.deck.is_empty() else "（空）"
+	return "破譯：敵方手牌 %s，下一張 %s" % ["、".join(hand) if not hand.is_empty() else "（空）", next]
 
 
 func _on_card_input(event: InputEvent, slot: int) -> void:

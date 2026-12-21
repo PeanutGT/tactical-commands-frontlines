@@ -502,7 +502,7 @@ func _plan_support(card: StringName, enemies: Array[SimUnit]) -> Array:
 			return [] if best == null else [best.cell(), none, 15.0]
 		&"field_repair", &"addon_armor":
 			for u: SimUnit in _army():
-				if u.type.kind == UnitType.Kind.ARMOR and u.hp < u.type.max_hp * 0.5:
+				if u.type.kind == UnitType.Kind.ARMOR and u.hp < u.max_hp() * 0.5:
 					return [u.cell(), none, 12.0]
 			return []
 		&"call_reserves":
@@ -655,12 +655,11 @@ func _dig_in() -> Dictionary[int, bool]:
 			continue
 		var toward: Vector2 = (enemy_hq - centre).normalized()
 		var ahead: Vector2 = centre + toward * TRENCH_AHEAD
-		if trench < TRENCH_HALF * 2:
-			var across: Vector2 = toward.orthogonal() * TRENCH_HALF
-			_send(SimCommand.build(side, PackedInt32Array([u.id]), clamp_cell(ahead - across), clamp_cell(ahead + across), Works.Type.TRENCH))
-		else:
-			var spot: Vector2i = clamp_cell(ahead - toward)
-			_send(SimCommand.build(side, PackedInt32Array([u.id]), spot, spot, Works.Type.MG_NEST))
+		# Engineers dig trenches for free; MG nests and the rest need object cards.
+		if trench >= TRENCH_HALF * 2:
+			break
+		var across: Vector2 = toward.orthogonal() * TRENCH_HALF
+		_send(SimCommand.build(side, PackedInt32Array([u.id]), clamp_cell(ahead - across), clamp_cell(ahead + across), Works.Type.TRENCH))
 		busy[u.id] = true
 		break
 	return busy

@@ -305,7 +305,7 @@ func _draw() -> void:
 			draw_arc(p, 0.85 * s, 0.0, TAU, 32, Color(BUFF, 0.7), 1.5, true)
 		if selected.has(u.id):
 			draw_arc(p, pick_radius(u) + 3.0, 0.0, TAU, 24, _style.selection, 1.5, true)
-		if selected.has(u.id) or u.hp < u.type.max_hp or u.org < u.type.max_org:
+		if selected.has(u.id) or u.hp < u.max_hp() or u.org < u.max_org():
 			_draw_bars(u, p, s)
 		var group: int = group_of.call(u.id)
 		if group >= 0:
@@ -436,14 +436,14 @@ func _draw_bars(u: SimUnit, p: Vector2, s: float) -> void:
 	var top: Vector2 = p + Vector2(-size.x * 0.5, -0.9 * s)
 	var back: Rect2 = Rect2(top - Vector2.ONE, Vector2(size.x, size.y + org_h + 1.0) + Vector2(2, 2))
 	draw_rect(back, HP_BG)
-	var f: float = clampf(u.hp / u.type.max_hp, 0.0, 1.0)
+	var f: float = clampf(u.hp / u.max_hp(), 0.0, 1.0)
 	var hc: Color = HP_GOOD if f > HP_MID_AT else (HP_MID if f > HP_LOW_AT else HP_BAD)
 	draw_rect(Rect2(top, Vector2(size.x * f, size.y)), hc)
 	for i: int in range(1, u.type.figures):
 		var x: float = top.x + size.x * i / u.type.figures
 		draw_line(Vector2(x, top.y), Vector2(x, top.y + size.y), HP_BG, 1.0)
 	var otop: Vector2 = top + Vector2(0.0, size.y + 1.0)
-	var o: float = clampf(u.org / u.type.max_org, 0.0, 1.0)
+	var o: float = clampf(u.org / u.max_org(), 0.0, 1.0)
 	var oc: Color = ORG_ROUTING if u.routing else (ORG_SUPPRESSED if u.is_suppressed() else ORG_GOOD)
 	draw_rect(Rect2(otop, Vector2(size.x * o, org_h)), oc)
 	if u.routing:

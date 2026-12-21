@@ -46,6 +46,16 @@ func bonus(stat: UnitMods.Stat, type: UnitType) -> float:
 	return m.total(stat)
 
 
+## Total of `stat` from passive and traits whatever unit it is on (for
+## stats that are not about one unit, such as artillery cards).
+func side_bonus(stat: UnitMods.Stat) -> float:
+	var sum: float = 0.0
+	for e: GeneralEffect in effects():
+		if e.stat == stat:
+			sum += e.amount
+	return sum
+
+
 ## Command skill cooldown after the traits (朵拉・凡恩: −25%).
 func skill_cooldown_sec() -> float:
 	var m: UnitMods = UnitMods.new()

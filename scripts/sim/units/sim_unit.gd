@@ -110,6 +110,9 @@ var arrow_group: int = 0
 var speed_cap_mps: float = 0.0
 ## Last tick the unit moved on its own after being shot at.
 var react_tick: int = -100000
+## 伏擊 (GeneralSkills): waiting for its first shot, and the tick it fired it.
+var ambush_armed: bool = false
+var ambush_tick: int = -100000
 
 
 func cell() -> Vector2i:
@@ -172,11 +175,32 @@ func can_join_group() -> bool:
 
 ## Below half organization: fires and moves slower.
 func is_suppressed() -> bool:
-	return org < type.max_org * Simulation.SUPPRESSED_BELOW
+	return org < max_org() * Simulation.SUPPRESSED_BELOW
+
+
+## Health and organization caps after its general's traits.
+func max_hp() -> float:
+	return type.max_hp * mods.mult(UnitMods.Stat.MAX_HP)
+
+
+func max_org() -> float:
+	return type.max_org * mods.mult(UnitMods.Stat.MAX_ORG)
+
+
+## Sets new bonuses, keeping the share of health and organization left, so
+## moving between groups neither heals nor hurts.
+func set_mods(m: UnitMods) -> void:
+	var hp_scale: float = m.mult(UnitMods.Stat.MAX_HP) / mods.mult(UnitMods.Stat.MAX_HP)
+	var org_scale: float = m.mult(UnitMods.Stat.MAX_ORG) / mods.mult(UnitMods.Stat.MAX_ORG)
+	mods = m
+	if hp_scale != 1.0 and hp > 0.0:
+		hp *= hp_scale
+	if org_scale != 1.0:
+		org *= org_scale
 
 
 func figures() -> int:
-	return type.figures_at(hp)
+	return type.figures_at(hp / mods.mult(UnitMods.Stat.MAX_HP))
 
 
 ## Share of full firepower left: one figure's worth per surviving figure.

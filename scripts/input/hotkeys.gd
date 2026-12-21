@@ -26,7 +26,7 @@ const ATTACK_MOVE_KEY: Key = KEY_Q
 const FIRE_STANCE_KEY: Key = KEY_E
 ## Engineer works on keys too (the selection panel has buttons for them).
 const BUILD_KEYS: Dictionary[Key, int] = {
-	KEY_T: Works.Type.TRENCH, KEY_Y: Works.Type.WIRE, KEY_N: Works.Type.MG_NEST, KEY_O: Works.Type.OBS_POST,
+	KEY_T: Works.Type.TRENCH,
 }
 
 

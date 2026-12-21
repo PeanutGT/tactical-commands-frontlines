@@ -93,14 +93,15 @@ static func unit_value(u: SimUnit) -> float:
 
 
 ## What one of `u`'s soldiers (or vehicles) is worth for the war part: the
-## card's value shared over its figures.
+## card's value shared over its figures, after its general's casualty trait
+## (祁雲舒: −30%).
 static func soldier_value(u: SimUnit) -> float:
-	return unit_value(u) / float(maxi(1, u.type.figures))
+	return unit_value(u) / float(maxi(1, u.type.figures)) * u.mods.mult(UnitMods.Stat.CASUALTY_LOSS)
 
 
 ## Soldiers (or vehicles) of `u` down so far; a scratch costs none.
 static func soldiers_lost(u: SimUnit) -> int:
-	return u.type.figures - u.type.figures_at(u.hp) if u.hp > 0.0 else maxi(1, u.type.figures)
+	return u.type.figures - u.figures() if u.hp > 0.0 else maxi(1, u.type.figures)
 
 
 ## `u` leaves the field: killed (`dead`: all its soldiers), or driven off
@@ -215,7 +216,7 @@ static func supplied_share(sim: Simulation, side: int) -> float:
 	for u: SimUnit in sim.units:
 		if u.side != side or not u.on_map() or not u.is_alive() or u.type.structure or u.is_convoy():
 			continue
-		var w: float = maxf(1.0, float(u.type.weight)) * u.hp / u.type.max_hp
+		var w: float = maxf(1.0, float(u.type.weight)) * u.hp / u.max_hp()
 		all += w
 		if sim.unit_supplied(u):
 			inside += w

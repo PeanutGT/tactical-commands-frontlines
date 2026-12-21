@@ -61,8 +61,8 @@ func _draw_one(u: SimUnit) -> void:
 	draw_rect(Rect2(0, 0, 4, size.y), UiTheme.faction_color(t.faction))
 	draw_string(font, Vector2(x, 26), t.display_name, HORIZONTAL_ALIGNMENT_LEFT, w * 0.6, 17, UiTheme.TEXT)
 	draw_string(UiTheme.stencil(700), Vector2(x, 26), "%d/%d" % [u.figures(), t.figures], HORIZONTAL_ALIGNMENT_RIGHT, w, 18, UiTheme.TEXT_DIM)
-	_bar_line(Vector2(x, 44), w, "兵力", u.hp, t.max_hp, _hp_color(u.hp / t.max_hp))
-	_bar_line(Vector2(x, 64), w, "組織", u.org, t.max_org, _org_color(u))
+	_bar_line(Vector2(x, 44), w, "兵力", u.hp, u.max_hp(), _hp_color(u.hp / u.max_hp()))
+	_bar_line(Vector2(x, 64), w, "組織", u.org, u.max_org(), _org_color(u))
 	draw_string(font, Vector2(x, 92), _status(u), HORIZONTAL_ALIGNMENT_LEFT, w, 13, UiTheme.UNKNOWN if u.routing or u.is_suppressed() else UiTheme.TEXT)
 	var weapon: String = "無武裝"
 	if t.weapon != null:
@@ -90,8 +90,8 @@ func _draw_many(ids: Array[int]) -> void:
 		draw_string(font, Vector2(PAD + 8, y + 15), u.type.display_name, HORIZONTAL_ALIGNMENT_LEFT, 130, 13, UiTheme.TEXT)
 		var bx: float = PAD + 144.0
 		var bw: float = w - 144.0
-		_bar(Rect2(bx, y + 5, bw, BAR_H), clampf(u.hp / u.type.max_hp, 0.0, 1.0), _hp_color(u.hp / u.type.max_hp))
-		_bar(Rect2(bx, y + 5 + BAR_H + 2, bw, BAR_H - 2), clampf(u.org / u.type.max_org, 0.0, 1.0), _org_color(u))
+		_bar(Rect2(bx, y + 5, bw, BAR_H), clampf(u.hp / u.max_hp(), 0.0, 1.0), _hp_color(u.hp / u.max_hp()))
+		_bar(Rect2(bx, y + 5 + BAR_H + 2, bw, BAR_H - 2), clampf(u.org / u.max_org(), 0.0, 1.0), _org_color(u))
 		y += ROW_H
 	if ids.size() > MAX_ROWS:
 		draw_string(font, Vector2(PAD, y + 12), "還有 %d 個" % (ids.size() - MAX_ROWS), HORIZONTAL_ALIGNMENT_LEFT, w, 12, UiTheme.TEXT_DIM)

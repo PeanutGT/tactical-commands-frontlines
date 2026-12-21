@@ -59,7 +59,7 @@ func _draw() -> void:
 		draw_rect(rect.grow(-5.0), Color(1, 1, 1, 0.9), false, 2.0)
 		if sim != null and sim.hq[hq.owner] != null:
 			var h: SimUnit = sim.hq[hq.owner]
-			_bar(Vector2(rect.position.x, rect.position.y - 10.0), rect.size.x, h.hp / h.type.max_hp)
+			_bar(Vector2(rect.position.x, rect.position.y - 10.0), rect.size.x, h.hp / h.max_hp())
 	if sim == null:
 		return
 	_draw_bridges(s)

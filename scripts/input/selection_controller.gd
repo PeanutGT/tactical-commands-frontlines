@@ -50,7 +50,7 @@ const ACTION_SHAPES: Dictionary[StringName, Formation.Shape] = {
 	&"line": Formation.Shape.LINE, &"wedge": Formation.Shape.WEDGE, &"column": Formation.Shape.COLUMN,
 }
 const ACTION_WORKS: Dictionary[StringName, int] = {
-	&"trench": Works.Type.TRENCH, &"wire": Works.Type.WIRE, &"mg_nest": Works.Type.MG_NEST, &"obs_post": Works.Type.OBS_POST,
+	&"trench": Works.Type.TRENCH,
 }
 const STANCE_NAMES: Array[String] = ["自由開火", "只還擊", "禁止開火"]
 const BUILD_NAMES: Dictionary = {
@@ -195,6 +195,33 @@ func set_group_plan(g: int, plan: BattlePlan.Plan) -> void:
 	var army: Army = _sim.armies[side]
 	if army != null and army.valid_group(g) and army.plans[g] != plan:
 		order_note.emit("%s部改為%s，%d 秒後生效" % [_general_name(g), BattlePlan.NAMES[plan], GeneralRules.PLAN_TRANSITION_SEC])
+
+
+## Uses group `g`'s general's command skill.
+func use_group_skill(g: int) -> void:
+	var army: Army = _sim.armies[side]
+	if army == null or not army.valid_group(g):
+		return
+	if army.skill_cooldown_left(g, _sim.tick) > 0.0:
+		order_note.emit("%s還在冷卻" % army.generals[g].skill.display_name)
+		return
+	_sim.issue(SimCommand.general_skill(side, g))
+	order_note.emit("%s部：%s" % [_general_name(g), army.generals[g].skill.display_name])
+
+
+## Changes group `g`'s weight cap by `delta`, as far as it can go: not below
+## what the group holds, and the caps together within the map's cap.
+func change_group_cap(g: int, delta: int) -> void:
+	var army: Army = _sim.armies[side]
+	if army == null or not army.valid_group(g):
+		return
+	var cap: int = army.caps[g] + delta
+	while cap != army.caps[g] and not army.can_set_cap(g, cap, _sim.group_units()):
+		cap -= signi(delta)
+	if cap == army.caps[g]:
+		order_note.emit("上限不能再低於編組現有權重" if delta < 0 else "地圖權重上限已分完")
+		return
+	_sim.issue(SimCommand.set_cap(side, g, cap))
 
 
 ## Puts the selection in group `g` (Army.IDLE takes it out of its group).

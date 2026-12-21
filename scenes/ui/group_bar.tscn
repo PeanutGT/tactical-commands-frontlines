@@ -54,6 +54,53 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
 
+[node name="SkillLine" type="HBoxContainer" parent="Actions/Box"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="Actions/Box/SkillLine"]
+layout_mode = 2
+theme_type_variation = &"Dim"
+text = "指揮技"
+
+[node name="Skill" type="Button" parent="Actions/Box/SkillLine"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+theme_type_variation = &"SmallButton"
+
+[node name="CapLine" type="HBoxContainer" parent="Actions/Box"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Label" type="Label" parent="Actions/Box/CapLine"]
+layout_mode = 2
+theme_type_variation = &"Dim"
+text = "上限"
+
+[node name="CapDown" type="Button" parent="Actions/Box/CapLine"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+theme_type_variation = &"SmallButton"
+tooltip_text = "降低這個編組的權重上限（Shift 一次 5）"
+text = "－"
+
+[node name="CapText" type="Label" parent="Actions/Box/CapLine"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+horizontal_alignment = 1
+
+[node name="CapUp" type="Button" parent="Actions/Box/CapLine"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+theme_type_variation = &"SmallButton"
+tooltip_text = "提高這個編組的權重上限（Shift 一次 5）"
+text = "＋"
+
 [node name="UnitLine" type="HBoxContainer" parent="Actions/Box"]
 layout_mode = 2
 mouse_filter = 2

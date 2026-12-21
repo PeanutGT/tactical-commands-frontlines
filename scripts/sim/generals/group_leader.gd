@@ -12,6 +12,9 @@ extends RefCounted
 ## the nearest own point or the HQ. Units the player took over are left alone.
 ## Once a second it also writes the group's reports (GroupReport).
 
+## 迂迴 needs at least this many cells of room to one side; with less on both
+## sides the group attacks the target straight.
+const FLANK_MIN_CELLS: float = 2.0
 
 ## Carries out group `g`'s new order at once.
 static func dispatch(sim: Simulation, army: Army, g: int) -> void:
@@ -87,11 +90,11 @@ static func _lead(sim: Simulation, army: Army, g: int) -> void:
 ## back (the general gives it nothing else).
 static func _fall_back(sim: Simulation, army: Army, u: SimUnit) -> bool:
 	if army.falling_back.has(u.id):
-		if u.org >= u.type.max_org * GeneralRules.REJOIN_ORG:
+		if u.org >= u.max_org() * GeneralRules.REJOIN_ORG:
 			army.falling_back.erase(u.id)
 			return false
 		return true
-	if u.org >= u.type.max_org * GeneralRules.FALLBACK_ORG:
+	if u.org >= u.max_org() * GeneralRules.FALLBACK_ORG:
 		return false
 	army.falling_back[u.id] = true
 	var at: Vector2 = Vector2(u.pos) / Simulation.SUBCELL
@@ -222,24 +225,43 @@ static func _passable_near(sim: Simulation, want: Vector2i, vehicle: bool, taken
 	return want
 
 
-## 迂迴's waypoint: FLANK_OFFSET_M to one side of `target`, square to the
-## line from `from`. The side with fewer enemies the side can see near it,
-## then the nearer one, then the right-hand one.
+## 迂迴's waypoint: up to FLANK_OFFSET_M to one side of `target`, square to
+## the line from `from`, stopping short of the map edge and of water or
+## other ground infantry cannot cross on the way out from `target` (so the
+## group does not swing round a river or off the map). The side that reaches
+## out at least FLANK_MIN_SHARE of the offset, then the one with fewer
+## enemies the side can see near it, then the nearer one, then the
+## right-hand one; `target` itself when neither side has room.
 static func flank_waypoint(sim: Simulation, side: int, from: Vector2, target: Vector2i) -> Vector2i:
 	var t: Vector2 = Vector2(target)
 	var fwd: Vector2 = _facing(from, t, sim, side)
 	var right: Vector2 = Vector2(-fwd.y, fwd.x)
 	var off: float = _cells(sim, GeneralRules.FLANK_OFFSET_M)
 	var best: Vector2i = target
-	var best_key: Vector2 = Vector2(INF, INF)
+	var best_key: Vector3 = Vector3(INF, INF, INF)
 	for s: float in [1.0, -1.0]:
-		var p: Vector2 = t + right * off * s
-		var cell: Vector2i = _passable_near(sim, Vector2i(p.round()).clamp(Vector2i.ZERO, Vector2i(sim.map.width - 1, sim.map.height - 1)), false, {})
-		var key: Vector2 = Vector2(_enemies_near(sim, side, Vector2(cell), off), Vector2(cell).distance_to(from))
-		if key.x < best_key.x or (key.x == best_key.x and key.y < best_key.y):
+		var cell: Vector2i = _flank_reach(sim, t, right * s, off)
+		var reach: float = Vector2(cell).distance_to(t)
+		if reach < FLANK_MIN_CELLS:
+			continue
+		var short: float = 0.0 if reach >= off * GeneralRules.FLANK_MIN_SHARE else 1.0
+		var key: Vector3 = Vector3(short, _enemies_near(sim, side, Vector2(cell), off), Vector2(cell).distance_to(from))
+		if key < best_key:
 			best = cell
 			best_key = key
 	return best
+
+
+## Furthest cell from `t` along `dir`, at most `off` cells out, with every
+## cell on the way on the map and passable on foot.
+static func _flank_reach(sim: Simulation, t: Vector2, dir: Vector2, off: float) -> Vector2i:
+	var last: Vector2i = Vector2i(t.round())
+	for k: int in range(1, floori(off) + 1):
+		var c: Vector2i = Vector2i((t + dir * k).round())
+		if not Movement.passable(sim.map, c, false):
+			break
+		last = c
+	return last
 
 
 static func _enemies_near(sim: Simulation, side: int, at: Vector2, r: float) -> int:

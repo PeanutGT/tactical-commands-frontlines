@@ -14,6 +14,8 @@ extends RefCounted
 ## GroupLeader) and battle plan (BattlePlan). A group member given an order
 ## of its own is taken over by the player (manual) until handed back; the
 ## general leaves it alone meanwhile. Reports (GroupReport) pile up here.
+## Each general's command skill (CommandSkill) can be used once its cooldown
+## is over; what it does is in GeneralSkills.
 
 enum Setup {
 	OK,
@@ -59,6 +61,10 @@ var records: Array[GroupRecord] = []
 ## last such report, and whether the condition held at the last check.
 var report_ticks: PackedInt32Array = PackedInt32Array()
 var report_state: PackedByteArray = PackedByteArray()
+## Group i's command skill: tick it can be used again, and tick its lasting
+## effects (CommandSkill.effects) end.
+var skill_ready_tick: PackedInt32Array = PackedInt32Array()
+var skill_until_tick: PackedInt32Array = PackedInt32Array()
 
 
 ## Whether a side may start with these generals and group caps.
@@ -107,6 +113,8 @@ static func create(p_side: int, ids: Array[StringName], p_caps: PackedInt32Array
 	a.report_ticks.resize(ids.size() * GroupReport.KIND_COUNT)
 	a.report_ticks.fill(-GeneralRules.REPORT_COOLDOWN_TICKS)
 	a.report_state.resize(ids.size() * GroupReport.KIND_COUNT)
+	a.skill_ready_tick.resize(ids.size())
+	a.skill_until_tick.resize(ids.size())
 	return a
 
 
@@ -278,6 +286,27 @@ func plan_transition_left(g: int, tick: int) -> float:
 	return maxf(0.0, float(GeneralRules.PLAN_TRANSITION_TICKS - (tick - plan_ticks[g])) / Simulation.TICK_RATE)
 
 
+## Seconds until group `g`'s command skill can be used again (0: ready).
+func skill_cooldown_left(g: int, tick: int) -> float:
+	return maxf(0.0, float(skill_ready_tick[g] - tick) / Simulation.TICK_RATE)
+
+
+## Group `g`'s command skill is running (only skills that last).
+func skill_active(g: int, tick: int) -> bool:
+	return tick < skill_until_tick[g]
+
+
+## Starts group `g`'s command skill and its cooldown; false (nothing changed)
+## while it cools down.
+func start_skill(g: int, tick: int) -> bool:
+	if not valid_group(g) or tick < skill_ready_tick[g]:
+		return false
+	var gen: General = generals[g]
+	skill_ready_tick[g] = tick + roundi(gen.skill_cooldown_sec() * Simulation.TICK_RATE)
+	skill_until_tick[g] = tick + roundi(gen.skill.duration_sec * Simulation.TICK_RATE)
+	return true
+
+
 ## Unit `id` got an order of its own: if it is in a group, the player has it.
 func take_over(id: int) -> void:
 	if group_of.has(id):
@@ -371,6 +400,12 @@ func _mods(u: GroupUnit, active: Array[FormationBonus.Kind], tick: int) -> UnitM
 	generals[g].apply(m, u.type)
 	for e: GeneralEffect in BattlePlan.effects(active_plan(g, tick), generals[g].specialty):
 		e.apply(m, u.type)
+	if skill_active(g, tick):
+		var gen: General = generals[g]
+		for e: GeneralEffect in gen.skill.effects:
+			e.apply(m, u.type)
+		if gen.skill.id == GeneralSkills.DECRYPT:
+			m.add(UnitMods.Stat.VISION, gen.bonus(UnitMods.Stat.DECRYPT_SELF_VISION, u.type))
 	if is_settled(u.id, tick):
 		for k: FormationBonus.Kind in active:
 			for e: GeneralEffect in FormationBonus.effects(k):
@@ -413,7 +448,7 @@ func refresh(units: Array[GroupUnit], tick: int) -> void:
 			continue
 		var g: int = group(u.id)
 		if g == IDLE:
-			u.mods = empty
+			u.set_mods(empty)
 			continue
 		var armor: bool = u.type.kind == UnitType.Kind.ARMOR
 		var settled: bool = is_settled(u.id, tick)
@@ -422,11 +457,12 @@ func refresh(units: Array[GroupUnit], tick: int) -> void:
 			var list: Array[FormationBonus.Kind] = []
 			list.assign(active[g])
 			shared[key] = _mods(u, list, tick)
-		u.mods = shared[key]
+		u.set_mods(shared[key])
 
 
 func hash_parts() -> Array:
-	var parts: Array = [caps, group_of, joined_tick, plans, plan_ticks, manual, falling_back, report_ticks, report_state, reports.size()]
+	var parts: Array = [caps, group_of, joined_tick, plans, plan_ticks, manual, falling_back, report_ticks, report_state, reports.size(),
+		skill_ready_tick, skill_until_tick]
 	for o: GroupOrder in orders:
 		parts.append_array(o.hash_parts())
 	return parts

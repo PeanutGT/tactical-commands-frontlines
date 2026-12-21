@@ -67,7 +67,7 @@ func _process(_delta: float) -> void:
 		return
 	for side: int in _parts:
 		var h: SimUnit = _sim.hq[side] if side < _sim.hq.size() else null
-		var share: float = clampf(h.hp / h.type.max_hp, 0.0, 1.0) if h != null else 0.0
+		var share: float = clampf(h.hp / h.max_hp(), 0.0, 1.0) if h != null else 0.0
 		var p: Array = _parts[side]
 		(p[0] as StandardMaterial3D).albedo_color = BURNT.lerp(CONCRETE, clampf(share * 1.5, 0.0, 1.0))
 		(p[1] as MeshInstance3D).visible = share > 0.0

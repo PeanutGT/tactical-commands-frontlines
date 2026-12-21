@@ -185,10 +185,10 @@ func test_build_order_survives_replay() -> void:
 	var b: Simulation = _sim()
 	for s: Simulation in [a, b]:
 		var eng: SimUnit = s.spawn(UnitType.of(&"engineer"), P, Vector2i(4, 4))
-		s.issue(SimCommand.build(P, _ids(eng), Vector2i(4, 4), Vector2i(7, 4), Works.Type.WIRE))
-		_run(s, 600)
+		s.issue(SimCommand.build(P, _ids(eng), Vector2i(4, 4), Vector2i(7, 4), Works.Type.TRENCH))
+		_run(s, 800)
 	check_eq(a.state_hash(), b.state_hash(), "same seed, same orders, same result")
-	check_eq(a.map.works_at(Vector2i(7, 4)), Works.Type.WIRE, "wire laid to the end")
+	check_eq(a.map.works_at(Vector2i(7, 4)), Works.Type.TRENCH, "trench dug to the end")
 
 
 func test_observation_post_widens_sight() -> void:
@@ -211,10 +211,16 @@ func test_mg_nest_extends_infantry_range() -> void:
 	check(is_equal_approx(sim.range_cells(tank, t), tank_base), "only infantry mans it")
 
 
-func test_engineer_builds_a_single_mg_nest() -> void:
-	var sim: Simulation = _sim()
-	var eng: SimUnit = sim.spawn(UnitType.of(&"engineer"), P, Vector2i(5, 5))
-	sim.issue(SimCommand.build(P, _ids(eng), Vector2i(6, 5), Vector2i(9, 5), Works.Type.MG_NEST))
-	_run(sim, FieldWorks.work_ticks(Works.Type.MG_NEST) + 40)
-	check_eq(sim.map.works_at(Vector2i(6, 5)), Works.Type.MG_NEST, "nest on the first cell")
-	check_eq(sim.map.works_at(Vector2i(7, 5)), Works.Type.NONE, "one cell only")
+func test_plain_build_orders_dig_trenches_only() -> void:
+	for kind: int in [Works.Type.WIRE, Works.Type.MG_NEST, Works.Type.OBS_POST]:
+		var sim: Simulation = _sim()
+		var eng: SimUnit = sim.spawn(UnitType.of(&"engineer"), P, Vector2i(5, 5))
+		sim.issue(SimCommand.build(P, _ids(eng), Vector2i(6, 5), Vector2i(9, 5), kind))
+		_run(sim, FieldWorks.work_ticks(kind) + 40)
+		check_eq(sim.map.works_at(Vector2i(6, 5)), Works.Type.NONE, "%s needs its object card" % Works.Type.keys()[kind])
+
+
+func test_free_works_orders_are_trenches_only() -> void:
+	check(FieldWorks.is_buildable_kind(Works.Type.TRENCH), "trenches stay free")
+	for kind: int in [Works.Type.WIRE, Works.Type.MG_NEST, Works.Type.OBS_POST]:
+		check(not FieldWorks.is_buildable_kind(kind), "%s needs its object card (6A)" % Works.Type.keys()[kind])

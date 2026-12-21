@@ -44,6 +44,9 @@ var smoke_zones: Array[Vector3] = []
 ## 無人機偵察 per side: Vector3(x, y, radius) in cells. A drone looks down,
 ## so it sees every cell in its circle; forest and smoke still hide units.
 var drones: Array[Array] = [[], []]
+## 破譯 (a general's command skill) running per side (count): while above 0,
+## the side sees every enemy unit on the map, wherever it stands.
+var reveal: PackedInt32Array = PackedInt32Array([0, 0])
 
 ## Cells lit by the last recompute, per side, to dim them on the next one.
 var _lit: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
@@ -180,6 +183,11 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = []) -> void:
 	for side: int in 2:
 		for d: Vector3 in drones[side]:
 			_watch(side, _disc(Vector2(d.x, d.y), d.z), units)
+	for side: int in 2:
+		if reveal[side] > 0:
+			for t: SimUnit in units:
+				if t.side != side and t.on_map() and t.is_alive():
+					seen[side][t.id] = true
 	for u: SimUnit in units:
 		if not u.on_map() or not u.is_alive() or u.type.kind == UnitType.Kind.AIR:
 			continue

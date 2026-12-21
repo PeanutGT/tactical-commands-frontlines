@@ -13,6 +13,11 @@ var type: UnitType
 var mods: UnitMods = UnitMods.new()
 
 
+## Takes new bonuses (Army.refresh); SimUnit also keeps its health share.
+func set_mods(m: UnitMods) -> void:
+	mods = m
+
+
 func is_alive() -> bool:
 	return true
 
