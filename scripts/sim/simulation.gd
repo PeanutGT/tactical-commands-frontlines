@@ -378,6 +378,7 @@ func step() -> void:
 	if winner != NO_WINNER:
 		return
 	tick += 1
+	var t: int = Time.get_ticks_usec() if profile else 0
 	shots.clear()
 	deaths.clear()
 	retreated.clear()
@@ -399,9 +400,11 @@ func step() -> void:
 		else:
 			later.append(cmd)
 	_pending = later
+	t = _lap(&"cards+orders", t)
 	_update_armies()
 	if tick % GeneralRules.LEADER_TICKS == GeneralRules.LEADER_PHASE:
 		_update_leaders()
+	t = _lap(&"armies+leaders", t)
 	for u: SimUnit in units:
 		_update_waypoints(u)
 		_update_chase(u)
@@ -412,29 +415,52 @@ func step() -> void:
 		_move(u)
 	_separate()
 	_carry()
+	t = _lap(&"card units", t)
 	if soldier_world != null:
 		# Same clock as the match (the armies' tick stamps), made mid-match.
 		soldier_world.tick = tick
 		soldier_world.step()
 		cross_fire.update()
 		squad_works.update()
+	t = _lap(&"soldier world", t)
 	ObjectWorks.update(self)
 	points.update(units, _world_presence())
+	t = _lap(&"objects+points", t)
 	_update_supply()
+	t = _lap(&"supply", t)
 	if influence.starts_cycle():
 		_influence_sources = _influence_feed.sources(self)
 	influence.update(_influence_sources)
+	t = _lap(&"influence", t)
 	if tick % TICK_RATE == 0:
 		_update_battle()
+	t = _lap(&"battle", t)
 	for b: int in bridges.tick_fuses():
 		_break_bridge(b)
 	if _vision_dirty or (tick - 1) % VISION_TICKS == 0:
 		vision.update(units, poi_owner, _world_eyes())
 		_vision_dirty = false
+	t = _lap(&"vision", t)
 	_fire()
 	_react()
 	_remove_gone()
 	_check_end()
+	_lap(&"fire+end", t)
+
+
+## Profiling (measure tools): microseconds per part of step, total and worst.
+var profile: bool = false
+var profile_us: Dictionary[StringName, int] = {}
+var profile_worst_us: Dictionary[StringName, int] = {}
+
+
+func _lap(part: StringName, since: int) -> int:
+	if not profile:
+		return 0
+	var now: int = Time.get_ticks_usec()
+	profile_us[part] = profile_us.get(part, 0) + now - since
+	profile_worst_us[part] = maxi(profile_worst_us.get(part, 0), now - since)
+	return now
 
 
 ## Group bonuses for this tick (who is in which group, who has settled).
@@ -2496,6 +2522,8 @@ func change_cells(cells: Array[Vector2i], terrain: int = KEEP, works: int = KEEP
 ## the view is told to redraw.
 func _cells_changed(cells: Array[Vector2i], sight: bool = true) -> void:
 	_pathfinder.refresh(cells)
+	if soldier_world != null:
+		soldier_world.refresh_ground(cells)
 	_shared_paths.clear()
 	if sight:
 		vision.invalidate(cells)

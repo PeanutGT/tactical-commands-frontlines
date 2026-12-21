@@ -27,7 +27,11 @@ const COHESION_SLOW: float = 0.3
 ## How fast a squad turns to face its way (fraction of the gap per second).
 const TURN_RATE: float = 3.0
 ## Paths searched per tick at most; other orders wait their turn.
-const PATHS_PER_TICK: int = 1
+const PATHS_PER_TICK: int = 3
+## Cells the path search may close in one tick (a long search goes on next
+## tick), and how hard it leans on the straight line (Pathfinder.begin).
+const PATH_CELLS_PER_TICK: int = 600
+const PATH_WEIGHT: float = 1.4
 
 # --- Thinking and level of detail ---
 ## Each squad looks for enemies this often (staggered by id).

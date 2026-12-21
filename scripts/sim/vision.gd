@@ -50,6 +50,10 @@ var reveal: PackedInt32Array = PackedInt32Array([0, 0])
 
 ## Cells lit by the last recompute, per side, to dim them on the next one.
 var _eyes: Array[Eye] = []
+## Side → bucket → eyes there (_bucket_eyes).
+var _eye_buckets: Array[Dictionary] = [{}, {}]
+## Side of a bucket of eyes, in cells.
+const EYE_BUCKET: float = 16.0
 var _lit: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
 ## Viewer serial number per cell; tells which cells the current viewer sees.
 var _stamp: PackedInt32Array = PackedInt32Array()
@@ -188,6 +192,7 @@ func sight_cells(u: SimUnit) -> float:
 ## each side holds (`poi_owner`, map.pois order) and drones.
 func update(units: Array[SimUnit], poi_owner: Array[int] = [], eyes: Array[Eye] = []) -> void:
 	_eyes = eyes
+	_bucket_eyes()
 	revision += 1
 	for side: int in 2:
 		var f: PackedByteArray = fog[side]
@@ -226,7 +231,14 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = [], eyes: Array[Eye] 
 			if t.side != u.side and t.on_map() and t.is_alive() and not seen[u.side].has(t.id) and _spots(u, t):
 				seen[u.side][t.id] = true
 		_spot_eyes(u.side, at, u.cell(), sight)
+	# Eyes of one side in one cell seeing as far (a section's vehicles, squads
+	# side by side) see the same: only the first looks.
+	var looked: Dictionary[Vector4i, bool] = {}
 	for e: Eye in eyes:
+		var key: Vector4i = Vector4i(e.side, e.cell.x, e.cell.y, roundi(e.sight * 100.0))
+		if looked.has(key):
+			continue
+		looked[key] = true
 		_serial += 1
 		_light_view(e.side, _view(e.cell, e.sight, 0))
 		for t: SimUnit in units:
@@ -242,9 +254,33 @@ static func at_of(u: SimUnit) -> Vector2:
 
 ## Squads and vehicles of the other side a viewer of `side` at `at` picks out.
 func _spot_eyes(side: int, at: Vector2, cell: Vector2i, sight: float) -> void:
-	for t: Eye in _eyes:
-		if t.side != side and not seen[side].has(t.id) and _spots_at(t.pos, t.cell, t.infantry, t.mods, at, cell, sight):
-			seen[side][t.id] = true
+	# Beyond sight (and the forest reveal) nothing is picked out: only the
+	# buckets within reach are looked through.
+	var reach: float = maxf(sight, map.meters_to_cells(FOREST_REVEAL_M)) + 1.0
+	var reach2: float = reach * reach
+	var lo: Vector2i = Vector2i(((at - Vector2(reach, reach)) / EYE_BUCKET).floor())
+	var hi: Vector2i = Vector2i(((at + Vector2(reach, reach)) / EYE_BUCKET).floor())
+	var foes: Dictionary = _eye_buckets[1 - side]
+	for by: int in range(lo.y, hi.y + 1):
+		for bx: int in range(lo.x, hi.x + 1):
+			var b: Vector2i = Vector2i(bx, by)
+			if not foes.has(b):
+				continue
+			for t: Eye in foes[b]:
+				if t.pos.distance_squared_to(at) <= reach2 and not seen[side].has(t.id) \
+						and _spots_at(t.pos, t.cell, t.infantry, t.mods, at, cell, sight):
+					seen[side][t.id] = true
+
+
+## Eyes of each side by EYE_BUCKET-cell square, for _spot_eyes.
+func _bucket_eyes() -> void:
+	_eye_buckets = [{}, {}]
+	for e: Eye in _eyes:
+		var b: Vector2i = Vector2i((e.pos / EYE_BUCKET).floor())
+		var d: Dictionary = _eye_buckets[e.side]
+		if not d.has(b):
+			d[b] = []
+		d[b].append(e)
 
 
 ## A fixed lookout (HQ, held point, drone) lights `cells` for `side` and spots

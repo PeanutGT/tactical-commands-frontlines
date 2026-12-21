@@ -32,6 +32,7 @@ func _initialize() -> void:
 	var a: AiPlayer = AiPlayer.new(sim, GameMap.Side.PLAYER, AiPlayer.Difficulty.NORMAL, seed_value)
 	var b: AiPlayer = AiPlayer.new(sim, GameMap.Side.ENEMY, AiPlayer.Difficulty.HARD, seed_value + 100)
 	var shadow: Battle = Battle.new(map)
+	sim.profile = true
 	var step_total: int = 0
 	var step_worst: int = 0
 	var battle_total: int = 0
@@ -44,8 +45,12 @@ func _initialize() -> void:
 	var forced_floods: int = 0
 	var peak: float = 0.0
 	var low: float = 0.0
+	var peak_men: int = 0
+	var peak_cars: int = 0
 	var ticks: int = int(minutes * 60.0 * Simulation.TICK_RATE)
 	while sim.tick < ticks and sim.winner == Simulation.NO_WINNER:
+		if sim.soldier_world != null and not sim.soldier_world.profile:
+			sim.soldier_world.profile = true
 		var t0: int = Time.get_ticks_usec()
 		sim.step()
 		var t1: int = Time.get_ticks_usec()
@@ -76,6 +81,13 @@ func _initialize() -> void:
 		link_worst = maxi(link_worst, dt)
 		peak = maxf(peak, sim.battle.index.total)
 		low = minf(low, sim.battle.index.total)
+		if sim.soldier_world != null:
+			var men: int = 0
+			for so: Soldier in sim.soldier_world.soldiers:
+				if so.state != Soldier.State.DEAD:
+					men += 1
+			peak_men = maxi(peak_men, men)
+			peak_cars = maxi(peak_cars, sim.vehicles_of(0).size() + sim.vehicles_of(1).size())
 	var n: float = maxf(1.0, float(sim.tick))
 	var s: float = maxf(1.0, float(seconds))
 	var idx: BattleIndex = sim.battle.index
@@ -83,6 +95,14 @@ func _initialize() -> void:
 		Simulation.End.keys()[sim.end_reason]])
 	print("index final %.1f (control %.1f, war %.1f, supply %.1f, objective %.1f), range %.1f..%.1f, control level %d" % [
 		idx.total, idx.parts[0], idx.parts[1], idx.parts[2], idx.parts[3], low, peak, sim.battle.control_level])
+	for part: StringName in sim.profile_us:
+		print("  match %s: avg %.3f ms, worst %.3f ms" % [part, sim.profile_us[part] / n / 1000.0, sim.profile_worst_us[part] / 1000.0])
+	if sim.soldier_world != null:
+		var names: Array[String] = ["paths", "move", "think", "hash", "soldiers", "vehicle fire", "leaders"]
+		for p: int in names.size():
+			print("  world %s: avg %.3f ms, worst %.3f ms" % [names[p], sim.soldier_world.phase_us[p] / n / 1000.0,
+				sim.soldier_world.phase_worst_us[p] / 1000.0])
+	print("soldiers alive at most %d, vehicles at most %d" % [peak_men, peak_cars])
 	print("whole step + AI: avg %.3f ms, worst %.3f ms" % [step_total / n / 1000.0, step_worst / 1000.0])
 	print("AI think only (both sides): avg %.3f ms, worst %.3f ms" % [ai_total / n / 1000.0, ai_worst / 1000.0])
 	var counts: Dictionary = {}

@@ -45,6 +45,12 @@ const PHASES: Array[String] = ["paths", "move", "contact", "hash", "soldiers", "
 var _pathfinder: Pathfinder
 ## Squads and vehicles waiting for a path, oldest first.
 var _path_queue: Array[RefCounted] = []
+## The path search under way (spread over ticks), whom it is for, from which
+## cell and to where.
+var _search: Pathfinder.Search
+var _search_for: RefCounted
+var _search_from: Vector2i
+var _search_to_m: Vector2
 var _hash: SpatialHash
 var _hash_pos: PackedVector2Array = PackedVector2Array()
 var _hash_skip: PackedByteArray = PackedByteArray()
@@ -179,6 +185,7 @@ func remove_vehicle(v: CombatVehicle) -> void:
 	_unload(v, false)
 	vehicles.erase(v)
 	_path_queue.erase(v)
+	_forget_search(v)
 
 
 ## Takes `sq` and its soldiers off the field without a trace (pre-battle
@@ -188,6 +195,7 @@ func remove_squad(sq: Squad) -> void:
 		soldiers.erase(s)
 	squads.erase(sq)
 	_path_queue.erase(sq)
+	_forget_search(sq)
 
 
 func dispose() -> void:
@@ -317,6 +325,7 @@ func order_unload(v: CombatVehicle) -> void:
 ## Stops a squad or vehicle where it stands.
 func order_halt(e: GroupUnit) -> void:
 	_path_queue.erase(e)
+	_forget_search(e)
 	e.set(&"needs_path", false)
 	e.set(&"moving", false)
 	if e is Squad:
@@ -566,34 +575,91 @@ func _request_path(e: RefCounted, target_m: Vector2) -> void:
 	var size_m: Vector2 = Vector2(map.width, map.height) * map.config.meters_per_cell
 	var t: Vector2 = target_m.clamp(Vector2.ZERO, size_m - Vector2(0.01, 0.01))
 	e.set(&"target", t)
+	_forget_search(e)
 	e.set(&"needs_path", true)
 	e.set(&"moving", false)
 	if not _path_queue.has(e):
 		_path_queue.append(e)
 
 
+## The ground changed under `cells` (a bridge fell or was rebuilt, works dug):
+## paths found from now on see it.
+func refresh_ground(cells: Array[Vector2i]) -> void:
+	_pathfinder.refresh(cells)
+
+
 func _run_path_queue() -> void:
+	var budget: int = SoldierRules.PATH_CELLS_PER_TICK
 	var n: int = 0
-	while not _path_queue.is_empty() and n < SoldierRules.PATHS_PER_TICK:
-		var e: RefCounted = _path_queue.pop_front()
-		n += 1
-		if e is Squad:
-			var sq: Squad = e
-			sq.path = _find_path(sq.anchor, sq.target, false)
-			sq.path_index = 0
-			sq.needs_path = false
-			sq.moving = not sq.path.is_empty()
-		elif e is CombatVehicle:
-			var v: CombatVehicle = e
-			v.path = _find_path(v.ground_pos(), v.target, true)
-			v.path_index = 0
-			v.needs_path = false
-			v.moving = not v.path.is_empty() and not v.dead
+	while budget > 0:
+		if _search == null:
+			if _path_queue.is_empty() or n >= SoldierRules.PATHS_PER_TICK:
+				return
+			n += 1
+			var e: RefCounted = _path_queue.pop_front()
+			var from_m: Vector2 = (e as Squad).anchor if e is Squad else (e as CombatVehicle).ground_pos()
+			var to_m: Vector2 = e.get(&"target")
+			var vehicle: bool = e is CombatVehicle
+			var a: Vector2i = map.cell_of_m(from_m)
+			var b: Vector2i = map.cell_of_m(to_m)
+			var s: Pathfinder.Search = null if a == b else _pathfinder.begin(a, b, vehicle, SoldierRules.PATH_WEIGHT)
+			if s == null:
+				var direct: PackedVector2Array = PackedVector2Array()
+				if a == b and from_m != to_m:
+					direct.append(to_m)
+				_give_path(e, direct)
+				continue
+			_search = s
+			_search_for = e
+			_search_from = a
+			_search_to_m = to_m
+		_search.run(budget)
+		budget -= _search.spent
+		if not _search.done:
+			return
+		var vehicle_done: bool = _search_for is CombatVehicle
+		var cells: Array[Vector2i] = Movement.smooth(map, _search_from, _search.result(), vehicle_done)
+		_give_path(_search_for, _path_m(cells, _search_to_m))
+		_search = null
+		_search_for = null
+
+
+## Drops the search under way for `e` (a new target, a halt, gone).
+func _forget_search(e: RefCounted) -> void:
+	if _search_for == e:
+		_search = null
+		_search_for = null
+
+
+func _give_path(e: RefCounted, path: PackedVector2Array) -> void:
+	if e is Squad:
+		var sq: Squad = e
+		sq.path = path
+		sq.path_index = 0
+		sq.needs_path = false
+		sq.moving = not path.is_empty()
+	elif e is CombatVehicle:
+		var v: CombatVehicle = e
+		v.path = path
+		v.path_index = 0
+		v.needs_path = false
+		v.moving = not path.is_empty() and not v.dead
+
+
+## Cell centres in metres, the last one `to_m` when it is the goal's cell.
+func _path_m(cells: Array[Vector2i], to_m: Vector2) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	var mpc: float = map.config.meters_per_cell
+	for c: Vector2i in cells:
+		out.append((Vector2(c) + Vector2(0.5, 0.5)) * mpc)
+	if not cells.is_empty() and cells[cells.size() - 1] == map.cell_of_m(to_m):
+		out[out.size() - 1] = to_m
+	return out
 
 
 ## Waypoints in metres from `from_m` to `to_m` (cell centres of the smoothed
 ## grid path, the last one the exact target when it can be reached). Empty
-## when there is nowhere to go.
+## when there is nowhere to go. Whole, in one go (tools and tests).
 func _find_path(from_m: Vector2, to_m: Vector2, vehicle: bool) -> PackedVector2Array:
 	var out: PackedVector2Array = PackedVector2Array()
 	var a: Vector2i = map.cell_of_m(from_m)
@@ -603,12 +669,7 @@ func _find_path(from_m: Vector2, to_m: Vector2, vehicle: bool) -> PackedVector2A
 			out.append(to_m)
 		return out
 	var cells: Array[Vector2i] = Movement.smooth(map, a, _pathfinder.find_path(a, b, vehicle), vehicle)
-	var mpc: float = map.config.meters_per_cell
-	for c: Vector2i in cells:
-		out.append((Vector2(c) + Vector2(0.5, 0.5)) * mpc)
-	if not cells.is_empty() and cells[cells.size() - 1] == b:
-		out[out.size() - 1] = to_m
-	return out
+	return _path_m(cells, to_m)
 
 
 # --- Squads and vehicles ---

@@ -17,6 +17,11 @@ var _map: GameMap
 ## DIRS entry saying whether that step is allowed, and 1 / terrain speed.
 var _step_mask: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray()]
 var _inv_speed: Array[PackedFloat64Array] = [PackedFloat64Array(), PackedFloat64Array()]
+## Per movement class: which connected area each cell is in (-1 for a wall),
+## so a goal in another area is swapped for the nearest cell of the start's
+## own before searching (else A* visits every reachable cell). Rebuilt on
+## first use after the ground changes.
+var _region: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
 
 
 func _init(map: GameMap) -> void:
@@ -28,72 +33,129 @@ func _init(map: GameMap) -> void:
 ## reached the path ends at the reachable cell closest to it; empty when the
 ## unit is already there or cannot move at all.
 func find_path(from: Vector2i, to: Vector2i, vehicle: bool) -> Array[Vector2i]:
-	var result: Array[Vector2i] = []
+	var search: Search = begin(from, to, vehicle)
+	if search == null:
+		return [] as Array[Vector2i]
+	search.run(-1)
+	return search.result()
+
+
+## find_path in parts: a search that `run` moves on a number of cells at a
+## time (so a long one can be spread over ticks); null when there is nothing
+## to search (already there, outside the map, or an unreachable goal whose
+## nearest reachable cell is `from` itself).
+## `weight` above 1 leans on the straight line: far fewer cells searched,
+## paths at most that much longer.
+func begin(from: Vector2i, to: Vector2i, vehicle: bool, weight: float = 1.0) -> Search:
 	if not _map.in_bounds(from) or from == to:
-		return result
+		return null
 	# A goal outside the playable area can never be reached, and searching for
 	# it would visit every reachable cell; aim at the nearest cell in play.
 	var goal: Vector2i = _map.nearest_playable(to)
-	var n: int = _map.width * _map.height
-	var g: PackedFloat64Array = PackedFloat64Array()
-	g.resize(n)
-	g.fill(INF)
-	var came: PackedInt32Array = PackedInt32Array()
-	came.resize(n)
-	came.fill(-1)
-	var closed: PackedByteArray = PackedByteArray()
-	closed.resize(n)
-
 	var cls: int = 1 if vehicle else 0
-	_ensure_tables(cls)
-	var mask: PackedByteArray = _step_mask[cls]
-	var inv: PackedFloat64Array = _inv_speed[cls]
-	var elev: PackedByteArray = _map.elevation
-	var w: int = _map.width
-	var start: int = _map.index_of(from)
-	var goal_i: int = _map.index_of(goal)
-	g[start] = 0.0
-	var heap: _Heap = _Heap.new()
-	heap.push(_heuristic(from, goal), start)
-	var best: int = start
-	var best_h: float = _heuristic(from, goal)
+	_ensure_regions(cls)
+	var area: int = _region[cls][_map.index_of(from)]
+	if area >= 0 and _region[cls][_map.index_of(goal)] != area:
+		goal = _nearest_in(cls, area, goal)
+		if goal == from:
+			return null
+	return Search.new(self, from, goal, cls, weight)
 
-	while not heap.is_empty():
-		var cur: int = heap.pop()
-		if closed[cur] == 1:
-			continue
-		closed[cur] = 1
-		if cur == goal_i:
-			best = cur
-			break
-		var cell: Vector2i = Vector2i(cur % w, cur / w)
-		var h: float = _heuristic(cell, goal)
-		if h < best_h:
-			best_h = h
-			best = cur
-		var bits: int = mask[cur]
-		for k: int in DIRS.size():
-			if bits & (1 << k) == 0:
-				continue
-			var d: Vector2i = DIRS[k]
-			var ni: int = cur + d.y * w + d.x
-			if closed[ni] == 1:
-				continue
-			var t: float = (DIAGONAL if k >= 4 else 1.0) * 0.5 * (inv[cur] + inv[ni])
-			if elev[ni] > elev[cur]:
-				t /= Movement.UPHILL_FACTOR
-			var cost: float = g[cur] + t
-			if cost < g[ni]:
-				g[ni] = cost
-				came[ni] = cur
-				heap.push(cost + _heuristic(cell + d, goal), ni)
 
-	var i: int = best
-	while i != start:
-		result.append(Vector2i(i % _map.width, i / _map.width))
-		i = came[i]
-	result.reverse()
-	return result
+## One A* search (Pathfinder.begin).
+class Search:
+	var _pf: Pathfinder
+	var _w: int
+	var _start: int
+	var _goal: Vector2i
+	var _goal_i: int
+	var _g: PackedFloat64Array = PackedFloat64Array()
+	var _came: PackedInt32Array = PackedInt32Array()
+	var _closed: PackedByteArray = PackedByteArray()
+	var _heap: _Heap = _Heap.new()
+	var _best: int
+	var _best_h: float
+	var _mask: PackedByteArray
+	var _inv: PackedFloat64Array
+	var _elev: PackedByteArray
+	var _weight: float = 1.0
+	var done: bool = false
+	## Cells closed by the last run.
+	var spent: int = 0
+
+	func _init(pf: Pathfinder, from: Vector2i, goal: Vector2i, cls: int, weight: float) -> void:
+		_pf = pf
+		_weight = weight
+		var map: GameMap = pf._map
+		_w = map.width
+		var n: int = map.width * map.height
+		_g.resize(n)
+		_g.fill(INF)
+		_came.resize(n)
+		_came.fill(-1)
+		_closed.resize(n)
+		pf._ensure_tables(cls)
+		_mask = pf._step_mask[cls]
+		_inv = pf._inv_speed[cls]
+		_elev = map.elevation
+		_start = map.index_of(from)
+		_goal = goal
+		_goal_i = map.index_of(goal)
+		_g[_start] = 0.0
+		_heap.push(Pathfinder._heuristic(from, goal) * _weight, _start)
+		_best = _start
+		_best_h = Pathfinder._heuristic(from, goal)
+
+	## Closes up to `budget` cells (all, when negative); true once done.
+	func run(budget: int) -> bool:
+		var left: int = budget
+		spent = 0
+		while not _heap.is_empty() and left != 0:
+			var cur: int = _heap.pop()
+			if _closed[cur] == 1:
+				continue
+			left -= 1
+			spent += 1
+			_closed[cur] = 1
+			if cur == _goal_i:
+				_best = cur
+				done = true
+				return true
+			var cell: Vector2i = Vector2i(cur % _w, cur / _w)
+			var h: float = Pathfinder._heuristic(cell, _goal)
+			if h < _best_h:
+				_best_h = h
+				_best = cur
+			var bits: int = _mask[cur]
+			for k: int in DIRS.size():
+				if bits & (1 << k) == 0:
+					continue
+				var d: Vector2i = DIRS[k]
+				var ni: int = cur + d.y * _w + d.x
+				if _closed[ni] == 1:
+					continue
+				var t: float = (DIAGONAL if k >= 4 else 1.0) * 0.5 * (_inv[cur] + _inv[ni])
+				if _elev[ni] > _elev[cur]:
+					t /= Movement.UPHILL_FACTOR
+				var cost: float = _g[cur] + t
+				if cost < _g[ni]:
+					_g[ni] = cost
+					_came[ni] = cur
+					_heap.push(cost + Pathfinder._heuristic(cell + d, _goal) * _weight, ni)
+		if _heap.is_empty():
+			done = true
+		return done
+
+	## The cells after the start up to the goal, or the reachable cell
+	## closest to it.
+	func result() -> Array[Vector2i]:
+		var out: Array[Vector2i] = []
+		var i: int = _best
+		while i != _start:
+			out.append(Vector2i(i % _w, i / _w))
+			i = _came[i]
+		out.reverse()
+		return out
 
 
 ## Time (in plain-cell units) to step between two neighbouring cells.
@@ -143,6 +205,7 @@ func refresh(cells: Array[Vector2i]) -> void:
 						mask[i] = _mask_of(n, cls == 1)
 		_step_mask[cls] = mask
 		_inv_speed[cls] = inv
+		_region[cls] = PackedInt32Array()
 
 
 func _ensure_tables(cls: int) -> void:
@@ -174,6 +237,65 @@ func _mask_of(cell: Vector2i, vehicle: bool) -> int:
 		if Movement.can_step(_map, cell, cell + DIRS[k], vehicle):
 			bits |= 1 << k
 	return bits
+
+
+## Labels the connected areas of class `cls` (flood fill over allowed steps).
+func _ensure_regions(cls: int) -> void:
+	if not _region[cls].is_empty():
+		return
+	_ensure_tables(cls)
+	var mask: PackedByteArray = _step_mask[cls]
+	var inv: PackedFloat64Array = _inv_speed[cls]
+	var w: int = _map.width
+	var n: int = w * _map.height
+	var region: PackedInt32Array = PackedInt32Array()
+	region.resize(n)
+	region.fill(-1)
+	var offs: PackedInt32Array = PackedInt32Array()
+	for d: Vector2i in DIRS:
+		offs.append(d.y * w + d.x)
+	var stack: PackedInt32Array = PackedInt32Array()
+	var label: int = 0
+	for i: int in n:
+		if region[i] != -1 or inv[i] == INF:
+			continue
+		region[i] = label
+		stack.append(i)
+		while not stack.is_empty():
+			var cur: int = stack[stack.size() - 1]
+			stack.resize(stack.size() - 1)
+			var bits: int = mask[cur]
+			for k: int in 8:
+				if bits & (1 << k) != 0:
+					var ni: int = cur + offs[k]
+					if region[ni] == -1:
+						region[ni] = label
+						stack.append(ni)
+		label += 1
+	_region[cls] = region
+
+
+## The cell of area `area` nearest `to` (rings outwards).
+func _nearest_in(cls: int, area: int, to: Vector2i) -> Vector2i:
+	var region: PackedInt32Array = _region[cls]
+	var w: int = _map.width
+	var h: int = _map.height
+	for r: int in range(1, maxi(w, h)):
+		var best: Vector2i = Vector2i(-1, -1)
+		var best_d: int = -1
+		for y: int in range(maxi(to.y - r, 0), mini(to.y + r, h - 1) + 1):
+			var step: int = 1 if absi(y - to.y) == r else 2 * r
+			var x: int = to.x - r
+			while x <= to.x + r:
+				if x >= 0 and x < w and region[y * w + x] == area:
+					var d: int = (x - to.x) * (x - to.x) + (y - to.y) * (y - to.y)
+					if best_d < 0 or d < best_d:
+						best_d = d
+						best = Vector2i(x, y)
+				x += step
+		if best_d >= 0:
+			return best
+	return to
 
 
 static func _heuristic(a: Vector2i, b: Vector2i) -> float:
