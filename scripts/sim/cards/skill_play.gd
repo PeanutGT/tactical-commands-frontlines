@@ -95,8 +95,7 @@ static func use(sim: Simulation, side: int, cell: Vector2i, group: int) -> Use:
 			_withdraw(sim, side, group)
 		&"airborne_reinforce":
 			for c: Vector2i in airborne_cells(sim, cell).slice(0, AIRBORNE_SQUADS):
-				var u: SimUnit = sim.spawn(UnitType.of(AIRBORNE_UNIT), side, c)
-				u.card = AIRBORNE_UNIT
+				sim.field_card(AIRBORNE_UNIT, side, c)
 	return Use.OK
 
 

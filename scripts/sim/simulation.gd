@@ -159,9 +159,11 @@ class Shell:
 	var land_tick: int
 
 
-## Unit cards that come in as squads of individual soldiers (SoldierWorld)
-## instead of one card unit (Peanut, 2026-12-21; default answer 2A).
-const SQUAD_CARDS: Array[StringName] = [&"infantry", &"conscripts", &"mech_infantry", &"engineer"]
+## Unit cards that stay one card unit (SimUnit) for now: their special
+## jobs (bridging, recovery) and aircraft are not in the soldiers' world yet.
+## Every other infantry card comes in as a squad of soldiers and every other
+## vehicle card as a section of single vehicles (Peanut, 2026-12-21: 1B 2B).
+const CARD_UNITS: Array[StringName] = [&"bridge_layer", &"recovery_vehicle"]
 ## Squads and soldiers take ids from here on, clear of the card units'.
 const SQUAD_FIRST_ID: int = 1000000
 const SQUAD_SEED_OFFSET: int = 7919
@@ -405,6 +407,8 @@ func step() -> void:
 	_separate()
 	_carry()
 	if soldier_world != null:
+		# Same clock as the match (the armies' tick stamps), made mid-match.
+		soldier_world.tick = tick
 		soldier_world.step()
 	ObjectWorks.update(self)
 	points.update(units)
@@ -442,6 +446,7 @@ func group_units() -> Array[GroupUnit]:
 	out.assign(units)
 	if soldier_world != null:
 		out.append_array(soldier_world.squads)
+		out.append_array(soldier_world.vehicles)
 	return out
 
 
@@ -449,7 +454,53 @@ func group_units() -> Array[GroupUnit]:
 
 ## Whether unit card `id` comes in as a squad of individual soldiers.
 static func is_squad_card(id: StringName) -> bool:
-	return SQUAD_CARDS.has(id)
+	var t: UnitType = UnitType.of(id)
+	return t != null and t.kind == UnitType.Kind.INFANTRY and not CARD_UNITS.has(id)
+
+
+## Whether unit card `id` comes in as a section of single vehicles.
+static func is_section_card(id: StringName) -> bool:
+	var t: UnitType = UnitType.of(id)
+	return t != null and t.kind == UnitType.Kind.ARMOR and not CARD_UNITS.has(id)
+
+
+## Puts unit card `id` down for `side` on `cell`: a squad, the first vehicle
+## of a section (all of them join `g`), or a card unit. Returns the squad,
+## the card unit or the section's first vehicle.
+func field_card(id: StringName, side: int, cell: Vector2i, g: int = Army.IDLE) -> GroupUnit:
+	var members: Array[GroupUnit] = []
+	if is_squad_card(id):
+		members.append(spawn_squad(UnitType.of(id), side, cell))
+	elif is_section_card(id):
+		members.append_array(spawn_section(UnitType.of(id), side, cell))
+	else:
+		var su: SimUnit = spawn(UnitType.of(id), side, cell)
+		su.card = id
+		members.append(su)
+	var a: Army = armies[side]
+	if a != null and g != Army.IDLE:
+		for m: GroupUnit in members:
+			a.assign(m, g, tick, group_units())
+		a.refresh(group_units(), tick)
+	return members[0]
+
+
+## The vehicles of `type` (one per figure) around `cell`, as one section.
+func spawn_section(type: UnitType, side: int, cell: Vector2i) -> Array[CombatVehicle]:
+	var at: Vector2 = (Vector2(cell) + Vector2(0.5, 0.5)) * map.config.meters_per_cell
+	_vision_dirty = true
+	return squad_world().add_section(side, at, type.id)
+
+
+## Vehicles of `side` still on the field.
+func vehicles_of(side: int) -> Array[CombatVehicle]:
+	var out: Array[CombatVehicle] = []
+	if soldier_world == null:
+		return out
+	for v: CombatVehicle in soldier_world.vehicles:
+		if v.side == side and not v.dead:
+			out.append(v)
+	return out
 
 
 ## The soldiers' world, made on first use (it builds its own cover table and
@@ -486,11 +537,45 @@ func squads_of(side: int) -> Array[Squad]:
 	return out
 
 
+## Breaks the soldiers' world's reference cycles (squads and soldiers point
+## at each other); call when the match is dropped.
+func dispose() -> void:
+	if soldier_world != null:
+		soldier_world.dispose()
+
+
 ## Squad `id`, or null.
 func squad(id: int) -> Squad:
 	if soldier_world == null:
 		return null
 	return soldier_world.group_unit(id) as Squad
+
+
+## Squads and vehicles of `side` in group `g` (Army.IDLE for the idle slot).
+func world_members(side: int, g: int) -> Array[GroupUnit]:
+	var out: Array[GroupUnit] = []
+	var a: Army = armies[side]
+	if a == null or soldier_world == null:
+		return out
+	var list: Array[GroupUnit] = []
+	list.append_array(soldier_world.squads)
+	list.append_array(soldier_world.vehicles)
+	return a.members(g, list)
+
+
+## Where a squad's formation or a vehicle stands, in cells.
+func world_cells(e: GroupUnit) -> Vector2:
+	return SquadLeader.pos_of(e) / map.config.meters_per_cell
+
+
+## A squad or vehicle standing in its side's supply.
+func world_supplied(e: GroupUnit) -> bool:
+	return supply.in_supply(e.side, Vector2i(world_cells(e).floor()))
+
+
+## Squad or vehicle `id` of the soldiers' world, or null.
+func world_unit(id: int) -> GroupUnit:
+	return soldier_world.group_unit(id) if soldier_world != null else null
 
 
 ## Live units of `side` in group `g` (Army.IDLE for the idle slot).
@@ -765,8 +850,11 @@ func field_weight(side: int) -> int:
 	for u: SimUnit in units:
 		if u.side == side:
 			w += unit_weight(u)
-	for sq: Squad in squads_of(side):
-		w += armies[side].unit_weight(sq) if armies[side] != null else sq.base_weight()
+	var world: Array[GroupUnit] = []
+	world.append_array(squads_of(side))
+	world.append_array(vehicles_of(side))
+	for e: GroupUnit in world:
+		w += armies[side].unit_weight(e) if armies[side] != null else e.base_weight()
 	return w
 
 
@@ -974,16 +1062,7 @@ func _run_deploy_order(cmd: SimCommand) -> void:
 	stats[cmd.side].cards_played += 1
 	stats[cmd.side].supply_spent += paid
 	stats[cmd.side].deployed += 1
-	var u: GroupUnit
-	if is_squad_card(cmd.unit_type):
-		u = spawn_squad(UnitType.of(cmd.unit_type), cmd.side, cmd.target)
-	else:
-		var su: SimUnit = spawn(UnitType.of(cmd.unit_type), cmd.side, cmd.target)
-		su.card = cmd.unit_type
-		u = su
-	if a != null and g != Army.IDLE:
-		a.assign(u, g, tick, group_units())
-		a.refresh(group_units(), tick)
+	field_card(cmd.unit_type, cmd.side, cmd.target, g if a != null else Army.IDLE)
 	s.start_cooldown(cmd.card, roundi(Card.cooldown_sec(cmd.card) * TICK_RATE))
 
 
@@ -1398,6 +1477,8 @@ func _run_army(cmd: SimCommand) -> void:
 		SimCommand.Kind.GROUP_ORDER:
 			if cmd.order >= 0 and cmd.order < GroupOrder.KIND_COUNT and a.set_order(cmd.group, cmd.order as GroupOrder.Kind, cmd.target, tick):
 				GroupLeader.dispatch(self, a, cmd.group)
+				if soldier_world != null:
+					SquadLeader.dispatch(soldier_world, a, cmd.group)
 		SimCommand.Kind.RELEASE:
 			for id: int in cmd.unit_ids:
 				a.release(id)

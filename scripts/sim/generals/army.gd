@@ -195,9 +195,16 @@ func members(g: int, units: Array[GroupUnit]) -> Array[GroupUnit]:
 	return out
 
 
-## Group `g` already has GeneralRules.MAX_UNITS units.
-func is_full(g: int, units: Array[GroupUnit]) -> bool:
-	return members(g, units).size() >= GeneralRules.MAX_UNITS
+## Group `g` already has GeneralRules.MAX_UNITS cards on the field (the
+## vehicles of one card count once); never for `joining` when a vehicle of
+## its section is already in.
+func is_full(g: int, units: Array[GroupUnit], joining: GroupUnit = null) -> bool:
+	var keys: Dictionary[int, bool] = {}
+	for u: GroupUnit in members(g, units):
+		keys[u.section_key()] = true
+	if joining != null and keys.has(joining.section_key()):
+		return false
+	return keys.size() >= GeneralRules.MAX_UNITS
 
 
 func group_weight(g: int, units: Array[GroupUnit]) -> int:
@@ -226,7 +233,7 @@ func can_assign(u: GroupUnit, g: int, units: Array[GroupUnit]) -> bool:
 	if g == from or g == IDLE:
 		return true
 	var w: int = weight_in(u, g)
-	if group_weight(g, units) + w > caps[g] or is_full(g, units):
+	if group_weight(g, units) + w > caps[g] or is_full(g, units, u):
 		return false
 	var grows: int = w - weight_in(u, from)
 	return grows <= 0 or field_weight(units) + grows <= total_cap

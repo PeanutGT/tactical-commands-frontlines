@@ -277,6 +277,8 @@ func _on_map_changed(dir: String, loadout: Loadout, difficulty: AiPlayer.Difficu
 func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	DeckStore.save_loadout(loadout)
 	MapCatalog.save(map_dir, difficulty)
+	if sim != null:
+		sim.dispose()
 	sim = Simulation.new(map, sim_seed)
 	var err: Array[String] = loadout.start_side(sim, GameMap.Side.PLAYER)
 	if not err.is_empty():
@@ -380,6 +382,9 @@ func _setup_click(mb: InputEventMouseButton) -> void:
 				if sq.center.distance_to(at_m) <= 1.5 * mpc:
 					near = sq
 					break
+			for v: CombatVehicle in sim.vehicles_of(p):
+				if near == null and v.ground_pos().distance_to(at_m) <= 1.5 * mpc:
+					near = v
 		if near != null and BattleSetup.remove(sim, p, near.id):
 			_selection.prune_dead()
 			_after_setup_change()

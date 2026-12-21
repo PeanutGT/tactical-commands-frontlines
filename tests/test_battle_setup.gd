@@ -71,7 +71,7 @@ func test_ai_fills_its_setup() -> void:
 	var eng: bool = false
 	for u: GroupUnit in sim.group_units():
 		if u.side == E and not u.type.structure:
-			var at: Vector2i = (u as SimUnit).cell() if u is SimUnit else sim.map.cell_of_m((u as Squad).anchor)
+			var at: Vector2i = (u as SimUnit).cell() if u is SimUnit else Vector2i(sim.world_cells(u).floor())
 			check(sim.supply.in_supply(E, at), "in its own supply")
 			eng = eng or (u.type.id == &"engineer" and sim.armies[E].group(u.id) == Army.IDLE)
 	check(eng, "an engineer kept idle")

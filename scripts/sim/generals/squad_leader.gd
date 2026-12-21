@@ -54,6 +54,9 @@ static func think(world: SoldierWorld, army: Army) -> void:
 	var units: Array[GroupUnit] = world.group_units()
 	for g: int in army.group_count():
 		var members: Array[GroupUnit] = army.members(g, units)
+		# In a match the card units' leader reports for groups with none here.
+		if world.hosted and members.is_empty():
+			continue
 		_lead(world, army, g, members)
 		_report(world, army, g, members)
 

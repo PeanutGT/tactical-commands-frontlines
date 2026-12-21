@@ -158,6 +158,10 @@ func centre(g: int) -> Vector2:
 		if u.on_map() and a.under_general(u.id) and not u.retreating:
 			sum += Vector2(u.pos) / Simulation.SUBCELL
 			n += 1
+	for e: GroupUnit in ai.sim.world_members(ai.side, g):
+		if a.under_general(e.id) and not (e is Squad and (e as Squad).riding != null):
+			sum += ai.sim.world_cells(e)
+			n += 1
 	return sum / float(n) if n > 0 else Vector2(-1, -1)
 
 
@@ -234,6 +238,10 @@ func cut_off_share(g: int) -> float:
 			continue
 		n += 1
 		if not ai.sim.unit_supplied(u):
+			cut += 1
+	for e: GroupUnit in ai.sim.world_members(ai.side, g):
+		n += 1
+		if not ai.sim.world_supplied(e):
 			cut += 1
 	return float(cut) / float(n) if n > 0 else 0.0
 

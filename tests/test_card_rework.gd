@@ -132,15 +132,13 @@ func test_deploy_order_fields_the_unit_into_the_group() -> void:
 	sim.issue(SimCommand.deploy_order(P, 0, &"deploy_heavy", Vector2i(1, 1), &"tank", HELAN))
 	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "played")
-	var u: SimUnit = null
-	for v: SimUnit in sim.units:
-		if v.side == P and v.type.id == &"tank":
-			u = v
-	check(u != null, "a tank is on the field")
-	if u == null:
+	var tanks: Array[CombatVehicle] = sim.vehicles_of(P)
+	check_eq(tanks.size(), UnitType.of(&"tank").figures, "a section of tanks is on the field")
+	if tanks.is_empty():
 		return
-	check_eq(sim.armies[P].group(u.id), HELAN, "in 賀蘭策's group")
-	check_eq(u.card, &"tank", "worth a tank card")
+	for u: CombatVehicle in tanks:
+		check_eq(sim.armies[P].group(u.id), HELAN, "in 賀蘭策's group")
+		check_eq(u.type.id, &"tank", "worth a tank card")
 	check(absf(s.supply - (10.0 - 7.0)) < 0.1, "paid the heavy order's 7")
 	check_eq(s.hand[0], SideState.EMPTY, "card left the hand")
 	check_eq(s.cooldowns.size(), 1, "the order cools down")
@@ -154,7 +152,10 @@ func test_deploy_order_with_no_group_goes_idle() -> void:
 	sim.issue(SimCommand.deploy_order(P, 0, &"deploy_light", Vector2i(1, 1), &"sniper", Army.IDLE))
 	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "嚴懷瑾 brings snipers")
-	var u: SimUnit = sim.units[sim.units.size() - 1]
+	check_eq(sim.squads_of(P).size(), 1, "a squad came in")
+	if sim.squads_of(P).is_empty():
+		return
+	var u: Squad = sim.squads_of(P)[0]
 	check_eq(u.type.id, &"sniper", "a sniper")
 	check_eq(sim.armies[P].group(u.id), Army.IDLE, "idle")
 
@@ -389,16 +390,16 @@ func test_airborne_reinforce_drops_two_idle_squads() -> void:
 	sim.step()
 	sim.issue(SimCommand.pick_skill(P, 2))
 	sim.step()
-	var before: int = sim.units.size()
+	var before: int = sim.squads_of(P).size()
 	check_eq(SkillPlay.can_use(sim, P, Vector2i(29, 9), -1), SkillPlay.Use.BAD_TARGET, "not in the dark")
 	sim.issue(SimCommand.use_skill(P, Vector2i(9, 5)))
 	sim.step()
 	check_eq(sim.last_skill[P], SkillPlay.Use.OK, "dropped")
-	check_eq(sim.units.size(), before + 2, "two squads")
-	var u: SimUnit = sim.units[sim.units.size() - 1]
+	check_eq(sim.squads_of(P).size(), before + 2, "two squads")
+	var u: Squad = sim.squads_of(P)[sim.squads_of(P).size() - 1]
 	check_eq(u.type.id, &"infantry", "infantry")
 	check_eq(sim.armies[P].group(u.id), Army.IDLE, "idle")
-	check(Vector2(u.cell()).distance_to(Vector2(9, 5)) <= 2.0, "where it was aimed")
+	check(Vector2(sim.map.cell_of_m(u.anchor)).distance_to(Vector2(9, 5)) <= 2.0, "where it was aimed")
 	check(absf(s.supply - 13.0) < 0.1, "paid 7")
 	sim.map.config.weight_cap = sim.field_weight(P) + 5
 	s.skill_cooldowns[2] = 0

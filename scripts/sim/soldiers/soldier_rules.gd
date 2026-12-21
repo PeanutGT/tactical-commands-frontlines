@@ -100,6 +100,24 @@ const VEHICLE_MG_SUPPRESS: float = 16.0
 ## Damage factor of small arms against a vehicle's armour.
 const VEHICLE_ARMOR: float = 0.05
 const VEHICLE_HP: float = 600.0
+
+# --- Card vehicles in a match (Peanut 2026-12-21: one entity per vehicle) ---
+## Card weapons and health are for a whole formation in the old unit model:
+## damage and each vehicle's share of the health are multiplied by this so a
+## card gun sits on the rifle's scale (infantry card 10 damage, rifle 35).
+const CARD_DAMAGE_SCALE: float = 3.5
+## Card ranges were compressed (infantry 5 cells, 100 m; rifle 300 m).
+const CARD_RANGE_SCALE: float = 3.0
+## Card speeds the same way: an APC card (2.6 cells/s) drives at VEHICLE_MPS.
+const CARD_SPEED_REF_MPS: float = 52.0
+## Hit chance of a card vehicle's main gun at point blank and at max range.
+const MAIN_GUN_HIT_NEAR: float = 0.7
+const MAIN_GUN_HIT_FAR: float = 0.2
+## Each point of armour above the weapon's penetration cuts damage this much
+## more (rifle, penetration 0, against a tank's 14: about 5 %).
+const ARMOR_K: float = 1.4
+## Gap between the vehicles of one card when they come in.
+const SECTION_SPACING_M: float = 18.0
 ## Damage each passenger takes when its vehicle is destroyed.
 const PASSENGER_DAMAGE: float = 70.0
 ## A squad boards when its leader is this close to the vehicle.

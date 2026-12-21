@@ -28,6 +28,12 @@ func can_join_group() -> bool:
 	return is_alive()
 
 
+## What it counts as against GeneralRules.MAX_UNITS: one card on the field
+## (a section's vehicles share one key).
+func section_key() -> int:
+	return id
+
+
 ## Share of full fighting strength left, 0..1 (the general card's bar).
 func strength() -> float:
 	return 1.0

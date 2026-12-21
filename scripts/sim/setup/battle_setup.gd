@@ -69,14 +69,7 @@ static func cell_ok(sim: Simulation, side: int, cell: Vector2i, vehicle: bool) -
 static func place(sim: Simulation, side: int, unit_type: StringName, group: int, cell: Vector2i) -> GroupUnit:
 	if check(sim, side, unit_type, group, cell) != Result.OK:
 		return null
-	var u: GroupUnit
-	if Simulation.is_squad_card(unit_type):
-		u = sim.spawn_squad(UnitType.of(unit_type), side, cell)
-	else:
-		u = sim.spawn(UnitType.of(unit_type), side, cell)
-	var a: Army = sim.armies[side]
-	if a != null and group != Army.IDLE:
-		a.assign(u, group, sim.tick, sim.group_units())
+	var u: GroupUnit = sim.field_card(unit_type, side, cell, group if sim.armies[side] != null else Army.IDLE)
 	sim.stats[side].deployed += 1
 	return u
 
@@ -85,17 +78,23 @@ static func place(sim: Simulation, side: int, unit_type: StringName, group: int,
 static func remove(sim: Simulation, side: int, unit_id: int) -> bool:
 	if not open(sim):
 		return false
-	var sq: Squad = sim.squad(unit_id)
+	var w: GroupUnit = sim.world_unit(unit_id)
 	var u: SimUnit = sim.unit(unit_id)
-	var e: GroupUnit = sq if sq != null else u
+	var e: GroupUnit = w if w != null else u
 	if e == null or e.side != side or e.type.structure:
 		return false
+	var gone: Array[GroupUnit] = [e]
+	if e is CombatVehicle:
+		gone.assign(sim.soldier_world.section((e as CombatVehicle).section))
 	var a: Army = sim.armies[side]
-	if a != null:
-		a.assign(e, Army.IDLE, sim.tick, sim.group_units())
-	if sq != null:
-		sim.soldier_world.remove_squad(sq)
-	else:
+	for g: GroupUnit in gone:
+		if a != null:
+			a.assign(g, Army.IDLE, sim.tick, sim.group_units())
+		if g is Squad:
+			sim.soldier_world.remove_squad(g as Squad)
+		elif g is CombatVehicle:
+			sim.soldier_world.remove_vehicle(g as CombatVehicle)
+	if u != null:
 		sim.units.erase(u)
 		sim._by_id.erase(u.id)
 	sim.stats[side].deployed -= 1

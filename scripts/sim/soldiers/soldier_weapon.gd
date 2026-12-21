@@ -10,6 +10,20 @@ var cooldown_sec: float = 1.0
 var hit_near: float = 0.0
 var hit_far: float = 0.0
 var suppress: float = 0.0
+## Armour it goes through at full damage (card weapons; small arms 0).
+var pierce: int = 0
+var vs_soldiers: bool = true
+var vs_vehicles: bool = true
+
+
+## A card vehicle's main gun on the soldiers' scale (SoldierRules CARD_*).
+static func from_card(w: Weapon) -> SoldierWeapon:
+	var out: SoldierWeapon = make(&"main", w.range_m * SoldierRules.CARD_RANGE_SCALE, w.damage * SoldierRules.CARD_DAMAGE_SCALE,
+		w.cooldown_sec, SoldierRules.MAIN_GUN_HIT_NEAR, SoldierRules.MAIN_GUN_HIT_FAR, w.suppression)
+	out.pierce = w.penetration
+	out.vs_soldiers = w.targets == Weapon.Targets.GROUND or w.targets == Weapon.Targets.INFANTRY_ONLY
+	out.vs_vehicles = w.targets == Weapon.Targets.GROUND or w.targets == Weapon.Targets.ARMOR_ONLY
+	return out
 
 
 static func make(p_name: StringName, p_range: float, p_damage: float, p_cooldown: float, p_near: float, p_far: float, p_suppress: float) -> SoldierWeapon:

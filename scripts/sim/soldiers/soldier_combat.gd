@@ -20,15 +20,22 @@ static func hit_chance(w: SoldierWeapon, dist_m: float, shooter_suppression: flo
 	return minf(p, 1.0)
 
 
-static func damage(w: SoldierWeapon, vs_vehicle: bool) -> float:
-	return w.damage * SoldierRules.VEHICLE_ARMOR if vs_vehicle else w.damage
+## Against a vehicle with card armour `armor` (-1: the prototype's flat
+## VEHICLE_ARMOR), each point the weapon falls short cuts it by ARMOR_K.
+static func damage(w: SoldierWeapon, vs_vehicle: bool, armor: int = -1) -> float:
+	if not vs_vehicle:
+		return w.damage
+	if armor < 0:
+		return w.damage * SoldierRules.VEHICLE_ARMOR
+	return w.damage / (1.0 + maxi(0, armor - w.pierce) * SoldierRules.ARMOR_K)
 
 
 ## Damage of one hit after group bonuses: the shooter's firepower (and
 ## damage against infantry when the target is a soldier), the target's damage
 ## taken, and damage taken in the open when it has no cover.
-static func shot_damage(w: SoldierWeapon, shooter: UnitMods, target: UnitMods, target_cover: float, vs_vehicle: bool) -> float:
-	var amount: float = damage(w, vs_vehicle) * shooter.mult(UnitMods.Stat.FIREPOWER)
+static func shot_damage(w: SoldierWeapon, shooter: UnitMods, target: UnitMods, target_cover: float, vs_vehicle: bool,
+		armor: int = -1) -> float:
+	var amount: float = damage(w, vs_vehicle, armor) * shooter.mult(UnitMods.Stat.FIREPOWER)
 	if not vs_vehicle:
 		amount *= shooter.mult(UnitMods.Stat.DAMAGE_VS_INFANTRY)
 	amount *= target.mult(UnitMods.Stat.DAMAGE_TAKEN)

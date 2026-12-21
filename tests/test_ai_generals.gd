@@ -118,6 +118,7 @@ func test_deploy_orders_join_groups_from_their_establishment() -> void:
 	var squads: Array[Squad] = sim.squads_of(E)
 	for i: int in range(mini(squads.size(), sim.map.config.start_points), squads.size()):
 		fielded_units.append(squads[i])
+	fielded_units.append_array(sim.vehicles_of(E))
 	for u: GroupUnit in fielded_units:
 		fielded += 1
 		var g: int = a.group(u.id)
