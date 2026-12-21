@@ -107,6 +107,9 @@ func test_setup_gives_the_side_generals_and_skills() -> void:
 func test_deploy_orders_join_groups_from_their_establishment() -> void:
 	var sim: Simulation = _sim()
 	var ai: AiPlayer = _ai(sim)
+	var start: Array[int] = []
+	for sq: Squad in sim.squads_of(E):
+		start.append(sq.id)
 	_play(sim, ai, 90.0)
 	var a: Army = sim.armies[E]
 	var fielded: int = 0
@@ -114,10 +117,10 @@ func test_deploy_orders_join_groups_from_their_establishment() -> void:
 	for u: SimUnit in sim.units:
 		if u.side == E and not u.type.structure and u.card != &"":
 			fielded_units.append(u)
-	# Infantry comes in as squads (the first ones hold the starting points).
-	var squads: Array[Squad] = sim.squads_of(E)
-	for i: int in range(mini(squads.size(), sim.map.config.start_points), squads.size()):
-		fielded_units.append(squads[i])
+	# Infantry comes in as squads (those there at the start hold the points).
+	for sq: Squad in sim.squads_of(E):
+		if not start.has(sq.id):
+			fielded_units.append(sq)
 	fielded_units.append_array(sim.vehicles_of(E))
 	for u: GroupUnit in fielded_units:
 		fielded += 1

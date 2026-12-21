@@ -245,8 +245,12 @@ func _assign_idle() -> void:
 	for g: int in a.group_count():
 		added.append(a.group_weight(g, units))
 	var by_group: Dictionary[int, PackedInt32Array] = {}
-	for u: SimUnit in _army():
-		if a.group(u.id) != Army.IDLE or not a.eligible(u) or u.routing or _reserved.has(u.id):
+	var idle: Array[GroupUnit] = []
+	idle.append_array(_army())
+	idle.append_array(sim.squads_of(side))
+	idle.append_array(sim.vehicles_of(side))
+	for u: GroupUnit in idle:
+		if a.group(u.id) != Army.IDLE or not a.eligible(u) or (u is SimUnit and (u as SimUnit).routing) or _reserved.has(u.id):
 			continue
 		var best: int = -1
 		var best_score: float = -INF

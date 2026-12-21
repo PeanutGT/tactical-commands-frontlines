@@ -973,7 +973,7 @@ func _soldier_fire(s: Soldier) -> void:
 	if w.vs_vehicles and w.pierce >= MG_FROM_PIERCE:
 		var armour: CombatVehicle = _nearest_vehicle(here, range2, s.squad.contact_vehicles)
 		if armour != null:
-			_shoot_vehicle(w, mods, here, s.suppression, armour)
+			_shoot_vehicle(w, mods, here, s.suppression, armour, s.squad.fire_scale)
 			s.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
 			return
 	for o: Squad in s.squad.contact_squads:
@@ -991,12 +991,12 @@ func _soldier_fire(s: Soldier) -> void:
 				best_score = score
 				best = t
 	if best != null:
-		_shoot_soldier(w, mods, here, s.suppression, s.side, best)
+		_shoot_soldier(w, mods, here, s.suppression, s.side, best, s.squad.fire_scale)
 		s.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
 		return
 	var veh: CombatVehicle = _nearest_vehicle(here, range2, s.squad.contact_vehicles) if w.vs_vehicles else null
 	if veh != null:
-		_shoot_vehicle(w, mods, here, s.suppression, veh)
+		_shoot_vehicle(w, mods, here, s.suppression, veh, s.squad.fire_scale)
 		s.cooldown = w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
 	else:
 		s.cooldown = SoldierRules.THINK_SEC
@@ -1025,7 +1025,7 @@ func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> f
 	var range2: float = reach * reach
 	var veh: CombatVehicle = _nearest_vehicle(here, range2, v.contact_vehicles) if w.vs_vehicles else null
 	if vehicles_first and veh != null:
-		_shoot_vehicle(w, v.mods, here, 0.0, veh)
+		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale)
 		return w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
 	var best: Soldier = null
 	if w.vs_soldiers:
@@ -1038,10 +1038,10 @@ func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> f
 						best_d2 = d2
 						best = t
 	if best != null:
-		_shoot_soldier(w, v.mods, here, 0.0, v.side, best)
+		_shoot_soldier(w, v.mods, here, 0.0, v.side, best, v.fire_scale)
 		return w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
 	if veh != null:
-		_shoot_vehicle(w, v.mods, here, 0.0, veh)
+		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale)
 		return w.cooldown_sec * (0.75 + 0.5 * rng.next_float())
 	return SoldierRules.THINK_SEC
 
@@ -1060,17 +1060,20 @@ func _nearest_vehicle(here: Vector2, range2: float, among: Array[CombatVehicle])
 
 
 ## A shot from outside this world (a card unit in a match).
-func shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, shooter_side: int, t: Soldier) -> void:
-	_shoot_soldier(w, mods, from, shooter_suppression, shooter_side, t)
+func shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, shooter_side: int, t: Soldier,
+		scale: float = 1.0) -> void:
+	_shoot_soldier(w, mods, from, shooter_suppression, shooter_side, t, scale)
 
 
-func shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, v: CombatVehicle) -> void:
-	_shoot_vehicle(w, mods, from, shooter_suppression, v)
+func shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, v: CombatVehicle,
+		scale: float = 1.0) -> void:
+	_shoot_vehicle(w, mods, from, shooter_suppression, v, scale)
 
 
 ## `mods`: the shooter's group bonuses (range, hit chance, firepower and
 ## damage against infantry); the target's own add its damage taken.
-func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, shooter_side: int, t: Soldier) -> void:
+func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, shooter_side: int, t: Soldier,
+		scale: float = 1.0) -> void:
 	shots_fired += 1
 	w.spend()
 	var at: Vector2 = t.ground_pos()
@@ -1086,7 +1089,7 @@ func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 			suppress(o, suppression * SoldierRules.SUPPRESS_SPLASH_FACTOR)
 	if rng.next_float() < p:
 		hits += 1
-		var dmg: float = SoldierCombat.shot_damage(w, mods, t.squad.mods, t.cover, false)
+		var dmg: float = SoldierCombat.shot_damage(w, mods, t.squad.mods, t.cover, false) * scale
 		damage(t, dmg)
 		if w.splash_m > 0.0:
 			_splash(at, w.splash_m, dmg, shooter_side, t)
@@ -1108,14 +1111,15 @@ func _splash(at: Vector2, radius: float, full: float, shooter_side: int, skip: S
 			damage(o, full * (1.0 - d / radius) * (1.0 - o.cover))
 
 
-func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, v: CombatVehicle) -> void:
+func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, v: CombatVehicle,
+		scale: float = 1.0) -> void:
 	shots_fired += 1
 	w.spend()
 	var p: float = SoldierCombat.hit_chance(w, from.distance_to(v.ground_pos()), shooter_suppression, Soldier.Stance.STAND, 0.0, v.moving,
 		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY))
 	if rng.next_float() < p:
 		hits += 1
-		damage_vehicle(v, SoldierCombat.shot_damage(w, mods, v.mods, 0.0, true, v.armor))
+		damage_vehicle(v, SoldierCombat.shot_damage(w, mods, v.mods, 0.0, true, v.armor) * scale)
 
 
 # --- Helpers ---

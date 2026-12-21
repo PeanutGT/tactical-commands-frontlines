@@ -49,6 +49,7 @@ var drones: Array[Array] = [[], []]
 var reveal: PackedInt32Array = PackedInt32Array([0, 0])
 
 ## Cells lit by the last recompute, per side, to dim them on the next one.
+var _eyes: Array[Eye] = []
 var _lit: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
 ## Viewer serial number per cell; tells which cells the current viewer sees.
 var _stamp: PackedInt32Array = PackedInt32Array()
@@ -60,6 +61,20 @@ var _views: Dictionary[Vector3i, PackedInt32Array] = {}
 var _traced: PackedInt32Array = PackedInt32Array()
 var _trace_mark: PackedInt32Array = PackedInt32Array()
 var _trace_serial: int = 0
+
+
+## A squad or vehicle of the soldiers' world, as sight sees it: where it
+## stands (cells), how far it sees, and whether it is infantry (trenches
+## hide infantry).
+class Eye:
+	var id: int
+	var side: int
+	var pos: Vector2
+	var cell: Vector2i
+	var sight: float
+	var infantry: bool
+	var moving: bool
+	var mods: UnitMods
 
 
 func _init(p_map: GameMap) -> void:
@@ -83,6 +98,11 @@ func fog_at(side: int, cell: Vector2i) -> Fog:
 
 func cell_visible(side: int, cell: Vector2i) -> bool:
 	return fog[side][map.index_of(cell)] == Fog.VISIBLE
+
+
+## Whether `side` sees squad or vehicle `id` (its own always).
+func sees_id(side: int, id: int, owner_side: int) -> bool:
+	return owner_side == side or seen[side].has(id)
 
 
 ## Own units and HQs are always known; enemies (objects too) only while
@@ -166,7 +186,8 @@ func sight_cells(u: SimUnit) -> float:
 
 ## Rebuilds both sides' views from the units on the map, the HQs, the points
 ## each side holds (`poi_owner`, map.pois order) and drones.
-func update(units: Array[SimUnit], poi_owner: Array[int] = []) -> void:
+func update(units: Array[SimUnit], poi_owner: Array[int] = [], eyes: Array[Eye] = []) -> void:
+	_eyes = eyes
 	revision += 1
 	for side: int in 2:
 		var f: PackedByteArray = fog[side]
@@ -188,6 +209,9 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = []) -> void:
 			for t: SimUnit in units:
 				if t.side != side and t.on_map() and t.is_alive():
 					seen[side][t.id] = true
+			for e: Eye in eyes:
+				if e.side != side:
+					seen[side][e.id] = true
 	for u: SimUnit in units:
 		if not u.on_map() or not u.is_alive() or u.type.kind == UnitType.Kind.AIR:
 			continue
@@ -195,10 +219,32 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = []) -> void:
 		if u.type.structure and (not u.type.is_object() or u.is_blueprint()):
 			continue
 		_serial += 1
-		_light_view(u.side, _view(u.cell(), sight_cells(u), 0))
+		var sight: float = sight_cells(u)
+		var at: Vector2 = Vector2(u.pos) / Simulation.SUBCELL
+		_light_view(u.side, _view(u.cell(), sight, 0))
 		for t: SimUnit in units:
 			if t.side != u.side and t.on_map() and t.is_alive() and not seen[u.side].has(t.id) and _spots(u, t):
 				seen[u.side][t.id] = true
+		_spot_eyes(u.side, at, u.cell(), sight)
+	for e: Eye in eyes:
+		_serial += 1
+		_light_view(e.side, _view(e.cell, e.sight, 0))
+		for t: SimUnit in units:
+			if t.side != e.side and t.on_map() and t.is_alive() and not seen[e.side].has(t.id) \
+					and _spots_at(at_of(t), t.cell(), t.type.kind == UnitType.Kind.INFANTRY, t.mods, e.pos, e.cell, e.sight):
+				seen[e.side][t.id] = true
+		_spot_eyes(e.side, e.pos, e.cell, e.sight)
+
+
+static func at_of(u: SimUnit) -> Vector2:
+	return Vector2(u.pos) / Simulation.SUBCELL
+
+
+## Squads and vehicles of the other side a viewer of `side` at `at` picks out.
+func _spot_eyes(side: int, at: Vector2, cell: Vector2i, sight: float) -> void:
+	for t: Eye in _eyes:
+		if t.side != side and not seen[side].has(t.id) and _spots_at(t.pos, t.cell, t.infantry, t.mods, at, cell, sight):
+			seen[side][t.id] = true
 
 
 ## A fixed lookout (HQ, held point, drone) lights `cells` for `side` and spots
@@ -212,6 +258,12 @@ func _watch(side: int, cells: PackedInt32Array, units: Array[SimUnit]) -> void:
 		var i: int = map.index_of(t.cell())
 		if _stamp[i] == _serial and map.terrain_at(t.cell()) != Terrain.Type.FOREST and smoke[i] == 0:
 			seen[side][t.id] = true
+	for e: Eye in _eyes:
+		if e.side == side:
+			continue
+		var j: int = map.index_of(e.cell)
+		if _stamp[j] == _serial and map.terrain_at(e.cell) != Terrain.Type.FOREST and smoke[j] == 0:
+			seen[side][e.id] = true
 
 
 ## Whether `viewer` picks out `t`: very close always; otherwise its cell must be
@@ -219,22 +271,28 @@ func _watch(side: int, cells: PackedInt32Array, units: Array[SimUnit]) -> void:
 ## whose group hides well in cover (游擊) is picked out in forest or on field
 ## works only from that much closer.
 func _spots(viewer: SimUnit, t: SimUnit) -> bool:
-	var d: float = Vector2(t.pos - viewer.pos).length() / Simulation.SUBCELL
-	var c: Vector2i = t.cell()
+	return _spots_at(at_of(t), t.cell(), t.type.kind == UnitType.Kind.INFANTRY, t.mods, at_of(viewer), viewer.cell(),
+		sight_cells(viewer))
+
+
+## `_spots` on positions: a target at `t_at` (cell `c`) seen from `v_at`
+## (cell `v_cell`) by a viewer seeing `v_sight` cells.
+func _spots_at(t_at: Vector2, c: Vector2i, t_infantry: bool, t_mods: UnitMods, v_at: Vector2, v_cell: Vector2i, v_sight: float) -> bool:
+	var d: float = t_at.distance_to(v_at)
 	var covered: bool = map.terrain_at(c) == Terrain.Type.FOREST or map.works_at(c) != Works.Type.NONE
-	var hide: float = t.mods.mult(UnitMods.Stat.SPOTTED_IN_COVER) if covered else 1.0
+	var hide: float = t_mods.mult(UnitMods.Stat.SPOTTED_IN_COVER) if covered else 1.0
 	if d <= map.meters_to_cells(FOREST_REVEAL_M) * hide:
 		return true
-	if hide < 1.0 and map.terrain_at(c) != Terrain.Type.FOREST and d > sight_cells(viewer) * hide:
+	if hide < 1.0 and map.terrain_at(c) != Terrain.Type.FOREST and d > v_sight * hide:
 		return false
 	if _stamp[map.index_of(c)] != _serial:
 		return false
 	if map.terrain_at(c) == Terrain.Type.FOREST or smoke[map.index_of(c)] > 0:
 		return false
-	if map.elevation_at(c) - map.elevation_at(viewer.cell()) >= HIGH_GROUND_LEVELS and d > map.meters_to_cells(HIGH_GROUND_REVEAL_M):
+	if map.elevation_at(c) - map.elevation_at(v_cell) >= HIGH_GROUND_LEVELS and d > map.meters_to_cells(HIGH_GROUND_REVEAL_M):
 		return false
 	# Infantry down in a trench is picked out only from closer (FieldWorks).
-	if t.type.kind == UnitType.Kind.INFANTRY and map.works[map.index_of(c)] == Works.Type.TRENCH 			and d > sight_cells(viewer) * FieldWorks.TRENCH_SPOT * hide:
+	if t_infantry and map.works[map.index_of(c)] == Works.Type.TRENCH and d > v_sight * FieldWorks.TRENCH_SPOT * hide:
 		return false
 	return true
 

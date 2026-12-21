@@ -26,6 +26,9 @@ const MOUNTED_HIDDEN: bool = true
 const GROW_SPARE: int = 64
 
 var _world: SoldierWorld
+## In a match: Callable(id, side) -> bool, whether the viewer knows squad or
+## vehicle `id` (fog); unset draws everything (the prototype).
+var shown: Callable
 var _field: HeightField
 var _mpc: float = 20.0
 var _men: MultiMeshInstance3D
@@ -59,6 +62,8 @@ func refresh() -> void:
 	for s: Soldier in _world.soldiers:
 		if s.state == Soldier.State.DEAD or (s.mounted and MOUNTED_HIDDEN):
 			continue
+		if shown.is_valid() and not shown.call(s.squad.id, s.side):
+			continue
 		var size: Vector3 = BODY_M
 		var lying: bool = s.state == Soldier.State.WOUNDED or s.stance == Soldier.Stance.PRONE
 		if lying:
@@ -75,6 +80,8 @@ func refresh() -> void:
 	var vm: MultiMesh = _cars.multimesh
 	n = 0
 	for v: CombatVehicle in _world.vehicles:
+		if shown.is_valid() and not shown.call(v.id, v.side):
+			continue
 		var color: Color = SIDE_COLORS[v.side].lightened(0.2)
 		if v.dead:
 			color = Color(0.2, 0.2, 0.2)

@@ -59,6 +59,12 @@ func sources(sim: Simulation) -> Array[InfluenceSource]:
 				s *= InfluenceRules.UNIT_ROUTING
 			out.append(InfluenceSource.make(u.side, at, s, InfluenceRules.UNIT_RADIUS_M))
 			ground.append(u)
+	# Squads and vehicles: their share of the card's weight.
+	for side: int in 2:
+		for e: GroupUnit in Battle._world_units(sim, side):
+			var p: Vector2 = SquadLeader.pos_of(e)
+			out.append(InfluenceSource.make(e.side, Vector3(p.x, p.y, 0.0),
+				InfluenceRules.UNIT_PER_WEIGHT * e.base_weight() * e.strength(), InfluenceRules.UNIT_RADIUS_M))
 	for i: int in sim.map.pois.size():
 		var side: int = sim.poi_owner[i]
 		if side == CellGroup.NO_OWNER:

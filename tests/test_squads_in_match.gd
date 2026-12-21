@@ -266,3 +266,53 @@ func test_vehicles_carry_ammunition() -> void:
 	check(tank.weapon.max_ammo > 0 and tank.mg.max_ammo > 0, "main gun and machine gun both count rounds")
 	var jav: Squad = sim.squads_of(P)[0]
 	check_eq(jav.soldiers[1].weapon.max_ammo, SoldierRules.CARD_AMMO[&"javelin"], "a javelin team carries few missiles")
+
+
+# --- Sight, points, supply and the battle index (slice 5) -------------------------
+
+func test_squads_see_and_are_seen() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(10, 3)) as Squad
+	var foe: SimUnit = sim.spawn(UnitType.infantry(), E, Vector2i(13, 3))
+	var far: Squad = sim.field_card(&"infantry", E, Vector2i(28, 7)) as Squad
+	for i: int in 3:
+		sim.step()
+	check(sim.vision.sees(P, foe), "the squad spots a card unit nearby")
+	check(sim.vision.sees_id(E, sq.id, P), "and is spotted by it")
+	check(not sim.vision.sees_id(P, far.id, E) or sim.vision.cell_visible(P, Vector2i(28, 7)), "a squad far off stays in the fog")
+
+
+func test_squads_take_points() -> void:
+	var map: GameMap = map_from_rows(["pp....y......ee", "pp...........ee", "...............", "..............."])
+	var sim: Simulation = Simulation.new(map, 2)
+	var poi: int = -1
+	for i: int in map.pois.size():
+		if map.pois[i].owner == CellGroup.NO_OWNER:
+			poi = i
+	check(poi >= 0, "a neutral point")
+	if poi < 0:
+		return
+	sim.field_card(&"infantry", P, Vector2i(map.pois[poi].center.floor()))
+	for i: int in CapturePoints.CAPTURE_TICKS + 5:
+		sim.step()
+	check_eq(sim.poi_owner[poi], P, "the squad took the point")
+
+
+func test_lost_soldiers_count_for_the_war_part() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(5, 3)) as Squad
+	var before: float = Battle.world_lost_value(sim, P)
+	sim.soldier_world.kill(sq.soldiers[0])
+	sim.soldier_world.kill(sq.soldiers[1])
+	var each: float = float(Card.cost(&"infantry")) / UnitType.of(&"infantry").figures
+	check(absf(Battle.world_lost_value(sim, P) - before - 2.0 * each) < 0.01, "two soldiers' worth")
+
+
+func test_cut_off_squads_shoot_weaker() -> void:
+	var map: GameMap = map_from_rows(ROWS, [], 100.0)
+	var sim: Simulation = Simulation.new(map, 5)
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(28, 0)) as Squad
+	for i: int in 2 * Simulation.TICK_RATE:
+		sim.step()
+	check(not sim.world_supplied(sq), "far from home")
+	check(absf(sq.fire_scale - Simulation.UNSUPPLIED_FIREPOWER) < 0.001, "shoots at the cut-off rate")

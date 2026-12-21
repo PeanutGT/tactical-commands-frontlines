@@ -36,6 +36,7 @@ const SUPPLY_OVERLAY_STRENGTH: float = 0.55
 
 var _sim: Simulation
 var _soldiers: Soldiers3D
+var _layer: UnitLayer
 var _supply_tex: ImageTexture
 var _supply_revision: int = -1
 
@@ -69,6 +70,7 @@ func setup_map(p_map: GameMap, style: StylePack) -> void:
 
 func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StylePack, selection: SelectionController) -> void:
 	_sim = sim
+	_layer = layer
 	_supply_revision = -1
 	units.setup(sim, layer, style, terrain.field)
 	hq.start_match(sim)
@@ -105,6 +107,7 @@ func _refresh_soldiers() -> void:
 		_soldiers = Soldiers3D.new()
 		_soldiers.name = "Soldiers"
 		add_child(_soldiers)
+		_soldiers.shown = func(id: int, side: int) -> bool: return _sim.vision.sees_id(_layer.view_side, id, side)
 		_soldiers.setup(_sim.soldier_world, terrain.field)
 	_soldiers.refresh()
 

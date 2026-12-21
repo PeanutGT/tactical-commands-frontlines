@@ -415,7 +415,7 @@ func step() -> void:
 		soldier_world.step()
 		cross_fire.update()
 	ObjectWorks.update(self)
-	points.update(units)
+	points.update(units, _world_presence())
 	_update_supply()
 	if influence.starts_cycle():
 		_influence_sources = _influence_feed.sources(self)
@@ -425,7 +425,7 @@ func step() -> void:
 	for b: int in bridges.tick_fuses():
 		_break_bridge(b)
 	if _vision_dirty or (tick - 1) % VISION_TICKS == 0:
-		vision.update(units, poi_owner)
+		vision.update(units, poi_owner, _world_eyes())
 		_vision_dirty = false
 	_fire()
 	_react()
@@ -577,6 +577,59 @@ func world_cells(e: GroupUnit) -> Vector2:
 ## A squad or vehicle standing in its side's supply.
 func world_supplied(e: GroupUnit) -> bool:
 	return supply.in_supply(e.side, Vector2i(world_cells(e).floor()))
+
+
+## Squads (not riding) and vehicles as sight sees them.
+func _world_eyes() -> Array[Vision.Eye]:
+	var out: Array[Vision.Eye] = []
+	if soldier_world == null:
+		return out
+	var mpc: float = map.config.meters_per_cell
+	for sq: Squad in soldier_world.squads:
+		if sq.riding == null and not sq.is_wiped_out():
+			out.append(_eye(sq, sq.center / mpc, true, sq.moving))
+	for v: CombatVehicle in soldier_world.vehicles:
+		if not v.dead:
+			out.append(_eye(v, v.ground_pos() / mpc, false, v.moving))
+	return out
+
+
+func _eye(e: GroupUnit, at: Vector2, infantry: bool, moving: bool) -> Vision.Eye:
+	var eye: Vision.Eye = Vision.Eye.new()
+	eye.id = e.id
+	eye.side = e.side
+	eye.pos = at
+	eye.cell = Vector2i(clampi(floori(at.x), 0, map.width - 1), clampi(floori(at.y), 0, map.height - 1))
+	eye.infantry = infantry
+	eye.moving = moving
+	eye.mods = e.mods
+	var m: float = e.type.vision_m * Vision.VISION_SCALE * e.mods.mult(UnitMods.Stat.VISION)
+	if not moving:
+		m *= e.mods.mult(UnitMods.Stat.VISION_STILL)
+	eye.sight = MapScale.meters_to_cells(m + Vision.HEIGHT_BONUS_M * map.elevation_at(eye.cell), map.config.meters_per_cell)
+	return eye
+
+
+## Where squads (not riding, not broken) and vehicles stand for the capture
+## points: (x, y) in cells and the side.
+func _world_presence() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	if soldier_world == null:
+		return out
+	var mpc: float = map.config.meters_per_cell
+	for sq: Squad in soldier_world.squads:
+		if sq.riding == null and not sq.is_wiped_out() and SquadLeader.average_morale(sq) >= SoldierRules.MORALE_BREAK:
+			out.append(Vector3(sq.center.x / mpc, sq.center.y / mpc, sq.side))
+	for v: CombatVehicle in soldier_world.vehicles:
+		if not v.dead:
+			out.append(Vector3(v.pos.x / mpc, v.pos.y / mpc, v.side))
+	return out
+
+
+## Card unit, squad or vehicle `id`, or null.
+func any_unit(id: int) -> GroupUnit:
+	var u: SimUnit = unit(id)
+	return u if u != null else world_unit(id)
 
 
 ## Squad or vehicle `id` of the soldiers' world, or null.
@@ -1491,7 +1544,7 @@ func _run_army(cmd: SimCommand) -> void:
 		SimCommand.Kind.ASSIGN:
 			var list: Array[GroupUnit] = group_units()
 			for id: int in cmd.unit_ids:
-				a.assign(unit(id), cmd.group, tick, list)
+				a.assign(any_unit(id), cmd.group, tick, list)
 
 
 # --- Generals' orders (GroupLeader drives units through these) --------------

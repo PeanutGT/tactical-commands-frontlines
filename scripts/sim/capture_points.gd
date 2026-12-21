@@ -47,7 +47,9 @@ func under_attack(i: int, side: int) -> bool:
 
 ## Routing units, passengers, supply trucks and buildings neither take nor
 ## contest a point.
-func update(units: Array[SimUnit]) -> void:
+## `others`: squads and vehicles of the soldiers' world, (x, y) in cells
+## and the side in z.
+func update(units: Array[SimUnit], others: Array[Vector3] = []) -> void:
 	var r: float = radius_cells * Simulation.SUBCELL
 	for i: int in map.pois.size():
 		var centre: Vector2 = map.pois[i].center * Simulation.SUBCELL
@@ -56,6 +58,9 @@ func update(units: Array[SimUnit]) -> void:
 			if u.on_map() and u.is_alive() and not u.routing and not u.is_convoy() and not u.type.structure \
 					and Vector2(u.pos).distance_squared_to(centre) <= r * r:
 				present[u.side] = true
+		for o: Vector3 in others:
+			if Vector2(o.x, o.y).distance_squared_to(map.pois[i].center) <= radius_cells * radius_cells:
+				present[int(o.z)] = true
 		presence[i] = (1 if present[0] else 0) | (2 if present[1] else 0)
 		if present[0] and present[1]:
 			continue

@@ -220,7 +220,46 @@ static func supplied_share(sim: Simulation, side: int) -> float:
 		all += w
 		if sim.unit_supplied(u):
 			inside += w
+	for e: GroupUnit in _world_units(sim, side):
+		var ew: float = maxf(1.0, float(e.base_weight())) * e.strength()
+		all += ew
+		if sim.world_supplied(e):
+			inside += ew
 	return inside / all if all > 0.0 else 1.0
+
+
+## Squads and vehicles of `side` still fighting.
+static func _world_units(sim: Simulation, side: int) -> Array[GroupUnit]:
+	var out: Array[GroupUnit] = []
+	out.append_array(sim.squads_of(side))
+	out.append_array(sim.vehicles_of(side))
+	return out
+
+
+## What one soldier or vehicle of a squad or section is worth: its card's
+## cost over its figures, after its general's casualty trait.
+static func world_figure_value(e: GroupUnit) -> float:
+	return float(Card.cost(e.type.id)) / float(maxi(1, e.type.figures)) * e.mods.mult(UnitMods.Stat.CASUALTY_LOSS)
+
+
+## Soldiers killed and vehicles destroyed of `side`, by value (they stay in
+## the soldiers' world, so this counts them all every time).
+static func world_lost_value(sim: Simulation, side: int) -> float:
+	var v: float = 0.0
+	if sim.soldier_world == null:
+		return v
+	for sq: Squad in sim.soldier_world.squads:
+		if sq.side != side:
+			continue
+		var dead: int = 0
+		for s: Soldier in sq.soldiers:
+			if s.state == Soldier.State.DEAD:
+				dead += 1
+		v += world_figure_value(sq) * dead
+	for c: CombatVehicle in sim.soldier_world.vehicles:
+		if c.side == side and c.dead:
+			v += world_figure_value(c)
+	return v
 
 
 ## Share of the points `side` holds that link back to its rear over ground
@@ -305,7 +344,7 @@ func _lost_total(sim: Simulation, side: int) -> float:
 	for u: SimUnit in sim.units:
 		if u.side == side and u.is_alive() and not u.type.structure:
 			v += soldier_value(u) * soldiers_lost(u)
-	return v
+	return v + world_lost_value(sim, side)
 
 
 ## Some fighting unit of one side within HQ_APPROACH_M of the other's HQ.
@@ -318,6 +357,10 @@ static func _enemy_near_hq(sim: Simulation) -> bool:
 		for u: SimUnit in sim.units:
 			if u.side != side and u.on_map() and u.is_alive() and not u.type.structure and not u.is_convoy() \
 					and Vector2(u.pos - h.pos).length_squared() <= r * r:
+				return true
+		var at: Vector2 = Vector2(h.pos) / Simulation.SUBCELL
+		for e: GroupUnit in _world_units(sim, 1 - side):
+			if sim.world_cells(e).distance_squared_to(at) * Simulation.SUBCELL * Simulation.SUBCELL <= r * r:
 				return true
 	return false
 

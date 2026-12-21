@@ -77,7 +77,7 @@ func _pick(w: SoldierWorld, id: int, side: int, at: Vector2, reach: float, enemi
 	var best: SimUnit = null
 	var best_d2: float = reach * reach
 	for u: SimUnit in enemies:
-		if u.side == side or (u.type.id == &"hq" and _sim.hq_shielded()):
+		if u.side == side or (u.type.id == &"hq" and _sim.hq_shielded()) or not _sim.vision.sees(side, u):
 			continue
 		var p: Vector2 = _metres(u)
 		var d2: float = at.distance_squared_to(p)
@@ -98,7 +98,7 @@ func _squad_fire(w: SoldierWorld, sq: Squad) -> void:
 	for s: Soldier in sq.soldiers:
 		if not s.is_ok() or s.mounted or s.role == Soldier.Role.MEDIC or s.cooldown > 0.0:
 			continue
-		if _shoot_card_unit(s.weapon, sq.mods, s.ground_pos(), s.suppression, sq.side, t, at):
+		if _shoot_card_unit(s.weapon, sq.mods, s.ground_pos(), s.suppression, sq.side, t, at, sq.fire_scale):
 			s.cooldown = s.weapon.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
 
 
@@ -109,14 +109,15 @@ func _vehicle_fire(v: CombatVehicle) -> void:
 	if t == null or not t.is_alive():
 		return
 	var at: Vector2 = _metres(t)
-	if v.weapon != null and v.cooldown <= 0.0 and _shoot_card_unit(v.weapon, v.mods, v.ground_pos(), 0.0, v.side, t, at):
+	if v.weapon != null and v.cooldown <= 0.0 and _shoot_card_unit(v.weapon, v.mods, v.ground_pos(), 0.0, v.side, t, at, v.fire_scale):
 		v.cooldown = v.weapon.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
-	if v.mg != null and v.mg_cooldown <= 0.0 and _shoot_card_unit(v.mg, v.mods, v.ground_pos(), 0.0, v.side, t, at):
+	if v.mg != null and v.mg_cooldown <= 0.0 and _shoot_card_unit(v.mg, v.mods, v.ground_pos(), 0.0, v.side, t, at, v.fire_scale):
 		v.mg_cooldown = v.mg.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
 
 
 ## One shot of `w` at card unit `t`; false when it cannot fire at it.
-func _shoot_card_unit(w: SoldierWeapon, mods: UnitMods, from: Vector2, suppression: float, side: int, t: SimUnit, at: Vector2) -> bool:
+func _shoot_card_unit(w: SoldierWeapon, mods: UnitMods, from: Vector2, suppression: float, side: int, t: SimUnit, at: Vector2,
+		scale: float) -> bool:
 	if not w.can_fire():
 		return false
 	if (t.type.kind == UnitType.Kind.INFANTRY and not w.vs_soldiers) or (t.type.kind != UnitType.Kind.INFANTRY and not w.vs_vehicles):
@@ -129,7 +130,7 @@ func _shoot_card_unit(w: SoldierWeapon, mods: UnitMods, from: Vector2, suppressi
 	w.spend()
 	_sim.add_world_shot(side, from, at, _sim.rng.next_float() < p)
 	if _sim.shots.back().hit:
-		var dmg: float = w.damage / SoldierRules.CARD_DAMAGE_SCALE * mods.mult(UnitMods.Stat.FIREPOWER)
+		var dmg: float = w.damage / SoldierRules.CARD_DAMAGE_SCALE * mods.mult(UnitMods.Stat.FIREPOWER) * scale
 		_sim.world_strike(side, t, dmg, w.pierce, w.suppress / SoldierRules.CARD_DAMAGE_SCALE, w.pierce >= ANTI_ARMOR_PIERCE, from)
 	return true
 
@@ -150,7 +151,8 @@ func card_unit_fire(u: SimUnit) -> bool:
 	var best_d2: float = r2
 	if gun.vs_soldiers:
 		for sq: Squad in w.squads:
-			if sq.side == u.side or sq.riding != null or here.distance_to(sq.center) > reach + SoldierRules.COHESION_M:
+			if sq.side == u.side or sq.riding != null or here.distance_to(sq.center) > reach + SoldierRules.COHESION_M \
+					or not _sim.vision.sees_id(u.side, sq.id, sq.side):
 				continue
 			for s: Soldier in sq.soldiers:
 				if s.state != Soldier.State.OK or s.mounted:
@@ -162,21 +164,27 @@ func card_unit_fire(u: SimUnit) -> bool:
 	var car: CombatVehicle = null
 	if gun.vs_vehicles:
 		for v: CombatVehicle in w.vehicles:
-			if v.side == u.side or v.dead:
+			if v.side == u.side or v.dead or not _sim.vision.sees_id(u.side, v.id, v.side):
 				continue
 			var d2: float = here.distance_squared_to(v.ground_pos())
 			if d2 <= best_d2 and w.line_of_sight(here, v.ground_pos()):
 				car = v
 				best_d2 = d2
 	if car != null:
-		w.shoot_vehicle(gun, u.mods, here, 0.0, car)
+		w.shoot_vehicle(gun, u.mods, here, 0.0, car, _card_scale(u))
 		_sim.add_world_shot(u.side, here, car.ground_pos(), true)
 		return true
 	if man != null:
-		w.shoot_soldier(gun, u.mods, here, 0.0, u.side, man)
+		w.shoot_soldier(gun, u.mods, here, 0.0, u.side, man, _card_scale(u))
 		_sim.add_world_shot(u.side, here, man.ground_pos(), true)
 		return true
 	return false
+
+
+## A card unit's strength and supply on its shot (its group's firepower
+## bonus comes in through its mods).
+func _card_scale(u: SimUnit) -> float:
+	return u.strength() * (1.0 if _sim.unit_supplied(u) else Simulation.UNSUPPLIED_FIREPOWER)
 
 
 func _gun(t: UnitType) -> SoldierWeapon:
@@ -214,16 +222,25 @@ func blast(side: int, caught: Callable, card_damage: float, penetration: int, su
 # --- Ammunition ----------------------------------------------------------------
 
 ## Once a second: squads and vehicles in their side's supply take
-## AMMO_REFILL_PER_SEC of a full load.
+## AMMO_REFILL_PER_SEC of a full load; cut off, their shots lose as a card
+## unit's do (Simulation.UNSUPPLIED_FIREPOWER).
 func _resupply(w: SoldierWorld) -> void:
 	for sq: Squad in w.squads:
-		if sq.is_wiped_out() or not _sim.world_supplied(sq):
+		if sq.is_wiped_out():
+			continue
+		var fed: bool = _sim.world_supplied(sq)
+		sq.fire_scale = 1.0 if fed else Simulation.UNSUPPLIED_FIREPOWER
+		if not fed:
 			continue
 		for s: Soldier in sq.soldiers:
 			if s.is_ok():
 				_refill(s.weapon)
 	for v: CombatVehicle in w.vehicles:
-		if not v.dead and _sim.world_supplied(v):
+		if v.dead:
+			continue
+		var fed: bool = _sim.world_supplied(v)
+		v.fire_scale = 1.0 if fed else Simulation.UNSUPPLIED_FIREPOWER
+		if fed:
 			_refill(v.weapon)
 			_refill(v.mg)
 

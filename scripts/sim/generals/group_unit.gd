@@ -11,6 +11,8 @@ var side: int = GameMap.Side.PLAYER
 var type: UnitType
 ## Bonuses from its general and group (Army.refresh); none while idle.
 var mods: UnitMods = UnitMods.new()
+## Damage of its shots: 1 in supply, less cut off (set by the match once a second).
+var fire_scale: float = 1.0
 
 
 ## Takes new bonuses (Army.refresh); SimUnit also keeps its health share.
