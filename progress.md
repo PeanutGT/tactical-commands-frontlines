@@ -7,7 +7,8 @@
 - 將領卡直接畫出底下每支部隊的符號和兵力；命令、計畫、指揮技、上限攤成一排，部隊狀態改成小卡。
 - 戰局面板從 150 px 縮到 102 px，新事件只顯示 25 秒；選取面板一班一列；手牌、布陣清單、技能牌有圖示和冷卻條；一般提示不再用紅字。
 - 效能（河谷，實際對局，RTX 3050）：平均約 14 ms／幀，整個界面加地圖符號約占 3 ms。
-- 測試 750 個全過。截圖 `docs/screenshots/ui_models_match.png`、`ui_models_lineup.png`；工具 `tools/shot_match.gd`（`--time` 量幀時間）。
+- Peanut 選 1B 2B 3B：地圖符號只在拉遠時顯示（每格 20 px 以下全顯示，25 px 以上消失）；模型改成迷彩（我方綠、敵方沙色），車頂、履帶護板後段、頭盔和手臂留藍紅；先試玩，暫不推送也不開 PR。截圖 `docs/screenshots/camo_*.png`。
+- 測試 751 個全過。截圖 `docs/screenshots/ui_models_match.png`、`ui_models_lineup.png`；工具 `tools/shot_match.gd`（`--time` 量幀時間）。
 
 ## 單位模擬加深（2026-12-24，本機分支 claude/unit-sim-depth，從 claude/soldiers-in-match 開出）
 

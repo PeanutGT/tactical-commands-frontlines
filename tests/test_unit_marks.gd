@@ -46,3 +46,8 @@ func test_a_click_on_a_mark_finds_its_unit() -> void:
 	marks._rects[7] = Rect2(100.0, 100.0, 24.0, 20.0)
 	check_eq(marks.id_at(Vector2(110.0, 110.0)), 7, "on the mark")
 	check_eq(marks.id_at(Vector2(90.0, 110.0)), 0, "beside it")
+
+
+func test_marks_show_only_when_zoomed_out() -> void:
+	check_eq(WorldMarks.opacity(14.0), 1.0, "far away")
+	check_eq(WorldMarks.opacity(30.0), 0.0, "close up")

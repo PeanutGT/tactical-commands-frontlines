@@ -2,8 +2,8 @@ class_name WorldMarks
 extends RefCounted
 ## Map symbols floating over squads and vehicle sections in the 3D view: the
 ## unit's UnitSymbol, a strength bar under it and, on the player's own, the
-## group's number. They keep their size at every zoom, so units can be found
-## and told apart when the figures are only a few pixels high. Reads the
+## group's number. Shown only when zoomed out, where the figures are a few
+## pixels high; they fade away as the camera comes closer. Reads the
 ## simulation, changes nothing; Overlay3D draws it.
 
 const SYMBOL_H: float = 14.0
@@ -16,6 +16,10 @@ const REFRESH_SEC: float = 0.2
 ## How quickly marks follow their units (per second).
 const GLIDE: float = 10.0
 const GROUP_FONT: int = 14
+## Screen pixels per cell up to which marks are full, and from which on they
+## are gone.
+const FULL_PPC: float = 20.0
+const GONE_PPC: float = 25.0
 
 var _list: Array[MemberStatus] = []
 var _wait: float = 0.0
@@ -55,9 +59,17 @@ static func _seen(sim: Simulation, viewer: int) -> Array[MemberStatus]:
 	return MemberStatus.list(units, sim.soldier_world, sim.map.config.meters_per_cell)
 
 
+## How solid marks are at this zoom, 0..1.
+static func opacity(px_per_cell: float) -> float:
+	return clampf(inverse_lerp(GONE_PPC, FULL_PPC, px_per_cell), 0.0, 1.0)
+
+
 ## `to_screen`: Callable(cells) -> screen pixels. `selected`: ids picked.
 func draw(c: CanvasItem, to_screen: Callable, px_per_cell: float, selected: Dictionary[int, bool], army: Army) -> void:
 	_rects.clear()
+	var alpha: float = opacity(px_per_cell)
+	if alpha <= 0.0:
+		return
 	var view: Rect2 = c.get_viewport_rect().grow(20.0)
 	for m: MemberStatus in _list:
 		var at: Vector2 = to_screen.call(_at[m.ids[0]])
@@ -68,22 +80,22 @@ func draw(c: CanvasItem, to_screen: Callable, px_per_cell: float, selected: Dict
 		var own: bool = army != null and m.side == army.side
 		_rects[m.ids[0]] = Rect2(at - half, half * 2.0 + Vector2(0, BAR_H + 4.0)).grow(2.0)
 		if selected.has(m.ids[0]):
-			c.draw_rect(Rect2(at - half, half * 2.0).grow(3.5), UiTheme.TEXT, false, 2.0)
-		UnitSymbol.draw(c, at, SYMBOL_H, m.type.id, m.side)
+			c.draw_rect(Rect2(at - half, half * 2.0).grow(3.5), Color(UiTheme.TEXT, alpha), false, 2.0)
+		UnitSymbol.draw(c, at, SYMBOL_H, m.type.id, m.side, alpha)
 		var drop: float = half.y * (1.0 if m.side == GameMap.Side.PLAYER else UnitSymbol.DIAMOND) + 3.0
 		var bar: Rect2 = Rect2(at + Vector2(-half.x, drop), Vector2(half.x * 2.0, BAR_H))
-		c.draw_rect(bar.grow(1.0), Color(UnitSymbol.INK, 0.85))
-		c.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(m.strength, 0.0, 1.0), BAR_H)), MemberStatus.strength_color(m.strength))
+		c.draw_rect(bar.grow(1.0), Color(UnitSymbol.INK, 0.85 * alpha))
+		c.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(m.strength, 0.0, 1.0), BAR_H)), Color(MemberStatus.strength_color(m.strength), alpha))
 		if m.doing == MemberStatus.Doing.PINNED or m.doing == MemberStatus.Doing.FIGHTING:
 			var dot: Vector2 = at + Vector2(half.x + 5.0, -half.y + 2.0)
-			c.draw_circle(dot, 4.0, UnitSymbol.INK)
-			c.draw_circle(dot, 3.0, MemberStatus.DOING_COLORS[m.doing])
+			c.draw_circle(dot, 4.0, Color(UnitSymbol.INK, alpha))
+			c.draw_circle(dot, 3.0, Color(MemberStatus.DOING_COLORS[m.doing], alpha))
 		if own:
 			var g: int = army.group(m.ids[0])
 			if g != Army.IDLE:
 				var foot: Vector2 = at + Vector2(-half.x - 10.0, 5.0)
-				c.draw_string_outline(UiTheme.stencil(800), foot, str(g + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, GROUP_FONT, 5, UnitSymbol.INK)
-				c.draw_string(UiTheme.stencil(800), foot, str(g + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, GROUP_FONT, UiTheme.TEXT)
+				c.draw_string_outline(UiTheme.stencil(800), foot, str(g + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, GROUP_FONT, 5, Color(UnitSymbol.INK, alpha))
+				c.draw_string(UiTheme.stencil(800), foot, str(g + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, GROUP_FONT, Color(UiTheme.TEXT, alpha))
 
 
 ## First id of the card whose mark is under `screen`, or 0.

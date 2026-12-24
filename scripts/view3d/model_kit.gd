@@ -3,7 +3,7 @@ extends RefCounted
 ## Builds one low-poly mesh out of convex parts (boxes, tapered boxes,
 ## extruded profiles, cylinders), flat shaded, for the unit models
 ## (UnitModels). Metres: x across, y up, z forward. Every vertex carries its
-## paint in COLOR, and in UV how much of the side's colour it takes (x) and
+## paint in COLOR, and in UV its mask (x: 1 side's colour, -1 camouflage) and
 ## how far the walk cycle swings it, -1..1 (y); shaders/unit_model.gdshader
 ## reads both.
 
@@ -20,8 +20,8 @@ var _colors: PackedColorArray = PackedColorArray()
 var _uvs: PackedVector2Array = PackedVector2Array()
 
 
-## Paint of the parts added next: `mask` 1 is all in the side's colour
-## (`color` is then its brightness), 0 keeps `color` as it is.
+## Paint of the parts added next: `mask` 1 is all in the side's colour and
+## -1 in its camouflage (`color` is then the brightness), 0 keeps `color`.
 func paint(color: Color, mask: float = 0.0) -> ModelKit:
 	_paint = color
 	_mask = mask
