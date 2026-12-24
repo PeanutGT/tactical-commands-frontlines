@@ -124,9 +124,24 @@ func _go() -> void:
 	await _key(KEY_Z)
 	await _frames(3)
 	await _shot("05_attack_armed")
-	await _click(Vector2(1000, 250))
+	await _stroke([Vector2(700, 420), Vector2(760, 260), Vector2(1000, 200)] as Array[Vector2], "05b_attack_drawing")
+	await _key(KEY_2)
+	await _key(KEY_X)
+	await _stroke([Vector2(620, 560), Vector2(800, 480), Vector2(960, 540)] as Array[Vector2], "05c_defence_drawing")
+	await _key(KEY_3)
+	await _key(KEY_V)
+	await _click(Vector2(1150, 420))
+	await _key(KEY_4)
+	await _key(KEY_C)
+	await _stroke([Vector2(420, 250), Vector2(560, 180)] as Array[Vector2], "05d_screen_drawing")
+	await _key(KEY_1)
 	await _wait(1.0)
+	for i: int in 5:
+		var o: GroupOrder = sim.armies[0].orders[i]
+		_say("general %d: %s, target %s, stroke %s" % [i + 1, GroupOrder.NAMES[o.kind], o.target, o.path])
 	await _shot("06_attack_given")
+	await _wait(12.0)
+	await _shot("06b_later")
 	await _key(KEY_P)
 	await _frames(4)
 	var tick: int = sim.tick
@@ -239,6 +254,25 @@ func _drag(from: Vector2, to: Vector2) -> void:
 			await _hover(from.lerp(to, 0.5))
 			await _hover(to)
 			await _shot("03e_line_drag")
+	await _frames(3)
+
+
+## Draws with the left button through `pts`, with a picture before letting go.
+func _stroke(pts: Array[Vector2], shot: String) -> void:
+	await _hover(pts[0])
+	for down: bool in [true, false]:
+		var b: InputEventMouseButton = InputEventMouseButton.new()
+		b.button_index = MOUSE_BUTTON_LEFT
+		b.pressed = down
+		b.position = pts[0] if down else pts.back()
+		b.global_position = b.position
+		Input.parse_input_event(b)
+		Input.flush_buffered_events()
+		if down:
+			for i: int in range(1, pts.size()):
+				for k: int in range(1, 5):
+					await _hover(pts[i - 1].lerp(pts[i], k / 4.0))
+			await _shot(shot)
 	await _frames(3)
 
 

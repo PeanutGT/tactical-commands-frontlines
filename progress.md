@@ -5,7 +5,9 @@
 - P 只停時鐘，暫停中可以看地圖、下命令、出牌，命令畫在地圖上、繼續後執行（`PendingOrders`）；Esc 開選單
 - 右側命令面板 12 顆大按鈕（`UnitActions`）；按住右鍵拖線決定排法與朝向（`SimCommand.line_move`、`WorldOrders.move_line`）
 - 工兵炸橋會先離開橋才點火；撤退與每座橋的炸、修用 `tools/check_orders_on_map.gd` 在三張實際地圖跑過
-- 以上選法（1A 2A 3A）由協調者代選，等 Peanut 確認；全部測試 848 項通過
+- 將領命令可以在地圖上畫：攻擊、迂迴畫箭頭並沿轉折點走，防守、掩護畫線並沿線分布（`GroupOrder.path`、`SelectionController._start_stroke`）；只點一下照舊。每位將領的命令用自己的顏色留在地圖上（`OrderMarks`）
+- 將領欄改成五顆大命令按鈕，計畫、指揮技、上限收在旁邊，再來是部隊
+- Peanut 選 1A＋1B、2A、3A，全部做完，等試玩；全部測試 858 項通過
 
 ## 總部外觀：野戰指揮所（2026-12-24，本機分支 `claude/field-hq`，未推送）
 - 模型 `art/models/hq.glb` 由 `tools/blender/make_hq.py` 產生：覆土指揮掩體、天線塔、衛星天線、偽裝網下的指揮車與帳篷、發電機、機槍沙包、有柵欄的大門；外牆剛好貼齊總部擋住的格子（4×5 與 3×3 兩種）

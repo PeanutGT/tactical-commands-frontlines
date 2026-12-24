@@ -85,6 +85,15 @@ static func stance(sim: Simulation, side: int, kind: SimCommand.Kind, id: int, n
 	return now
 
 
+## Generals' orders waiting for the next tick: group -> its last one.
+static func group_orders(sim: Simulation, side: int) -> Dictionary[int, GroupOrder]:
+	var out: Dictionary[int, GroupOrder] = {}
+	for c: SimCommand in sim.pending(side):
+		if c.kind == SimCommand.Kind.GROUP_ORDER:
+			out[c.group] = GroupOrder.make(c.order as GroupOrder.Kind, c.target, sim.tick, c.path)
+	return out
+
+
 ## Group `g`'s weight cap once the waiting orders are in.
 static func cap(sim: Simulation, side: int, g: int) -> int:
 	var v: int = sim.armies[side].caps[g]

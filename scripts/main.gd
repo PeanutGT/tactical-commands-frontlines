@@ -65,6 +65,7 @@ const RESULT_TEXT: Array[String] = ["勝利", "敗北", "平手"]
 @onready var _formation: FormationScreen = $Hud/FormationScreen
 @onready var _battle3d: Battle3D = $Battle3D
 @onready var _path_decals: PathDecals = $PathDecals
+@onready var _order_marks: OrderMarks = $OrderMarks
 
 var map: GameMap
 ## Null until the player has picked a 編成.
@@ -314,6 +315,8 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_map_revision = sim.map_revision
 	_deploy.setup(sim, style)
 	_selection.setup(sim, _units, style, view)
+	_selection.marks = _order_marks
+	_order_marks.setup(sim, view, style, _selection)
 	_selection.order_note.connect(_hand.flash)
 	_selection.focus_requested.connect(view.center_on)
 	_selection.mark_under = _battle3d.mark_under

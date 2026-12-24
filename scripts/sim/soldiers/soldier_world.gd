@@ -369,11 +369,12 @@ func order_halt(e: GroupUnit) -> void:
 ## Gives group `g` of `side` its general's order (GroupOrder.Kind); the
 ## general carries it out at once. Every order but 待命 needs a target cell
 ## on the map.
-func group_order(side: int, g: int, kind: GroupOrder.Kind, target_cell: Vector2i = GroupOrder.NO_CELL) -> bool:
+func group_order(side: int, g: int, kind: GroupOrder.Kind, target_cell: Vector2i = GroupOrder.NO_CELL,
+		path: Array[Vector2i] = []) -> bool:
 	var a: Army = armies[side]
 	if a == null or (target_cell != GroupOrder.NO_CELL and not map.in_bounds(target_cell)):
 		return false
-	if not a.set_order(g, kind, target_cell, tick):
+	if not a.set_order(g, kind, target_cell, tick, path):
 		return false
 	SquadLeader.dispatch(self, a, g)
 	return true

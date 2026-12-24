@@ -27,6 +27,9 @@ static func dispatch(world: SoldierWorld, army: Army, g: int) -> void:
 	var order: GroupOrder = army.orders[g]
 	var elems: Array[GroupUnit] = _active(world, army, g, world.group_units())
 	var target: Vector2 = _cell_m(world, order.target)
+	if order.is_route():
+		_go_leg(world, army, order, elems, _centre(elems, target), 0)
+		return
 	match order.kind:
 		GroupOrder.Kind.STANDBY:
 			for e: GroupUnit in elems:
@@ -36,8 +39,8 @@ static func dispatch(world: SoldierWorld, army: Army, g: int) -> void:
 			order.forward = _facing(world, army.side, _centre(elems, target), target)
 			_send_all(world, elems, _spots(world, elems, target, order.forward, SoldierRules.GROUP_LINE_SPACING_M), Squad.Shape.WEDGE)
 		GroupOrder.Kind.DEFEND, GroupOrder.Kind.SCREEN:
-			order.forward = _facing(world, army.side, target, world.home_m(1 - army.side))
-			_send_all(world, elems, _spots(world, elems, target, order.forward, _spacing(order.kind)), Squad.Shape.LINE)
+			order.forward = order.line_forward(_facing(world, army.side, target, world.home_m(1 - army.side)))
+			_send_all(world, elems, _held_spots(world, elems, order, target), Squad.Shape.LINE)
 		GroupOrder.Kind.FLANK:
 			var from: Vector2 = _centre(elems, target)
 			var way: Vector2 = flank_waypoint(world, army.side, from, target)
@@ -46,6 +49,71 @@ static func dispatch(world: SoldierWorld, army: Army, g: int) -> void:
 			order.forward = _facing(world, army.side, from, way)
 			_send_all(world, elems, _spots(world, elems, _cell_m(world, order.waypoint), order.forward,
 				SoldierRules.GROUP_LINE_SPACING_M), Squad.Shape.COLUMN)
+
+
+## Sends the group on to point `leg` of the arrow drawn for it: a column on
+## the way round of a 迂迴, a wedge everywhere else.
+static func _go_leg(world: SoldierWorld, army: Army, order: GroupOrder, elems: Array[GroupUnit], from: Vector2, leg: int) -> void:
+	order.leg = leg
+	order.turned = order.on_last_leg()
+	var to: Vector2 = _cell_m(world, order.goal())
+	order.forward = _facing(world, army.side, from, to)
+	_send_all(world, elems, _spots(world, elems, to, order.forward, SoldierRules.GROUP_LINE_SPACING_M), _leg_shape(order))
+
+
+static func _leg_shape(order: GroupOrder) -> Squad.Shape:
+	return Squad.Shape.COLUMN if order.kind == GroupOrder.Kind.FLANK and not order.on_last_leg() else Squad.Shape.WEDGE
+
+
+## On a drawn arrow: on to the next point once most of the group is near this one.
+static func _follow(world: SoldierWorld, army: Army, order: GroupOrder, elems: Array[GroupUnit]) -> void:
+	var at: Vector2 = _cell_m(world, order.goal())
+	var spots: Dictionary[int, Vector2] = _spots(world, elems, at, order.forward, SoldierRules.GROUP_LINE_SPACING_M)
+	if not order.on_last_leg():
+		var near: int = 0
+		var all_idle: bool = true
+		for e: GroupUnit in elems:
+			if pos_of(e).distance_to(spots[e.id]) <= SoldierRules.GROUP_LINE_SPACING_M:
+				near += 1
+			all_idle = all_idle and idle(e)
+		if near >= GeneralRules.FLANK_ARRIVED_SHARE * elems.size() or all_idle:
+			_go_leg(world, army, order, elems, at, order.leg + 1)
+			return
+	_regroup(world, elems, spots, order.forward, _leg_shape(order), false)
+
+
+## Spots for 防守 and 掩護: along the line drawn, or round the target.
+static func _held_spots(world: SoldierWorld, elems: Array[GroupUnit], order: GroupOrder, target: Vector2) -> Dictionary[int, Vector2]:
+	if not order.is_drawn_line():
+		return _spots(world, elems, target, order.forward, _spacing(order.kind))
+	var out: Dictionary[int, Vector2] = {}
+	var taken: Dictionary = {}
+	var shares: Dictionary[int, float] = _shares(elems, order)
+	for e: GroupUnit in elems:
+		var at: Vector2 = order.along(shares[e.id]) * world.map.config.meters_per_cell
+		if GroupLeader.is_rear(e.type):
+			at -= order.normal_at(shares[e.id], order.forward) * SoldierRules.GROUP_REAR_RANK_M
+		out[e.id] = _spot_near(world, at, e is CombatVehicle, taken)
+	return out
+
+
+## How far along the drawn line each of `elems` stands (0..1): each rank
+## spread from end to end, in the order they already stand.
+static func _shares(elems: Array[GroupUnit], order: GroupOrder) -> Dictionary[int, float]:
+	var way: Vector2 = Vector2(order.path.back() - order.path[0])
+	var out: Dictionary[int, float] = {}
+	for rear: bool in [false, true]:
+		var rank: Array[GroupUnit] = []
+		for e: GroupUnit in elems:
+			if GroupLeader.is_rear(e.type) == rear:
+				rank.append(e)
+		rank.sort_custom(func(a: GroupUnit, b: GroupUnit) -> bool:
+			var da: float = pos_of(a).dot(way)
+			var db: float = pos_of(b).dot(way)
+			return da < db or (da == db and a.id < b.id))
+		for i: int in rank.size():
+			out[rank[i].id] = 0.5 if rank.size() == 1 else float(i) / (rank.size() - 1)
+	return out
 
 
 ## Once a second for every group of `army`: fall-backs, stragglers, digging
@@ -69,14 +137,22 @@ static func _lead(world: SoldierWorld, army: Army, g: int, members: Array[GroupU
 			elems.append(e)
 	if order.kind == GroupOrder.Kind.STANDBY or elems.is_empty():
 		return
+	if order.is_route():
+		_follow(world, army, order, elems)
+		return
 	var target: Vector2 = _cell_m(world, order.target)
 	match order.kind:
 		GroupOrder.Kind.ATTACK:
 			_regroup(world, elems, _spots(world, elems, target, order.forward, SoldierRules.GROUP_LINE_SPACING_M),
 				order.forward, Squad.Shape.WEDGE, false)
 		GroupOrder.Kind.DEFEND, GroupOrder.Kind.SCREEN:
-			_regroup(world, elems, _spots(world, elems, target, order.forward, _spacing(order.kind)),
-				order.forward, Squad.Shape.LINE, order.kind == GroupOrder.Kind.DEFEND)
+			var faces: Dictionary[int, Vector2] = {}
+			if order.is_drawn_line():
+				var shares: Dictionary[int, float] = _shares(elems, order)
+				for id: int in shares:
+					faces[id] = order.normal_at(shares[id], order.forward)
+			_regroup(world, elems, _held_spots(world, elems, order, target),
+				order.forward, Squad.Shape.LINE, order.kind == GroupOrder.Kind.DEFEND, faces)
 		GroupOrder.Kind.FLANK:
 			if order.turned:
 				_regroup(world, elems, _spots(world, elems, target, order.forward, SoldierRules.GROUP_LINE_SPACING_M),
@@ -188,9 +264,9 @@ static func _send_all(world: SoldierWorld, elems: Array[GroupUnit], spots: Dicti
 
 
 ## Sends idle members that are off their spot back to it; the ones in place
-## face `forward`, and on 防守 (`dig_in`) go prone.
+## face `forward` (or their own way in `faces`), and on 防守 (`dig_in`) go prone.
 static func _regroup(world: SoldierWorld, elems: Array[GroupUnit], spots: Dictionary[int, Vector2], forward: Vector2,
-		shape: Squad.Shape, dig_in: bool) -> void:
+		shape: Squad.Shape, dig_in: bool, faces: Dictionary[int, Vector2] = {}) -> void:
 	for e: GroupUnit in elems:
 		if not idle(e):
 			continue
@@ -199,7 +275,7 @@ static func _regroup(world: SoldierWorld, elems: Array[GroupUnit], spots: Dictio
 			_send(world, e, spots[e.id])
 		elif e is Squad:
 			var sq: Squad = e
-			sq.facing = forward
+			sq.facing = faces.get(sq.id, forward)
 			if sq.formation != shape:
 				sq.set_formation(shape)
 			if dig_in:

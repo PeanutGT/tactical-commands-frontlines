@@ -38,6 +38,17 @@ const CARD_SIZE: Vector2 = Vector2(172, 82)
 const ORDER_BUTTONS: Array[GroupOrder.Kind] = [
 	GroupOrder.Kind.ATTACK, GroupOrder.Kind.DEFEND, GroupOrder.Kind.SCREEN, GroupOrder.Kind.FLANK, GroupOrder.Kind.STANDBY,
 ]
+const ORDER_ICONS: Array[StringName] = [&"order_attack", &"order_defend", &"order_screen", &"order_flank", &"order_standby"]
+const ORDER_TIPS: Array[String] = [
+	"攻擊：點目標，或按住左鍵在地圖上畫箭頭，部隊沿箭頭推進",
+	"防守：點位置，或按住左鍵畫一條防線，部隊沿線分布",
+	"掩護：點位置，或按住左鍵畫一條警戒線，部隊沿線拉開",
+	"迂迴：點目標，或按住左鍵畫繞過去的路，最後一段攻擊",
+	"待命：停在原地",
+]
+const ORDER_CELL: Vector2 = Vector2(62, 76)
+## The member chips take three columns beside the orders.
+const MEMBERS_W: float = 260.0
 const PLAN_BUTTONS: Array[BattlePlan.Plan] = [
 	BattlePlan.Plan.ASSAULT, BattlePlan.Plan.HOLD, BattlePlan.Plan.FLANK, BattlePlan.Plan.SUPPLY,
 ]
@@ -64,6 +75,7 @@ var _members: HFlowContainer
 var _chips: Array[MemberChip] = []
 var _member_wait: float = 0.0
 var _plan_buttons: Array[Button] = []
+var _order_cells: Array[UnitActions.Cell] = []
 
 
 func setup(sim: Simulation) -> void:
@@ -112,19 +124,26 @@ func _build(army: Army) -> void:
 		b.general_name = army.generals[g].display_name
 		b.custom_minimum_size = CARD_SIZE
 		b.clip_text = true
-		b.specialty = army.generals[g].specialty
+		b.colour = GeneralCard.colour_of(army, g)
 		b.tooltip_text = "左鍵：選這一部（再點跳過去）\n右鍵：把選取的單位編入%s部" % army.generals[g].display_name
 		b.pressed.connect(_on_row.bind(g))
 		b.assign_requested.connect(func() -> void: assign_pressed.emit(g))
 		_rows.add_child(b)
 		_row_buttons.append(b)
 	_row_buttons[0].set_pressed_no_signal(true)
-	for kind: GroupOrder.Kind in ORDER_BUTTONS:
-		var b: Button = _small_button(GroupOrder.NAMES[kind])
-		var key: String = OS.get_keycode_string(Hotkeys.ORDER_KEYS.find_key(kind))
-		b.tooltip_text = ("待命：停下原地（%s）" if kind == GroupOrder.Kind.STANDBY else "再點地圖指定目標（%s）") % key
+	for i: int in ORDER_BUTTONS.size():
+		var kind: GroupOrder.Kind = ORDER_BUTTONS[i]
+		var b: UnitActions.Cell = UnitActions.Cell.new()
+		b.action = ORDER_ICONS[i]
+		b.title = GroupOrder.NAMES[kind]
+		b.key = OS.get_keycode_string(Hotkeys.ORDER_KEYS.find_key(kind))
+		b.tooltip_text = ORDER_TIPS[i]
+		b.theme_type_variation = &"SmallButton"
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = ORDER_CELL
 		b.pressed.connect(func() -> void: order_pressed.emit(active, kind))
 		_orders.add_child(b)
+		_order_cells.append(b)
 	for plan: BattlePlan.Plan in PLAN_BUTTONS:
 		var b: Button = _small_button(BattlePlan.NAMES[plan])
 		b.toggle_mode = true
@@ -138,8 +157,7 @@ func _build(army: Army) -> void:
 	(%Assign as Button).pressed.connect(func() -> void: assign_pressed.emit(active))
 	(%Unassign as Button).pressed.connect(func() -> void: assign_pressed.emit(Army.IDLE))
 	_members = %Members
-	# As wide as the row of cards under it.
-	_members.custom_minimum_size.x = CARD_SIZE.x * army.group_count() + 6.0 * (army.group_count() - 1) - 18.0
+	_members.custom_minimum_size.x = MEMBERS_W
 
 
 ## One line per row: "1 賀蘭策・裝甲 12/24" then the order, the plan and
@@ -181,6 +199,12 @@ func _process(delta: float) -> void:
 		_title.text = title
 	for i: int in PLAN_BUTTONS.size():
 		_plan_buttons[i].set_pressed_no_signal(army.plans[active] == PLAN_BUTTONS[i])
+	var order: GroupOrder = OrderMarks.order_of(_sim, side, active) if _sim != null else army.orders[active]
+	for i: int in _order_cells.size():
+		var on: bool = order.kind == ORDER_BUTTONS[i]
+		if _order_cells[i].on != on:
+			_order_cells[i].on = on
+			_order_cells[i].queue_redraw()
 	if _sim == null:
 		return
 	var skill: String = skill_text(army, active, _sim.tick)

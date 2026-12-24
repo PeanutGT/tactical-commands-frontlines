@@ -49,6 +49,8 @@ var arrow: bool = false
 ## MOVE along the line `target` -> `target2`: the units spread out on it and
 ## face its left-hand side (drawn left to right on the screen: away from the player).
 var line: bool = false
+## GROUP_ORDER drawn on the map: the stroke's points (GroupOrder.path).
+var path: Array[Vector2i] = []
 ## ASSIGN and SET_CAP: group index (Army.IDLE for idle), and SET_CAP's cap.
 var group: int = -1
 var cap: int = 0
@@ -196,11 +198,13 @@ static func set_cap(p_side: int, p_group: int, p_cap: int) -> SimCommand:
 	return c
 
 
-static func group_order(p_side: int, p_group: int, p_order: int, cell: Vector2i = Vector2i(-1, -1)) -> SimCommand:
+static func group_order(p_side: int, p_group: int, p_order: int, cell: Vector2i = Vector2i(-1, -1),
+		p_path: Array[Vector2i] = []) -> SimCommand:
 	var c: SimCommand = _make(Kind.GROUP_ORDER, p_side, PackedInt32Array())
 	c.group = p_group
 	c.order = p_order
 	c.target = cell
+	c.path = p_path
 	return c
 
 

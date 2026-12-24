@@ -43,6 +43,12 @@ const ICONS: Dictionary[StringName, Array] = {
 	&"unload": [[4, 4, 20, 4, 20, 10, 4, 10, 4, 4], [12, 11, 12, 21], [8, 17, 12, 21, 16, 17]],
 	&"engineer": [[2, 14, 9, 14, 11, 10], [22, 14, 15, 14, 13, 18], [5, 14, 5, 20], [19, 14, 19, 20]],
 	&"trench": [[2, 8, 7, 8, 9, 16, 15, 16, 17, 8, 22, 8]],
+	# The generals' orders (GroupBar).
+	&"order_attack": [[3, 21, 17, 7], [9, 5, 19, 5, 19, 15]],
+	&"order_defend": [[12, 2, 20, 5, 20, 12, 12, 22, 4, 12, 4, 5, 12, 2]],
+	&"order_screen": [[2, 12, 7, 6, 17, 6, 22, 12, 17, 18, 7, 18, 2, 12], [10, 10, 14, 10, 14, 14, 10, 14, 10, 10]],
+	&"order_flank": [[4, 21, 4, 12, 8, 7, 19, 7], [14, 2, 19, 7, 14, 12]],
+	&"order_standby": [[6, 6, 18, 6, 18, 18, 6, 18, 6, 6]],
 	&"hand_back": [[4, 13, 10, 19, 20, 6]],
 }
 
@@ -60,7 +66,7 @@ class Cell:
 		var c: Color = Color(UiTheme.TEXT_DIM, 0.4) if disabled else (UiTheme.FRIEND if on else UiTheme.TEXT)
 		if on:
 			draw_rect(Rect2(Vector2.ONE, size - Vector2.ONE * 2.0), UiTheme.FRIEND, false, 2.0)
-		var at: Vector2 = Vector2(size.x * 0.5 - 12.0, 9.0)
+		var at: Vector2 = Vector2(size.x * 0.5 - 12.0, 9.0 + maxf(size.y - CELL.y, 0.0) * 0.5)
 		for stroke: Array in UnitActions.ICONS[action]:
 			var pts: PackedVector2Array = PackedVector2Array()
 			for i: int in range(0, stroke.size(), 2):

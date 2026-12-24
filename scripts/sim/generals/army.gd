@@ -271,10 +271,10 @@ func valid_group(g: int) -> bool:
 
 
 ## Gives group `g` a new order; false for a bad group or a missing target.
-func set_order(g: int, kind: GroupOrder.Kind, target: Vector2i, tick: int) -> bool:
+func set_order(g: int, kind: GroupOrder.Kind, target: Vector2i, tick: int, path: Array[Vector2i] = []) -> bool:
 	if not valid_group(g) or (GroupOrder.needs_target(kind) and target == GroupOrder.NO_CELL):
 		return false
-	orders[g] = GroupOrder.make(kind, target, tick)
+	orders[g] = GroupOrder.make(kind, target, tick, path)
 	return true
 
 

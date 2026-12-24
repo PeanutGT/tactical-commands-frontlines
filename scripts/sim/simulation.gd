@@ -1673,7 +1673,7 @@ func _run_army(cmd: SimCommand) -> void:
 		SimCommand.Kind.GENERAL_SKILL:
 			GeneralSkills.use(self, cmd.side, cmd.group)
 		SimCommand.Kind.GROUP_ORDER:
-			if cmd.order >= 0 and cmd.order < GroupOrder.KIND_COUNT and a.set_order(cmd.group, cmd.order as GroupOrder.Kind, cmd.target, tick):
+			if cmd.order >= 0 and cmd.order < GroupOrder.KIND_COUNT and a.set_order(cmd.group, cmd.order as GroupOrder.Kind, cmd.target, tick, _stroke(cmd.path)):
 				GroupLeader.dispatch(self, a, cmd.group)
 				if soldier_world != null:
 					SquadLeader.dispatch(soldier_world, a, cmd.group)
@@ -1684,6 +1684,16 @@ func _run_army(cmd: SimCommand) -> void:
 			var list: Array[GroupUnit] = group_units()
 			for id: int in cmd.unit_ids:
 				a.assign(any_unit(id), cmd.group, tick, list)
+
+
+## A drawn order's points, none when any is off the map or there are too many.
+func _stroke(path: Array[Vector2i]) -> Array[Vector2i]:
+	if path.size() > GroupOrder.MAX_POINTS:
+		return []
+	for c: Vector2i in path:
+		if not map.in_bounds(c):
+			return []
+	return path
 
 
 # --- Generals' orders (GroupLeader drives units through these) --------------

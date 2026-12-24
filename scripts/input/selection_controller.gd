@@ -99,6 +99,12 @@ var _lining: bool = false
 var _double: bool = false
 ## A general's order waiting for its target click: [group, GroupOrder.Kind].
 var _group_order: Array = []
+## The stroke that order is being drawn with (cells), empty before the press,
+## and how far it has gone on screen.
+var _stroke: PackedVector2Array = PackedVector2Array()
+var _stroke_px: float = 0.0
+## Draws the generals' orders on the map; shows the stroke meanwhile.
+var marks: OrderMarks
 var _marker_attack: bool = false
 ## The current general (1–5, Tab, the group bar): order keys go to it when
 ## the selection is not all in one group.
@@ -110,6 +116,12 @@ var skill_slot: int = -1
 var focus_soldier: int = 0
 ## Pick radius around a soldier or vehicle, in cells.
 const WORLD_PICK_CELLS: float = 0.6
+## Drawing a general's order: pixels between the points kept, how far (cells)
+## the hand may stray from a straight line, and how near the troops an arrow
+## starts from them.
+const STROKE_STEP_PX: float = 6.0
+const STROKE_SLACK_CELLS: float = 1.2
+const STROKE_FROM_CELLS: float = 5.0
 ## Space pressed on a skill aimed at a place: the next left click fires it.
 var _skill_aim: bool = false
 ## The clock stands still: draw where the orders given meanwhile will go.
@@ -214,6 +226,7 @@ func arm_group_order(g: int, kind: GroupOrder.Kind) -> void:
 	if army == null or not army.valid_group(g):
 		order_note.emit("這場沒有將領")
 		return
+	_end_stroke()
 	if not GroupOrder.needs_target(kind):
 		_group_order = []
 		_sim.issue(SimCommand.group_order(side, g, kind))
@@ -221,7 +234,8 @@ func arm_group_order(g: int, kind: GroupOrder.Kind) -> void:
 		ordered.emit()
 		return
 	_group_order = [g, kind]
-	order_note.emit("%s部%s：點地圖指定目標（右鍵或 Esc 取消）" % [_general_name(g), GroupOrder.NAMES[kind]])
+	order_note.emit("%s部%s：%s（右鍵或 Esc 取消）" % [_general_name(g), GroupOrder.NAMES[kind],
+		"點位置，或按住左鍵畫一條線" if GroupOrder.is_line_kind(kind) else "點目標，或按住左鍵畫箭頭"])
 
 
 func set_group_plan(g: int, plan: BattlePlan.Plan) -> void:
@@ -274,19 +288,87 @@ func _general_name(g: int) -> String:
 	return army.generals[g].display_name if army != null and army.valid_group(g) else ""
 
 
+## Units the player took over do not follow their general's order.
+func _taken_over_note(g: int) -> String:
+	var army: Army = _sim.armies[side]
+	var n: int = 0
+	for u: GroupUnit in army.members(g, _sim.group_units()):
+		n += 1 if army.is_manual(u.id) else 0
+	return "" if n == 0 else "。有 %d 支由你直接指揮，不會跟著走；選取後按 H 交還將領" % n
+
+
+## Left button down: the order's stroke starts here.
+func _start_stroke(at: Vector2) -> void:
+	_stroke = PackedVector2Array([_cells_under(at)])
+	_stroke_px = 0.0
+	_press_screen = at
+
+
+func _extend_stroke(at: Vector2) -> void:
+	var step: float = at.distance_to(_press_screen)
+	if step < STROKE_STEP_PX:
+		return
+	_press_screen = at
+	_stroke_px += step
+	_stroke.append(_cells_under(at))
+	if marks != null:
+		var path: Array[Vector2i] = _stroke_path()
+		marks.preview_group = _group_order[0]
+		marks.preview = GroupOrder.make(_group_order[1], path.back(), _sim.tick, path) if not path.is_empty() else null
+
+
+func _end_stroke() -> void:
+	_stroke = PackedVector2Array()
+	if marks != null:
+		marks.preview = null
+
+
+## The stroke's corners. An arrow drawn from the troops themselves starts
+## with its next corner, so nobody walks back to where it began.
+func _stroke_path() -> Array[Vector2i]:
+	var pts: PackedVector2Array = PackedVector2Array()
+	var limit: Vector2 = Vector2(_sim.map.width, _sim.map.height) - Vector2(0.01, 0.01)
+	for p: Vector2 in _stroke:
+		pts.append(p.clamp(Vector2.ZERO, limit))
+	var path: Array[Vector2i] = GroupOrder.simplify(pts, STROKE_SLACK_CELLS)
+	if not GroupOrder.is_line_kind(_group_order[1]):
+		while path.size() > 1 and _near_group(path[0], _group_order[0]):
+			path.pop_front()
+	return path
+
+
+func _near_group(cell: Vector2i, g: int) -> bool:
+	for p: Vector2 in OrderMarks.places(_sim, side, g):
+		if p.distance_to(Vector2(cell) + Vector2(0.5, 0.5)) <= STROKE_FROM_CELLS:
+			return true
+	return false
+
+
+func _cells_under(screen: Vector2) -> Vector2:
+	return _to_world(screen) / float(_style.cell_px)
+
+
+## Left button up (or right down): gives the general's order, clicked or
+## drawn, or calls it off.
 func _group_target_click(mb: InputEventMouseButton) -> void:
 	if mb.button_index == MOUSE_BUTTON_LEFT:
-		var cell: Vector2i = _cell_at(mb.position)
+		var path: Array[Vector2i] = []
+		if not _stroke.is_empty() and _stroke_px >= DRAG_THRESHOLD * 2.0:
+			path = _stroke_path()
+		var cell: Vector2i = path.back() if not path.is_empty() else _cell_at(mb.position)
+		if path.size() < 2:
+			path.clear()
 		if _sim.map.in_bounds(cell):
-			_sim.issue(SimCommand.group_order(side, _group_order[0], _group_order[1], cell))
-			_marker_pos = _to_world(mb.position)
+			_sim.issue(SimCommand.group_order(side, _group_order[0], _group_order[1], cell, path))
+			_marker_pos = (Vector2(cell) + Vector2(0.5, 0.5)) * float(_style.cell_px)
 			_marker_attack = _group_order[1] != GroupOrder.Kind.SCREEN and _group_order[1] != GroupOrder.Kind.DEFEND
 			_marker_left = MARKER_SEC
-			order_note.emit("%s部：%s，目標已指定" % [_general_name(_group_order[0]), GroupOrder.NAMES[_group_order[1]]])
+			order_note.emit("%s部：%s，目標已指定" % [_general_name(_group_order[0]), GroupOrder.NAMES[_group_order[1]]] + _taken_over_note(_group_order[0]))
 			ordered.emit()
 	else:
 		order_note.emit("取消命令")
 	_group_order = []
+	_end_stroke()
 
 
 # --- Skill cards (section 7) ---------------------------------------------------
@@ -391,6 +473,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if not _group_order.is_empty() and mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT) \
 				and not Input.is_physical_key_pressed(KEY_SPACE):
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				_start_stroke(mb.position)
+			else:
+				_group_target_click(mb)
+			get_viewport().set_input_as_handled()
+			return
+		if not _stroke.is_empty() and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			_extend_stroke(mb.position)
 			_group_target_click(mb)
 			get_viewport().set_input_as_handled()
 			return
@@ -445,6 +535,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mm_build: InputEventMouseMotion = event
 		_line_to = _cell_at(mm_build.position)
 		queue_redraw()
+	elif event is InputEventMouseMotion and not _stroke.is_empty():
+		_extend_stroke((event as InputEventMouseMotion).position)
 	elif event is InputEventMouseMotion and _held_button != 0:
 		_held_to = (event as InputEventMouseMotion).position
 		_lining = _lining or _held_to.distance_to(_held_from) >= DRAG_THRESHOLD * 2.0
@@ -485,6 +577,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if key.physical_keycode == KEY_ESCAPE and not _group_order.is_empty():
 			_group_order = []
+			_end_stroke()
 			order_note.emit("取消命令")
 			get_viewport().set_input_as_handled()
 			return
@@ -928,6 +1021,8 @@ func _focus_selection() -> void:
 func _process(delta: float) -> void:
 	if _held_button != 0 and not Input.is_mouse_button_pressed(_held_button as MouseButton):
 		_drop_held_order()  # let go over a panel
+	if not _stroke.is_empty() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_end_stroke()  # let go over a panel; the order still waits
 	if _marker_left > 0.0:
 		_marker_left -= delta
 		queue_redraw()

@@ -20,6 +20,9 @@ const FLANK_MIN_CELLS: float = 2.0
 static func dispatch(sim: Simulation, army: Army, g: int) -> void:
 	var order: GroupOrder = army.orders[g]
 	var units: Array[SimUnit] = _active(sim, army, g)
+	if order.is_route():
+		_go_leg(sim, army, order, units, _centre(units, Vector2(order.target)), 0)
+		return
 	match order.kind:
 		GroupOrder.Kind.STANDBY:
 			for u: SimUnit in units:
@@ -28,7 +31,7 @@ static func dispatch(sim: Simulation, army: Army, g: int) -> void:
 			order.forward = _facing(_centre(units, Vector2(order.target)), Vector2(order.target), sim, army.side)
 			_send_all(sim, units, _spots(sim, units, order.target, order.forward, GeneralRules.LINE_SPACING_M), true, true)
 		GroupOrder.Kind.DEFEND, GroupOrder.Kind.SCREEN:
-			order.forward = _facing(Vector2(order.target), sim.home_centre(1 - army.side), sim, army.side)
+			order.forward = order.line_forward(_facing(Vector2(order.target), sim.home_centre(1 - army.side), sim, army.side))
 			_send_all(sim, units, _spots(sim, units, order.target, order.forward, _spacing(order.kind)), true, false)
 		GroupOrder.Kind.FLANK:
 			var from: Vector2 = _centre(units, Vector2(order.target))
@@ -36,6 +39,36 @@ static func dispatch(sim: Simulation, army: Army, g: int) -> void:
 			order.turned = false
 			order.forward = _facing(from, Vector2(order.waypoint), sim, army.side)
 			_send_all(sim, units, _spots(sim, units, order.waypoint, order.forward, GeneralRules.LINE_SPACING_M), false, true)
+
+
+## Sends the units on to point `leg` of the arrow drawn for the group.
+static func _go_leg(sim: Simulation, army: Army, order: GroupOrder, units: Array[SimUnit], from: Vector2, leg: int) -> void:
+	order.leg = leg
+	order.turned = order.on_last_leg()
+	order.forward = _facing(from, Vector2(order.goal()), sim, army.side)
+	_send_all(sim, units, _spots(sim, units, order.goal(), order.forward, GeneralRules.LINE_SPACING_M), _shoots(order), true)
+
+
+static func _shoots(order: GroupOrder) -> bool:
+	return order.kind == GroupOrder.Kind.ATTACK or order.on_last_leg()
+
+
+## On a drawn arrow. The squads and vehicles set the pace (SquadLeader);
+## a group without any goes on once most of it is at this point.
+static func _follow(sim: Simulation, army: Army, g: int, units: Array[SimUnit], arrive: float) -> void:
+	var order: GroupOrder = army.orders[g]
+	var spots: Dictionary[int, Vector2i] = _spots(sim, units, order.goal(), order.forward, GeneralRules.LINE_SPACING_M)
+	if not order.on_last_leg() and not units.is_empty() and sim.world_members(army.side, g).is_empty():
+		var there: int = 0
+		var all_idle: bool = true
+		for u: SimUnit in units:
+			if _at(u, spots[u.id], arrive):
+				there += 1
+			all_idle = all_idle and idle(u)
+		if there >= GeneralRules.FLANK_ARRIVED_SHARE * units.size() or all_idle:
+			_go_leg(sim, army, order, units, Vector2(order.goal()), order.leg + 1)
+			return
+	_regroup(sim, units, spots, arrive, _shoots(order))
 
 
 ## Once a second for every group: fall-backs, stragglers, digging in, the
@@ -53,6 +86,9 @@ static func _lead(sim: Simulation, army: Army, g: int) -> void:
 		if not _fall_back(sim, army, u):
 			units.append(u)
 	var arrive: float = _cells(sim, GeneralRules.ARRIVE_M)
+	if order.is_route():
+		_follow(sim, army, g, units, arrive)
+		return
 	match order.kind:
 		GroupOrder.Kind.STANDBY:
 			for u: SimUnit in units:

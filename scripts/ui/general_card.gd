@@ -17,10 +17,21 @@ const SYMBOL_H: float = 10.0
 const PER_ROW: int = 10
 const CELL: Vector2 = Vector2(16.0, 18.0)
 
+## General `g`'s own colour, on his card and for his orders on the map: his
+## specialty's, turned a little for a second or third general of that kind.
+static func colour_of(army: Army, g: int) -> Color:
+	var kind: int = clampi(army.generals[g].specialty, 0, SPECIALTY_COLORS.size() - 1)
+	var c: Color = SPECIALTY_COLORS[kind]
+	var before: int = 0
+	for i: int in g:
+		before += 1 if army.generals[i].specialty == kind else 0
+	return Color.from_hsv(fposmod(c.h - 0.065 * before, 1.0), minf(c.s + 0.1 * before, 1.0), c.v)
+
+
 ## 0..1 of the cap used, and 0..1 of the members' full strength.
 var weight_share: float = 0.0
 var strength_share: float = 0.0
-var specialty: int = 0
+var colour: Color = SPECIALTY_COLORS[0]
 var number: int = 0
 var general_name: String = ""
 ## "8/20" and "攻擊　計畫：突擊".
@@ -65,7 +76,7 @@ func set_members(list: Array[MemberStatus]) -> void:
 
 func _draw() -> void:
 	var w: float = size.x
-	var col: Color = SPECIALTY_COLORS[clampi(specialty, 0, SPECIALTY_COLORS.size() - 1)]
+	var col: Color = colour
 	var font: Font = UiTheme.text_font()
 	draw_rect(Rect2(0.0, 0.0, 4.0, size.y), col)
 	draw_string(UiTheme.stencil(800), Vector2(10, 22), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
