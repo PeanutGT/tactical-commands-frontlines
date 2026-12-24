@@ -184,10 +184,19 @@ func test_engineers_blow_the_bridge_and_walk_off_first() -> void:
 	check(sim.squad_works.busy(eng.id) and not eng.moving, "planting, the way off waits")
 	check(sim.squad_works.bridge_done(eng) > 0.3, "progress shows")
 	_step(sim, 5.0)
-	check(sim.bridges.fuses.size() == 1 and eng.moving, "planted and leaving")
-	_step(sim, 5.0)
-	check(sim.bridges.broken[0], "blown")
+	check(eng.moving, "planted and leaving")
+	check(_until(sim, 25.0, func() -> bool: return sim.bridges.broken[0]), "blown")
 	check_eq(eng.strength(), 1.0, "nobody was left on it")
+
+
+func test_engineers_on_the_bridge_leave_before_it_blows() -> void:
+	var sim: Simulation = _river()
+	var eng: Squad = sim.field_card(&"engineer", P, Vector2i(5, 4)) as Squad
+	sim.issue(SimCommand.engineer(P, _ids([eng])))
+	_step(sim, 9.0)
+	check(sim.bridges.fuses.is_empty() and eng.moving, "planted in the middle: it walks off before the fuse is lit")
+	check(_until(sim, 40.0, func() -> bool: return sim.bridges.broken[0]), "blown")
+	check_eq(eng.strength(), 1.0, "everyone got off")
 
 
 func test_whoever_stays_on_the_bridge_falls_in() -> void:

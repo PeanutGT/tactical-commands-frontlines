@@ -602,7 +602,7 @@ static func engineer_note(sim: Simulation, ids: PackedInt32Array) -> String:
 		return "要選工兵才能炸橋、修橋或剪鐵絲網"
 	match best:
 		SquadWorks.Site.DEMOLISH:
-			return "裝炸藥 %d 秒，裝好 %d 秒後爆炸；按住 Shift 點右鍵可先排好撤離" % [Bridges.PLANT_TICKS / Simulation.TICK_RATE, Bridges.FUSE_TICKS / Simulation.TICK_RATE]
+			return "裝炸藥 %d 秒，工兵會自己離開橋，再過 %d 秒爆炸" % [Bridges.PLANT_TICKS / Simulation.TICK_RATE, Bridges.FUSE_TICKS / Simulation.TICK_RATE]
 		SquadWorks.Site.REPAIR:
 			if sim.sides[own].supply < Bridges.REPAIR_COST:
 				return "修橋要 %d 補給，現在不夠" % int(Bridges.REPAIR_COST)

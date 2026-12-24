@@ -13,6 +13,8 @@ extends RefCounted
 
 ## How near the cell (cells, from the squad's centre) the squad must stand.
 const REACH_CELLS: float = 1.2
+## The fuse is lit once the squad is clear of the bridge, or after this long.
+const CLEAR_TICKS: int = 20 * Simulation.TICK_RATE
 
 ## What an ENGINEER order would do where the squad stands.
 enum Site { NONE, DEMOLISH, REPAIR, WIRE }
@@ -31,6 +33,9 @@ class Job:
 
 var _sim: Simulation
 var _jobs: Dictionary[int, Job] = {}
+## Charges planted whose fuse waits for the squad to get off the bridge:
+## squad id -> [bridge, ticks it still waits at most].
+var _planted: Dictionary[int, Array] = {}
 
 
 func _init(sim: Simulation) -> void:
@@ -66,7 +71,7 @@ func site_of(sq: Squad) -> Site:
 
 
 ## The standing bridge under or right next to `c`, or -1. A squad may plant
-## from the bridge's end: the fuse is too short to walk off from the middle.
+## from the bridge's end.
 func _standing_near(c: Vector2i) -> int:
 	for off: Vector2i in Simulation.slot_offsets(1):
 		var b: int = _sim.bridges.at(c + off)
@@ -142,7 +147,9 @@ func _update_bridge(sq: Squad, j: Job) -> void:
 		return
 	_jobs.erase(sq.id)
 	if j.site == Site.DEMOLISH:
-		_sim.bridges.fuses.append([j.bridge, Bridges.FUSE_TICKS])
+		_planted[sq.id] = [j.bridge, CLEAR_TICKS]
+		if _sim.world_orders.legs(sq.id).is_empty():
+			_sim.soldier_world.order_move(sq, _clear_spot(sq, j.bridge), true)
 	else:
 		_sim.bridges.rebuild(j.bridge)
 		_sim._cells_changed(_sim.map.bridges[j.bridge].cells)
@@ -164,7 +171,47 @@ func order(squads: Array[Squad], kind: int, cells: Array[Vector2i]) -> void:
 		_jobs[diggers[k].id] = j
 
 
+## Middle of the nearest cell clear of bridge `b` that `sq` can walk straight to.
+func _clear_spot(sq: Squad, b: int) -> Vector2:
+	var map: GameMap = _sim.map
+	var from: Vector2i = map.cell_of_m(sq.anchor)
+	for off: Vector2i in Simulation.slot_offsets(400):
+		var c: Vector2i = from + off
+		if map.in_bounds(c) and Movement.passable(map, c, false) and not _by_bridge(c, b, 2) \
+				and Movement.straight_leg_ok(map, from, c, false, 0.0):
+			return (Vector2(c) + Vector2(0.5, 0.5)) * map.config.meters_per_cell
+	return sq.anchor
+
+
+func _by_bridge(c: Vector2i, b: int, reach: int) -> bool:
+	for y: int in range(-reach, reach + 1):
+		for x: int in range(-reach, reach + 1):
+			if _sim.bridges.at(c + Vector2i(x, y)) == b:
+				return true
+	return false
+
+
+func _update_planted() -> void:
+	for id: int in _planted.keys():
+		var b: int = _planted[id][0]
+		_planted[id][1] -= 1
+		if _sim.bridges.broken[b]:
+			_planted.erase(id)
+			continue
+		var sq: Squad = _sim.squad(id)
+		var on_it: bool = false
+		if sq != null and sq.riding == null:
+			for s: Soldier in sq.soldiers:
+				on_it = on_it or (s.is_ok() and _sim.bridges.at(_sim.map.cell_of_m(s.ground_pos())) == b)
+			# Still beside it: the rest of its way may cross a corner of it.
+			on_it = on_it or (sq.moving and _by_bridge(_sim.map.cell_of_m(sq.anchor), b, 2))
+		if not on_it or _planted[id][1] <= 0:
+			_sim.bridges.fuses.append([b, Bridges.FUSE_TICKS])
+			_planted.erase(id)
+
+
 func update() -> void:
+	_update_planted()
 	var w: SoldierWorld = _sim.soldier_world
 	if w == null or _jobs.is_empty():
 		return
@@ -218,4 +265,8 @@ func hash_parts() -> Array:
 	ids.sort()
 	for id: int in ids:
 		out.append([id, _jobs[id].kind, _jobs[id].queue, _jobs[id].left, _jobs[id].site, _jobs[id].bridge, _jobs[id].health])
+	var waiting: Array = _planted.keys()
+	waiting.sort()
+	for id: int in waiting:
+		out.append([id, _planted[id]])
 	return out
