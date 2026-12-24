@@ -432,6 +432,8 @@ func _build_card_rework_ui() -> void:
 	_hud.add_child(_skill_bar)
 	_skill_bar.setup(sim)
 	_skill_bar.picked.connect(_selection.pick_skill)
+	# The menu covers whatever was added after it.
+	_hud.move_child(_menu, -1)
 
 
 func _on_deploy_type_chosen(unit_type: StringName, group: int) -> void:
