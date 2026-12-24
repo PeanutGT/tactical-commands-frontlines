@@ -30,7 +30,7 @@ const ALL_AT: float = 0.15
 const BURNT: Array[float] = [0.0, 0.3, 0.5]
 
 const POLE_H: float = 1.7
-const FLAG: Vector2 = Vector2(0.85, 0.52)
+const FLAG: Vector2 = Vector2(0.66, 0.42)
 ## The flag leans back this far, so it shows its face to a camera high above.
 const FLAG_LEAN: float = -0.95
 ## Fires burning at once besides the bunker's.

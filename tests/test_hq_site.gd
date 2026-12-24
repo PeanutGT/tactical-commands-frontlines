@@ -64,10 +64,18 @@ func test_vehicles_drive_between_the_facilities() -> void:
 					if not f.cells.has_point(c):
 						check(Movement.passable(map, c, true), "%s side %d: %s beside facility %d is free" % [dir, s.side, c, k])
 				for other: int in k:
-					check(not f.cells.grow(HqSite.LANE).intersects(s.facilities[other].cells), "%s side %d: lane between %d and %d" % [dir, s.side, k, other])
+					var guards: bool = maxi(f.kind, s.facilities[other].kind) >= HqSite.Kind.NEST
+					check(not f.cells.grow(HqSite.LANE if guards else HqSite.SPREAD).intersects(s.facilities[other].cells), "%s side %d: lane between %d and %d" % [dir, s.side, k, other])
 				var beside: Vector2i = f.cells.position - Vector2i.ONE
 				var path: Array[Vector2i] = paths.find_path(gate, beside, true)
 				check(not path.is_empty() and path.size() < 45, "%s side %d: %d steps to facility %d" % [dir, s.side, path.size(), k])
+
+
+func test_supply_comes_from_the_bunker() -> void:
+	for dir: String in MAPS:
+		var map: GameMap = _map(dir)
+		for s: HqSite in map.hq_sites:
+			check_eq(HqSite.supply_cells(map, s.side), HqSite.cells_of(s.facilities[0].cells), "%s side %d" % [dir, s.side])
 
 
 func test_loading_again_gives_the_same_site() -> void:

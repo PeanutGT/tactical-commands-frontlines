@@ -13,35 +13,39 @@ extends RefCounted
 enum Kind { BUNKER, BUNKER_WIDE, STAFF, SIGNALS, COMMAND, DISH, MOTOR, POWER, STORES, NEST, WALL, FLANK }
 
 ## Cells of each kind with the front towards +x: depth, width.
-const SIZE: Array[Vector2i] = [Vector2i(2, 3), Vector2i(3, 3), Vector2i(3, 2), Vector2i(2, 2), Vector2i(2, 2), Vector2i(1, 1), Vector2i(2, 1),
+const SIZE: Array[Vector2i] = [Vector2i(2, 3), Vector2i(3, 3), Vector2i(3, 3), Vector2i(2, 2), Vector2i(3, 2), Vector2i(1, 1), Vector2i(2, 1),
 	Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 1), Vector2i(1, 2), Vector2i(2, 1)]
 
 ## What stands round the bunker, most needed first: kind, then where its middle
 ## would like to be, in cells from the bunker's (x towards the enemy).
 const PLAN: Array[Array] = [
-	[Kind.STAFF, Vector2(-1.0, 4.5)],
-	[Kind.SIGNALS, Vector2(-4.0, -2.5)],
-	[Kind.COMMAND, Vector2(1.0, -4.5)],
-	[Kind.DISH, Vector2(3.5, 3.5)],
-	[Kind.MOTOR, Vector2(5.0, -3.0)],
-	[Kind.POWER, Vector2(-3.5, 1.0)],
-	[Kind.NEST, Vector2(6.5, 1.5)],
-	[Kind.STORES, Vector2(-5.0, 4.5)],
-	[Kind.MOTOR, Vector2(-2.5, -5.5)],
-	[Kind.NEST, Vector2(4.5, -6.5)],
-	[Kind.WALL, Vector2(7.5, -2.0)],
-	[Kind.STAFF, Vector2(-4.0, 7.5)],
-	[Kind.WALL, Vector2(7.0, 5.0)],
-	[Kind.NEST, Vector2(3.0, 7.0)],
-	[Kind.FLANK, Vector2(1.0, -8.0)],
-	[Kind.FLANK, Vector2(0.0, 8.5)],
-	[Kind.NEST, Vector2(-4.5, -7.5)],
-	[Kind.NEST, Vector2(-7.5, 1.0)],
+	[Kind.STAFF, Vector2(-1.5, 6.0)],
+	[Kind.SIGNALS, Vector2(-5.0, -3.5)],
+	[Kind.COMMAND, Vector2(0.5, -5.5)],
+	[Kind.DISH, Vector2(4.5, 4.5)],
+	[Kind.MOTOR, Vector2(6.0, -4.0)],
+	[Kind.POWER, Vector2(-5.0, 1.0)],
+	[Kind.NEST, Vector2(8.5, 2.0)],
+	[Kind.STORES, Vector2(-7.0, 5.0)],
+	[Kind.MOTOR, Vector2(-4.5, -7.5)],
+	[Kind.NEST, Vector2(5.5, -8.0)],
+	[Kind.WALL, Vector2(9.0, -2.0)],
+	[Kind.STAFF, Vector2(-5.5, 10.0)],
+	[Kind.WALL, Vector2(8.0, 6.5)],
+	[Kind.NEST, Vector2(3.0, 9.0)],
+	[Kind.FLANK, Vector2(1.0, -9.5)],
+	[Kind.FLANK, Vector2(-1.0, 10.5)],
+	[Kind.NEST, Vector2(-7.5, -8.5)],
+	[Kind.NEST, Vector2(-9.0, 1.5)],
 ]
 ## How far a piece may stand from where it would like to, and the free cells
-## kept between two of them: wide enough for a heavy tank.
+## kept between two of them, more between tents and vehicles than to a guard
+## post. Army manuals keep about 15 m between vehicles and facilities: 3 cells
+## at the scale the models are drawn (4.4 times life). A heavy tank gets
+## through either.
 const STRAY: int = 3
 const LANE: int = 2
+const SPREAD: int = 3
 ## Free ground kept round the middle of the spawn zone, where units gather.
 const MUSTER: int = 2
 ## Free cells in front of the bunker's door.
@@ -77,6 +81,20 @@ func covers(at: Vector2, margin: float = 0.0) -> bool:
 		if Rect2(f.cells).grow(margin).has_point(at):
 			return true
 	return false
+
+
+## Cells `side`'s HQ hands out supply from: the bunker, not every sandbag of
+## the site (a map without sites: the whole HQ).
+static func supply_cells(map: GameMap, side: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for s: HqSite in map.hq_sites:
+		if s.side == side:
+			out.append_array(cells_of(s.facilities[0].cells))
+	if map.hq_sites.is_empty():
+		for g: CellGroup in map.hqs:
+			if g.owner == side:
+				out.append_array(g.cells)
+	return out
 
 
 ## Spreads every HQ of `map` over the ground round it: MapLoader's last step.
@@ -139,16 +157,16 @@ func _place_for(map: GameMap, kind: Kind, like: Vector2, busy: Dictionary[Vector
 	for dy: int in range(-STRAY, STRAY + 1):
 		for dx: int in range(-STRAY, STRAY + 1):
 			var d: float = Vector2(dx, dy).length_squared()
-			if d < best_d and _is_free(map, _rect(kind, like + Vector2(dx, dy)), busy):
+			if d < best_d and _is_free(map, kind, _rect(kind, like + Vector2(dx, dy)), busy):
 				best = like + Vector2(dx, dy)
 				best_d = d
 	return best
 
 
 ## Level open ground, with a way round it and LANE cells to every neighbour.
-func _is_free(map: GameMap, r: Rect2i, busy: Dictionary[Vector2i, bool]) -> bool:
+func _is_free(map: GameMap, kind: Kind, r: Rect2i, busy: Dictionary[Vector2i, bool]) -> bool:
 	for f: Facility in facilities:
-		if f.cells.grow(LANE).intersects(r):
+		if f.cells.grow(SPREAD if maxi(f.kind, kind) < Kind.NEST else LANE).intersects(r):
 			return false
 	var door: Rect2i = facilities[0].cells
 	if door.merge(Rect2i(door.position + Vector2i(FORECOURT * front, 0), door.size)).intersects(r):

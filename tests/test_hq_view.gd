@@ -68,3 +68,13 @@ func test_sides_look_different() -> void:
 		check(a.get_shader_parameter(key) != b.get_shader_parameter(key), key)
 	check(v.posts[0].mark.mesh != v.posts[1].mark.mesh, "sign on the roof")
 	v.free()
+
+
+## Real height in metres x Soldiers3D.CAR_SCALE, as the vehicles beside it.
+func test_models_have_real_heights() -> void:
+	var cell: float = Soldiers3D.CAR_SCALE / 20.0
+	# The mast's own aerial stands on top of its 15 m; the dish rides on its
+	# trailer; whip aerials and nets are not counted, so only plain ones here.
+	for row: Array in [["signals", 14.9, 16.5], ["dish", 2.2, 3.2], ["nest", 0.8, 1.4], ["wall", 1.37, 1.8], ["power", 1.5, 2.7]]:
+		var m: float = Hq3D.mesh_of(row[0]).get_aabb().end.y / cell
+		check(m >= row[1] and m <= row[2], "%s is %.2f m high" % [row[0], m])

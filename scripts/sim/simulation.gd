@@ -1406,8 +1406,7 @@ func _gather_home_sources() -> Array[SupplySource]:
 		var home: CellGroup = _spawn_zone(side)
 		if home != null:
 			cells.append_array(home.cells)
-		for c: Vector2i in _hq_cells[side]:
-			cells.append(c)
+		cells.append_array(HqSite.supply_cells(map, side))
 		for c: Vector2i in cells:
 			var ci: int = supply.costs.index_of_cell(c)
 			if not seen.has(ci):

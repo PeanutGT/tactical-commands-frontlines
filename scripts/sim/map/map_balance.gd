@@ -113,9 +113,7 @@ static func home_cells(map: GameMap, side: int) -> Array[Vector2i]:
 	var zone: CellGroup = map.player_spawn if side == GameMap.Side.PLAYER else map.enemy_spawn
 	if zone != null:
 		out.append_array(zone.cells)
-	for hq: CellGroup in map.hqs:
-		if hq.owner == side:
-			out.append_array(hq.cells)
+	out.append_array(HqSite.supply_cells(map, side))
 	return out
 
 
