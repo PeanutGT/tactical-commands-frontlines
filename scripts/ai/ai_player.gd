@@ -235,7 +235,7 @@ func has_fresh_report(g: int, kind: GroupReport.Kind, sec: float) -> bool:
 	return false
 
 
-## Units in the idle slot (the starting squads, paratroopers, units of a
+## Units in the idle slot (engineers from the setup, paratroopers, units of a
 ## full group) join the group with room that suits them best, so a general
 ## leads them. Those with no room left stay idle and move on their own.
 func _assign_idle() -> void:

@@ -137,14 +137,11 @@ func test_hecheng_start_points() -> void:
 	check_eq(sim.map.config.weight_cap, 100, "weight cap 100")
 
 
-func test_starting_points_come_with_infantry() -> void:
+func test_starting_points_are_held_with_nobody_on_them() -> void:
 	var sim: Simulation = _sim(1)
-	var squads: Array[int] = [0, 0]
-	var mpc: float = sim.map.config.meters_per_cell
 	for side: int in 2:
-		for sq: Squad in sim.squads_of(side):
-			check_eq(sq.type.id, &"infantry", "an infantry squad of soldiers")
-			squads[side] += 1
-			check(sq.anchor.distance_to((sim.map.pois[side].center.floor() + Vector2(0.5, 0.5)) * mpc) < mpc,
-				"squad %d stands on its side's point" % sq.id)
-	check_eq(squads, [1, 1] as Array[int], "one squad per starting point")
+		check_eq(sim.points_held(side), 1, "holds its starting point")
+		check_eq(sim.squads_of(side).size(), 0, "no free squads")
+		check_eq(sim.field_weight(side), 0, "the whole setup weight is free")
+	_run(sim, 5 * Simulation.TICK_RATE)
+	check_eq(sim.points_held(P), 1, "and keeps it")
