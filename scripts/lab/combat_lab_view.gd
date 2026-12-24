@@ -45,6 +45,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if _main._battle3d._soldiers != null:
 		_main._battle3d._soldiers.shown = Callable()
+		_main._battle3d._rounds.shown = Callable()
 	var w: SoldierWorld = _main.sim.squad_world()
 	var men: Array[int] = [0, 0]
 	var cars: Array[int] = [0, 0]
