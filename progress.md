@@ -1,8 +1,15 @@
 # Progress
 
+## 新地形的玩法效果（2026-12-24，本機分支 claude/terrain-water，Peanut 選 1C）
+
+- 新增沼澤、高作物田、泥地、沙地，規則和數字見 `docs/terrain_look.md`；數字是起始值，等試玩調整。
+- 河谷和河灣都已放上（`tools/paint_ground.py`），主要道路不受影響；`tools/check_balance.gd` 的六項步行與補給差距都在 10% 內，跟放之前差不到 1 個百分點。
+- 已合併 claude/camera-rotate（75 度、可旋轉）和 claude/natural-hedges 第一版。
+- 測試 791 個全過。截圖 `docs/screenshots/terrain_soils.jpg`。
+
 ## 地形外觀與河水（2026-12-24，本機分支 claude/terrain-water，從 claude/map-models 開出）
 
-- 只改外觀，玩法規則沒動。做法與 shader 參數見 `docs/terrain_look.md`。
+- 這一步只改外觀。做法與 shader 參數見 `docs/terrain_look.md`。
 - 地面：12 種新材質（草、乾草、土、礫石、岩石、鋪面、犁田、麥田、菜田、林地、泥岸、橋面）；路、林邊、河岸改成曲線；懸崖改成岩壁；加上田地、碎石灘、蘆葦、草叢、石頭。
 - 河水：依河道算出的水流、深淺、岸邊泡沫、淺灘急流、波光；橋改成沿道路的筆直橋面，炸斷後中段落水。
 - 效能（RTX 3050，`tools/shot_match.gd --time`，同一台前後對比，含介面，各兩輪）：河谷 10.0／9.7 → 10.0／9.7 ms，河灣 11.4／10.7 → 11.4／11.1 ms。載入時建地面 1.0 → 1.7 秒（河谷）、1.0 → 1.9 秒（河灣）。
