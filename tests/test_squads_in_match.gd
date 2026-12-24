@@ -354,35 +354,39 @@ func test_squads_board_a_transport() -> void:
 	check(sq.riding == apc, "the squad got in")
 
 
-func test_clicks_step_from_group_to_squad_to_soldier() -> void:
+func test_clicks_step_from_squad_to_soldier_to_group() -> void:
 	var sim: Simulation = _sim()
 	var a: Squad = sim.field_card(&"infantry", P, Vector2i(3, 3), CEN) as Squad
 	var b: Squad = sim.field_card(&"infantry", P, Vector2i(3, 6), CEN) as Squad
 	var ctl: SelectionController = _ctl(sim)
 	var levels: Array[Array] = ctl.world_levels(a)
-	check_eq(levels.size(), 3, "group, squad, soldier")
-	check_eq(levels[0][0], PackedInt32Array([a.id, b.id]), "the general's whole group first")
+	check_eq(levels.size(), 3, "squad, soldier, group")
+	check_eq(levels[2][0], PackedInt32Array([a.id, b.id]), "the general's whole group last")
 	ctl._drill(a, a.soldiers[2], false)
-	check_eq(ctl.selected_ids(), PackedInt32Array([a.id, b.id]), "click 1: the group")
-	ctl._drill(a, a.soldiers[2], false)
-	check_eq(ctl.selected_ids(), PackedInt32Array([a.id]), "click 2: the squad")
+	check_eq(ctl.selected_ids(), PackedInt32Array([a.id]), "click 1: the squad")
 	check_eq(ctl.focus_soldier, 0, "no single soldier yet")
 	ctl._drill(a, a.soldiers[2], false)
-	check_eq(ctl.focus_soldier, a.soldiers[2].id, "click 3: the one soldier")
+	check_eq(ctl.focus_soldier, a.soldiers[2].id, "click 2: the one soldier")
+	ctl._drill(b, b.soldiers[0], false)
+	check_eq(ctl.selected_ids(), PackedInt32Array([b.id]), "another squad starts with that squad")
+	check_eq(ctl.focus_soldier, 0, "and all of it")
+	ctl._drill(b, b.soldiers[0], false)
+	ctl._drill(b, b.soldiers[0], false)
+	check_eq(ctl.selected_ids(), PackedInt32Array([a.id, b.id]), "click 3: the group")
 	ctl._drill(a, a.soldiers[2], false)
-	check_eq(ctl.selected_ids(), PackedInt32Array([a.id, b.id]), "click 4: back to the group")
+	check_eq(ctl.selected_ids(), PackedInt32Array([a.id]), "from the group, one click takes the squad out of it")
 	ctl.free()
 
 
-func test_vehicle_levels_are_group_section_vehicle() -> void:
+func test_vehicle_levels_are_section_vehicle_group() -> void:
 	var sim: Simulation = _sim()
 	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(4, 5), 0) as CombatVehicle
 	sim.field_card(&"infantry", P, Vector2i(3, 3), 0)
 	var ctl: SelectionController = _ctl(sim)
 	var levels: Array[Array] = ctl.world_levels(sim.soldier_world.section(tank.id)[1])
-	check_eq(levels.size(), 3, "group, section, vehicle")
-	check_eq(levels[1][0].size(), UnitType.of(&"tank").figures, "the section is the card's vehicles")
-	check_eq(levels[2][0].size(), 1, "then one vehicle")
+	check_eq(levels.size(), 3, "section, vehicle, group")
+	check_eq(levels[0][0].size(), UnitType.of(&"tank").figures, "the section is the card's vehicles")
+	check_eq(levels[1][0].size(), 1, "then one vehicle")
 	ctl.free()
 
 

@@ -24,6 +24,28 @@ func _drop(ctl: SelectionController) -> void:
 	ctl.free()
 
 
+class PlainView:
+	extends WorldView
+
+	func world_to_screen(world: Vector2) -> Vector2:
+		return world
+
+
+func test_double_click_takes_every_squad_of_that_type_on_screen() -> void:
+	var sim: Simulation = Match.new()._sim()
+	var a: Squad = _squad(sim, Vector2i(3, 2))
+	var b: Squad = _squad(sim, Vector2i(3, 5))
+	var far: Squad = _squad(sim, Vector2i(12, 5))
+	sim.field_card(&"tank", P, Vector2i(5, 5))
+	var ctl: SelectionController = _ctl(sim)
+	ctl.view = PlainView.new()
+	var px: float = float(ctl._style.cell_px)
+	ctl._select_type(a.type.id, Rect2(0, 0, 9.0 * px, 20.0 * px), false)
+	check_eq(ctl.selected_ids(), PackedInt32Array([a.id, b.id]), "both on screen, no tanks")
+	check(not ctl.selected_ids().has(far.id), "not the one off screen")
+	_drop(ctl)
+
+
 func test_shift_click_adds_and_removes_one_squad() -> void:
 	var sim: Simulation = Match.new()._sim()
 	var a: Squad = _squad(sim, Vector2i(3, 2))

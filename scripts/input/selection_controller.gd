@@ -1,6 +1,8 @@
 class_name SelectionController
 extends Node2D
-## PC unit control (section 3): left-click selects, left-drag box-selects,
+## PC unit control (section 3): left-click selects the squad or vehicle
+## section (again: the one soldier or vehicle, then its general's whole
+## group), left-drag box-selects,
 ## Shift adds, right-click moves (or attacks the enemy under the cursor),
 ## Ctrl+right-click force-attacks any unit, right-click on an own transport
 ## boards the selected infantry. Keys (section 12, listed in Hotkeys):
@@ -92,7 +94,7 @@ var _marker_attack: bool = false
 var active_group: int = 0
 ## Skill slot F5–F7 got ready for Space, -1 for none.
 var skill_slot: int = -1
-## The one soldier picked at the third click level (his squad is what is
+## The one soldier picked at the second click level (his squad is what is
 ## selected and takes orders); 0 for none.
 var focus_soldier: int = 0
 ## Pick radius around a soldier or vehicle, in cells.
@@ -641,10 +643,12 @@ func _select_all() -> void:
 	selection_changed.emit(_layer.selected.size())
 
 
-## Double-click: every own unit of the clicked unit's type that shows on screen.
+## Double-click: every own unit of the clicked unit's type that shows on
+## screen, squads and vehicles too.
 func _select_same_type(world: Vector2, add: bool) -> void:
-	if _world_at(world, side) != null:
-		_select_click(world, add)
+	var hit: GroupUnit = _world_at(world, side)
+	if hit != null:
+		_select_type(hit.type.id, get_viewport().get_visible_rect(), add)
 		return
 	var picked: SimUnit = _unit_at(world, side)
 	if picked == null or not _selectable(picked):
@@ -657,6 +661,18 @@ func _select_same_type(world: Vector2, add: bool) -> void:
 		if u.side == side and u.type.id == picked.type.id and _selectable(u) and _layer.shows(u) \
 				and screen.has_point(view.world_to_screen(_layer.world_pos(u))):
 			_layer.selected[u.id] = true
+	selection_changed.emit(_layer.selected.size())
+
+
+## Own squads and vehicles of type `id` that show inside `screen`.
+func _select_type(id: StringName, screen: Rect2, add: bool) -> void:
+	if not add:
+		_layer.selected.clear()
+	focus_soldier = 0
+	for e: GroupUnit in _world_own():
+		if e.type.id == id and not (e is Squad and (e as Squad).riding != null) \
+				and screen.has_point(view.world_to_screen(_px(_sim.world_cells(e)))):
+			_layer.selected[e.id] = true
 	selection_changed.emit(_layer.selected.size())
 
 
@@ -945,10 +961,12 @@ func _soldier_at(world: Vector2, e: GroupUnit) -> Soldier:
 
 
 ## The levels a click on `e` steps through, each [ids, one soldier]: its
-## general's whole group, its squad or section (the card), then the single
-## soldier (his squad stays what takes orders) or vehicle. Repeats dropped.
+## squad or section (the card), the single soldier (his squad stays what
+## takes orders) or vehicle, then its general's whole group. Repeats dropped.
 func world_levels(e: GroupUnit) -> Array[Array]:
 	var levels: Array[Array] = []
+	_add_level(levels, _card_ids(e), false)
+	_add_level(levels, PackedInt32Array([e.id]), e is Squad)
 	var army: Army = _sim.armies[side]
 	var g: int = army.group(e.id) if army != null else Army.IDLE
 	if g != Army.IDLE:
@@ -959,9 +977,8 @@ func world_levels(e: GroupUnit) -> Array[Array]:
 		for m: GroupUnit in _sim.world_members(side, g):
 			all.append(m.id)
 		all.sort()
-		levels.append([all, false])
-	_add_level(levels, _card_ids(e), false)
-	_add_level(levels, PackedInt32Array([e.id]), e is Squad)
+		if all != levels[0][0]:
+			_add_level(levels, all, false)
 	return levels
 
 
@@ -970,9 +987,9 @@ static func _add_level(levels: Array[Array], ids: PackedInt32Array, one_soldier:
 		levels.append([ids, one_soldier])
 
 
-## A click on own `e` (soldier `s` of a squad) steps one level down from
-## what is selected now (world_levels), back to the top after the last;
-## anything else selected starts at the top. `add` (Shift) puts just his
+## A click on own `e` (soldier `s` of a squad) steps on from what is
+## selected now (world_levels), back to the first after the last; anything
+## else selected starts with its squad or section. `add` (Shift) puts just his
 ## squad or section in the selection, or takes it out again.
 func _drill(e: GroupUnit, s: Soldier, add: bool) -> void:
 	if add:
