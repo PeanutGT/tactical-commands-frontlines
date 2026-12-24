@@ -27,6 +27,9 @@ Peanut 的要求：子彈、砲彈等物件要有更好的物理模擬，讓戰�
 
 給 AI 用的表：`Gunnery.hit_chance`、`vehicle_hit_chance`、`vehicle_harm`，不用真的開火就能估。
 
+## 3b. 新加的元素
+- 彈坑：砲彈在地面炸開會留下彈坑和焦痕，留到對局結束，最多 400 個，舊的先消失。目前只有外觀，不提供掩護、不影響移動；支援卡的砲擊還不會留下彈坑。程式在 `scripts/view3d/craters_3d.gd`、`shaders/craters_3d.gdshader`。
+
 ## 4. 前後比較
 電腦對電腦，三場各 15 分鐘（河谷種子 11、25，河灣種子 18），三場加總：
 

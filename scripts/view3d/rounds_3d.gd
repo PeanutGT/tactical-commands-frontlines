@@ -2,7 +2,7 @@ class_name Rounds3D
 extends Node3D
 ## What the guns of the soldier world do, in the 3D view: tracers, shells
 ## and missiles where the simulation has them, muzzle flashes, dust, sparks
-## and explosions. Read-only on RoundFlight. Everything is one MultiMesh of
+## and explosions, and the holes they leave (Craters3D). Read-only on RoundFlight. Everything is one MultiMesh of
 ## quads that face the camera (shaders/rounds_3d.gdshader).
 ##
 ## Heights near the ground are stretched like the figures (HEIGHT_SCALE), so
@@ -15,6 +15,9 @@ const MOST: int = 1400
 ## From the middle of a figure to the end of its gun as drawn, metres.
 const MAN_BARREL_M: float = 5.0
 const CAR_BARREL_M: float = 22.0
+## A burst no higher than this digs a hole, this many times its radius wide.
+const CRATER_BELOW_M: float = 2.0
+const CRATER_SIZE: float = 1.5
 const TRACER_M: float = 26.0
 const MIN_WIDTH_PX: float = 2.0
 const TRACER: Array[Color] = [Color(1.0, 0.86, 0.5), Color(1.0, 0.62, 0.42)]
@@ -58,6 +61,7 @@ var _trail: Dictionary[int, Vector3] = {}
 ## Callable(at_m: Vector2, side: int) -> bool: whether the viewer sees it;
 ## unset shows everything.
 var shown: Callable
+var craters: Craters3D = Craters3D.new()
 
 
 func setup(world: SoldierWorld, field: HeightField) -> void:
@@ -67,8 +71,10 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	_mpc = world.map.config.meters_per_cell
 	_read = _flight.event_count
 	_now = world.tick * SoldierRules.TICK_SEC
+	craters.setup(world.map, field)
 	if get_child_count() > 0:
 		return
+	add_child(craters)
 	var quad: QuadMesh = QuadMesh.new()
 	quad.size = Vector2.ONE
 	_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -166,6 +172,7 @@ func _show(e: ShotEvent, born: float) -> void:
 				s.vel = way * 0.5 + Vector3(0.0, 0.15, 0.0)
 				s.stop = 0.8
 		ShotEvent.Kind.DUST:
+			craters.add(Vector2(at.x, at.z), 0.55 * e.size)
 			_impact(at, Vector3.UP, 1, 1.6 * e.size, born)
 			_burst_out(at, born, 5, 1.6 * e.size, EARTH, 0.0, 0.5)
 		ShotEvent.Kind.SPARK:
@@ -184,7 +191,10 @@ func _show(e: ShotEvent, born: float) -> void:
 			t.streak = 0.45
 			t.glow = 1.0
 		ShotEvent.Kind.BURST:
-			_explode(at, born, (8.0 + e.size * 0.4) / _mpc)
+			var r: float = (8.0 + e.size * 0.4) / _mpc
+			if e.at.z - _flight.ground(Vector2(e.at.x, e.at.y)) < CRATER_BELOW_M:
+				craters.add(Vector2(at.x, at.z), r * CRATER_SIZE)
+			_explode(at, born, r)
 
 
 ## What a small round does where it ends: `into` 0 a man, 1 earth or stone, 2 armour.

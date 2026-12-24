@@ -7,6 +7,7 @@ extends SceneTree
 var _main: Node
 var _frames: int = 0
 var _args: PackedStringArray
+var _at: Vector2
 
 
 func _arg(i: int, or_else: float) -> float:
@@ -32,6 +33,8 @@ func _process(_delta: float) -> bool:
 	elif _frames > 4:
 		_main._battle3d._soldiers.shown = Callable()
 		_main._battle3d._rounds.shown = Callable()
+		# A mouse resting at the window's edge would scroll the view.
+		_look()
 	return _frames > 4 + _arg(2, 12.0) * 30.0
 
 
@@ -48,9 +51,14 @@ func _begin() -> void:
 	for i: int in roundi(_arg(1, 0.0) * Simulation.TICK_RATE):
 		_main.sim.step()
 	(_main._hud as CanvasLayer).visible = false
-	var at: Vector2 = g.at
+	_main._order_marks.visible = false
+	_at = g.at
 	if _args.size() > 5:
-		at = Vector2(CombatLab.X0 + _arg(4, 0.0), _arg(5, 0.0))
-	var px: float = _main.style.cell_px
-	_main.view.frame(at * px, _arg(3, 30.0) * px)
+		_at = Vector2(CombatLab.X0 + _arg(4, 0.0), _arg(5, 0.0))
+	_look()
 	_main._battle3d._refresh_soldiers(0.0)
+
+
+func _look() -> void:
+	var px: float = _main.style.cell_px
+	_main.view.frame(_at * px, _arg(3, 30.0) * px)
