@@ -269,7 +269,10 @@ func set_active(g: int) -> void:
 	if g < 0 or g >= _row_buttons.size():
 		return
 	active = g
-	_row_buttons[g].set_pressed_no_signal(true)
+	# Without the signal the button group does not let go of the others.
+	for i: int in _row_buttons.size():
+		_row_buttons[i].set_pressed_no_signal(i == g)
+	_member_wait = 0.0
 
 
 ## The card's text: "1 賀蘭策", "裝甲　6/8　3/10支", then the order and plan (and
@@ -295,6 +298,7 @@ static func strength(army: Army, units: Array[GroupUnit], g: int) -> float:
 func _on_row(g: int) -> void:
 	var again: bool = g == active
 	active = g
+	_member_wait = 0.0
 	group_pressed.emit(g, again)
 
 

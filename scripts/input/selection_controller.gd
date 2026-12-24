@@ -111,12 +111,12 @@ func cursor_mode(screen: Vector2) -> int:
 		return Cursors.Mode.TARGET
 	if _attack_armed:
 		return Cursors.Mode.ATTACK_MOVE
-	var world: Vector2 = _to_world(screen)
+	var world: Vector2 = _pick_world(screen)
 	var has_sel: bool = not _layer.selected.is_empty()
-	if has_sel and _unit_at(world, 1 - side) != null:
+	if has_sel and (_unit_at(world, 1 - side) != null or _world_at(world, 1 - side) != null):
 		return Cursors.Mode.ATTACK
 	var own: SimUnit = _unit_at(world, side)
-	if own != null and _selectable(own):
+	if (own != null and _selectable(own)) or _world_at(world, side) != null:
 		return Cursors.Mode.SELECT
 	return Cursors.Mode.MOVE if has_sel else Cursors.Mode.NORMAL
 
@@ -260,6 +260,7 @@ func _group_target_click(mb: InputEventMouseButton) -> void:
 			_marker_pos = _to_world(mb.position)
 			_marker_attack = _group_order[1] != GroupOrder.Kind.SCREEN and _group_order[1] != GroupOrder.Kind.DEFEND
 			_marker_left = MARKER_SEC
+			order_note.emit("%s部：%s，目標已指定" % [_general_name(_group_order[0]), GroupOrder.NAMES[_group_order[1]]])
 			ordered.emit()
 	else:
 		order_note.emit("取消命令")
@@ -521,6 +522,10 @@ func do_action(action: StringName) -> void:
 			_sim.issue(SimCommand.squad_formation(side, squads, int(ACTION_SHAPES[action]) - 1))
 		_set_formation(ids, ACTION_SHAPES[action])
 		return
+	if action == &"retreat":
+		_note_world_cannot(ids, "撤退回收")
+	elif action == &"engineer":
+		_note_world_cannot(ids, "炸橋、修橋或剪鐵絲網")
 	match action:
 		&"stop":
 			_sim.issue(SimCommand.stop(side, ids))
@@ -553,10 +558,20 @@ const POSTURE_NAMES: Array[String] = ["自動", "站姿", "蹲姿", "臥姿"]
 func _cycle_posture(ids: PackedInt32Array) -> void:
 	var squads: PackedInt32Array = _selected_squads()
 	if squads.is_empty():
+		order_note.emit("車輛沒有姿勢可以切換")
 		return
 	var next: int = (int(_sim.squad(squads[0]).posture) + 1) % POSTURE_NAMES.size()
 	_sim.issue(SimCommand.squad_posture(side, squads, next))
 	order_note.emit("姿勢：%s" % POSTURE_NAMES[next])
+
+
+## Squads and vehicles among `ids` ignore some orders the card units know;
+## say so instead of doing nothing. `instead`: what they do then.
+func _note_world_cannot(ids: PackedInt32Array, order: String, instead: String = "") -> void:
+	for id: int in ids:
+		if _sim.world_unit(id) != null:
+			order_note.emit("步兵班和車輛還不能%s%s" % [order, instead])
+			return
 
 
 ## Next fire stance after the first selected unit's, for every selected unit.
@@ -907,15 +922,7 @@ func world_levels(e: GroupUnit) -> Array[Array]:
 			all.append(m.id)
 		all.sort()
 		levels.append([all, false])
-	var card: PackedInt32Array = PackedInt32Array()
-	if e is CombatVehicle:
-		for v: CombatVehicle in _sim.soldier_world.section((e as CombatVehicle).section):
-			if not v.dead:
-				card.append(v.id)
-	else:
-		card.append(e.id)
-	card.sort()
-	_add_level(levels, card, false)
+	_add_level(levels, _card_ids(e), false)
 	_add_level(levels, PackedInt32Array([e.id]), e is Squad)
 	return levels
 
@@ -927,8 +934,12 @@ static func _add_level(levels: Array[Array], ids: PackedInt32Array, one_soldier:
 
 ## A click on own `e` (soldier `s` of a squad) steps one level down from
 ## what is selected now (world_levels), back to the top after the last;
-## anything else selected starts at the top.
+## anything else selected starts at the top. `add` (Shift) puts just his
+## squad or section in the selection, or takes it out again.
 func _drill(e: GroupUnit, s: Soldier, add: bool) -> void:
+	if add:
+		_toggle_card(e)
+		return
 	var levels: Array[Array] = world_levels(e)
 	var now: PackedInt32Array = selected_ids()
 	var next: int = 0
@@ -936,8 +947,7 @@ func _drill(e: GroupUnit, s: Soldier, add: bool) -> void:
 		if levels[i][0] == now and levels[i][1] == (focus_soldier != 0):
 			next = (i + 1) % levels.size()
 			break
-	if not add:
-		_layer.selected.clear()
+	_layer.selected.clear()
 	for id: int in levels[next][0]:
 		_layer.selected[id] = true
 	focus_soldier = s.id if levels[next][1] and s != null else 0
@@ -945,6 +955,33 @@ func _drill(e: GroupUnit, s: Soldier, add: bool) -> void:
 	if army != null and army.group(e.id) != Army.IDLE:
 		set_active_group(army.group(e.id))
 	selection_changed.emit(_layer.selected.size())
+
+
+## Shift + click: `e`'s squad or section joins the selection or leaves it.
+func _toggle_card(e: GroupUnit) -> void:
+	var card: PackedInt32Array = _card_ids(e)
+	var had: bool = _layer.selected.has(e.id)
+	for id: int in card:
+		if had:
+			_layer.selected.erase(id)
+		else:
+			_layer.selected[id] = true
+	focus_soldier = 0
+	selection_changed.emit(_layer.selected.size())
+
+
+## Everyone who came in on the same card as `e`: the squad, or the
+## section's vehicles still running.
+func _card_ids(e: GroupUnit) -> PackedInt32Array:
+	var card: PackedInt32Array = PackedInt32Array()
+	if e is CombatVehicle:
+		for v: CombatVehicle in _sim.soldier_world.section((e as CombatVehicle).section):
+			if not v.dead:
+				card.append(v.id)
+	else:
+		card.append(e.id)
+	card.sort()
+	return card
 
 
 ## Selects exactly `ids` (a line of the general bar's member list).
@@ -956,6 +993,13 @@ func select_ids(ids: PackedInt32Array) -> void:
 		if e != null and e.side == side and e.is_alive():
 			_layer.selected[id] = true
 	selection_changed.emit(_layer.selected.size())
+
+
+func _any_world(ids: PackedInt32Array) -> bool:
+	for id: int in ids:
+		if _sim.world_unit(id) != null:
+			return true
+	return false
 
 
 func _selected_squads() -> PackedInt32Array:
@@ -1076,7 +1120,9 @@ func _order_arrow(world: Vector2) -> void:
 		order_note.emit(OUTSIDE_NOTE)
 		return
 	_sim.issue(SimCommand.arrow_move(side, ids, cell))
-	if ids.size() > 1:
+	if _any_world(ids):
+		_note_world_cannot(ids, "排攻擊箭頭", "，改成一般移動")
+	elif ids.size() > 1:
 		order_note.emit("攻擊箭頭：%d 個單位一起推進" % ids.size())
 	_marker_pos = (Vector2(cell) + Vector2(0.5, 0.5)) * float(_style.cell_px)
 	_marker_left = MARKER_SEC
@@ -1119,7 +1165,14 @@ func _order_move(world: Vector2, queued: bool = false, attack: bool = false) -> 
 	if not _sim.map.is_playable(cell):
 		order_note.emit(OUTSIDE_NOTE)
 		return
+	if queued:
+		_note_world_cannot(ids, "排隊移動", "，改成直接前往")
+	elif attack:
+		_note_world_cannot(ids, "攻擊移動", "，改成一般移動")
 	var shape: Formation.Shape = _formation.get(ids[0], Formation.Shape.NONE)
+	# Squads and vehicles spread out by themselves (Simulation._run_world).
+	if _any_world(ids):
+		shape = Formation.Shape.NONE
 	for id: int in ids:
 		if _formation.get(id, Formation.Shape.NONE) != shape:
 			shape = Formation.Shape.NONE

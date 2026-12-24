@@ -5,6 +5,8 @@ extends Node2D
 ## draws its own in UnitLayer, so this stays empty there.
 
 const WIDTH: float = 3.0
+## Ring round where a squad or vehicle is going.
+const GOAL_CELLS: float = 0.5
 
 var active: bool = false
 
@@ -30,6 +32,13 @@ func _draw() -> void:
 	for g: Array in _layer.arrow_lines(s):
 		UnitLayer.draw_arrow(self, g[0], g[1], Color(UnitLayer.ATTACK_MOVE, 0.35), s * 0.6)
 	for id: int in _layer.selected:
+		var way: PackedVector2Array = route(_layer.sim, id)
+		if way.size() >= 2:
+			for i: int in way.size():
+				way[i] *= s
+			draw_polyline(way, c, WIDTH)
+			draw_arc(way[way.size() - 1], s * GOAL_CELLS, 0.0, TAU, 20, c, WIDTH)
+			continue
 		var u: SimUnit = _layer.sim.unit(id)
 		if u == null or not u.is_moving():
 			continue
@@ -48,3 +57,29 @@ func _draw() -> void:
 			draw_dashed_line(at, next, wc, WIDTH, s * 0.4)
 			draw_circle(next, WIDTH * 1.5, wc)
 			at = next
+
+
+## The way left for squad or vehicle `id`, in cells, from where it is to its
+## goal (straight there while its path is still being looked for); empty when
+## it is not going anywhere.
+static func route(sim: Simulation, id: int) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	var e: GroupUnit = sim.world_unit(id)
+	var sq: Squad = e as Squad
+	var v: CombatVehicle = e as CombatVehicle
+	var mpc: float = sim.map.config.meters_per_cell
+	if sq != null and sq.riding == null and (sq.moving or sq.needs_path):
+		out.append(sq.center / mpc)
+		if sq.moving:
+			for i: int in range(sq.path_index, sq.path.size()):
+				out.append(sq.path[i] / mpc)
+		if out.size() < 2:
+			out.append(sq.target / mpc)
+	elif v != null and not v.dead and (v.moving or v.needs_path):
+		out.append(v.ground_pos() / mpc)
+		if v.moving:
+			for i: int in range(v.path_index, v.path.size()):
+				out.append(v.path[i] / mpc)
+		if out.size() < 2:
+			out.append(v.target / mpc)
+	return out

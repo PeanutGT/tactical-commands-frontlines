@@ -106,6 +106,7 @@ var supply_shown: bool = false
 ## Last under-attack alert: where (cell) and when (ms); J jumps there.
 var _alert_cell: Vector2 = Vector2(-1, -1)
 var _alert_ms: int = -100000
+var _attack_watch: AttackWatch = AttackWatch.new()
 ## Shells already heard being fired, and the point owners last tick.
 var _heard_shells: Dictionary = {}
 var _point_owner: Array[int] = []
@@ -214,7 +215,7 @@ func _build_menu() -> void:
 	_menu.button_pressed.connect(func() -> void: sfx.play(&"click"))
 	_speed_tag = Label.new()
 	_speed_tag.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_speed_tag.position = Vector2(-60, 80)
+	_speed_tag.position = Vector2(-60, 118)
 	_speed_tag.size = Vector2(120, 28)
 	_speed_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_speed_tag.add_theme_font_override("font", UiTheme.stencil(700))
@@ -579,12 +580,10 @@ func _tick_feedback() -> void:
 ## minimap and remember the place for J.
 func _check_under_attack() -> void:
 	var now: int = Time.get_ticks_msec()
-	for u: SimUnit in sim.units:
-		if u.side != GameMap.Side.PLAYER or u.attacked_tick != sim.tick:
+	for e: GroupUnit in _attack_watch.hit(sim, GameMap.Side.PLAYER):
+		var cell: Vector2 = sim.world_cells(e) if not (e is SimUnit) else Vector2((e as SimUnit).pos) / float(Simulation.SUBCELL)
+		if _on_screen(Vector2i(cell * float(Simulation.SUBCELL))):
 			continue
-		if _on_screen(u.pos):
-			continue
-		var cell: Vector2 = Vector2(u.pos) / float(Simulation.SUBCELL)
 		var far: bool = _alert_cell.x < 0.0 or cell.distance_to(_alert_cell) > ALERT_NEW_PLACE_CELLS
 		if now - _alert_ms < ALERT_GAP_MS and not far:
 			continue
@@ -594,7 +593,7 @@ func _check_under_attack() -> void:
 		_alert_cell = cell
 		_hud.minimap.ping(cell)
 		sfx.play(&"alert")
-		_hand.flash(("總部遭受攻擊！" if u.type.structure else "我方%s遭受攻擊！" % u.type.display_name) + "（J 前往）", true)
+		_hand.flash(("總部遭受攻擊！" if e.type.structure else "我方%s遭受攻擊！" % e.type.display_name) + "（J 前往）", true)
 		return
 
 

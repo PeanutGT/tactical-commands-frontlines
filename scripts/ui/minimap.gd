@@ -11,6 +11,8 @@ signal focus_requested(world: Vector2)
 
 const FRAME: Color = Color(0.9, 0.92, 0.88, 0.9)
 const DOT_PX: float = 3.0
+## Squads and vehicles, outlined so they show on ground of their own colour.
+const WORLD_DOT_PX: float = 4.0
 const HQ_PX: float = 6.0
 const HEADING_PX: float = 7.0
 ## Darkness of ground never seen and seen before.
@@ -193,6 +195,13 @@ func _draw() -> void:
 		if _units.selected.has(u.id):
 			col = UiTheme.TEXT
 		draw_rect(Rect2(p - Vector2.ONE * DOT_PX * 0.5, Vector2.ONE * DOT_PX), col)
+	for d: Array in world_dots(_sim, view_side):
+		var p: Vector2 = origin + (d[1] as Vector2) * k
+		if not area.has_point(p):
+			continue
+		var col: Color = UiTheme.TEXT if _units.selected.has(d[0]) else UiTheme.side_color(d[2])
+		draw_rect(Rect2(p - Vector2.ONE * (WORLD_DOT_PX * 0.5 + 1.0), Vector2.ONE * (WORLD_DOT_PX + 2.0)), UiTheme.GRAPHITE)
+		draw_rect(Rect2(p - Vector2.ONE * WORLD_DOT_PX * 0.5, Vector2.ONE * WORLD_DOT_PX), col)
 	# Camera view: the ground under the four screen corners, cut to the map.
 	var view: Vector2 = get_viewport_rect().size
 	var frame: PackedVector2Array = PackedVector2Array()
@@ -209,6 +218,21 @@ func _draw() -> void:
 			var f: float = fposmod(float(p[1]) * 1.6 - r * 0.33, 1.0)
 			draw_arc(at, 2.0 + f * PING_PX, 0.0, TAU, 24, Color(PING, (1.0 - f) * (1.0 - float(p[1]) / PING_SEC)), 2.0, true)
 		draw_circle(at, 2.5, PING)
+
+
+## [id, cell, side] of every squad and vehicle `viewer` can see, squads first.
+static func world_dots(sim: Simulation, viewer: int) -> Array[Array]:
+	var out: Array[Array] = []
+	if sim.soldier_world == null:
+		return out
+	var mpc: float = sim.map.config.meters_per_cell
+	for sq: Squad in sim.soldier_world.squads:
+		if sq.is_alive() and sq.riding == null and sim.vision.sees_id(viewer, sq.id, sq.side):
+			out.append([sq.id, sq.center / mpc, sq.side])
+	for v: CombatVehicle in sim.soldier_world.vehicles:
+		if not v.dead and sim.vision.sees_id(viewer, v.id, v.side):
+			out.append([v.id, v.ground_pos() / mpc, v.side])
+	return out
 
 
 ## The camera's view (four corners, minimap pixels) cut to the map picture.
