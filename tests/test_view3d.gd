@@ -256,3 +256,31 @@ func test_lean_is_where_the_sight_line_lands() -> void:
 		var hit: Vector3 = ViewMath3D.ray_plane(Vector3(5, 2, 5), look, 0.0)
 		check((Vector2(hit.x, hit.z) - Vector2(5, 5)).is_equal_approx(rig.lean() * 2.0), "%s: %s" % [deg, hit])
 	rig.free()
+
+
+func test_own_side_starts_at_the_bottom() -> void:
+	for id: String in ["gaotai", "hecheng", "hecheng192", "hegu", "hewan"]:
+		var map: GameMap = MapLoader.load_map("res://maps/" + id)
+		var yaw: float = ViewMath3D.home_yaw_of(map)
+		var mini: Transform2D = Minimap.placed(map.play_bounds_cells(GameMap.VIEW_EDGE_M), yaw, Rect2(5, 5, 100, 100))
+		var at: Dictionary[int, Vector2] = {}
+		for hq: CellGroup in map.hqs:
+			at[hq.owner] = hq.center
+		var way: Vector2 = (at[GameMap.Side.ENEMY] - at[GameMap.Side.PLAYER]).rotated(yaw)
+		check(-way.y >= absf(way.x) * 0.9, "%s: the enemy is up the screen" % id)
+		check((mini * at[GameMap.Side.PLAYER]).y > (mini * at[GameMap.Side.ENEMY]).y, "%s: and up the minimap" % id)
+	check(is_zero_approx(ViewMath3D.home_yaw(Vector2(20, 170), Vector2(172, 21))), "a diagonal stays as drawn")
+	check(is_equal_approx(ViewMath3D.home_yaw(Vector2(9, 5), Vector2(1, 5)), PI * 0.5), "own side on the right")
+
+
+func test_minimap_lays_the_turned_map_over_its_area() -> void:
+	var area: Rect2 = Rect2(10, 20, 50, 100)
+	var place: Transform2D = Minimap.placed(Rect2(4, 0, 40, 20), -PI * 0.5, area)
+	check((place * Vector2(4, 0)).distance_to(Vector2(10, 120)) < 0.01, "west edge at the bottom")
+	check((place * Vector2(44, 20)).distance_to(Vector2(60, 20)) < 0.01, "east edge at the top")
+	check((place.affine_inverse() * area.get_center()).distance_to(Vector2(24, 10)) < 0.01, "a click finds its cell")
+
+
+func test_room_for_panels_is_past_the_screen_edges() -> void:
+	var r: Rect2 = ViewMath3D.with_room(Rect2(0, 0, 40, 20), 3.0, 7.0, -PI * 0.5)
+	check(r.is_equal_approx(Rect2(-7, 0, 50, 20)), "the west edge is the bottom one")

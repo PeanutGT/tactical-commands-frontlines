@@ -39,6 +39,8 @@ var match_speed: float = 1.0
 
 ## How strongly the supply overlay tints the ground.
 const SUPPLY_OVERLAY_STRENGTH: float = 0.55
+## Where the light comes from with north up.
+const SUN_YAW_DEG: float = -35.0
 
 var _sim: Simulation
 var _soldiers: Soldiers3D
@@ -51,7 +53,7 @@ var _supply_revision: int = -1
 
 func _ready() -> void:
 	# Light from the top left, as the 2D pictures are shaded.
-	($Sun as DirectionalLight3D).rotation_degrees = Vector3(-50.0, -35.0, 0.0)
+	($Sun as DirectionalLight3D).rotation_degrees = Vector3(-50.0, SUN_YAW_DEG, 0.0)
 	point_signs.name = "PointSigns"
 	_overlay_layer.add_child(point_signs)
 	_overlay_layer.move_child(point_signs, 0)
@@ -76,6 +78,10 @@ func setup_map(p_map: GameMap, style: StylePack) -> void:
 		add_child(hq)
 	hq.setup(map, terrain.field, style, scenery.material_of(Scenery3D.Family.OBJECT))
 	view = View3D.new(camera, terrain.field, style.cell_px)
+	var home: float = ViewMath3D.home_yaw_of(map)
+	camera.set_home(home)
+	# The light stays at the top left of the screen a match opens with.
+	($Sun as DirectionalLight3D).rotation.y = deg_to_rad(SUN_YAW_DEG) + home
 	camera.setup(Vector2(map.width, map.height), ViewMath3D.LEVEL_H, style.cell_px, map.play_bounds_cells(GameMap.VIEW_EDGE_M))
 	_decals.world_2d = get_viewport().world_2d
 	_decals.size = Vector2i(map.width, map.height) * DECAL_PX_PER_CELL

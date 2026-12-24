@@ -119,6 +119,10 @@ var _last_pos: Dictionary[int, Vector2] = {}
 var _figs: Dictionary[int, Array] = {}
 
 
+## Turn of the 2D view, radians.
+var yaw: float = 0.0
+
+
 func setup(p_sim: Simulation, style: StylePack) -> void:
 	sim = p_sim
 	_style = style
@@ -277,7 +281,9 @@ func _draw() -> void:
 	s *= UNIT_SCALE
 	for u: SimUnit in sim.units:
 		if u.type.is_object() and shows(u):
-			ObjectArt.draw(self, u, world_pos(u), _style.unit_colors[u.side], s)
+			draw_set_transform(world_pos(u), -yaw)
+			ObjectArt.draw(self, u, Vector2.ZERO, _style.unit_colors[u.side], s)
+			draw_set_transform(Vector2.ZERO)
 	for u: SimUnit in sim.units:
 		if not shows(u) or u.type.structure:
 			continue
@@ -302,6 +308,10 @@ func _draw() -> void:
 		else:
 			draw_circle(p, INFANTRY_RADIUS * s, Color(fill, FOOTPRINT_ALPHA))
 			_draw_soldiers(u.figures(), p, fill, s)
+		# Signs round the unit stand upright on screen.
+		var ring: float = pick_radius(u) + 3.0
+		draw_set_transform(p, -yaw)
+		p = Vector2.ZERO
 		if u.routing:
 			_draw_white_flag(p, s)
 		if u.hold != SimUnit.Hold.NONE:
@@ -315,12 +325,13 @@ func _draw() -> void:
 		if u.aps_ticks > 0 or u.boost_ticks > 0:
 			draw_arc(p, 0.85 * s, 0.0, TAU, 32, Color(BUFF, 0.7), 1.5, true)
 		if selected.has(u.id):
-			draw_arc(p, pick_radius(u) + 3.0, 0.0, TAU, 24, _style.selection, 1.5, true)
+			draw_arc(p, ring, 0.0, TAU, 24, _style.selection, 1.5, true)
 		if selected.has(u.id) or u.hp < u.max_hp() or u.org < u.max_org():
 			_draw_bars(u, p, s)
 		var group: int = group_of.call(u.id)
 		if group >= 0:
 			draw_group_tag(self, p + Vector2(0.5, 0.42) * s, group, maxf(s * 0.32, 9.0), _style.selection)
+		draw_set_transform(Vector2.ZERO)
 	for sp: Array in _sparks:
 		if sp[1] <= SPARK_SEC:
 			_draw_spark(sp)

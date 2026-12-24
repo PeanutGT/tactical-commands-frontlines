@@ -167,9 +167,8 @@ func _draw_name(at: Vector2, s: PointState, near: bool, sign_alpha: float) -> vo
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * s.share, bar.size.y)), PointState.color_of(s.taker))
 
 
-## The districts on the minimap: `origin` is where cell (0, 0) falls, `k`
-## pixels a cell. Those being taken or fought over blink between the sides.
-func draw_mini(c: CanvasItem, origin: Vector2, k: float) -> void:
+## The districts on the minimap, `place` turning cells into its pixels. Those being taken or fought over blink between the sides.
+func draw_mini(c: CanvasItem, place: Transform2D) -> void:
 	if regions == null:
 		return
 	for i: int in _sim.map.pois.size():
@@ -178,8 +177,10 @@ func draw_mini(c: CanvasItem, origin: Vector2, k: float) -> void:
 		if (s.contested or s.taker != PointState.NOBODY) and Time.get_ticks_msec() % 800 < 400:
 			side = s.taker if s.taker != PointState.NOBODY else 1 - s.owner
 		var box: Rect2 = Rect2(regions.boxes[i])
-		c.draw_texture_rect(regions.shapes[i], Rect2(origin + box.position * k, box.size * k), false, Color(PointState.color_of(side), 0.3 if side == PointState.NOBODY else 0.6))
-		var at: Vector2 = origin + _sim.map.pois[i].center * k
+		c.draw_set_transform_matrix(place)
+		c.draw_texture_rect(regions.shapes[i], box, false, Color(PointState.color_of(side), 0.3 if side == PointState.NOBODY else 0.6))
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		var at: Vector2 = place * _sim.map.pois[i].center
 		draw_glyph(c, at, 4.2, side, INK)
 		draw_glyph(c, at, 3.0, side, PointState.color_of(side))
 

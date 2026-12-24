@@ -6,7 +6,8 @@ extends Camera3D
 ## zooms at the cursor; middle-drag or Space + left-drag pans; WASD / arrow
 ## keys and screen-edge scrolling pan, always along the screen. Alt +
 ## middle-drag, Alt + wheel or holding , / . turns the view round the middle
-## of the screen; the slash key turns it back north up. The view stays on the map.
+## of the screen; the slash key turns it back to `home_yaw`, the player's
+## side at the bottom. The view stays on the map.
 
 signal zoom_changed(zoom: float)
 
@@ -14,13 +15,13 @@ signal zoom_changed(zoom: float)
 const TILT_DEG: float = 75.0
 const TURN_LEFT_KEY: Key = KEY_COMMA
 const TURN_RIGHT_KEY: Key = KEY_PERIOD
-const NORTH_KEY: Key = KEY_SLASH
+const HOME_KEY: Key = KEY_SLASH
 ## Turning speed: held key (degrees per second), Alt + drag (degrees per
-## pixel), Alt + wheel (degrees per step), and back to north (per second).
+## pixel), Alt + wheel (degrees per step), and back home (per second).
 const KEY_TURN_SPEED: float = 90.0
 const DRAG_TURN: float = 0.3
 const WHEEL_TURN: float = 15.0
-const NORTH_TURN_SPEED: float = 540.0
+const HOME_TURN_SPEED: float = 540.0
 ## Screen pixels per cell at the closest zoom (as the 2D view's MAX_ZOOM ×
 ## cell_px).
 const MAX_PX_PER_CELL: float = 64.0
@@ -50,12 +51,17 @@ var target_y: float = 0.0
 ## Turn round the vertical axis, radians in -PI..PI: 0 = north (-z) up,
 ## positive looks further left.
 var yaw: float = 0.0
+## The turn a match starts with and the slash key returns to.
+var home_yaw: float = 0.0
+## Screen pixels at the top and the bottom that panels cover: the whole map
+## fits between them and the view may go that far past the map's edge.
+var covered: Vector2 = Vector2.ZERO
 ## Cell size of the 2D view, so `zoom_changed` reports the same numbers.
 var cell_px: int = 16
 
 var _dragging: bool = false
 var _turning: bool = false
-var _to_north: bool = false
+var _to_home: bool = false
 ## Where the view was last asked to look, before it was kept on the map, so
 ## turning there and back near the edge ends where it began.
 var _asked: Vector2 = Vector2.ZERO
@@ -82,8 +88,21 @@ func setup(p_map_size: Vector2, p_target_y: float, p_cell_px: int, p_bounds: Rec
 	fit()
 
 
+## Turns the view home, now and whenever it is asked for.
+func set_home(angle: float) -> void:
+	home_yaw = angle
+	_to_home = false
+	set_yaw(angle)
+
+
+func set_covered(top: float, bottom: float) -> void:
+	covered = Vector2(top, bottom)
+	fit()
+
+
 func fit() -> void:
-	_apply(_fit_ppc(), bounds.get_center())
+	var ppc: float = _fit_ppc()
+	_apply(ppc, _reach(ppc).get_center())
 
 
 func min_px_per_cell() -> float:
@@ -131,7 +150,7 @@ func set_yaw(angle: float) -> void:
 
 ## Turns by `degrees`; positive looks further left.
 func turn(degrees: float) -> void:
-	_to_north = false
+	_to_home = false
 	set_yaw(yaw + deg_to_rad(degrees))
 
 
@@ -183,15 +202,17 @@ func _turn_by_keys(delta: float) -> void:
 		way -= 1.0
 	if way != 0.0:
 		turn(way * KEY_TURN_SPEED * delta)
-	elif _to_north:
-		set_yaw(move_toward(yaw, 0.0, deg_to_rad(NORTH_TURN_SPEED) * delta))
-		_to_north = yaw != 0.0
+	elif _to_home:
+		var left: float = wrapf(home_yaw - yaw, -PI, PI)
+		var step: float = deg_to_rad(HOME_TURN_SPEED) * delta
+		_to_home = absf(left) > step
+		set_yaw(yaw + signf(left) * step if _to_home else home_yaw)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
-	if current and key != null and key.pressed and not key.echo and key.physical_keycode == NORTH_KEY:
-		_to_north = true
+	if current and key != null and key.pressed and not key.echo and key.physical_keycode == HOME_KEY:
+		_to_home = true
 		get_viewport().set_input_as_handled()
 
 
@@ -240,7 +261,7 @@ func _apply(ppc: float, at: Vector2) -> void:
 	var view: Vector2 = _view()
 	size = view.y / ppc
 	_asked = at
-	target = ViewMath3D.clamp_target_in(at, ViewMath3D.turned_footprint(ViewMath3D.footprint(view, size, TILT_DEG), yaw), bounds)
+	target = ViewMath3D.clamp_target_in(at, ViewMath3D.turned_footprint(ViewMath3D.footprint(view, size, TILT_DEG), yaw), _reach(ppc))
 	var look: Vector3 = Vector3(target.x, target_y, target.y)
 	position = look + basis.z * DISTANCE
 	if changed:
@@ -249,7 +270,14 @@ func _apply(ppc: float, at: Vector2) -> void:
 
 func _fit_ppc() -> float:
 	var view: Vector2 = _view()
+	view.y -= covered.x + covered.y
 	return view.y / ViewMath3D.fit_size(view, ViewMath3D.turned_extent(bounds.size, yaw), TILT_DEG)
+
+
+## What the view stays inside at `ppc` pixels per cell.
+func _reach(ppc: float) -> Rect2:
+	var room: Vector2 = covered / (ppc * sin(deg_to_rad(TILT_DEG)))
+	return ViewMath3D.with_room(bounds, room.x, room.y, yaw)
 
 
 func _view() -> Vector2:

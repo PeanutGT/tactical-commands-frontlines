@@ -12,7 +12,7 @@ const WATCH_TOP: float = SideStatus.PANEL_SIZE.y + 8.0
 const WATCH_HELP: String = """視野　1 全部　2 藍軍　3 紅軍（單看一方時，顯示它的迷霧、將領命令與戰報）
 時間　P 暫停　－／＋ 遊戲速度（0.5～3 倍）
 鏡頭　滾輪縮放；中鍵或空白鍵＋左鍵拖曳；WASD／方向鍵／邊緣捲動；點小地圖跳過去
-　　　旋轉（3D）：按住逗號「,」或句號「.」；Alt＋中鍵拖曳；Alt＋滾輪；斜線「/」轉回正北
+　　　旋轉（3D）：按住逗號「,」或句號「.」；Alt＋中鍵拖曳；Alt＋滾輪；斜線「/」轉回我方在下
 J 跳到下一處交火　F 全圖　L 補給範圍（看全部時顯示藍軍的）
 G 格線　F9 2D／3D　F10 收起說明　Esc 選單"""
 @onready var _info: Label = %Info
@@ -26,6 +26,8 @@ G 格線　F9 2D／3D　F10 收起說明　Esc 選單"""
 @onready var report_feed: ReportFeed = %ReportFeed
 @onready var unit_actions: UnitActions = %UnitActions
 
+## Where the skill bar's bottom right corner goes, from the screen's.
+var skill_corner: Vector2 = Vector2(-12, -220)
 var _map: GameMap
 var _zoom: float = 1.0
 var _cell: Vector2i = Vector2i(-1, -1)
@@ -78,9 +80,22 @@ func setup_watch(sim: Simulation, units: UnitLayer, view: WorldView, style: Styl
 ## and the report feed go live (the last two only with generals).
 func setup_match(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack) -> void:
 	minimap.setup(sim, units, view, style)
+	_make_room_for_minimap()
 	_selection_panel.setup(sim, units)
 	group_bar.setup(sim)
 	report_feed.setup(sim)
+
+
+## A tall minimap has the skill cards beside it, not above, and pushes the
+## command panel up.
+func _make_room_for_minimap() -> void:
+	var box: Vector2 = minimap.box_size(minimap.shown_cells())
+	if box.y <= Minimap.MAX_SHORT_PX + Minimap.BORDER_PX:
+		return
+	skill_corner = Vector2(-Minimap.MARGIN_PX - box.x - 8.0, -Minimap.MARGIN_PX)
+	var up: float = -Minimap.MARGIN_PX - box.y - UnitActions.PAD - 8.0
+	unit_actions.offset_top = up
+	unit_actions.offset_bottom = up
 
 
 func show_map(map: GameMap) -> void:

@@ -29,6 +29,12 @@ const TOGGLE_VIEW_KEY: Key = KEY_F9
 ## on the player's HQ with this many cells across the screen, not the whole map.
 const WIDE_ASPECT: float = 2.0
 const START_VIEW_CELLS: float = 120.0
+## and with the HQ this many cells below the middle, looking at the front.
+const START_AHEAD_CELLS: float = 14.0
+## Screen pixels the panels cover at the top and the bottom: in a match and
+## while watching.
+const COVERED_MATCH: Vector2 = Vector2(130, 212)
+const COVERED_WATCH: Vector2 = Vector2(130, 72)
 ## Shows / hides the supply range overlay (3D view).
 const SUPPLY_KEY: Key = KEY_L
 const DEPLOY_REFUSED: Dictionary[Simulation.Deploy, String] = {
@@ -177,6 +183,7 @@ func _ready() -> void:
 	_grid.visible = false
 	map_loaded.emit(map)
 	var play: Rect2 = map.play_bounds_cells(GameMap.VIEW_EDGE_M)
+	_camera.set_home(ViewMath3D.home_yaw_of(map))
 	_camera.setup(Vector2(map.width, map.height) * style.cell_px, Rect2(play.position * style.cell_px, play.size * style.cell_px))
 	_view_2d = View2D.new(_camera)
 	_battle3d.setup_map(map, style)
@@ -493,7 +500,7 @@ func start_watch(plan: WatchPlan) -> void:
 	_hud.set_battle(sim)
 	watch_as(Viewer.ALL)
 	_update_speed_tag()
-	view.fit()
+	_set_covered(COVERED_WATCH)
 
 
 ## Whose eyes a viewer sees the match with: a GameMap.Side (its fog, its
@@ -620,7 +627,7 @@ func _setup_click(mb: InputEventMouseButton) -> void:
 	get_viewport().set_input_as_handled()
 
 
-## Section 7: the deploy order's unit picker and the skill card bar (above
+## Section 7: the deploy order's unit picker and the skill card bar (by
 ## the minimap).
 func _build_card_rework_ui() -> void:
 	_deploy_picker = DeployPicker.new()
@@ -631,8 +638,8 @@ func _build_card_rework_ui() -> void:
 	_skill_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_KEEP_SIZE)
 	_skill_bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_skill_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_skill_bar.offset_right = -12.0
-	_skill_bar.offset_bottom = -220.0
+	_skill_bar.offset_right = _hud.skill_corner.x
+	_skill_bar.offset_bottom = _hud.skill_corner.y
 	_hud.add_child(_skill_bar)
 	_skill_bar.setup(sim)
 	_skill_bar.picked.connect(_selection.pick_skill)
@@ -658,6 +665,12 @@ func _cancel_deploy_pick() -> void:
 	_deploy_picker.close()
 
 
+## Tells both cameras what the panels cover and shows the whole map between.
+func _set_covered(px: Vector2) -> void:
+	_battle3d.camera.set_covered(px.x, px.y)
+	_camera.set_covered(px.x, px.y)
+
+
 ## A report clicked: select that group and jump to it (to where it reported
 ## if nobody is left in it).
 func _on_report_pressed(r: GroupReport) -> void:
@@ -666,11 +679,13 @@ func _on_report_pressed(r: GroupReport) -> void:
 
 
 func _frame_start() -> void:
+	_set_covered(COVERED_MATCH)
 	if float(map.width) < float(map.height) * WIDE_ASPECT:
 		return
 	for g: CellGroup in map.hqs:
 		if g.owner == GameMap.Side.PLAYER:
-			view.frame(g.center * float(style.cell_px), START_VIEW_CELLS * float(style.cell_px))
+			var ahead: Vector2 = ViewMath3D.screen_to_ground(Vector2.UP, _camera.turn) * START_AHEAD_CELLS
+			view.frame((g.center + ahead) * float(style.cell_px), START_VIEW_CELLS * float(style.cell_px))
 
 
 func _process(delta: float) -> void:
@@ -716,7 +731,8 @@ func _process(delta: float) -> void:
 	if not map.in_bounds(cell):
 		cell = Vector2i(-1, -1)
 	_deploy.set_cursor(cell)
-	_markers.yaw = _battle3d.camera.yaw if is_3d else 0.0
+	_markers.yaw = _battle3d.camera.yaw if is_3d else _camera.turn
+	_units.yaw = _camera.turn
 	_update_cursor()
 	if cell != _cursor:
 		_cursor = cell

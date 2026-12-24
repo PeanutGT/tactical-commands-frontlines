@@ -169,6 +169,35 @@ static func screen_to_ground(step: Vector2, yaw: float) -> Vector2:
 	return step.rotated(-yaw)
 
 
+## The turn (radians, a quarter at a time) that puts `own` at the bottom of
+## the screen and `enemy` at the top. When they lie on a diagonal two turns do,
+## and the map keeps the way up it was drawn if that is one of them.
+static func home_yaw(own: Vector2, enemy: Vector2) -> float:
+	var ahead: Vector2 = enemy - own
+	var most: float = maxf(absf(ahead.x), absf(ahead.y)) * 0.9
+	for yaw: float in [0.0, -PI * 0.5, PI * 0.5, PI]:
+		if ahead.dot(screen_to_ground(Vector2.UP, yaw)) >= most:
+			return yaw
+	return 0.0
+
+
+## home_yaw for the player's side of `map`, by where the headquarters are.
+static func home_yaw_of(map: GameMap) -> float:
+	var at: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
+	for hq: CellGroup in map.hqs:
+		if hq.owner == GameMap.Side.PLAYER or hq.owner == GameMap.Side.ENEMY:
+			at[hq.owner] = hq.center
+	return home_yaw(at[GameMap.Side.PLAYER], at[GameMap.Side.ENEMY])
+
+
+## `rect` (map plane) with room for a view turned `yaw` to go `above` past its
+## edge at the top of the screen and `below` past the one at the bottom, so
+## the panels there never hide ground for good.
+static func with_room(rect: Rect2, above: float, below: float, yaw: float) -> Rect2:
+	var down: Vector2 = screen_to_ground(Vector2.DOWN, yaw)
+	return rect.merge(Rect2(rect.position + down * below, rect.size)).merge(Rect2(rect.position - down * above, rect.size))
+
+
 ## Size of the upright box around a `size` box turned by `yaw`.
 static func turned_extent(size: Vector2, yaw: float) -> Vector2:
 	var c: float = absf(cos(yaw))

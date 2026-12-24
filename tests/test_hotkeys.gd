@@ -56,6 +56,6 @@ func test_no_key_does_two_jobs() -> void:
 	for k: Key in HandBar.SLOT_KEYS:
 		check(not seen.has(k), "hand key %s clashes" % OS.get_keycode_string(k))
 	for k: Key in [MainScript.TOGGLE_VIEW_KEY, MainScript.SUPPLY_KEY, MainScript.ALERT_KEY, KEY_P, KEY_G, KEY_F, KEY_F10, KEY_W, KEY_A, KEY_S, KEY_D,
-			CameraRig3D.TURN_LEFT_KEY, CameraRig3D.TURN_RIGHT_KEY, CameraRig3D.NORTH_KEY]:
+			CameraRig3D.TURN_LEFT_KEY, CameraRig3D.TURN_RIGHT_KEY, CameraRig3D.HOME_KEY]:
 		check(not seen.has(k), "screen key %s clashes" % OS.get_keycode_string(k))
 		seen[k] = true

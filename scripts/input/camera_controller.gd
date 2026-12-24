@@ -20,6 +20,10 @@ var world_size: Vector2 = Vector2.ZERO
 ## Area the view stays inside (world px): the playable ground and an edge
 ## around it; the whole map when the map has no playable-area mask.
 var bounds: Rect2 = Rect2()
+## Quarter turn of the view, radians, as CameraRig3D.home_yaw.
+var turn: float = 0.0
+## As CameraRig3D.covered.
+var covered: Vector2 = Vector2.ZERO
 var _dragging: bool = false
 ## Keyboard / edge pan velocity, eased (screen px per second).
 var _pan_vel: Vector2 = Vector2.ZERO
@@ -38,17 +42,40 @@ func setup(p_world_size: Vector2, p_bounds: Rect2 = Rect2()) -> void:
 	fit()
 
 
+## Turns the view so the player's side is at the bottom.
+func set_home(yaw: float) -> void:
+	turn = yaw
+	ignore_rotation = false
+	rotation = -yaw
+
+
+func set_covered(top: float, bottom: float) -> void:
+	covered = Vector2(top, bottom)
+	fit()
+
+
 func fit() -> void:
-	_apply(CameraMath.fit_zoom(_view(), bounds.size), bounds.get_center())
+	var z: float = _fit_zoom()
+	_apply(z, _reach(z).get_center())
 
 
 func min_zoom() -> float:
-	return CameraMath.fit_zoom(_view(), bounds.size) * MIN_ZOOM_FACTOR
+	return _fit_zoom() * MIN_ZOOM_FACTOR
+
+
+func _fit_zoom() -> float:
+	return CameraMath.fit_zoom(_view() - Vector2(0.0, covered.x + covered.y), ViewMath3D.turned_extent(bounds.size, turn))
+
+
+## What the view stays inside at zoom `z` (world px).
+func _reach(z: float) -> Rect2:
+	return ViewMath3D.with_room(bounds, covered.x / z, covered.y / z, turn)
 
 
 func zoom_at(next_zoom: float, screen: Vector2) -> void:
 	var z: float = clampf(next_zoom, min_zoom(), MAX_ZOOM)
-	_apply(z, CameraMath.position_for_zoom_at(position, _view(), zoom.x, z, screen))
+	var off: Vector2 = ViewMath3D.screen_to_ground(screen - _view() * 0.5, turn)
+	_apply(z, CameraMath.position_for_zoom_at(position, Vector2.ZERO, zoom.x, z, off))
 
 
 ## Moves the view so `world` sits in the middle, keeping the zoom.
@@ -63,7 +90,7 @@ func frame(world: Vector2, width: float) -> void:
 
 
 func pan_screen(delta: Vector2) -> void:
-	_apply(zoom.x, position - delta / zoom.x)
+	_apply(zoom.x, position - ViewMath3D.screen_to_ground(delta, turn) / zoom.x)
 
 
 func _process(delta: float) -> void:
@@ -133,7 +160,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _apply(z: float, pos: Vector2) -> void:
 	var changed: bool = not is_equal_approx(z, zoom.x)
 	zoom = Vector2(z, z)
-	position = CameraMath.clamp_position_in(pos, _view(), z, bounds)
+	position = CameraMath.clamp_position_in(pos, ViewMath3D.turned_extent(_view(), turn), z, _reach(z))
 	if changed:
 		zoom_changed.emit(z)
 

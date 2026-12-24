@@ -1036,11 +1036,13 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var inv: Transform2D = get_canvas_transform().affine_inverse()
 	if _boxing:
-		var rect: Rect2 = Rect2(inv * _press_screen, Vector2.ZERO).expand(inv * _drag_screen)
+		var rect: Rect2 = Rect2(_press_screen, Vector2.ZERO).expand(_drag_screen)
 		var fill: Color = _style.selection
 		fill.a = 0.12
+		draw_set_transform_matrix(inv)
 		draw_rect(rect, fill)
 		draw_rect(rect, _style.selection, false, 1.0)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
 	if _build_kind != Works.Type.NONE:
 		_draw_build_line(inv)
 	if show_pending and _sim != null:

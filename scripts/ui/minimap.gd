@@ -52,6 +52,8 @@ var _dragging: bool = false
 var _frame_box: StyleBoxFlat
 ## Part of the map shown (cells): the playable ground and its edge.
 var _bounds: Rect2 = Rect2()
+## Turn of the picture, radians.
+var _turn: float = 0.0
 ## Alert pings: [cell (Vector2), age (s)].
 var _pings: Array = []
 
@@ -59,10 +61,10 @@ const PING_SEC: float = 2.4
 const PING_RINGS: int = 3
 const PING_PX: float = 16.0
 const PING: Color = Color("ff5a4a")
-## Longest the map picture may be across / down (px); a wide map gets a wide
-## minimap instead of a thin strip in a square box.
-const MAX_W_PX: float = 360.0
-const MAX_H_PX: float = 200.0
+## Longest the map picture may be along its long and its short side (px); a
+## long map gets a long minimap instead of a thin strip in a square box.
+const MAX_LONG_PX: float = 360.0
+const MAX_SHORT_PX: float = 200.0
 const BORDER_PX: float = 8.0
 const MARGIN_PX: float = 12.0
 
@@ -82,14 +84,25 @@ func setup(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack)
 	_fog_tex = ImageTexture.create_from_image(_fog_img)
 	_make_picture()
 	_bounds = sim.map.play_bounds_cells(GameMap.VIEW_EDGE_M)
-	_fit_box(_bounds.size)
+	_turn = ViewMath3D.home_yaw_of(sim.map)
+	_fit_box(shown_cells())
 	visible = true
+
+
+## Cells across and down the picture, the map turned as the match opens.
+func shown_cells() -> Vector2:
+	return ViewMath3D.turned_extent(_bounds.size, _turn).round()
+
+
+## Panel size (px) for a picture of `cells`.
+static func box_size(cells: Vector2) -> Vector2:
+	var k: float = minf(MAX_LONG_PX / maxf(cells.x, cells.y), MAX_SHORT_PX / minf(cells.x, cells.y))
+	return (cells * k).round() + Vector2.ONE * BORDER_PX
 
 
 ## Sizes the panel to the map's shape and keeps it in the bottom-right corner.
 func _fit_box(cells: Vector2) -> void:
-	var k: float = minf(MAX_W_PX / cells.x, MAX_H_PX / cells.y)
-	var box: Vector2 = (cells * k).round() + Vector2.ONE * BORDER_PX
+	var box: Vector2 = box_size(cells)
 	offset_left = -box.x - MARGIN_PX
 	offset_top = -box.y - MARGIN_PX
 	offset_right = -MARGIN_PX
@@ -171,7 +184,8 @@ func _make_picture() -> void:
 
 
 func _draw_picture() -> void:
-	_picture.draw_texture_rect_region(_tex, _map_rect(), _bounds)
+	_picture.draw_set_transform_matrix(placing())
+	_picture.draw_texture_rect_region(_tex, _bounds, _bounds)
 
 
 func _draw() -> void:
@@ -183,20 +197,19 @@ func _draw() -> void:
 	var box: Rect2 = Rect2(Vector2.ZERO, size)
 	draw_style_box(_frame_box, box)
 	var area: Rect2 = _map_rect()
-	var k: float = area.size.x / _bounds.size.x
-	var origin: Vector2 = area.position - _bounds.position * k
+	var place: Transform2D = placing()
 	if point_signs != null:
-		point_signs.draw_mini(self, origin, k)
+		point_signs.draw_mini(self, place)
 	for side: int in 2:
 		var hq: SimUnit = _sim.hq[side]
 		if hq != null:
-			var hp: Vector2 = origin + _cell_of(hq) * k
+			var hp: Vector2 = place * _cell_of(hq)
 			draw_rect(Rect2(hp - Vector2.ONE * HQ_PX * 0.5, Vector2.ONE * HQ_PX), UiTheme.side_color(side))
 			draw_rect(Rect2(hp - Vector2.ONE * HQ_PX * 0.5, Vector2.ONE * HQ_PX), UiTheme.GRAPHITE, false, 1.0)
 	for u: SimUnit in _sim.units:
 		if u.type.structure or u.carrier_id != 0 or not _units.shows(u):
 			continue
-		var p: Vector2 = origin + _cell_of(u) * k
+		var p: Vector2 = place * _cell_of(u)
 		if not area.has_point(p):
 			continue
 		var col: Color = UiTheme.side_color(u.side)
@@ -204,7 +217,7 @@ func _draw() -> void:
 			col = UiTheme.TEXT
 		draw_rect(Rect2(p - Vector2.ONE * DOT_PX * 0.5, Vector2.ONE * DOT_PX), col)
 	for d: Array in world_dots(_sim, view_side):
-		var p: Vector2 = origin + (d[1] as Vector2) * k
+		var p: Vector2 = place * (d[1] as Vector2)
 		if not area.has_point(p):
 			continue
 		var col: Color = UiTheme.TEXT if _units.selected.has(d[0]) else UiTheme.side_color(d[2])
@@ -215,13 +228,13 @@ func _draw() -> void:
 	var frame: PackedVector2Array = PackedVector2Array()
 	for corner: Vector2 in [Vector2.ZERO, Vector2(view.x, 0.0), view, Vector2(0.0, view.y)]:
 		var c: Vector2 = _view.screen_to_world(corner) / float(_style.cell_px)
-		frame.append(origin + c * k)
+		frame.append(place * c)
 	for part: PackedVector2Array in clip_frame(frame, area):
 		part.append(part[0])
 		draw_polyline(part, FRAME, 1.0)
 	_draw_heading(frame, area)
 	for p: Array in _pings:
-		var at: Vector2 = origin + (p[0] as Vector2) * k
+		var at: Vector2 = place * (p[0] as Vector2)
 		for r: int in PING_RINGS:
 			var f: float = fposmod(float(p[1]) * 1.6 - r * 0.33, 1.0)
 			draw_arc(at, 2.0 + f * PING_PX, 0.0, TAU, 24, Color(PING, (1.0 - f) * (1.0 - float(p[1]) / PING_SEC)), 2.0, true)
@@ -249,7 +262,7 @@ static func clip_frame(frame: PackedVector2Array, area: Rect2) -> Array[PackedVe
 		area.position, Vector2(area.end.x, area.position.y), area.end, Vector2(area.position.x, area.end.y)]))
 
 
-## With the camera turned, an arrow in the middle of its view points where
+## With the camera turned away from how the minimap lies, an arrow in the middle of its view points where
 ## the top of the screen looks.
 func _draw_heading(frame: PackedVector2Array, area: Rect2) -> void:
 	var ahead: Vector2 = (frame[0] + frame[1] - frame[2] - frame[3]).normalized()
@@ -263,9 +276,23 @@ func _draw_heading(frame: PackedVector2Array, area: Rect2) -> void:
 ## Shown part of the map inside the panel's border.
 func _map_rect() -> Rect2:
 	var inner: Vector2 = size - Vector2(8, 8)
-	var k: float = minf(inner.x / _bounds.size.x, inner.y / _bounds.size.y)
-	var s: Vector2 = _bounds.size * k
+	var cells: Vector2 = shown_cells()
+	var s: Vector2 = cells * minf(inner.x / cells.x, inner.y / cells.y)
 	return Rect2((size - s) * 0.5, s)
+
+
+## Cells to this control's pixels: scaled, and turned like the view a match
+## opens with.
+func placing() -> Transform2D:
+	return placed(_bounds, _turn, _map_rect())
+
+
+## Lays the map's `bounds` (cells), turned by `yaw`, over `area`.
+static func placed(bounds: Rect2, yaw: float, area: Rect2) -> Transform2D:
+	var k: float = area.size.x / ViewMath3D.turned_extent(bounds.size, yaw).x
+	var t: Transform2D = Transform2D(yaw, Vector2.ONE * k, 0.0, Vector2.ZERO)
+	t.origin = area.get_center() - t * bounds.get_center()
+	return t
 
 
 func _cell_of(u: SimUnit) -> Vector2:
@@ -287,6 +314,4 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _focus(local: Vector2) -> void:
-	var area: Rect2 = _map_rect()
-	var cell: Vector2 = _bounds.position + (local - area.position) / (area.size.x / _bounds.size.x)
-	focus_requested.emit(cell * float(_style.cell_px))
+	focus_requested.emit(placing().affine_inverse() * local * float(_style.cell_px))
