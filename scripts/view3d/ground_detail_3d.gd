@@ -47,6 +47,7 @@ func build(field: HeightField, map: GameMap) -> void:
 	_layers = [[], [], [], []]
 	_bufs.clear()
 	mat.set_shader_parameter("map_size", Vector2(map.width, map.height))
+	var crops: CropFields = CropFields.new(TerrainLayer.ground_types(map), map.width, map.height)
 	for i: int in map.terrain.size():
 		var c: Vector2i = Vector2i(i % map.width, i / map.width)
 		var t: int = map.terrain[i]
@@ -57,7 +58,7 @@ func build(field: HeightField, map: GameMap) -> void:
 		elif t == Terrain.Type.PLAIN:
 			_grow_meadow(field, map, c)
 		elif t == Terrain.Type.CROPS:
-			_grow_grain(field, c)
+			_grow_grain(field, crops, c)
 		elif t == Terrain.Type.MARSH:
 			_grow_marsh(field, c)
 	if _meshes.is_empty():
@@ -113,11 +114,13 @@ func _grow_bank(field: HeightField, c: Vector2i, t: int) -> void:
 			_put(Kind.STONE, p, y, 0.6 + 0.9 * (h / 7 % 100) / 100.0, h)
 
 
-func _grow_grain(field: HeightField, c: Vector2i) -> void:
+func _grow_grain(field: HeightField, crops: CropFields, c: Vector2i) -> void:
 	for n: int in GRAIN_SIDE * GRAIN_SIDE:
 		var h: int = Scenery.mix(c.x, c.y, 500 + n)
 		var off: Vector2 = Vector2(n % GRAIN_SIDE, n / GRAIN_SIDE) + Vector2(h % 101 / 101.0, h / 101 % 103 / 103.0)
 		var p: Vector2 = Vector2(c) + off / GRAIN_SIDE
+		if crops.depth(crops.field_at[c.y * field.width + c.x], p) < 0.0:
+			continue
 		_put(Kind.GRAIN, p, field.ground_at(p), 0.85 + 0.3 * (h / 7 % 100) / 100.0, h)
 
 

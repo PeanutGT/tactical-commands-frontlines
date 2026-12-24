@@ -124,6 +124,10 @@ func cover_image() -> Image:
 
 ## Picture of the roads (RoadLines.image).
 func road_image() -> Image:
+	return road_lines().image()
+
+
+func road_lines() -> RoadLines:
 	var ground: PackedInt32Array = TerrainLayer.ground_types(_map)
 	var road: PackedByteArray = PackedByteArray()
 	var house: PackedByteArray = PackedByteArray()
@@ -135,7 +139,7 @@ func road_image() -> Image:
 		house[i] = 1 if ground[i] == Terrain.Type.BUILDING else 0
 	var places: Array[CellGroup] = _map.pois.duplicate()
 	places.append_array(_map.hqs)
-	return RoadLines.new(road, house, places, width, height).image()
+	return RoadLines.new(road, house, places, width, height)
 
 
 ## How far each cell of water lies from dry land, in cells up to FAR_OUT; 0 on

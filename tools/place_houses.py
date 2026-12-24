@@ -31,6 +31,7 @@ CELL_M = 20.0
 # As in scripts/view3d/road_lines.gd (cells).
 ROAD_REACH, MAIN_HALF, LANE_HALF = 1.4, 0.9, 0.5
 PLAIN, HOUSE, ROAD, WATER, CROPS = (0, 200, 0), (0, 0, 0), (128, 128, 128), (0, 0, 255), (200, 220, 80)
+MARSH, MUD, SAND = (0, 130, 110), (100, 50, 0), (240, 190, 160)
 POINT, HQ, BRIDGE, FORD = (255, 255, 0), (255, 0, 255), (160, 82, 45), (120, 170, 200)
 SPAWNS = ((255, 0, 0), (0, 200, 255))
 
@@ -49,6 +50,19 @@ SIZES = ((2, 2), (3, 2), (2, 3), (3, 3), (2, 1), (1, 2))
 # yard: the share of corners below each number has it.
 WALL_M = 10.0
 YARD_THINGS = (("ruin", 16), ("car", 30), ("crates", 46), ("fuel", 53), ("hay", 60))
+# As in scripts/view3d/scenery_3d.gd: houses turn to a road this near (cells)
+# by how it runs along this much more of it, at most so far (radians, by cells
+# of house).
+TURN_REACH, TURN_PART = 5.0, 2.5
+MAX_TURN = {1: 0.79, 2: 0.3, 4: 0.45, 6: 0.2, 9: 0.15}
+# Cars on a road stand at least this far apart (m).
+CAR_GAP_M = 90.0
+# Columns of a map that must offer cover on over a third of their ground
+# (tests/test_wide_map.gd), and the share of their bare cells given a rock (%).
+BELTS = {"hegu": ((40, 165), (260, 344))}
+BARE_ROCKS = 10
+# People's things: none in mud, marsh, sand or standing crops.
+MADE = {"low_wall", "fence", "ruin", "crates", "fuel", "car", "hay"}
 YARD_KINDS = {"low_wall", "ruin", "crates", "fuel", "fence", "car", "hay"}
 
 
@@ -167,6 +181,28 @@ def redraw(g: Ground) -> None:
     print(f"  {alone.sum()} cells stood alone; {done} cells of house of {house.sum()}")
 
 
+def road_way(road_at, x: float, y: float, reach_: float):
+    """How the nearest stretch of road runs at (x, y) in cells: radians
+    clockwise from the x axis; None without a road within `reach_`."""
+    d = np.hypot(road_at[:, 0] - x, road_at[:, 1] - y)
+    if not len(d) or d.min() >= reach_:
+        return None
+    part = road_at[d < d.min() + TURN_PART]
+    if len(part) < 3:
+        return None
+    q = part - part.mean(0)
+    return 0.5 * math.atan2(2 * (q[:, 0] * q[:, 1]).sum(), (q[:, 0] ** 2).sum() - (q[:, 1] ** 2).sum())
+
+
+def house_turn(road_at, x: int, y: int, w: int, h: int) -> float:
+    """How far the view turns the house on these cells (radians, clockwise)."""
+    way = road_way(road_at, x + w / 2, y + h / 2, TURN_REACH)
+    if way is None:
+        return 0.0
+    most = MAX_TURN.get(w * h, 0.2)
+    return max(-most, min(most, (way + math.pi / 4) % (math.pi / 2) - math.pi / 4))
+
+
 def yard_of(g: Ground, x: int, y: int, w: int, h: int, d_road, free):
     """The yard of the house at (x, y): cells (x0, y0, x1, y1) and the way
     out of the house, on its side farthest from the road; None without room."""
@@ -184,18 +220,59 @@ def yard_of(g: Ground, x: int, y: int, w: int, h: int, d_road, free):
     return max(sides)[1:] if sides else None
 
 
-def settle(g: Ground, before, objects: list) -> list:
+def settle(g: Ground, before, objects: list, belts=()) -> list:
     """Clears what stood about the old houses or is in the river now, and gives each new one a yard:
     a wall or fence round it with a gate, and a shed or a few things in it."""
     house = g.at(HOUSE)
     d_old, d_new, d_road = reach(before), reach(house), reach(g.at(ROAD))
     road, water = g.at(ROAD), g.at(WATER)
+    road_at = np.argwhere(road)[:, ::-1] + 0.5
+    soft = g.at(MARSH, MUD, SAND, CROPS, FORD)
+    place = reach(g.at(POINT, HQ)) <= 1
+    over = g.paved | road
+    crossing = reach(g.at(BRIDGE, FORD)) <= 3
+    walls = np.array([(o["x"], o["y"]) for o in objects if o["kind"] in ("low_wall", "fence")] or [(-1e9, -1e9)])
+    cars = []
+
+    def natural(o, rocks: int) -> None:
+        o["kind"] = "rock" if mix(int(o["x"]), int(o["y"]), 98) % 100 < rocks else "log"
+        o.pop("length", None)
+        o.pop("depth", None)
 
     def stays(o) -> bool:
         x, y = int(o["x"] // CELL_M), int(o["y"] // CELL_M)
         if not (0 <= x < g.w and 0 <= y < g.h) or house[y, x] or water[y, x]:
             return False
-        return not (o["kind"] in YARD_KINDS and min(d_old[y, x], d_new[y, x]) <= 3 and not road[y, x])
+        kind = o["kind"]
+        if kind in MADE and place[y, x] and kind not in ("low_wall", "fence"):
+            return False
+        if kind in MADE and soft[y, x]:
+            # Bare ground keeps the shelter, but as something that lies there.
+            if g.at(CROPS, FORD)[y, x]:
+                return False
+            natural(o, 65)
+            return True
+        if over[y, x] and kind != "sandbag":
+            # Only cars, far apart and along the road.
+            if kind != "car" or not road[y, x] or crossing[y, x]:
+                return False
+            if any(math.hypot(o["x"] - a, o["y"] - b) < CAR_GAP_M for a, b in cars):
+                return False
+            way = road_way(road_at, x + 0.5, y + 0.5, 2.0)
+            if way is not None:
+                o["rot"] = round(math.degrees(way)) % 180
+            cars.append((o["x"], o["y"]))
+            return True
+        if kind in YARD_KINDS and min(d_old[y, x], d_new[y, x]) <= 3:
+            return False
+        # A single piece of wall or a ruin out on the grass belongs to
+        # nothing: rocks, a fallen tree or a haystack give the same shelter.
+        if kind == "ruin" or (kind in ("low_wall", "fence") and (np.hypot(walls[:, 0] - o["x"], walls[:, 1] - o["y"]) < 16).sum() < 3):
+            if kind == "ruin" and mix(int(o["x"]), int(o["y"]), 99) % 100 < 60:
+                o["kind"] = "hay"
+            else:
+                natural(o, 65)
+        return True
 
     out = [o for o in objects if stays(o)]
     cleared = len(objects) - len(out)
@@ -203,8 +280,23 @@ def settle(g: Ground, before, objects: list) -> list:
     label, count = nd.label(house)
     new, yards = [], 0
 
-    def put(kind: str, x: float, y: float, rot: int) -> None:
-        new.append({"kind": kind, "x": round(x, 1), "y": round(y, 1), "rot": rot})
+    # Turned like the house now being settled, about its middle.
+    pivot = [0.0, 0.0, 0.0]
+
+    def turned(x: float, y: float) -> tuple:
+        dx, dy = x - pivot[0], y - pivot[1]
+        co, si = math.cos(pivot[2]), math.sin(pivot[2])
+        return pivot[0] + dx * co - dy * si, pivot[1] + dx * si + dy * co
+
+    def cell(x: float, y: float) -> tuple:
+        return min(g.h - 1, max(0, int(y // CELL_M))), min(g.w - 1, max(0, int(x // CELL_M)))
+
+    def put(kind: str, x: float, y: float, rot: int, **more) -> None:
+        x, y = turned(x, y)
+        at = cell(x, y)
+        if over[at] or soft[at] or water[at] or house[at]:
+            return
+        new.append({"kind": kind, "x": round(x, 1), "y": round(y, 1), "rot": round(rot + math.degrees(pivot[2])) % 180, **more})
 
     for rows, cols in nd.find_objects(label):
         x, y, w, h = cols.start, rows.start, cols.stop - cols.start, rows.stop - rows.start
@@ -212,6 +304,7 @@ def settle(g: Ground, before, objects: list) -> list:
         if yard is None:
             continue
         yards += 1
+        pivot[:] = [(x + w / 2) * CELL_M, (y + h / 2) * CELL_M, house_turn(road_at, x, y, w, h)]
         x0, y0, x1, y1, dx, dy = yard
         # Its neighbours keep a way through.
         free[max(0, y0 - 1):y1 + 1, max(0, x0 - 1):x1 + 1] = False
@@ -229,14 +322,19 @@ def settle(g: Ground, before, objects: list) -> list:
             lines.append((right, top, right, foot))
         gate = n // 128 % len(lines)
         for k, (ax, ay, bx, by) in enumerate(lines):
+            # No wall right along the next house.
+            mx, my = (ax + bx) / 2, (ay + by) / 2
+            ox, oy = (0, math.copysign(16, my - (top + foot) / 2)) if ay == by else (math.copysign(16, mx - (left + right) / 2), 0)
+            if any(house[cell(*turned(px + ox, py + oy))] for px, py in ((ax, ay), (mx, my), (bx, by))):
+                continue
             length = math.hypot(bx - ax, by - ay)
             pieces = max(1, round(length / WALL_M))
             for q in range(pieces):
                 if k == gate and q == pieces // 2:
                     continue
                 t = (q + 0.5) / pieces
-                put(kind, ax + (bx - ax) * t, ay + (by - ay) * t, 0 if ay == by else 90)
-                new[-1]["length"] = round(length / pieces, 1)
+                put(kind, ax + (bx - ax) * t, ay + (by - ay) * t, 0 if ay == by else 90,
+                    length=round(length / pieces, 1))
         # A shed in one corner, a car, crates, drums or hay in others.
         corners = [(left + 10, top + 9), (right - 10, foot - 9), (left + 10, foot - 9), (right - 10, top + 9)]
         if x1 - x0 < 2:
@@ -248,6 +346,19 @@ def settle(g: Ground, before, objects: list) -> list:
             what = next((name for name, below in YARD_THINGS if r < below), None)
             if what:
                 put(what, px, py, 0 if (r % 2 == 0) == (what != "car") or y1 - y0 < 2 else 90)
+    # Rocks in the barest spots of the belts that need cover.
+    bare = np.ones(house.shape, bool)
+    for o in out + new:
+        bare[cell(o["x"], o["y"])] = False
+    bare = free & ~over & (reach(~bare) > 1.5)
+    rocks = 0
+    for y, x in np.argwhere(bare):
+        n = mix(int(x), int(y), 95)
+        if any(a <= x < b for a, b in belts) and n % 100 < BARE_ROCKS:
+            rocks += 1
+            out.append({"kind": "rock", "x": round((x + 0.2 + n // 128 % 7 * 0.1) * CELL_M, 1),
+                        "y": round((y + 0.2 + n // 1024 % 7 * 0.1) * CELL_M, 1), "rot": n // 8192 % 180})
+    print(f"  {rocks} rocks laid in bare spots")
     print(f"  {count} houses, {yards} with a yard; {cleared} objects cleared, {len(new)} put in yards")
     return out + new
 
@@ -258,7 +369,7 @@ def run(name: str, folder: str) -> None:
     print(f"{name}: {before.sum()} cells of house")
     (build if name == "hegu" else redraw)(g)
     path = MAPS / name / "cover.json"
-    objects = settle(g, before, json.loads(path.read_text(encoding="utf-8"))["objects"])
+    objects = settle(g, before, json.loads(path.read_text(encoding="utf-8"))["objects"], BELTS.get(name, ()))
     Image.fromarray(g.t).save(MAPS / name / "terrain.png")
     write_cover(path, objects)
     print(f"  now {g.at(HOUSE).sum()} cells of house, {len(objects)} objects")

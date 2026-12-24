@@ -45,7 +45,7 @@ func test_lane_stays_a_lane_and_meets_the_main_road() -> void:
 		"......##........",
 		".......#........"])
 	check(_parts(l) == 1, "the lane joins the main road")
-	check(l.main.count(0) == 5, "its cells are lane")
+	check(l.main.count(0) == 6, "its cells are lane, and a point past the border (%d)" % l.main.count(0))
 
 
 func test_street_only_between_houses() -> void:
@@ -56,6 +56,47 @@ func test_street_only_between_houses() -> void:
 
 
 func test_image_holds_the_distance_to_the_road() -> void:
-	var im: Image = _lines(["............", "############", "............", "............", "............"]).image()
-	check(im.get_pixel(6 * RoadLines.FINE, 6).g < 0.15, "the lane runs along its cells")
-	check(im.get_pixel(6 * RoadLines.FINE, 18).g > 0.99, "and ends beyond its reach")
+	var im: Image = _lines(["............", "............", "############", "............", "............", "............"]).image()
+	check(im.get_pixel(6 * RoadLines.FINE, 10).g < 0.15, "the lane runs along its cells (%.2f)" % im.get_pixel(6 * RoadLines.FINE, 10).g)
+	check(im.get_pixel(6 * RoadLines.FINE, 22).g > 0.99, "and ends beyond its reach")
+
+
+func _ends(l: RoadLines) -> int:
+	var n: int = 0
+	for i: int in l.points.size():
+		n += 1 if l.links.count(i) == 1 else 0
+	return n
+
+
+func test_thick_junction_has_no_loop_or_stub() -> void:
+	var l: RoadLines = _lines([
+		"........##..........",
+		"........##..........",
+		"........##..........",
+		"........##..........",
+		"......######........",
+		"####################",
+		"####################",
+		"......######........",
+		"....................",
+		"...................."])
+	var used: Dictionary[int, bool] = {}
+	for i: int in l.links:
+		used[i] = true
+	check_eq(l.links.size() / 2, used.size() - 1, "no way round")
+	check_eq(_ends(l), 3, "three roads meet")
+
+
+func test_roads_run_through_a_place() -> void:
+	var g: CellGroup = CellGroup.new()
+	for y: int in range(1, 4):
+		for x: int in range(9, 12):
+			g.cells.append(Vector2i(x, y))
+	g.center = Vector2(10.5, 2.5)
+	var l: RoadLines = _lines([
+		"....................",
+		"....................",
+		"#########...########",
+		"....................",
+		"...................."], [g])
+	check_eq(_ends(l), 2, "only the ends at the borders are left")

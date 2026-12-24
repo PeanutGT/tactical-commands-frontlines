@@ -17,6 +17,9 @@ uniform float road_reach = 1.4;
 // Half the width in cells of a main road, a lane and a street (set from
 // RoadLines, where the widths are kept).
 uniform vec3 road_half = vec3(0.90, 0.45, 0.50);
+// How deep each spot lies in a field of standing crops, 0.5 at its edge
+// (CropFields.image).
+uniform sampler2D crop_map : hint_default_black, filter_linear, repeat_disable;
 // Heading in radians of the fields in each square of `field_patch` cells.
 uniform sampler2D field_turns : filter_nearest, repeat_disable;
 uniform float field_patch = 32.0;
@@ -116,10 +119,12 @@ vec4 fields(vec4 grass, vec2 p, vec2 dx, vec2 dy, float open) {
 vec4 soils(vec4 c, vec2 p, vec2 dx, vec2 dy, float fine, inout float pool) {
 	vec4 soil = smooth_cells(soil_map, p);
 	float rough = (fine - 0.5) * 0.3;
-	if (soil.g > 0.0) {
+	// Standing crops end in a straight line inside their hedge.
+	float ripe = texture(crop_map, p / map_size).r;
+	if (ripe > 0.0) {
 		vec4 grain = material(WHEAT, p, dx, dy);
 		grain.rgb *= vec3(1.02, 0.92, 0.66);
-		c = over(c, grain, smoothstep(0.35, 0.55, soil.g + rough * 0.3));
+		c = over(c, grain, smoothstep(0.44, 0.56, ripe + rough * 0.15));
 	}
 	if (soil.a > 0.0) {
 		c = over(c, material(SAND, p, dx, dy) * vec4(0.84, 0.82, 0.76, 1.0), smoothstep(0.25, 0.65, soil.a + rough));

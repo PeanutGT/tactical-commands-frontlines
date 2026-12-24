@@ -14,7 +14,7 @@
 - 平地是 100%。補給每公尺成本：沼澤 2.5、泥地 1.6、沙地 1.3、作物田 1.1（平地 1）。
 - 總部、據點和無人機的固定視野不受作物田影響，跟壕溝一樣。
 - 金黃、有立起來的麥稈的才是高作物田；淡黃殘株、犁田、綠色菜田是裝飾。
-- `tools/paint_ground.py` 把新地形畫到河谷和河灣的 `terrain.png`，只動平地，避開道路、房屋、據點、出兵區、橋和淺灘。順序：地圖產生器 → `paint_ground.py` → `shape_ways.py` → 房屋 → 樹籬。
+- `tools/paint_ground.py` 把新地形畫到河谷和河灣的 `terrain.png`，只動平地，避開道路、房屋、據點、出兵區、橋和淺灘。順序：地圖產生器 → `paint_ground.py` → `shape_ways.py` → `mend_roads.py` → Godot 匯入 → `save_roads.gd` → `place_houses.py` → `lay_hedges.py` → Godot 匯入。前三個和 `place_houses.py` 每張地圖只跑一次。
 
 ## 畫法
 
@@ -69,6 +69,7 @@
 - `map_size`：地圖大小（格）
 - `cover_map`：每格的水、樹林
 - `road_map`：離最近的主要道路、小路多遠，以及小路是不是村鎮街道（`road_lines.gd`，每格 4×4 點）
+- `crop_map`：離高作物田的邊多深（`crop_fields.gd`，每格 4×4 點），讓麥田是直邊、收在樹籬內
 - `use_map`：每格的院落、可作田地、淺灘、出兵區
 - `decals`：地圖標示貼圖（據點圈、路線）
 - `has_decals`：是否有標示貼圖
@@ -102,4 +103,9 @@
 - `tools/shape_ways.py` 把太寬的主要道路收成 2 格，並把河面在空曠的河岸加寬；橋、渡口、據點、總部、房屋旁和路旁不動。每張地圖只跑一次。
 - 河水：岸邊淺、有沙洲，離岸約 1 到 2.6 格往中央變成深色河槽（`water_3d.gdshader` 的 `channel_from`、`channel_color`、`shoals`）。
 
+- 路的線（`road_lines.gd`）：過寬的地方取中線；三格內的短突出拿掉；繞一小圈的厚路口收成一點；從不同方向到據點或總部的路直接穿過去；到地圖邊的路畫出邊界；街道石板至少連續 14 點才換材質。
+- `tools/mend_roads.py`：手工列出要補的路和要拿掉的短路，也補掉泥地、沙地、沼澤的破洞和尖角。
+- `tools/place_houses.py`：院子跟著房屋一起轉；車子只停在路上且順著路、相隔至少 90 m；泥地、麥田、據點裡沒有殘骸；空地上單獨的矮牆和殘骸改成石頭、倒木、乾草。河谷兩岸最空的地方補石頭，讓掩體比例維持 35% 以上。
+
 ![道路與河流前後](screenshots/roads_river.jpg)
+![細修前後](screenshots/map_cleanup.jpg)
