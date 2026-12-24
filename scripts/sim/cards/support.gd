@@ -208,7 +208,7 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 	if e.card == &"artillery":
 		var r: float = sim.std_cells(ARTILLERY_RADIUS)
 		for u: SimUnit in sim.ground_units():
-			if (Vector2(u.pos) / Simulation.SUBCELL).distance_to(at) <= r:
+			if sim.cells_to(u, at) <= r:
 				sim.support_strike(e.side, u, ARTILLERY_DAMAGE * power, ARTILLERY_PEN, ARTILLERY_SUP * power, false, Simulation.cell_center(e.cell))
 		sim.cross_fire.blast(e.side, func(p: Vector2) -> bool: return p.distance_to(at) <= r,
 			ARTILLERY_DAMAGE * power, ARTILLERY_PEN, ARTILLERY_SUP * power)
@@ -223,7 +223,10 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 	# 線狀砲擊 (a skill card) is a heavier 彈幕射擊.
 	var dmg: float = (SkillPlay.LINE_DAMAGE if e.card == &"line_barrage" else BARRAGE_DAMAGE) * power
 	for u: SimUnit in sim.ground_units():
-		if _line_distance(Vector2(u.pos) / Simulation.SUBCELL, at, e.dir, half) <= w:
+		var near: float = _line_distance(Vector2(u.pos) / Simulation.SUBCELL, at, e.dir, half)
+		for c: Vector2i in sim.hq_cells(u):
+			near = minf(near, _line_distance(Vector2(c) + Vector2(0.5, 0.5), at, e.dir, half))
+		if near <= w:
 			sim.support_strike(e.side, u, dmg, BARRAGE_PEN, BARRAGE_SUP * power, false, Simulation.cell_center(e.cell))
 	var line_at: Vector2 = at
 	var dir: Vector2 = e.dir
@@ -339,7 +342,7 @@ static func _nearest(sim: Simulation, cell: Vector2i, ok: Callable) -> SimUnit:
 		if not ok.call(u):
 			continue
 		var reach: float = 1.5 if u.type.structure else 0.0
-		var d: float = (Vector2(u.pos) / Simulation.SUBCELL).distance_to(at) - reach
+		var d: float = sim.cells_to(u, at) - reach
 		if d <= best_d:
 			best_d = d
 			best = u

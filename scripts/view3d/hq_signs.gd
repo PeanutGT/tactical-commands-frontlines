@@ -12,6 +12,8 @@ const NAME_SIZE: int = 14
 const BAR_H: float = 5.0
 ## Width of the bar close up, in cells, and its least width on screen.
 const BAR_CELLS: float = 2.6
+## The bar hangs over the bunker, not over the whole site.
+const BUNKER: Vector2 = Vector2(2.0, 3.0)
 
 
 ## `to_screen`: Callable(cells) -> screen pixels.
@@ -26,7 +28,7 @@ static func draw(c: CanvasItem, sim: Simulation, to_screen: Callable, px_per_cel
 		if far > 0.0:
 			_symbol(c, foot, hq.owner, share, far)
 		if far < 1.0:
-			var tall: float = ViewMath3D.turned_extent(Vector2(hq.bounds().size), yaw).y * 0.5 * px_per_cell
+			var tall: float = ViewMath3D.turned_extent(BUNKER, yaw).y * 0.5 * px_per_cell
 			var width: float = BAR_CELLS * px_per_cell
 			_bar(c, foot + Vector2(-width * 0.5, -tall - 16.0), width, share, 1.0 - far)
 

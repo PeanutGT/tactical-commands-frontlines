@@ -65,6 +65,8 @@ var _views: Dictionary[Vector3i, PackedInt32Array] = {}
 var _traced: PackedInt32Array = PackedInt32Array()
 var _trace_mark: PackedInt32Array = PackedInt32Array()
 var _trace_serial: int = 0
+## Looking out over an HQ's own tents and vehicles.
+var _over_hq: bool = false
 
 
 ## A squad or vehicle of the soldiers' world, as sight sees it: where it
@@ -200,8 +202,11 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = [], eyes: Array[Eye] 
 			f[i] = Fog.EXPLORED
 		_lit[side] = PackedInt32Array()
 		seen[side] = {}
+	# From the bunker's roof, over the rest of the site.
+	_over_hq = true
 	for hq: CellGroup in map.hqs:
 		_watch(hq.owner, _view(Vector2i(hq.center.floor()), map.meters_to_cells(HQ_SIGHT_M), 1), units)
+	_over_hq = false
 	for i: int in poi_owner.size():
 		if poi_owner[i] != CellGroup.NO_OWNER:
 			var p: CellGroup = map.pois[i]
@@ -339,6 +344,7 @@ func _spots_at(t_at: Vector2, c: Vector2i, t_infantry: bool, t_mods: UnitMods, v
 
 ## Cells seen from `o` within `r` cells, cached while no smoke is near.
 ## Blockers within `inner` cells of `o` (an HQ's own block) do not stop sight.
+## (An HQ's middle is no other lookout's, so the cache keeps them apart.)
 func _view(o: Vector2i, r: float, inner: int) -> PackedInt32Array:
 	for z: Vector3 in smoke_zones:
 		if Vector2(o).distance_to(Vector2(z.x, z.y)) <= r + z.z + 1.0:
@@ -403,7 +409,7 @@ func _ray(o: Vector2i, eo: int, to: Vector2i, r2: float, inner: int) -> void:
 		var ec: int = map.elevation_at(c)
 		if ridge <= maxi(eo, ec):
 			_mark(c)
-		if (Terrain.BLOCKS_SIGHT[map.terrain_at(c)] or smoke[map.index_of(c)] > 0) and maxi(absi(c.x - o.x), absi(c.y - o.y)) > inner:
+		if ((Terrain.BLOCKS_SIGHT[map.terrain_at(c)] and not (_over_hq and map.terrain_at(c) == Terrain.Type.HQ)) or smoke[map.index_of(c)] > 0) and maxi(absi(c.x - o.x), absi(c.y - o.y)) > inner:
 			return
 		ridge = maxi(ridge, ec)
 

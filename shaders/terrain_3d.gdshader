@@ -23,6 +23,8 @@ uniform sampler2D crop_map : hint_default_black, filter_linear, repeat_disable;
 // Heading in radians of the fields in each square of `field_patch` cells.
 uniform sampler2D field_turns : filter_nearest, repeat_disable;
 uniform float field_patch = 32.0;
+// Middle of each side's headquarters in cells (xy, zw).
+uniform vec4 camps = vec4(-1000.0);
 // Size of one field in cells: a multiple of the 3-cell grid hedges stand on.
 uniform vec2 field_size = vec2(12.0, 6.0);
 // How strongly fields differ from the grass around them.
@@ -181,7 +183,9 @@ vec3 ground_at(vec2 p, vec3 n, inout float pool) {
 	if (yard > 0.0) {
 		vec4 earth = material(DIRT, p, dx, dy);
 		vec4 stone = material(GRAVEL, p, dx, dy);
-		c = over(c, over(earth, stone, smoothstep(0.35, 0.7, value_noise(p * 0.45 + 3.0))), yard * 0.85);
+		// An army camp is trodden earth, with little gravel.
+		float camp = 1.0 - smoothstep(12.0, 15.0, min(distance(p, camps.xy), distance(p, camps.zw)));
+		c = over(c, over(earth, stone, smoothstep(0.35, 0.7, value_noise(p * 0.45 + 3.0) - camp * 0.3)), yard * 0.85);
 	}
 	// Assembly ground where a side comes on: churned up by tracks.
 	float churned = use.a * smoothstep(0.3, 0.75, value_noise(p * 0.3 + 50.0) * 0.7 + value_noise(p * 1.1) * 0.3) * 0.8;

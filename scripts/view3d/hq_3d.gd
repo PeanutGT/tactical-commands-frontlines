@@ -1,37 +1,40 @@
 class_name Hq3D
 extends Node3D
-## Headquarters in the 3D view: a field command post (art/models/hq.glb, made
-## by tools/blender/make_hq.py) that fills exactly the cells the HQ blocks.
-## The bunker's roof panel, the gate's boom and the flag are in the side's
-## colour, cloth and vehicles in its camouflage. The yard burns first, then the
-## bunker is holed and the mast comes down, and at no health a ruin is left.
-## Reads only the map and the HQ units' health.
+## Headquarters in the 3D view: every facility of an HqSite as a model of its
+## own (art/models/hq.glb, made by tools/blender/make_hq.py) on exactly the
+## cells it blocks. The panel on the bunker's roof and the flag are in the
+## side's colour, cloth and vehicles in its camouflage. As the HQ's one health
+## falls its facilities are wrecked one after another, those nearest the last
+## attack first; then the bunker is holed, and at no health it is a ruin.
+## Reads only the map and the HQ units.
 ##
 ## Nodes made here, for each HQ:
-## - Post (Node3D: middle of the footprint, gate towards the other HQ)
-##   - Base, Yard, Mast, Mark (MeshInstance3D: swapped by stage)
+## - Post (Node3D: middle of the bunker, front towards the enemy's side)
+##   - Bunker, Staff, Signals... (MeshInstance3D: one per facility, swapped when wrecked)
+##   - Mark (MeshInstance3D: sign on the bunker's roof)
 ##   - Pole (Node3D: turned to the camera)
-##     - Flag (MeshInstance3D)
-##   - Smoke, Fire (CPUParticles3D: from the first damage stage on)
-##   - Dust (CPUParticles3D: one-shot, when the stage changes)
+##     - Staff, Flag (MeshInstance3D)
+##   - Smoke, Fire (CPUParticles3D: at the bunker once holed and at the last wrecks)
+##   - Dust (CPUParticles3D: one-shot, where something is wrecked)
 
 const MODELS: PackedScene = preload("res://art/models/hq.glb")
+## Model of each HqSite.Kind; "_hurt" when wrecked, "_ruin" for a bunker.
+const NAMES: Array[String] = ["bunker", "bunker3", "staff", "signals", "command", "dish", "motor", "power", "stores", "nest", "wall", "wall"]
 
-enum Stage { WHOLE, YARD_HIT, BUNKER_HIT, RUIN }
-## Health share at or below which the yard burns, and the bunker is holed.
-const YARD_AT: float = 0.67
-const BUNKER_AT: float = 0.34
-const BURNT: Array[float] = [0.0, 0.12, 0.35, 0.5]
+enum Stage { WHOLE, HOLED, RUIN }
+## Health share at or below which the bunker is holed, and by which everything
+## round it is wrecked; the first piece goes below FIRST_AT.
+const HOLED_AT: float = 0.34
+const FIRST_AT: float = 0.92
+const ALL_AT: float = 0.15
+const BURNT: Array[float] = [0.0, 0.3, 0.5]
 
-## Footprint in cells of each layout, by the prefix of its models.
-const LAYOUTS: Dictionary[String, Vector2] = {"hq": Vector2(4.0, 5.0), "hqs": Vector2(3.0, 3.0)}
-## Where the flagpole stands in each layout, and where it burns.
-const POLE_AT: Dictionary[String, Vector2] = {"hq": Vector2(1.1, 0.42), "hqs": Vector2(0.75, 0.5)}
-const FIRE_AT: Dictionary[String, Vector2] = {"hq": Vector2(-0.9, 1.6), "hqs": Vector2(-0.6, 0.9)}
 const POLE_H: float = 1.7
-const FLAG: Vector2 = Vector2(0.85, 0.52)
+const FLAG: Vector2 = Vector2(0.66, 0.42)
 ## The flag leans back this far, so it shows its face to a camera high above.
 const FLAG_LEAN: float = -0.95
+## Fires burning at once besides the bunker's.
+const FIRES: int = 2
 
 ## Camouflage of the player's army and the enemy's, as unit_model.gdshader has it.
 const CAMO: Array[Color] = [Color(0.58, 0.64, 0.42), Color(0.74, 0.62, 0.43)]
@@ -41,18 +44,22 @@ const POLE: Color = Color(0.75, 0.75, 0.72)
 
 
 class Post:
-	var prefix: String
+	var site: HqSite
 	var side: int
 	var stage: Stage = Stage.WHOLE
 	var root: Node3D
-	var base: MeshInstance3D
-	var yard: MeshInstance3D
-	var mast: MeshInstance3D
+	## One for each of the site's facilities, the bunker first.
+	var parts: Array[MeshInstance3D] = []
+	## Facilities wrecked so far, the latest last (never the bunker).
+	var wrecked: Array[int] = []
 	var mark: MeshInstance3D
 	var pole: Node3D
+	## The bunker's material, and the one of everything round it.
+	var bunker_material: ShaderMaterial
 	var material: ShaderMaterial
-	var smoke: CPUParticles3D
-	var fire: CPUParticles3D
+	## The bunker's smoke and fire first, then FIRES for the latest wrecks.
+	var smoke: Array[CPUParticles3D] = []
+	var fire: Array[CPUParticles3D] = []
 	var dust: CPUParticles3D
 
 
@@ -63,14 +70,14 @@ var _sim: Simulation
 
 
 ## `paint`: the scenery's material for models that stand still; every HQ gets
-## its own copy, in its side's colours.
+## its own copies, in its side's colours.
 func setup(map: GameMap, field: HeightField, style: StylePack, paint: ShaderMaterial) -> void:
 	for p: Post in posts:
 		p.root.queue_free()
 	posts.clear()
 	_sim = null
-	for hq: CellGroup in map.hqs:
-		posts.append(_build(hq, map, field, style, paint))
+	for site: HqSite in map.hq_sites:
+		posts.append(_build(site, field, style, paint))
 
 
 func start_match(sim: Simulation) -> void:
@@ -81,12 +88,14 @@ func start_match(sim: Simulation) -> void:
 func set_fog(tex: Texture2D, style: StylePack) -> void:
 	for p: Post in posts:
 		FogLayer.set_uniforms(p.material, tex, style)
+		FogLayer.set_uniforms(p.bunker_material, tex, style)
 
 
 ## Which way things lean over what is behind them (CameraRig3D.lean).
 func set_lean(lean: Vector2) -> void:
 	for p: Post in posts:
 		p.material.set_shader_parameter("lean", lean)
+		p.bunker_material.set_shader_parameter("lean", lean)
 
 
 ## Turns the flags broadside to a camera turned `yaw`.
@@ -100,40 +109,78 @@ func _process(_delta: float) -> void:
 		return
 	for p: Post in posts:
 		var h: SimUnit = _sim.hq[p.side]
-		var stage: Stage = stage_of(h.hp / h.max_hp() if h != null else 0.0)
-		if stage != p.stage:
-			show_stage(p, stage)
+		if h == null:
+			show_health(p, 0.0, p.site.center)
+		else:
+			show_health(p, h.hp / h.max_hp(), Vector2(h.attacked_from) / Simulation.SUBCELL if h.attacked_tick >= 0 else p.site.center)
 
 
 static func stage_of(share: float) -> Stage:
 	if share <= 0.0:
 		return Stage.RUIN
-	if share <= BUNKER_AT:
-		return Stage.BUNKER_HIT
-	return Stage.YARD_HIT if share <= YARD_AT else Stage.WHOLE
+	return Stage.HOLED if share <= HOLED_AT else Stage.WHOLE
 
 
-func show_stage(p: Post, stage: Stage) -> void:
-	var worse: bool = stage > p.stage
-	p.stage = stage
-	var holed: bool = stage >= Stage.BUNKER_HIT
-	var ruin: bool = stage == Stage.RUIN
-	p.base.mesh = mesh_of(p.prefix + ("_ruin" if ruin else ("_base_hurt" if holed else "_base")))
-	p.yard.mesh = mesh_of(p.prefix + ("_yard" if stage == Stage.WHOLE else "_yard_hurt"))
-	p.yard.visible = not ruin
-	p.mast.mesh = mesh_of(p.prefix + ("_mast_down" if holed else "_mast"))
-	p.mark.visible = not ruin
-	p.pole.visible = not ruin
-	p.material.set_shader_parameter("burnt", BURNT[stage])
-	p.smoke.emitting = stage != Stage.WHOLE
-	p.fire.emitting = stage != Stage.WHOLE
-	# The bunker itself burns once it is holed.
-	var at: Vector2 = Vector2(-0.4, 0.1) if holed else FIRE_AT[p.prefix]
-	var high: float = 1.0 if stage == Stage.BUNKER_HIT else 0.3
-	p.smoke.position = Vector3(at.x, high + 0.1, at.y)
-	p.fire.position = Vector3(at.x, high, at.y)
-	if worse:
+## How many of `count` facilities round the bunker are wrecked at `share`.
+static func wrecks_at(share: float, count: int) -> int:
+	return clampi(ceili((FIRST_AT - share) / (FIRST_AT - ALL_AT) * count), 0, count)
+
+
+## Shows the site as it stands at `share` of its health; `from`: where the
+## last attack came from, in cells.
+func show_health(p: Post, share: float, from: Vector2) -> void:
+	var due: int = wrecks_at(share, p.parts.size() - 1)
+	if due == p.wrecked.size() and stage_of(share) == p.stage:
+		return
+	while p.wrecked.size() > due:
+		_swap(p, p.wrecked.pop_back(), "")
+	while p.wrecked.size() < due:
+		var next: int = _nearest_whole(p, from)
+		p.wrecked.append(next)
+		_swap(p, next, "_hurt")
+		p.dust.position = p.parts[next].position
 		p.dust.restart()
+	_show_stage(p, stage_of(share))
+	for k: int in FIRES:
+		var on: bool = p.wrecked.size() > k
+		p.smoke[k + 1].emitting = on
+		p.fire[k + 1].emitting = on
+		if on:
+			_burn_at(p, k + 1, p.parts[p.wrecked[p.wrecked.size() - 1 - k]].position + Vector3(0.0, 0.25, 0.0))
+
+
+func _show_stage(p: Post, stage: Stage) -> void:
+	if stage > p.stage:
+		p.dust.position = Vector3.ZERO
+		p.dust.restart()
+	p.stage = stage
+	_swap(p, 0, ["", "_hurt", "_ruin"][stage])
+	p.mark.visible = stage != Stage.RUIN
+	p.pole.visible = stage != Stage.RUIN
+	p.bunker_material.set_shader_parameter("burnt", BURNT[stage])
+	p.smoke[0].emitting = stage != Stage.WHOLE
+	p.fire[0].emitting = stage != Stage.WHOLE
+	_burn_at(p, 0, Vector3(-0.3, 1.0 if stage == Stage.HOLED else 0.3, 0.1))
+
+
+func _burn_at(p: Post, k: int, at: Vector3) -> void:
+	p.fire[k].position = at
+	p.smoke[k].position = at + Vector3(0.0, 0.1, 0.0)
+
+
+func _nearest_whole(p: Post, from: Vector2) -> int:
+	var best: int = 0
+	var best_d: float = INF
+	for i: int in range(1, p.parts.size()):
+		var d: float = Vector2(p.site.facilities[i].cells.get_center()).distance_squared_to(from)
+		if d < best_d and not p.wrecked.has(i):
+			best = i
+			best_d = d
+	return best
+
+
+func _swap(p: Post, i: int, state: String) -> void:
+	p.parts[i].mesh = mesh_of(NAMES[p.site.facilities[i].kind] + state)
 
 
 static func mesh_of(model: String) -> Mesh:
@@ -145,82 +192,73 @@ static func mesh_of(model: String) -> Mesh:
 	return _meshes.get(model)
 
 
-## The layout nearest in size to a footprint of `size` cells.
-static func layout_for(size: Vector2) -> String:
-	var best: String = "hq"
-	for l: String in LAYOUTS:
-		if (LAYOUTS[l] - size).length() < (LAYOUTS[best] - size).length():
-			best = l
-	return best
-
-
-func _build(hq: CellGroup, map: GameMap, field: HeightField, style: StylePack, paint: ShaderMaterial) -> Post:
+func _build(site: HqSite, field: HeightField, style: StylePack, paint: ShaderMaterial) -> Post:
 	var p: Post = Post.new()
-	var b: Rect2i = hq.bounds()
-	var size: Vector2 = Vector2(b.size)
-	var centre: Vector2 = Vector2(b.position) + size * 0.5
-	p.side = hq.owner
-	p.prefix = layout_for(size)
+	p.site = site
+	p.side = site.side
 	p.root = Node3D.new()
 	p.root.name = "Post%d" % posts.size()
-	p.root.position = Vector3(centre.x, _highest(field, b), centre.y)
-	p.root.rotation.y = 0.0 if centre.x < map.width * 0.5 else PI
-	var fit: Vector2 = size / LAYOUTS[p.prefix]
-	p.root.scale = Vector3(fit.x, 1.0, fit.y)
+	p.root.position = Vector3(site.center.x, field.ground_at(site.center), site.center.y)
+	p.root.rotation.y = 0.0 if site.front > 0 else PI
 	add_child(p.root)
 
 	var tint: Color = style.hq_colors[p.side]
-	p.material = paint.duplicate()
-	p.material.set_shader_parameter("side_color", Vector3(tint.r, tint.g, tint.b))
-	p.material.set_shader_parameter("camo", Vector3(CAMO[p.side].r, CAMO[p.side].g, CAMO[p.side].b))
-	p.material.set_shader_parameter("blotch", Vector3(BLOTCH[p.side].r, BLOTCH[p.side].g, BLOTCH[p.side].b))
-	p.base = _part(p, "Base", "_base")
-	p.yard = _part(p, "Yard", "_yard")
-	p.mast = _part(p, "Mast", "_mast")
-	p.mark = _part(p, "Mark", "_mark_%d" % p.side)
+	p.material = _painted(paint, p.side, tint)
+	p.bunker_material = _painted(paint, p.side, tint)
+	for f: HqSite.Facility in site.facilities:
+		var middle: Vector2 = Vector2(f.cells.position) + Vector2(f.cells.size) * 0.5
+		var mi: MeshInstance3D = _part(p, NAMES[f.kind].capitalize(), NAMES[f.kind], p.material if not p.parts.is_empty() else p.bunker_material)
+		mi.position = Vector3((middle.x - site.center.x) * site.front, field.ground_at(middle) - p.root.position.y, (middle.y - site.center.y) * site.front)
+		# The same gabions, turned to look out over the flank they stand on.
+		if f.kind == HqSite.Kind.FLANK:
+			mi.rotation.y = PI * 0.5 if mi.position.z < 0.0 else -PI * 0.5
+		p.parts.append(mi)
+	p.mark = _part(p, "Mark", "%s_mark_%d" % [NAMES[site.facilities[0].kind], p.side], p.bunker_material)
 	p.mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_add_flag(p, tint)
-	p.smoke = _puffs("Smoke", 34, 4.0, Color(0.17, 0.155, 0.15, 0.5), Vector2(0.5, 1.3), Vector3(0.12, 0.05, -0.08), false)
-	# From high above only smoke that blows away reads as smoke.
-	p.smoke.direction = WIND.rotated(Vector3.UP, -p.root.rotation.y)
-	p.smoke.spread = 14.0
-	p.smoke.initial_velocity_min = 0.5
-	p.smoke.initial_velocity_max = 0.9
-	p.fire = _puffs("Fire", 16, 0.55, Color(1.0, 0.42, 0.1, 0.35), Vector2(0.12, 0.26), Vector3(0.1, 0.4, 0.0), true)
-	p.fire.emission_sphere_radius = 0.3
+	for k: int in FIRES + 1:
+		var smoke: CPUParticles3D = _puffs("Smoke%d" % k, 34, 4.0, Color(0.17, 0.155, 0.15, 0.5), Vector2(0.5, 1.3), Vector3(0.12, 0.05, -0.08), false)
+		# From high above only smoke that blows away reads as smoke.
+		smoke.direction = WIND.rotated(Vector3.UP, -p.root.rotation.y)
+		smoke.spread = 14.0
+		smoke.initial_velocity_min = 0.5
+		smoke.initial_velocity_max = 0.9
+		var fire: CPUParticles3D = _puffs("Fire%d" % k, 16, 0.55, Color(1.0, 0.42, 0.1, 0.35), Vector2(0.12, 0.26), Vector3(0.1, 0.4, 0.0), true)
+		fire.emission_sphere_radius = 0.3
+		p.root.add_child(smoke)
+		p.root.add_child(fire)
+		p.smoke.append(smoke)
+		p.fire.append(fire)
 	p.dust = _puffs("Dust", 40, 2.0, Color(0.55, 0.47, 0.36, 0.7), Vector2(0.7, 1.4), Vector3(0.05, 0.1, 0.0), false)
 	p.dust.one_shot = true
 	p.dust.explosiveness = 0.9
-	p.dust.emission_sphere_radius = 1.2
-	for puffs: CPUParticles3D in [p.smoke, p.fire, p.dust]:
-		p.root.add_child(puffs)
+	p.dust.emission_sphere_radius = 0.9
+	p.root.add_child(p.dust)
 	return p
 
 
-## The wall reaches below the ground (SKIRT in make_hq.py), so the post stands
-## level on the highest ground of its cells.
-static func _highest(field: HeightField, b: Rect2i) -> float:
-	var y: float = -INF
-	for i: int in b.size.x + 1:
-		for j: int in b.size.y + 1:
-			y = maxf(y, field.ground_at(Vector2(b.position) + Vector2(i, j)))
-	return y
+static func _painted(paint: ShaderMaterial, side: int, tint: Color) -> ShaderMaterial:
+	var m: ShaderMaterial = paint.duplicate()
+	m.set_shader_parameter("side_color", Vector3(tint.r, tint.g, tint.b))
+	m.set_shader_parameter("camo", Vector3(CAMO[side].r, CAMO[side].g, CAMO[side].b))
+	m.set_shader_parameter("blotch", Vector3(BLOTCH[side].r, BLOTCH[side].g, BLOTCH[side].b))
+	return m
 
 
-func _part(p: Post, part: String, model: String) -> MeshInstance3D:
+func _part(p: Post, part: String, model: String, material: ShaderMaterial) -> MeshInstance3D:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.name = part
-	mi.mesh = mesh_of(p.prefix + model)
-	mi.material_override = p.material
-	p.root.add_child(mi)
+	mi.mesh = mesh_of(model)
+	mi.material_override = material
+	p.root.add_child(mi, true)
 	return mi
 
 
+## The flag stands on the bunker's front corner.
 func _add_flag(p: Post, tint: Color) -> void:
 	p.pole = Node3D.new()
 	p.pole.name = "Pole"
-	var at: Vector2 = POLE_AT[p.prefix]
-	p.pole.position = Vector3(at.x, 0.0, at.y)
+	p.pole.position = Vector3(p.site.facilities[0].cells.size.x * 0.5 - 0.1, 0.0, 0.9)
 	p.root.add_child(p.pole)
 	var staff: BoxMesh = BoxMesh.new()
 	staff.size = Vector3(0.05, POLE_H, 0.05)

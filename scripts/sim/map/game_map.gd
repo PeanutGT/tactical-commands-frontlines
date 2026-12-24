@@ -23,6 +23,9 @@ var works: PackedByteArray = PackedByteArray()
 var works_hp: PackedInt32Array = PackedInt32Array()
 var pois: Array[CellGroup] = []
 var hqs: Array[CellGroup] = []
+## How each of `hqs` is spread over the ground (MapLoader); empty on a map
+## built from pixels alone, whose HQs stay solid blocks.
+var hq_sites: Array[HqSite] = []
 var bridges: Array[CellGroup] = []
 ## Largest spawn zone of each side; null when the map has none.
 var player_spawn: CellGroup

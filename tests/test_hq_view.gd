@@ -1,7 +1,9 @@
 extends TestCase
-## Headquarters in the 3D view (Hq3D): every model is there, a post fills
-## exactly the cells the HQ blocks, belongs to the right side, and shows its
-## health in stages.
+## Headquarters in the 3D view (Hq3D): every facility has its models, stands
+## on exactly the cells it blocks, belongs to the right side, and is wrecked
+## as the HQ's health falls.
+
+const MAPS: Array[String] = ["hegu", "hewan", "hecheng", "hecheng192", "gaotai"]
 
 
 func _view(map: GameMap) -> Hq3D:
@@ -13,49 +15,48 @@ func _view(map: GameMap) -> Hq3D:
 
 
 func test_every_model_exists() -> void:
-	for l: String in Hq3D.LAYOUTS:
-		for part: String in ["_base", "_base_hurt", "_yard", "_yard_hurt", "_mast", "_mast_down", "_mark_0", "_mark_1", "_ruin"]:
-			check(Hq3D.mesh_of(l + part) != null, "model %s%s" % [l, part])
+	check_eq(Hq3D.NAMES.size(), HqSite.Kind.size(), "a model for each kind")
+	for n: String in Hq3D.NAMES:
+		for state: String in ["", "_hurt"] + (["_ruin", "_mark_0", "_mark_1"] if n.begins_with("bunker") else []):
+			check(Hq3D.mesh_of(n + state) != null, "model %s%s" % [n, state])
 
 
-func test_wall_stands_on_the_edge_of_the_blocked_cells() -> void:
-	for dir: String in ["hegu", "hewan", "hecheng", "hecheng192", "gaotai"]:
+func test_models_stay_on_the_blocked_cells() -> void:
+	for dir: String in MAPS:
 		var map: GameMap = MapLoader.load_map("res://maps/" + dir)
 		var v: Hq3D = _view(map)
 		check_eq(v.posts.size(), 2, "posts on %s" % dir)
-		for i: int in v.posts.size():
-			var p: Hq3D.Post = v.posts[i]
-			var b: Rect2i = map.hqs[i].bounds()
-			check_eq(p.side, map.hqs[i].owner, "owner on %s" % dir)
-			check_eq(map.hqs[i].cells.size(), b.get_area(), "HQ of %s is a full block" % dir)
-			for stage: int in Hq3D.Stage.size():
-				v.show_stage(p, stage)
-				for part: MeshInstance3D in [p.base, p.yard, p.mast]:
-					if not part.visible:
-						continue
-					var box: AABB = p.root.transform * part.mesh.get_aabb()
+		for p: Hq3D.Post in v.posts:
+			for share: float in [1.0, 0.2, 0.0]:
+				v.show_health(p, share, p.site.center)
+				for i: int in p.parts.size():
+					var part: MeshInstance3D = p.parts[i]
+					var box: AABB = p.root.transform * part.transform * part.mesh.get_aabb()
 					var drawn: Rect2 = Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
-					check(Rect2(b).grow(0.03).encloses(drawn), "%s stage %d: %s stays in %s, is %s" % [dir, stage, part.name, b, drawn])
-					if part == p.base:
-						check(drawn.grow(0.06).encloses(Rect2(b)), "%s stage %d: the wall fills %s, is %s" % [dir, stage, b, drawn])
+					var cells: Rect2 = Rect2(p.site.facilities[i].cells)
+					check(cells.grow(0.08).encloses(drawn), "%s at %.1f: %s stays in %s, is %s" % [dir, share, part.name, cells, drawn])
 		v.free()
 
 
-func test_stages_follow_health() -> void:
-	check_eq(Hq3D.stage_of(1.0), Hq3D.Stage.WHOLE, "full health")
-	check_eq(Hq3D.stage_of(0.6), Hq3D.Stage.YARD_HIT, "60%")
-	check_eq(Hq3D.stage_of(0.2), Hq3D.Stage.BUNKER_HIT, "20%")
-	check_eq(Hq3D.stage_of(0.0), Hq3D.Stage.RUIN, "none")
-
-
-func test_a_ruin_flies_no_flag_and_a_whole_post_does_not_burn() -> void:
+func test_facilities_go_one_by_one_nearest_the_attack_first() -> void:
+	check_eq([Hq3D.wrecks_at(1.0, 12), Hq3D.wrecks_at(0.15, 12), Hq3D.wrecks_at(0.0, 12)], [0, 12, 12], "none, all, all")
+	check_eq([Hq3D.stage_of(1.0), Hq3D.stage_of(0.3), Hq3D.stage_of(0.0)], [Hq3D.Stage.WHOLE, Hq3D.Stage.HOLED, Hq3D.Stage.RUIN], "the bunker")
 	var v: Hq3D = _view(MapLoader.load_map("res://maps/hegu"))
 	var p: Hq3D.Post = v.posts[0]
-	check(p.pole.visible and not p.smoke.emitting, "whole: flag up, no smoke")
-	v.show_stage(p, Hq3D.Stage.RUIN)
-	check(not p.pole.visible and not p.mark.visible and p.smoke.emitting, "ruin: no flag, no roof panel, smoke")
-	v.show_stage(p, Hq3D.Stage.WHOLE)
-	check(p.pole.visible and p.yard.visible and not p.fire.emitting, "whole again")
+	check(p.pole.visible and not p.smoke[1].emitting, "whole: flag up, no smoke")
+	var from: Vector2 = p.site.center + Vector2(40.0, 0.0)
+	v.show_health(p, 0.9, from)
+	check_eq(p.wrecked.size(), 1, "one wreck")
+	var nearest: float = INF
+	for i: int in range(1, p.parts.size()):
+		nearest = minf(nearest, Vector2(p.site.facilities[i].cells.get_center()).distance_to(from))
+	check_eq(Vector2(p.site.facilities[p.wrecked[0]].cells.get_center()).distance_to(from), nearest, "the nearest one")
+	check(p.smoke[1].emitting and not p.smoke[2].emitting and not p.smoke[0].emitting, "it burns, the bunker does not")
+	v.show_health(p, 0.0, from)
+	check_eq(p.wrecked.size(), p.parts.size() - 1, "all wrecked")
+	check(not p.pole.visible and not p.mark.visible and p.smoke[0].emitting, "ruin: no flag, no roof panel, smoke")
+	v.show_health(p, 1.0, from)
+	check(p.pole.visible and p.wrecked.is_empty() and not p.fire[1].emitting and p.parts[1].mesh == Hq3D.mesh_of("staff"), "whole again")
 	v.free()
 
 
@@ -67,3 +68,13 @@ func test_sides_look_different() -> void:
 		check(a.get_shader_parameter(key) != b.get_shader_parameter(key), key)
 	check(v.posts[0].mark.mesh != v.posts[1].mark.mesh, "sign on the roof")
 	v.free()
+
+
+## Real height in metres x Soldiers3D.CAR_SCALE, as the vehicles beside it.
+func test_models_have_real_heights() -> void:
+	var cell: float = Soldiers3D.CAR_SCALE / 20.0
+	# The mast's own aerial stands on top of its 15 m; the dish rides on its
+	# trailer; whip aerials and nets are not counted, so only plain ones here.
+	for row: Array in [["signals", 14.9, 16.5], ["dish", 2.2, 3.2], ["nest", 0.8, 1.4], ["wall", 1.37, 1.8], ["power", 1.5, 2.7]]:
+		var m: float = Hq3D.mesh_of(row[0]).get_aabb().end.y / cell
+		check(m >= row[1] and m <= row[2], "%s is %.2f m high" % [row[0], m])

@@ -59,6 +59,11 @@ func build(map: GameMap, style: StylePack) -> void:
 	_set_both("cover_map", ImageTexture.create_from_image(field.masks.cover_image()))
 	_set_both("use_map", ImageTexture.create_from_image(field.masks.use_image()))
 	_mat.set_shader_parameter("road_map", ImageTexture.create_from_image(field.masks.road_image()))
+	var camps: Vector4 = Vector4(-1000.0, -1000.0, -1000.0, -1000.0)
+	for i: int in mini(map.hq_sites.size(), 2):
+		camps[i * 2] = map.hq_sites[i].center.x
+		camps[i * 2 + 1] = map.hq_sites[i].center.y
+	_mat.set_shader_parameter("camps", camps)
 	_mat.set_shader_parameter("road_reach", RoadLines.REACH)
 	_mat.set_shader_parameter("road_half", Vector3(RoadLines.MAIN_WIDTH, RoadLines.LANE_WIDTH, RoadLines.STREET_WIDTH) * 0.5)
 	_mat.set_shader_parameter("crop_map", ImageTexture.create_from_image(CropFields.new(TerrainLayer.ground_types(map), map.width, map.height).image()))
