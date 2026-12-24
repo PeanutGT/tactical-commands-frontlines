@@ -84,7 +84,7 @@ func test_vehicles_do_not_stand_in_each_other() -> void:
 		w.order_vehicle_move(cars[i], Vector2(300.0, 200.0))
 	SquadsTest.run(w, 60.0)
 	for i: int in 3:
-		check(cars[i].ground_pos().distance_to(Vector2(300.0, 200.0)) < 25.0, "car %d got there" % i)
+		check(cars[i].ground_pos().distance_to(Vector2(300.0, 200.0)) < 2.5 * cars[i].half.x, "car %d got there" % i)
 		for j: int in i:
 			var d: float = cars[i].ground_pos().distance_to(cars[j].ground_pos())
-			check(d >= SoldierRules.VEHICLE_GAP_M - 0.5, "cars %d and %d apart: %.1f m" % [j, i, d])
+			check(d >= 2.0 * cars[i].half.y - 0.5, "cars %d and %d apart: %.1f m" % [j, i, d])

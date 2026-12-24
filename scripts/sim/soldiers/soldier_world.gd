@@ -85,6 +85,7 @@ func _init(p_map: GameMap, seed_value: int) -> void:
 	cover = CoverField.new(map)
 	_pathfinder = Pathfinder.new(map)
 	_pathfinder.prepare()
+	Traffic.prepare()
 	var mpc: float = map.config.meters_per_cell
 	_hash = SpatialHash.new(Vector2(map.width, map.height) * mpc, SoldierRules.HASH_CELL_M)
 	_think_ticks = maxi(1, roundi(SoldierRules.THINK_SEC * SoldierRules.TICK_RATE))
@@ -143,6 +144,7 @@ func add_vehicle(side: int, at_m: Vector2, card: StringName = &"apc") -> CombatV
 	v.id = _take_id()
 	v.side = side
 	v.type = UnitType.of(card)
+	v.half = Traffic.half_size(card)
 	v.weapon = SoldierWeapon.vehicle_mg()
 	v.facing = Vector2.RIGHT if side == GameMap.Side.PLAYER else Vector2.LEFT
 	v.turret = v.facing
@@ -306,11 +308,12 @@ func _update_armies() -> void:
 # --- Orders ---
 
 ## Point-to-point move for the whole squad (it keeps its formation).
-func order_move(sq: Squad, target_m: Vector2) -> void:
+## `exact`: to that very place, even if another squad is there.
+func order_move(sq: Squad, target_m: Vector2, exact: bool = false) -> void:
 	if sq.riding != null:
 		return
 	sq.board_target = null
-	_request_path(sq, target_m)
+	_request_path(sq, target_m, exact)
 
 
 func order_stance(sq: Squad, posture: Squad.Posture) -> void:
@@ -330,7 +333,7 @@ func order_vehicle_move(v: CombatVehicle, target_m: Vector2) -> void:
 func order_board(sq: Squad, v: CombatVehicle) -> void:
 	if v.dead or v.side != sq.side or v.passengers != null or sq.riding != null:
 		return
-	_request_path(sq, v.ground_pos())
+	_request_path(sq, v.ground_pos(), true)
 	sq.board_target = v
 
 
@@ -548,7 +551,7 @@ func step() -> void:
 	for v: CombatVehicle in vehicles:
 		_advance_vehicle(v, dt)
 	if tick % SoldierRules.VEHICLE_PUSH_TICKS == 0:
-		_spread_vehicles()
+		Traffic.update(self)
 	_update_scenery()
 	t = _lap(1, t)
 	for sq: Squad in squads:
@@ -625,15 +628,43 @@ func state_hash() -> int:
 
 # --- Paths ---
 
-func _request_path(e: RefCounted, target_m: Vector2) -> void:
+func _request_path(e: RefCounted, target_m: Vector2, exact: bool = false) -> void:
 	var size_m: Vector2 = Vector2(map.width, map.height) * map.config.meters_per_cell
 	var t: Vector2 = target_m.clamp(Vector2.ZERO, size_m - Vector2(0.01, 0.01))
 	e.set(&"target", t)
+	e.set(&"goal", t)
+	e.set(&"has_spot", exact)
 	_forget_search(e)
 	e.set(&"needs_path", true)
 	e.set(&"moving", false)
 	if not _path_queue.has(e):
 		_path_queue.append(e)
+
+
+## The nearest cell vehicles can stand on, for one on ground they cannot.
+func _way_out(c: Vector2i) -> Vector2i:
+	for off: Vector2i in Simulation.slot_offsets(24):
+		if map.in_bounds(c + off) and Movement.passable(map, c + off, true):
+			return c + off
+	return c
+
+
+## Finds `v` a new way to the spot it is already bound for.
+func repath(v: CombatVehicle) -> void:
+	v.needs_path = true
+	v.moving = false
+	if not _path_queue.has(v):
+		_path_queue.append(v)
+
+
+## `to`, or the cell nearest to it that can be reached from `from`.
+func reachable_near(from: Vector2i, to: Vector2i, vehicle: bool) -> Vector2i:
+	return _pathfinder.reachable_near(from, to, vehicle)
+
+
+## A bit per Pathfinder.DIRS entry: whether a vehicle may step that way from `c`.
+func vehicle_steps(c: Vector2i) -> int:
+	return _pathfinder.steps_from(c, true)
 
 
 ## The ground changed under `cells` (a bridge fell or was rebuilt, works dug):
@@ -657,10 +688,15 @@ func _run_path_queue() -> void:
 			n += 1
 			var e: RefCounted = _path_queue.pop_front()
 			var from_m: Vector2 = (e as Squad).anchor if e is Squad else (e as CombatVehicle).ground_pos()
+			if not e.get(&"has_spot"):
+				e.set(&"target", Traffic.spot_for(self, e as GroupUnit, e.get(&"target")))
+				e.set(&"has_spot", true)
 			var to_m: Vector2 = e.get(&"target")
 			var vehicle: bool = e is CombatVehicle
 			var a: Vector2i = map.cell_of_m(from_m)
 			var b: Vector2i = map.cell_of_m(to_m)
+			if vehicle and not Movement.passable(map, a, true):
+				a = _way_out(a)
 			var s: Pathfinder.Search = null if a == b else _pathfinder.begin(a, b, vehicle, SoldierRules.PATH_WEIGHT)
 			if s == null:
 				var direct: PackedVector2Array = PackedVector2Array()
@@ -677,7 +713,8 @@ func _run_path_queue() -> void:
 		if not _search.done:
 			return
 		var vehicle_done: bool = _search_for is CombatVehicle
-		var cells: Array[Vector2i] = Movement.smooth(map, _search_from, _search.result(), vehicle_done)
+		var way: Array[Vector2i] = _search.result()
+		var cells: Array[Vector2i] = Traffic.smooth(map, _search_from, way) if vehicle_done else Movement.smooth(map, _search_from, way, false)
 		_give_path(_search_for, _path_m(cells, _search_to_m))
 		_search = null
 		_search_for = null
@@ -703,6 +740,11 @@ func _give_path(e: RefCounted, path: PackedVector2Array) -> void:
 		v.path_index = 0
 		v.needs_path = false
 		v.moving = not path.is_empty() and not v.dead
+		v.steer = Vector2.ZERO
+		v.pace = 1.0
+		v.strayed = false
+		v.line_index = -1
+		v.gain_index = -1
 
 
 ## Cell centres in metres, the last one `to_m` when it is the goal's cell.
@@ -743,11 +785,11 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 	var count: int = 0
 	var lag: float = 0.0
 	for s: Soldier in sq.soldiers:
-		if s.is_ok() and not s.mounted:
-			sum += s.ground_pos()
+		if s.state == Soldier.State.OK and not s.mounted:
+			sum += Vector2(s.pos.x, s.pos.y)
 			count += 1
-			if s.role != Soldier.Role.MEDIC and not sq.holds(s):
-				lag = maxf(lag, s.lag)
+			if s.lag > lag and s.role != Soldier.Role.MEDIC and not sq.holds(s):
+				lag = s.lag
 	sq.center = sum / count if count > 0 else sq.anchor
 	if sq.board_target != null:
 		var v: CombatVehicle = sq.board_target
@@ -767,7 +809,7 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 	elif lag > SoldierRules.COHESION_M:
 		speed *= SoldierRules.COHESION_SLOW
 	_mark_trail(sq)
-	_walk(sq, speed * dt)
+	_walk_squad(sq, speed * dt)
 	_mark_trail(sq)
 
 
@@ -835,21 +877,19 @@ func _begin_bound(sq: Squad, team: int) -> void:
 		s.hold_pos = s.ground_pos()
 
 
-## Moves a squad's anchor or a vehicle `step` metres along its path.
-func _walk(e: RefCounted, step: float) -> void:
-	var path: PackedVector2Array = e.get(&"path")
-	var i: int = e.get(&"path_index")
-	var at: Vector2 = (e as Squad).anchor if e is Squad else (e as CombatVehicle).ground_pos()
-	var facing: Vector2 = e.get(&"facing")
-	var moving: bool = true
+## Moves a squad's anchor `step` metres along its path.
+func _walk_squad(sq: Squad, step: float) -> void:
+	var path: PackedVector2Array = sq.path
+	var i: int = sq.path_index
+	var at: Vector2 = sq.anchor
+	var facing: Vector2 = sq.facing
 	while step > 0.0 and i < path.size():
 		var to: Vector2 = path[i] - at
 		var d: float = to.length()
 		if d > 0.001:
 			var dir: Vector2 = to / d
-			if e is Squad:
-				var turned: Vector2 = facing + (dir - facing) * minf(1.0, SoldierRules.TURN_RATE * SoldierRules.TICK_SEC)
-				facing = turned.normalized() if turned.length_squared() > 0.0001 else dir
+			var turned: Vector2 = facing + (dir - facing) * minf(1.0, SoldierRules.TURN_RATE * SoldierRules.TICK_SEC)
+			facing = turned.normalized() if turned.length_squared() > 0.0001 else dir
 		if step >= d:
 			at = path[i]
 			step -= d
@@ -857,16 +897,30 @@ func _walk(e: RefCounted, step: float) -> void:
 		else:
 			at += to / d * step
 			step = 0.0
-	if i >= path.size():
-		moving = false
-	e.set(&"path_index", i)
-	e.set(&"facing", facing)
-	e.set(&"moving", moving)
-	if e is Squad:
-		(e as Squad).anchor = at
-	else:
-		var v: CombatVehicle = e
-		v.pos = Vector3(at.x, at.y, _height(map.cell_of_m(at)))
+	sq.path_index = i
+	sq.facing = facing
+	sq.moving = i < path.size()
+	sq.anchor = at
+
+
+## Moves a vehicle `step` metres along its path.
+func _walk(v: CombatVehicle, step: float) -> void:
+	var path: PackedVector2Array = v.path
+	var i: int = v.path_index
+	var at: Vector2 = v.ground_pos()
+	while step > 0.0 and i < path.size():
+		var to: Vector2 = path[i] - at
+		var d: float = to.length()
+		if step >= d:
+			at = path[i]
+			step -= d
+			i += 1
+		else:
+			at += to / d * step
+			step = 0.0
+	v.path_index = i
+	v.moving = i < path.size()
+	v.pos = Vector3(at.x, at.y, _height(map.cell_of_m(at)))
 
 
 func _move_stance(sq: Squad) -> int:
@@ -884,13 +938,21 @@ func _advance_vehicle(v: CombatVehicle, dt: float) -> void:
 	if v.dead:
 		return
 	if v.moving and v.path_index < v.path.size():
-		var way: Vector2 = v.path[v.path_index] - v.ground_pos()
+		var way: Vector2 = v.steer if v.steer != Vector2.ZERO else v.path[v.path_index] - v.ground_pos()
 		if way.length_squared() > 0.0001:
 			v.facing = SoldierCombat.turn(v.facing, way.normalized(), SoldierRules.HULL_TURN)
-			if v.facing.dot(way.normalized()) < SoldierRules.DRIVE_DOT:
+			if not v.strayed and v.facing.dot(way.normalized()) < SoldierRules.DRIVE_DOT:
 				return
-		_walk(v, v.speed_mps * _ground_speed(map.cell_of_m(v.ground_pos()), true)
-			* v.mods.mult(UnitMods.Stat.SPEED) * boost(v) * dt)
+		var step_m: float = v.speed_mps * _ground_speed(map.cell_of_m(v.ground_pos()), true) \
+			* v.mods.mult(UnitMods.Stat.SPEED) * boost(v) * v.pace * dt
+		if v.strayed:
+			step_m *= maxf(Traffic.CRAB, v.facing.dot(way.normalized()))
+		if v.steer != Vector2.ZERO:
+			_go_round(v, step_m)
+		elif v.strayed:
+			_walk_back(v, step_m)
+		else:
+			_walk(v, step_m)
 	elif tick < v.face_until and v.threat != v.ground_pos():
 		v.facing = SoldierCombat.turn(v.facing, (v.threat - v.ground_pos()).normalized(), SoldierRules.HULL_TURN)
 	if v.passengers != null:
@@ -899,38 +961,44 @@ func _advance_vehicle(v: CombatVehicle, dt: float) -> void:
 				s.pos = v.pos
 
 
-## Pushes vehicles standing in each other apart (wrecks stay put).
-func _spread_vehicles() -> void:
-	var gap: float = SoldierRules.VEHICLE_GAP_M
-	var n: int = vehicles.size()
-	for i: int in n:
-		var a: CombatVehicle = vehicles[i]
-		for j: int in range(i + 1, n):
-			var b: CombatVehicle = vehicles[j]
-			var dx: float = b.pos.x - a.pos.x
-			if dx >= gap or dx <= -gap or (a.dead and b.dead):
-				continue
-			var d: Vector2 = Vector2(dx, b.pos.y - a.pos.y)
-			var l: float = d.length()
-			if l >= gap:
-				continue
-			var way: Vector2 = d / l if l > 0.01 else Vector2(0.0, 1.0)
-			var share: float = (gap - l) * (1.0 if a.dead or b.dead else 0.5)
-			if not a.dead:
-				_shove(a, -way * share)
-			if not b.dead:
-				_shove(b, way * share)
-
-
-func _shove(v: CombatVehicle, by: Vector2) -> void:
+## Moves a vehicle `by` metres off its line; false when that is ground it
+## cannot enter.
+func shove(v: CombatVehicle, by: Vector2) -> bool:
 	var c0: Vector2i = map.cell_of_m(v.ground_pos())
 	var to: Vector2 = v.ground_pos() + by
 	var c1: Vector2i = map.cell_of_m(to)
-	if c1 == c0 or (map.in_bounds(c1) and Movement.can_step(map, c0, c1, true)):
-		v.pos = Vector3(to.x, to.y, _height(c1))
-	# Someone stands on its spot: close by will do.
-	if v.moving and v.path_index >= v.path.size() - 1 and to.distance_to(v.target) < SoldierRules.VEHICLE_GAP_M * 1.5:
-		v.moving = false
+	if c1 != c0 and not (map.in_bounds(c1) and Movement.can_step(map, c0, c1, true)):
+		return false
+	v.pos = Vector3(to.x, to.y, _height(c1))
+	v.strayed = true
+	return true
+
+
+## _walk for a vehicle off its line, where the straight way on may clip ground
+## it cannot enter: it stops there and its way is looked at again (Traffic).
+func _walk_back(v: CombatVehicle, step: float) -> void:
+	var was: Vector3 = v.pos
+	var index: int = v.path_index
+	_walk(v, step)
+	var c0: Vector2i = map.cell_of_m(Vector2(was.x, was.y))
+	var c1: Vector2i = map.cell_of_m(v.ground_pos())
+	if c1 != c0 and Movement.passable(map, c0, true) and not Movement.can_step(map, c0, c1, true):
+		v.pos = was
+		v.path_index = index
+		v.moving = true
+		v.line_cell = Vector2i(-1, -1)
+
+
+## Drives `v` `step` metres round someone (its `steer`); stops steering when
+## that would leave the ground it can drive on.
+func _go_round(v: CombatVehicle, step: float) -> void:
+	var c0: Vector2i = map.cell_of_m(v.ground_pos())
+	var to: Vector2 = v.ground_pos() + v.steer * step
+	var c1: Vector2i = map.cell_of_m(to)
+	if c1 != c0 and not (map.in_bounds(c1) and Movement.can_step(map, c0, c1, true)):
+		v.steer = Vector2.ZERO
+		return
+	v.pos = Vector3(to.x, to.y, _height(c1))
 
 
 func _mount(sq: Squad, v: CombatVehicle) -> void:
@@ -984,6 +1052,7 @@ func _think_squad(sq: Squad) -> void:
 	_send_for_weapon(sq)
 	sq.contact_squads.clear()
 	sq.contact_vehicles.clear()
+	Traffic.note_parked(self, sq)
 	sq.near_enemy = false
 	if sq.riding != null or sq.is_wiped_out():
 		sq.in_contact = false
@@ -1326,6 +1395,8 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		else:
 			s.cover_think = -1
 			to_slot = true
+			if not sq.parked.is_empty():
+				goal = Traffic.beside(map, sq, goal)
 		if not Movement.passable(map, map.cell_of_m(goal), false):
 			goal = sq.anchor
 

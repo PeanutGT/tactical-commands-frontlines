@@ -177,9 +177,7 @@ const AIM_DOT: float = 0.99
 const AIM_RETRY_SEC: float = 0.2
 ## A halted vehicle keeps its front to the last anti-armour shot this long.
 const FACE_THREAT_SEC: float = 12.0
-## Vehicles (and wrecks) are pushed this far apart, checked every
-## VEHICLE_PUSH_TICKS ticks.
-const VEHICLE_GAP_M: float = 9.0
+## Vehicles look out for each other (Traffic) every this many ticks.
 const VEHICLE_PUSH_TICKS: int = 4
 ## Rounds carried (3B), by weapon name; a card weapon ("main") by its card.
 const AMMO: Dictionary[StringName, int] = {&"rifle": 90, &"mg": 300, &"vehicle_mg": 500}
