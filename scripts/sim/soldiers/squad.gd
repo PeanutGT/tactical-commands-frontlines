@@ -135,6 +135,10 @@ func strength() -> float:
 	return float(n) / soldiers.size()
 
 
+func top_mps() -> float:
+	return SoldierRules.WALK_MPS * mods.mult(UnitMods.Stat.SPEED)
+
+
 func is_alive() -> bool:
 	return not is_wiped_out()
 

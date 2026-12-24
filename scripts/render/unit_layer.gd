@@ -465,13 +465,25 @@ func arrow_lines(s: float) -> Array:
 	var sums: Dictionary = {}
 	for id: int in selected:
 		var u: SimUnit = sim.unit(id)
-		if u == null or u.arrow_group == 0 or not u.is_moving():
+		var key: int = 0
+		var from: Vector2 = Vector2.ZERO
+		var to: Vector2 = Vector2.ZERO
+		if u != null and u.is_moving():
+			key = u.arrow_group
+			from = world_pos(u)
+			to = (Vector2(u.destination()) + Vector2(0.5, 0.5)) * s
+		elif u == null and sim.world_orders.arrow_of(id) != 0:
+			# Squads' and vehicles' arrows are numbered apart from card units'.
+			key = -sim.world_orders.arrow_of(id)
+			from = sim.world_cells(sim.world_unit(id)) * s
+			to = sim.world_orders.goal(id) / sim.map.config.meters_per_cell * s
+		if key == 0:
 			continue
-		if not sums.has(u.arrow_group):
-			sums[u.arrow_group] = [Vector2.ZERO, Vector2.ZERO, 0]
-		var e: Array = sums[u.arrow_group]
-		e[0] += world_pos(u)
-		e[1] += (Vector2(u.destination()) + Vector2(0.5, 0.5)) * s
+		if not sums.has(key):
+			sums[key] = [Vector2.ZERO, Vector2.ZERO, 0]
+		var e: Array = sums[key]
+		e[0] += from
+		e[1] += to
 		e[2] += 1
 	var out: Array = []
 	for k: int in sums:

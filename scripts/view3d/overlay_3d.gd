@@ -81,6 +81,11 @@ func _draw() -> void:
 		var group: int = _selection.group_of(u.id) if _selection != null else -1
 		if group >= 0:
 			UnitLayer.draw_group_tag(self, p + Vector2(0.5, 0.42) * s, group, maxf(s * 0.32, GROUP_FONT_SIZE), _style.selection)
+	for sq: Squad in _sim.squads_of(_layer.view_side):
+		var share: float = _sim.squad_works.bridge_done(sq)
+		if share >= 0.0:
+			draw_arc(_view.world_to_screen(_sim.world_cells(sq) * float(_style.cell_px)), 0.75 * s, -PI * 0.5, -PI * 0.5 + TAU * share, 32,
+				UnitLayer.WORK, 2.5, true)
 	_draw_shots(ppc)
 	_draw_flashes(s)
 	var to_screen: Callable = func(cells: Vector2) -> Vector2: return _view.world_to_screen(cells * float(_style.cell_px))

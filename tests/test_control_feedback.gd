@@ -52,22 +52,29 @@ func test_squads_with_a_formation_still_take_a_move() -> void:
 	_drop(ctl)
 
 
-func test_orders_squads_cannot_do_are_explained() -> void:
+func test_orders_with_no_effect_are_explained() -> void:
 	var sim: Simulation = Match.new()._sim()
 	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(4, 5), 0) as CombatVehicle
 	var notes: Array[String] = []
 	var ctl: SelectionController = _ctl(sim, notes)
 	ctl.select_ids(PackedInt32Array([tank.id]))
 	var at: Vector2 = Vector2(10.5, 4.5) * float(ctl._style.cell_px)
-	var tries: Array[Callable] = [ctl.do_action.bind(&"retreat"), ctl.do_action.bind(&"engineer"),
-		ctl._cycle_stance.bind(ctl.selected_ids()), ctl._order_move.bind(at, true), ctl._order_move.bind(at, false, true), ctl._order_arrow.bind(at)]
+	var tries: Array[Callable] = [ctl.do_action.bind(&"engineer"), ctl._cycle_stance.bind(ctl.selected_ids())]
 	for i: int in tries.size():
 		notes.clear()
 		tries[i].call()
 		check_eq(notes.size(), 1, "case %d says something: %s" % [i, notes])
 	notes.clear()
 	ctl._order_move(at)
-	check(notes.is_empty(), "a plain move needs no note")
+	ctl._order_move(at, true)
+	ctl._order_move(at, false, true)
+	check(notes.is_empty(), "moves need no note: %s" % [notes])
+	ctl.do_action(&"retreat")
+	check_eq(notes.size(), 1, "a retreat says what it gives back")
+	sim.step()
+	notes.clear()
+	ctl._order_move(at)
+	check_eq(notes.size(), 1, "and that it takes no more orders")
 	_drop(ctl)
 
 

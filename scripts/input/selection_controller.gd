@@ -523,9 +523,9 @@ func do_action(action: StringName) -> void:
 		_set_formation(ids, ACTION_SHAPES[action])
 		return
 	if action == &"retreat":
-		_note_world_cannot(ids, "撤退回收")
+		_note_retreat(ids)
 	elif action == &"engineer":
-		_note_world_cannot(ids, "炸橋、修橋或剪鐵絲網")
+		order_note.emit(engineer_note(_sim, ids))
 	match action:
 		&"stop":
 			_sim.issue(SimCommand.stop(side, ids))
@@ -565,13 +565,51 @@ func _cycle_posture(ids: PackedInt32Array) -> void:
 	order_note.emit("姿勢：%s" % POSTURE_NAMES[next])
 
 
-## Squads and vehicles among `ids` ignore some orders the card units know;
-## say so instead of doing nothing. `instead`: what they do then.
-func _note_world_cannot(ids: PackedInt32Array, order: String, instead: String = "") -> void:
+func _note_retreat(ids: PackedInt32Array) -> void:
+	var zone: CellGroup = _sim.map.player_spawn if side == GameMap.Side.PLAYER else _sim.map.enemy_spawn
+	if zone == null:
+		order_note.emit("這張地圖沒有出兵區，不能撤退回收")
+	elif not _all_retreating(ids):
+		order_note.emit("撤退回收：回到出兵區後離場，退回一半費用（途中不再接受命令）")
+
+
+## Whether every one of `ids` is on its way home, so orders do nothing; says so.
+func _all_retreating(ids: PackedInt32Array) -> bool:
 	for id: int in ids:
-		if _sim.world_unit(id) != null:
-			order_note.emit("步兵班和車輛還不能%s%s" % [order, instead])
-			return
+		var u: SimUnit = _sim.unit(id)
+		if not (u.retreating if u != null else _sim.world_orders.retreating(id)):
+			return false
+	order_note.emit("撤退中的部隊不再接受命令")
+	return true
+
+
+## What an ENGINEER order for `ids` is about to do, or why nothing happens.
+static func engineer_note(sim: Simulation, ids: PackedInt32Array) -> String:
+	var found: bool = false
+	var own: int = GameMap.Side.PLAYER
+	var best: SquadWorks.Site = SquadWorks.Site.NONE
+	for id: int in ids:
+		var sq: Squad = sim.squad(id)
+		if sq != null and sq.type.id == &"engineer":
+			found = true
+			own = sq.side
+			var site: SquadWorks.Site = sim.squad_works.site_of(sq)
+			if site != SquadWorks.Site.NONE and (best == SquadWorks.Site.NONE or site < best):
+				best = site
+		elif sim.unit(id) != null and sim.unit(id).type.id == &"engineer":
+			return "工兵作業"
+	if not found:
+		return "要選工兵才能炸橋、修橋或剪鐵絲網"
+	match best:
+		SquadWorks.Site.DEMOLISH:
+			return "裝炸藥 %d 秒，裝好 %d 秒後爆炸；按住 Shift 點右鍵可先排好撤離" % [Bridges.PLANT_TICKS / Simulation.TICK_RATE, Bridges.FUSE_TICKS / Simulation.TICK_RATE]
+		SquadWorks.Site.REPAIR:
+			if sim.sides[own].supply < Bridges.REPAIR_COST:
+				return "修橋要 %d 補給，現在不夠" % int(Bridges.REPAIR_COST)
+			return "修橋：花 %d 補給，中斷會退還" % int(Bridges.REPAIR_COST)
+		SquadWorks.Site.WIRE:
+			return "剪掉身邊的鐵絲網"
+	return "這裡沒有工兵能做的：炸橋要站在橋上或橋頭，修橋要靠近斷橋，剪鐵絲網要在旁邊"
 
 
 ## Next fire stance after the first selected unit's, for every selected unit.
@@ -1119,10 +1157,10 @@ func _order_arrow(world: Vector2) -> void:
 	if not _sim.map.is_playable(cell):
 		order_note.emit(OUTSIDE_NOTE)
 		return
+	if _all_retreating(ids):
+		return
 	_sim.issue(SimCommand.arrow_move(side, ids, cell))
-	if _any_world(ids):
-		_note_world_cannot(ids, "排攻擊箭頭", "，改成一般移動")
-	elif ids.size() > 1:
+	if ids.size() > 1:
 		order_note.emit("攻擊箭頭：%d 個單位一起推進" % ids.size())
 	_marker_pos = (Vector2(cell) + Vector2(0.5, 0.5)) * float(_style.cell_px)
 	_marker_left = MARKER_SEC
@@ -1165,10 +1203,8 @@ func _order_move(world: Vector2, queued: bool = false, attack: bool = false) -> 
 	if not _sim.map.is_playable(cell):
 		order_note.emit(OUTSIDE_NOTE)
 		return
-	if queued:
-		_note_world_cannot(ids, "排隊移動", "，改成直接前往")
-	elif attack:
-		_note_world_cannot(ids, "攻擊移動", "，改成一般移動")
+	if _all_retreating(ids):
+		return
 	var shape: Formation.Shape = _formation.get(ids[0], Formation.Shape.NONE)
 	# Squads and vehicles spread out by themselves (Simulation._run_world).
 	if _any_world(ids):

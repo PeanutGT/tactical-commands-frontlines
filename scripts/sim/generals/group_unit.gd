@@ -25,6 +25,18 @@ var aps_until: int = 0
 ## there it was given (`has_spot` once it has one, Traffic.spot_for).
 var goal: Vector2 = Vector2.INF
 var has_spot: bool = false
+## An attack arrow's common pace on open ground, m/s; 0 for its own.
+var cap_mps: float = 0.0
+
+
+## Its own best speed on open ground, m/s.
+func top_mps() -> float:
+	return type.speed_mps
+
+
+## top_mps, held to the arrow's pace.
+func pace_mps() -> float:
+	return minf(top_mps(), cap_mps) if cap_mps > 0.0 else top_mps()
 
 
 ## Takes new bonuses (Army.refresh); SimUnit also keeps its health share.

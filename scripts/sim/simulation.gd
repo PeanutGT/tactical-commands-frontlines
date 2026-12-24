@@ -171,6 +171,10 @@ class Shell:
 ## Every other infantry card comes in as a squad of soldiers and every other
 ## vehicle card as a section of single vehicles (Peanut, 2026-12-21: 1B 2B).
 const CARD_UNITS: Array[StringName] = [&"bridge_layer", &"recovery_vehicle"]
+## Orders that replace what a squad or vehicle was doing (ENGINEER only when
+## there is something to do).
+const NEW_ORDERS: Array[SimCommand.Kind] = [SimCommand.Kind.MOVE, SimCommand.Kind.ATTACK, SimCommand.Kind.STOP, SimCommand.Kind.HOLD,
+	SimCommand.Kind.LOAD, SimCommand.Kind.BUILD, SimCommand.Kind.RETREAT]
 ## Squads and soldiers take ids from here on, clear of the card units'.
 const SQUAD_FIRST_ID: int = 1000000
 const SQUAD_SEED_OFFSET: int = 7919
@@ -189,6 +193,8 @@ var soldier_world: SoldierWorld = null
 var cross_fire: CrossFire
 ## Engineer squads digging field works.
 var squad_works: SquadWorks
+## Attack-moves, queued moves, arrows and retreats of squads and vehicles.
+var world_orders: WorldOrders
 var _seed: int = 1
 ## Every command in the order it ran; with the seed this replays the match.
 var command_log: Array[SimCommand] = []
@@ -270,6 +276,7 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	_seed = seed_value
 	cross_fire = CrossFire.new(self)
 	squad_works = SquadWorks.new(self)
+	world_orders = WorldOrders.new(self)
 	_pathfinder = Pathfinder.new(map)
 	_pathfinder.prepare()
 	_subcells_per_tick_per_mps = MapScale.meters_to_cells(1.0, map.config.meters_per_cell) * SUBCELL / TICK_RATE * SPEED_SCALE
@@ -424,6 +431,7 @@ func step() -> void:
 		soldier_world.step()
 		cross_fire.update()
 		squad_works.update()
+		world_orders.update()
 	t = _lap(&"soldier world", t)
 	ObjectWorks.update(self)
 	points.update(units, _world_presence())
@@ -664,19 +672,24 @@ func _world_presence() -> Array[Vector3]:
 ## The player's orders to squads and vehicles among `cmd.unit_ids` (each
 ## is taken over from its general); card units are left to _run. Several
 ## moving to one cell spread out across the way, GROUP_LINE_SPACING_M apart.
+## Retreating ones take no orders.
 func _run_world(cmd: SimCommand) -> void:
 	var w: SoldierWorld = soldier_world
 	var mine: Array[GroupUnit] = []
 	for id: int in cmd.unit_ids:
 		var e: GroupUnit = w.group_unit(id)
-		if e != null and e.side == cmd.side and e.is_alive():
+		if e != null and e.side == cmd.side and e.is_alive() and not world_orders.retreating(id):
 			mine.append(e)
 	if mine.is_empty():
 		return
 	var mpc: float = map.config.meters_per_cell
-	if cmd.kind != SimCommand.Kind.BUILD:
+	var queued: bool = cmd.kind == SimCommand.Kind.MOVE and cmd.queued
+	if cmd.kind != SimCommand.Kind.BUILD and cmd.kind != SimCommand.Kind.ENGINEER and not queued:
 		for e: GroupUnit in mine:
 			squad_works.cancel(e.id)
+	if cmd.kind in NEW_ORDERS and not queued:
+		for e: GroupUnit in mine:
+			world_orders.cancel(e)
 	match cmd.kind:
 		SimCommand.Kind.BUILD:
 			if not FieldWorks.is_buildable_kind(cmd.works) or not map.in_bounds(cmd.target):
@@ -700,12 +713,22 @@ func _run_world(cmd: SimCommand) -> void:
 				to = world_cells(t) * mpc if not (t is SimUnit) else Vision.at_of(t as SimUnit) * mpc
 			var from: Vector2 = Vector2.ZERO
 			for e: GroupUnit in mine:
-				from += SquadLeader.pos_of(e)
+				from += world_orders.last_stop(e) if queued else SquadLeader.pos_of(e)
 			from /= mine.size()
 			var across: Vector2 = (to - from).orthogonal().normalized() if to != from else Vector2.DOWN
 			for i: int in mine.size():
 				var off: float = (i - (mine.size() - 1) * 0.5) * SoldierRules.GROUP_LINE_SPACING_M
-				w.command_move(cmd.side, mine[i].id, to + across * off)
+				world_orders.move(mine[i], to + across * off, queued, cmd.attack_move or cmd.arrow)
+			if cmd.arrow:
+				world_orders.together(mine)
+		SimCommand.Kind.RETREAT:
+			for e: GroupUnit in mine:
+				world_orders.retreat(e)
+		SimCommand.Kind.ENGINEER:
+			for e: GroupUnit in mine:
+				if e is Squad and squad_works.start(e as Squad):
+					world_orders.cancel(e)
+					_take_world(e)
 		SimCommand.Kind.STOP, SimCommand.Kind.HOLD:
 			for e: GroupUnit in mine:
 				w.order_halt(e)
@@ -984,7 +1007,7 @@ func in_open(c: Vector2i) -> bool:
 func state_hash() -> int:
 	var parts: Array = [tick, rng.state, battle.hash_parts(), points.owner, points.taker, points.progress, points.presence, winner,
 		bridges.hp, bridges.broken, bridges.fuses, scenery.hash_parts(), map.works, map.works_hp, influence.hash_parts(), supply.hash_parts(),
-		squad_works.hash_parts()]
+		squad_works.hash_parts(), world_orders.hash_parts()]
 	for s: SideState in sides:
 		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns, s.active_skill, s.skill_switch, s.skill_cooldowns])
 	for e: SupportEffect in effects:
@@ -2488,6 +2511,8 @@ func _break_bridge(b: int) -> void:
 			on_it.append(u)
 	bridges.set_broken(b)
 	_cells_changed(map.bridges[b].cells)
+	if soldier_world != null:
+		soldier_world.drop_into_water(map.bridges[b].cells, Bridges.FALL_DAMAGE / UnitType.infantry().max_hp)
 	for u: SimUnit in on_it:
 		_stop_work(u)
 		u.hp = 0.0 if u.type.vehicle else maxf(0.0, u.hp - Bridges.FALL_DAMAGE)

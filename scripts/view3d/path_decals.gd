@@ -36,8 +36,11 @@ func _draw() -> void:
 		if way.size() >= 2:
 			for i: int in way.size():
 				way[i] *= s
-			draw_polyline(way, c, WIDTH)
-			draw_arc(way[way.size() - 1], s * GOAL_CELLS, 0.0, TAU, 20, c, WIDTH)
+			var wc: Color = Color(UnitLayer.ATTACK_MOVE, 0.7) if _layer.sim.world_orders.attacking(id) else c
+			draw_polyline(way, wc, WIDTH)
+			draw_arc(way[way.size() - 1], s * GOAL_CELLS, 0.0, TAU, 20, wc, WIDTH)
+		if _layer.sim.world_unit(id) != null:
+			_draw_legs(id, way, s, c)
 			continue
 		var u: SimUnit = _layer.sim.unit(id)
 		if u == null or not u.is_moving():
@@ -59,9 +62,22 @@ func _draw() -> void:
 			at = next
 
 
+## Moves squad or vehicle `id` has queued after the way it is on.
+func _draw_legs(id: int, way: PackedVector2Array, s: float, plain: Color) -> void:
+	var k: float = s / _layer.sim.map.config.meters_per_cell
+	var at: Vector2 = way[way.size() - 1] if not way.is_empty() else _layer.sim.world_cells(_layer.sim.world_unit(id)) * s
+	for leg: Vector3 in _layer.sim.world_orders.legs(id):
+		var next: Vector2 = Vector2(leg.x, leg.y) * k
+		var c: Color = Color(UnitLayer.ATTACK_MOVE, 0.7) if leg.z > 0.0 else plain
+		draw_dashed_line(at, next, c, WIDTH, s * 0.4)
+		draw_circle(next, WIDTH * 1.5, c)
+		at = next
+
+
 ## The way left for squad or vehicle `id`, in cells, from where it is to its
-## goal (straight there while its path is still being looked for); empty when
-## it is not going anywhere.
+## goal (straight there while its path is still being looked for, or while it
+## has stopped to shoot on an attack-move); empty when it is not going
+## anywhere.
 static func route(sim: Simulation, id: int) -> PackedVector2Array:
 	var out: PackedVector2Array = PackedVector2Array()
 	var e: GroupUnit = sim.world_unit(id)
@@ -82,4 +98,7 @@ static func route(sim: Simulation, id: int) -> PackedVector2Array:
 				out.append(v.path[i] / mpc)
 		if out.size() < 2:
 			out.append(v.target / mpc)
+	elif e != null and e.is_alive() and sim.world_orders.engaged(id):
+		out.append(sim.world_cells(e))
+		out.append(sim.world_orders.goal(id) / mpc)
 	return out

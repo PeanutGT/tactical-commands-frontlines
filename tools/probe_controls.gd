@@ -77,16 +77,28 @@ func _go() -> void:
 	var before: Vector2 = pair[0].target
 	await _click(Vector2(1100, 500), MOUSE_BUTTON_RIGHT, true)
 	await _wait(0.5)
-	_say("shift+right: old goal kept %s" % (pair[0].target.distance_to(before) < 1.0))
+	_say("shift+right: old goal kept %s, queued %d" % [pair[0].target.distance_to(before) < 1.0, sim.world_orders.legs(pair[0].id).size()])
+	await _shot("03b_queued")
+	await _key(KEY_Q)
+	await _click(Vector2(1000, 330))
+	await _wait(0.4)
+	_say("Q + click: attack-moving %s, queue dropped %s" % [sim.world_orders.attacking(pair[0].id), sim.world_orders.legs(pair[0].id).is_empty()])
+	await _shot("03c_attack_move")
 	await _key(KEY_R)
 	await _wait(0.3)
-	_say("R: squad moving %s, still selected %d" % [pair[0].moving, sel.selected_ids().size()])
-	sel.select_ids(PackedInt32Array([pair[0].id, pair[1].id]))
+	_say("R: retreating %s" % sim.world_orders.retreating(pair[0].id))
+	await _shot("03d_retreat")
+	sel.select_ids(PackedInt32Array([pair[1].id]))
 	sel.do_action(&"wedge")
-	before = pair[0].target
+	before = pair[1].target
 	await _click(Vector2(700, 300), MOUSE_BUTTON_RIGHT)
 	await _wait(0.4)
-	_say("move with a formation: got a new goal %s" % (pair[0].target.distance_to(before) > 1.0))
+	_say("move with a formation: got a new goal %s" % (pair[1].target.distance_to(before) > 1.0))
+	for sq: Squad in sim.squads_of(0):
+		if sq.type.id == &"engineer":
+			sel.select_ids(PackedInt32Array([sq.id]))
+			sel.do_action(&"engineer")
+			break
 	if not sim.vehicles_of(0).is_empty():
 		var v: CombatVehicle = sim.vehicles_of(0)[0]
 		sel.select_ids(PackedInt32Array([v.id]))
@@ -112,7 +124,8 @@ func _go() -> void:
 	await _wait(0.4)
 	await _shot("08_card")
 	await _key(KEY_ESCAPE)
-	_step(12.0)
+	_step(60.0)
+	_say("a minute later the retreating squad is off the field %s" % (sim.world_unit(pair[0].id) == null))
 	await _frames(5)
 	_main.view.fit()
 	await _frames(20)

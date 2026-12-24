@@ -73,10 +73,26 @@ func _draw_member(m: MemberStatus) -> void:
 	draw_string(UiTheme.stencil(700), Vector2(PAD, 27), "%d/%d" % [m.count, m.full], HORIZONTAL_ALIGNMENT_RIGHT, w, 18, UiTheme.TEXT)
 	_bar_line(Vector2(PAD, 44), w, "兵力", m.strength * 100.0, 100.0, MemberStatus.strength_color(m.strength))
 	_bar_line(Vector2(PAD, 64), w, "彈藥", m.ammo * 100.0, 100.0, AMMO_COLOR)
-	draw_string(font, Vector2(PAD, 92), MemberStatus.DOING_NAMES[m.doing], HORIZONTAL_ALIGNMENT_LEFT, w, 13, MemberStatus.DOING_COLORS[m.doing])
+	draw_string(font, Vector2(PAD, 92), "、".join([MemberStatus.DOING_NAMES[m.doing]] + orders_text(_sim, m.ids[0])), HORIZONTAL_ALIGNMENT_LEFT, w, 13, MemberStatus.DOING_COLORS[m.doing])
 	var sq: Squad = _sim.any_unit(m.ids[0]) as Squad
 	if sq != null:
 		draw_string(font, Vector2(PAD, 108), SquadMarks.summary(sq), HORIZONTAL_ALIGNMENT_LEFT, w, 12, UiTheme.TEXT_DIM)
+
+
+## What squad or vehicle `id` was told beyond a plain move.
+static func orders_text(sim: Simulation, id: int) -> Array[String]:
+	var out: Array[String] = []
+	if sim.world_orders.retreating(id):
+		out.append("撤退中")
+	if sim.world_orders.attacking(id):
+		out.append("攻擊移動")
+	var n: int = sim.world_orders.legs(id).size()
+	if n > 0:
+		out.append("排隊 %d 點" % n)
+	var sq: Squad = sim.squad(id)
+	if sq != null and sim.squad_works.bridge_done(sq) >= 0.0:
+		out.append("橋樑作業 %d%%" % roundi(sim.squad_works.bridge_done(sq) * 100.0))
+	return out
 
 
 func _draw_one(u: SimUnit) -> void:

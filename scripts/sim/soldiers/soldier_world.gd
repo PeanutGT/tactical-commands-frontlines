@@ -59,6 +59,8 @@ var _near: PackedInt32Array = PackedInt32Array()
 var _los: Dictionary[int, bool] = {}
 var _think_ticks: int = 1
 var _next_id: int = 1
+## Squads taken off the field, kept until dispose breaks their cycles.
+var _gone: Array[Squad] = []
 ## Searches for a place in cover left this tick; the rest wait for the next.
 var _cover_budget: int = 0
 ## Run inside a match (Simulation.soldier_world): the match owns the armies,
@@ -205,11 +207,12 @@ func remove_vehicle(v: CombatVehicle) -> void:
 
 
 ## Takes `sq` and its soldiers off the field without a trace (pre-battle
-## setup taking a placement back).
+## setup taking a placement back, a retreat that got home).
 func remove_squad(sq: Squad) -> void:
 	for s: Soldier in sq.soldiers:
 		soldiers.erase(s)
 	squads.erase(sq)
+	_gone.append(sq)
 	_path_queue.erase(sq)
 	_forget_search(sq)
 
@@ -218,7 +221,11 @@ func dispose() -> void:
 	for s: Soldier in soldiers:
 		s.squad = null
 		s.fetch = null
-	for sq: Squad in squads:
+	for sq: Squad in _gone:
+		for s: Soldier in sq.soldiers:
+			s.squad = null
+			s.fetch = null
+	for sq: Squad in squads + _gone:
 		sq.leader = null
 		sq.soldiers.clear()
 		sq.contact_squads.clear()
@@ -231,6 +238,7 @@ func dispose() -> void:
 		v.contact_vehicles.clear()
 	soldiers.clear()
 	squads.clear()
+	_gone.clear()
 	vehicles.clear()
 	_path_queue.clear()
 
@@ -466,6 +474,58 @@ func _own(side: int, id: int) -> GroupUnit:
 func _take_over(side: int, id: int) -> void:
 	if armies[side] != null:
 		armies[side].take_over(id)
+
+
+## Bridge cells `cells` turned to water: vehicles there are lost, soldiers take
+## `share` of full health and the living are washed to the nearest bank.
+## Whoever was on the way across looks for another.
+func drop_into_water(cells: Array[Vector2i], share: float) -> void:
+	var wet: Dictionary[Vector2i, bool] = {}
+	for c: Vector2i in cells:
+		wet[c] = true
+	for v: CombatVehicle in vehicles:
+		if not v.dead and wet.has(map.cell_of_m(v.ground_pos())):
+			damage_vehicle(v, v.shield + v.hp)
+	for sq: Squad in squads:
+		if sq.riding != null:
+			continue
+		if wet.has(map.cell_of_m(sq.anchor)):
+			sq.anchor = _bank(sq.anchor)
+			order_halt(sq)
+		for s: Soldier in sq.soldiers:
+			if s.state == Soldier.State.DEAD or s.mounted or not wet.has(map.cell_of_m(s.ground_pos())):
+				continue
+			damage(s, SoldierRules.SOLDIER_HP * share)
+			if s.state != Soldier.State.DEAD:
+				_place(s, _bank(s.ground_pos()))
+	for e: GroupUnit in group_units():
+		if e.is_alive() and e.get(&"moving") and _crosses(e, wet):
+			e.set(&"needs_path", true)
+			e.set(&"moving", false)
+			if not _path_queue.has(e):
+				_path_queue.append(e)
+
+
+## Middle of the nearest cell to `p` that soldiers can stand on.
+func _bank(p: Vector2) -> Vector2:
+	var c: Vector2i = map.cell_of_m(p)
+	for off: Vector2i in Simulation.slot_offsets(200):
+		if map.in_bounds(c + off) and Movement.passable(map, c + off, false):
+			return (Vector2(c + off) + Vector2(0.5, 0.5)) * map.config.meters_per_cell
+	return p
+
+
+## Whether what is left of `e`'s path goes over one of `cells`.
+func _crosses(e: GroupUnit, cells: Dictionary[Vector2i, bool]) -> bool:
+	var path: PackedVector2Array = e.get(&"path")
+	var at: Vector2 = SquadLeader.pos_of(e)
+	for i: int in range(e.get(&"path_index"), path.size()):
+		var n: int = maxi(1, ceili(at.distance_to(path[i]) / (map.config.meters_per_cell * 0.5)))
+		for k: int in n + 1:
+			if cells.has(map.cell_of_m(at.lerp(path[i], float(k) / n))):
+				return true
+		at = path[i]
+	return false
 
 
 # --- Damage (also used by tests and later by cards) ---
@@ -801,8 +861,8 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 	_update_bounds(sq, count, lag)
 	if not sq.moving or (sq.bounding and sq.bound_left <= 0.0):
 		return
-	var speed: float = SoldierRules.WALK_MPS * _ground_speed(map.cell_of_m(sq.anchor), false)
-	speed *= SoldierRules.STANCE_SPEED[_move_stance(sq)] * sq.mods.mult(UnitMods.Stat.SPEED) * boost(sq)
+	var speed: float = sq.pace_mps() * _ground_speed(map.cell_of_m(sq.anchor), false)
+	speed *= SoldierRules.STANCE_SPEED[_move_stance(sq)] * boost(sq)
 	if sq.bounding:
 		speed *= SoldierRules.RUN_FACTOR
 		sq.bound_left -= speed * dt
@@ -943,8 +1003,8 @@ func _advance_vehicle(v: CombatVehicle, dt: float) -> void:
 			v.facing = SoldierCombat.turn(v.facing, way.normalized(), SoldierRules.HULL_TURN)
 			if not v.strayed and v.facing.dot(way.normalized()) < SoldierRules.DRIVE_DOT:
 				return
-		var step_m: float = v.speed_mps * _ground_speed(map.cell_of_m(v.ground_pos()), true) \
-			* v.mods.mult(UnitMods.Stat.SPEED) * boost(v) * v.pace * dt
+		var step_m: float = v.pace_mps() * _ground_speed(map.cell_of_m(v.ground_pos()), true) \
+			* boost(v) * v.pace * dt
 		if v.strayed:
 			step_m *= maxf(Traffic.CRAB, v.facing.dot(way.normalized()))
 		if v.steer != Vector2.ZERO:

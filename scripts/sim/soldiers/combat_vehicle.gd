@@ -68,6 +68,10 @@ func is_alive() -> bool:
 	return not dead
 
 
+func top_mps() -> float:
+	return speed_mps * mods.mult(UnitMods.Stat.SPEED)
+
+
 func strength() -> float:
 	return clampf(hp / max_hp, 0.0, 1.0) if not dead else 0.0
 

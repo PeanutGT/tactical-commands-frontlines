@@ -127,6 +127,13 @@ func note_gone(u: SimUnit, dead: bool, tick: int) -> void:
 		_add(BattleEvent.make(tick, BattleEvent.Kind.TRUCK_LOST, u.side, step if u.side == GameMap.Side.ENEMY else -step))
 
 
+## A squad that retreated off the field: its dead still count.
+func note_squad_left(sq: Squad) -> void:
+	for s: Soldier in sq.soldiers:
+		if s.state == Soldier.State.DEAD:
+			_gone_value[sq.side] += world_figure_value(sq)
+
+
 ## What a destroyed object `u` is worth for the war part.
 static func object_value(u: SimUnit) -> float:
 	var v: float = float(Card.cost(u.card)) if u.card != &"" else float(u.type.cost)
