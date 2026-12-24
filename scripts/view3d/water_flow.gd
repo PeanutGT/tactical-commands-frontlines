@@ -155,5 +155,8 @@ static func _spread(v: PackedVector2Array, width: int, height: int) -> void:
 
 
 ## The current as a texture for the water shader: R, G = x, z.
-static func image(v: PackedVector2Array, width: int, height: int) -> Image:
-	return Image.create_from_data(width, height, false, Image.FORMAT_RGF, v.to_byte_array())
+static func image(v: PackedVector2Array, offshore: PackedFloat32Array, width: int, height: int) -> Image:
+	var data: PackedFloat32Array = PackedFloat32Array()
+	for i: int in v.size():
+		data.append_array(PackedFloat32Array([v[i].x, v[i].y, offshore[i]]))
+	return Image.create_from_data(width, height, false, Image.FORMAT_RGBF, data.to_byte_array())

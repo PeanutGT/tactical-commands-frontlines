@@ -15,6 +15,8 @@ const PIER_GAP: float = 1.6
 const MIN_WIDTH: float = 1.5
 ## Width of the deck as a share of what its cells span across the road.
 const WIDTH_SHARE: float = 0.86
+## Room for the parapets beside a main road, both sides together.
+const VERGE: float = 0.35
 
 var nodes: Array[MeshInstance3D] = []
 
@@ -79,7 +81,9 @@ static func _mesh(field: HeightField, b: CellGroup, wreck: bool) -> ArrayMesh:
 		hi = hi.max(Vector2(d.dot(along), d.dot(side)))
 	var from: float = lo.x - 0.5 - ONTO_BANK
 	var to: float = hi.x + 0.5 + ONTO_BANK
-	var half: float = maxf((hi.y - lo.y + 1.0) * WIDTH_SHARE, MIN_WIDTH) * 0.5
+	var span: float = hi.y - lo.y + 1.0
+	var least: float = MIN_WIDTH if span < 1.9 else RoadLines.MAIN_WIDTH + VERGE
+	var half: float = maxf(span * WIDTH_SHARE, least) * 0.5
 	var mid: Vector2 = b.center + side * (lo.y + hi.y) * 0.5
 	var ground: float = field.cell_height(b.cells[0])
 	var m: TerrainMesher = TerrainMesher.new()

@@ -30,7 +30,7 @@ func build(field: HeightField, map: GameMap) -> void:
 	if mesh == null:
 		return
 	var flow: PackedVector2Array = WaterFlow.solve(wet, map.width, map.height)
-	mat.set_shader_parameter("current", ImageTexture.create_from_image(WaterFlow.image(flow, map.width, map.height)))
+	mat.set_shader_parameter("current", ImageTexture.create_from_image(WaterFlow.image(flow, field.masks.offshore(), map.width, map.height)))
 
 
 static func _mesh(field: HeightField) -> ArrayMesh:

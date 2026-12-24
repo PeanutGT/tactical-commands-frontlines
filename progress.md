@@ -6,6 +6,7 @@
 - 河谷和河灣都已放上（`tools/paint_ground.py`），主要道路不受影響；`tools/check_balance.gd` 的六項步行與補給差距都在 10% 內，跟放之前差不到 1 個百分點。
 - 已合併 claude/camera-rotate（75 度、可旋轉）和 claude/natural-hedges 第一版。
 - 測試 791 個全過。截圖 `docs/screenshots/terrain_soils.jpg`。
+- 道路與河流：主要道路統一 2 格寬、河面加寬，寬度表在 `docs/terrain_look.md`（`tools/shape_ways.py`、`road_lines.gd`）。河灣有 53 個掩體物件落在新的水面、河谷和河灣有 10 段樹籬離開麥田，等房屋重擺時一起重放。
 
 ## 樹籬只圍麥田（2026-12-24，本機分支 claude/natural-hedges，已含 claude/terrain-water 的 0ab9de2）
 

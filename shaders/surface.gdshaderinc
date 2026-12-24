@@ -5,7 +5,7 @@
 // Map size in cells.
 uniform vec2 map_size = vec2(1.0);
 // One texel per cell, read through a smooth curve by `smooth_cells`.
-// cover: R = water, G = paved road, B = track, A = wood.
+// cover: R = water, A = wood.
 uniform sampler2D cover_map : filter_linear, repeat_disable;
 // use: R = yards round houses, G = open enough for fields, B = ford,
 // A = assembly ground of the spawn zones.
