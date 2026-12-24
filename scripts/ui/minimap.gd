@@ -11,7 +11,6 @@ signal focus_requested(world: Vector2)
 
 const FRAME: Color = Color(0.9, 0.92, 0.88, 0.9)
 const DOT_PX: float = 3.0
-const POI_PX: float = 5.0
 const HQ_PX: float = 6.0
 const HEADING_PX: float = 7.0
 ## Darkness of ground never seen and seen before.
@@ -174,11 +173,7 @@ func _draw() -> void:
 	var k: float = area.size.x / _bounds.size.x
 	var origin: Vector2 = area.position - _bounds.position * k
 	for i: int in _sim.map.pois.size():
-		var own: int = _sim.points.owner[i]
-		var col: Color = UiTheme.side_color(own) if own >= 0 else UiTheme.UNKNOWN
-		var c: Vector2 = origin + _sim.map.pois[i].center * k
-		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -POI_PX), c + Vector2(POI_PX, 0), c + Vector2(0, POI_PX), c + Vector2(-POI_PX, 0)]), col)
-		draw_polyline(PackedVector2Array([c + Vector2(0, -POI_PX), c + Vector2(POI_PX, 0), c + Vector2(0, POI_PX), c + Vector2(-POI_PX, 0), c + Vector2(0, -POI_PX)]), UiTheme.GRAPHITE, 1.0)
+		PointSigns.draw_mini(self, origin + _sim.map.pois[i].center * k, PointState.of(_sim, i), Time.get_ticks_msec() / 1000.0)
 	for side: int in 2:
 		var hq: SimUnit = _sim.hq[side]
 		if hq != null:

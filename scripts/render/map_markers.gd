@@ -17,6 +17,8 @@ const FUSE: Color = Color("ff5040")
 ## Set once a match starts; until then points are drawn unheld.
 var sim: Simulation
 var view_side: int = GameMap.Side.PLAYER
+## Off in the 3D view, which has its own signs for them (PointSigns).
+var points_shown: bool = true
 ## Turn of the 3D camera (radians); bars and dials stay upright on screen.
 var yaw: float = 0.0
 
@@ -39,7 +41,7 @@ func _draw() -> void:
 	if _map == null:
 		return
 	var s: float = _style.cell_px
-	for i: int in _map.pois.size():
+	for i: int in _map.pois.size() if points_shown else 0:
 		var poi: CellGroup = _map.pois[i]
 		var r: float = (sqrt(float(poi.cells.size())) / 2.0 + 0.6) * s
 		var c: Vector2 = poi.center * s
