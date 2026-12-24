@@ -170,6 +170,7 @@ func test_status_counts_what_can_still_fight() -> void:
 	check_eq([red["士兵"], red["車輛"]], [n, 0], "red's squad")
 	var blue: Dictionary = SideStatus.numbers(sim, P)
 	check_eq([blue["士兵"], blue["車輛"]], [0, 3], "a platoon of four; the wreck does not count")
+	check_eq([red["擊毀"], blue["擊毀"]], [1, 0], "the wreck is a kill for red")
 	sim.dispose()
 
 

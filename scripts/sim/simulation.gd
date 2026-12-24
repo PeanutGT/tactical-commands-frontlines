@@ -253,6 +253,8 @@ var armies: Array[Army] = [null, null]
 
 var _by_id: Dictionary[int, SimUnit] = {}
 var _next_id: int = 1
+## Squads and vehicles already counted as lost.
+var _fallen: Dictionary[int, bool] = {}
 var _pending: Array[SimCommand] = []
 ## Arrow groups halted this tick (_update_arrows).
 var _halted: Dictionary[int, bool] = {}
@@ -462,6 +464,7 @@ func step() -> void:
 	_fire()
 	_react()
 	_remove_gone()
+	_record_world_kills()
 	_check_end()
 	_lap(&"fire+end", t)
 
@@ -808,16 +811,38 @@ func _update_battle() -> void:
 
 ## Dead unit `u` for the group records: a loss for its group, a kill for
 ## the group of whoever shot it last (support strikes credit nobody).
-func _record_kill(u: SimUnit) -> void:
+func _record_kill(u: GroupUnit) -> void:
+	stats[u.side].lost += 1
+	stats[1 - u.side].kills += 1
 	var a: Army = armies[u.side]
 	if a != null and a.group(u.id) != Army.IDLE:
 		a.records[a.group(u.id)].losses += 1
-	var killer: SimUnit = unit(u.attacker_id) if u.attacker_id != 0 else null
-	if killer == null or killer.side == u.side:
+	var by: int = (u as SimUnit).attacker_id if u is SimUnit else 0
+	by = by if by != 0 else u.hurt_by
+	var ka: Army = armies[1 - u.side]
+	if ka != null and ka.group(by) != Army.IDLE:
+		ka.records[ka.group(by)].kills += 1
+
+
+## Records squads with nobody left standing and platoons whose last vehicle
+## was destroyed, once each: one unit is one card, as in MatchStats.deployed.
+func _record_world_kills() -> void:
+	if soldier_world == null:
 		return
-	var ka: Army = armies[killer.side]
-	if ka != null and ka.group(killer.id) != Army.IDLE:
-		ka.records[ka.group(killer.id)].kills += 1
+	for sq: Squad in soldier_world.squads:
+		if not _fallen.has(sq.id) and sq.is_wiped_out():
+			_fallen[sq.id] = true
+			_record_kill(sq)
+	var hit: Dictionary[int, CombatVehicle] = {}
+	for v: CombatVehicle in soldier_world.vehicles:
+		if v.dead and not _fallen.has(v.id):
+			_fallen[v.id] = true
+			hit[v.section_key()] = v
+	for v: CombatVehicle in soldier_world.vehicles if not hit.is_empty() else [] as Array[CombatVehicle]:
+		if not v.dead:
+			hit.erase(v.section_key())
+	for key: int in hit:
+		_record_kill(hit[key])
 
 
 ## A second of control time for each group whose centre stands on ground
@@ -835,6 +860,10 @@ func _record_control() -> void:
 			var g: int = a.group(u.id) if u.side == a.side else Army.IDLE
 			if g != Army.IDLE and u.on_map() and u.is_alive():
 				sum[g] += Vector2(u.pos) / SUBCELL
+				n[g] += 1
+		for g: int in a.group_count():
+			for e: GroupUnit in world_members(a.side, g):
+				sum[g] += world_cells(e)
 				n[g] += 1
 		for g: int in a.group_count():
 			if n[g] > 0 and influence.controller_at(Vector2i((sum[g] / n[g]).floor())) == a.side:
@@ -2352,6 +2381,7 @@ func _subcells(at_m: Vector2) -> Vector2i:
 func support_strike(side: int, v: SimUnit, damage: float, penetration: int, suppression: float, anti_armor: bool, from: Vector2i) -> void:
 	var f: float = Weapon.pen_factor(penetration, v.type.armor)
 	v.attacker_id = 0
+	v.hurt_by = 0
 	_strike(side, v, damage * DAMAGE_SCALE * f, suppression * f, anti_armor, from)
 
 
@@ -2422,8 +2452,6 @@ func _remove_gone() -> void:
 			deaths.append(u)
 			battle.note_gone(u, true, tick)
 			if not u.type.structure:
-				stats[u.side].lost += 1
-				stats[1 - u.side].kills += 1
 				_record_kill(u)
 			if not u.passengers.is_empty():
 				for id: int in u.passengers:

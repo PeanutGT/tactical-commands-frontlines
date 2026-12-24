@@ -105,6 +105,8 @@ var bursts: int = 0
 ## Callable(side: int, strike: Array), set by CrossFire: a round landing on a
 ## card unit.
 var on_card: Callable
+## Whoever fires next (GroupUnit.id): the rounds carry it to who they hit.
+var shooter: int = 0
 
 var _world: SoldierWorld
 var _map: GameMap
@@ -292,6 +294,7 @@ func _round(w: SoldierWeapon, mods: UnitMods, from: Vector2, muzzle: float, side
 	_next += 1
 	r.weapon = w
 	r.side = side
+	r.by = shooter
 	r.mods = mods
 	r.scale = scale
 	r.from = Vector3(from.x, from.y, ground(from) + muzzle)
@@ -368,6 +371,7 @@ func _strike_card(side: int, strike: Array) -> void:
 func _arrive(hit: Array) -> void:
 	var s: Soldier = hit[0] as Soldier
 	if s == null:
+		(hit[0] as CombatVehicle).hurt_by = hit[-1]
 		_world.damage_vehicle(hit[0], hit[1])
 		return
 	if s.state != Soldier.State.OK or s.mounted:
@@ -375,6 +379,7 @@ func _arrive(hit: Array) -> void:
 	if hit[2] > 0.0:
 		suppress(s, hit[2], hit[3])
 	if hit[1] > 0.0:
+		s.squad.hurt_by = hit[-1]
 		_world.damage(s, hit[1])
 
 
@@ -659,6 +664,7 @@ static func _bullet_ticks(d: float) -> int:
 func _later(tick: int, hit: Array) -> void:
 	if not _due.has(tick):
 		_due[tick] = []
+	hit.append(shooter)
 	_due[tick].append(hit)
 
 
@@ -851,6 +857,7 @@ func _hit_car(r: Round, v: CombatVehicle) -> bool:
 	_world.hits += 1
 	pierced += 1 if short <= 0.0 else 0
 	_note(ShotEvent.Kind.PIERCE if short <= 0.0 else ShotEvent.Kind.SPARK, r.side, r.pos, r.pos, _caliber(r.weapon))
+	v.hurt_by = r.by
 	_world.damage_vehicle(v, _vehicle_damage(r.weapon, r.mods, v, face, cosine, r.flown, r.scale))
 	if r.explosive:
 		burst(r, v)
@@ -953,6 +960,7 @@ func burst(r: Round, struck: CombatVehicle = null) -> void:
 			harm *= s.squad.mods.mult(UnitMods.Stat.DAMAGE_TAKEN)
 			if shield <= 0.0:
 				harm *= s.squad.mods.mult(UnitMods.Stat.DAMAGE_TAKEN_OPEN)
+			s.squad.hurt_by = r.by
 			_world.damage(s, harm)
 	if r.everyone:
 		for v: CombatVehicle in _world.vehicles:
@@ -963,6 +971,7 @@ func burst(r: Round, struck: CombatVehicle = null) -> void:
 			if gap < radius:
 				# Fragments go through half of what the shell itself does.
 				var short: float = maxf(0.0, v.armor - w.pierce * 0.5)
+				v.hurt_by = r.by
 				_world.damage_vehicle(v, full * BESIDE * (1.0 - gap / radius) / (1.0 + short * SoldierRules.ARMOR_K) * v.mods.mult(UnitMods.Stat.DAMAGE_TAKEN))
 	if hurt:
 		_world.hits += 1

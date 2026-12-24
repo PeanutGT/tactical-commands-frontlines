@@ -1603,6 +1603,7 @@ func _soldier_fire(s: Soldier) -> void:
 		return
 	var here: Vector2 = s.ground_pos()
 	var sq: Squad = s.squad
+	rounds.shooter = sq.id
 	var reach: float = w.range_m * sq.mods.mult(UnitMods.Stat.RANGE)
 	# Anti-armour weapons go for vehicles first.
 	var veh: CombatVehicle = null
@@ -1703,6 +1704,7 @@ func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> f
 	if not w.can_fire() or (w.indirect and v.under_way()):
 		return SoldierRules.THINK_SEC
 	var here: Vector2 = v.ground_pos()
+	rounds.shooter = v.id
 	var reach: float = w.range_m * v.mods.mult(UnitMods.Stat.RANGE)
 	var veh: CombatVehicle = _pick_vehicle(w, here, reach, v.contact_vehicles, tactics[v.side]) if w.vs_vehicles else null
 	if w.vs_soldiers and not (vehicles_first and veh != null):

@@ -6,6 +6,8 @@ extends RefCounted
 var id: int = 0
 var weapon: SoldierWeapon
 var side: int = GameMap.Side.PLAYER
+## Squad, vehicle or card unit that fired it; 0 for support and accidents.
+var by: int = 0
 ## Bonuses of whoever fired it, and strength and supply on top.
 var mods: UnitMods
 var scale: float = 1.0
