@@ -546,6 +546,7 @@ func squad_world() -> SoldierWorld:
 		soldier_world.hosted = true
 		soldier_world.set_first_id(SQUAD_FIRST_ID)
 		soldier_world.armies = armies
+		soldier_world.vision = vision
 	return soldier_world
 
 

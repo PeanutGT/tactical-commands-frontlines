@@ -25,6 +25,16 @@ func _init(p_map: GameMap) -> void:
 	_build_fine()
 
 
+## The ground changed under `cells`: re-reads them and their neighbours
+## (a building shields the cells beside it).
+func refresh(cells: Array[Vector2i]) -> void:
+	for c: Vector2i in cells:
+		for d: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if map.in_bounds(n):
+				values[map.index_of(n)] = _cell_cover(n)
+
+
 func cover_at_cell(c: Vector2i) -> float:
 	return values[map.index_of(c)] if map.in_bounds(c) else 0.0
 

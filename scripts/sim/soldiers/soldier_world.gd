@@ -55,13 +55,16 @@ var _hash: SpatialHash
 var _hash_pos: PackedVector2Array = PackedVector2Array()
 var _hash_skip: PackedByteArray = PackedByteArray()
 var _near: PackedInt32Array = PackedInt32Array()
-## Cell-pair line-of-sight answers (the ground does not change here).
+## Cell-pair line-of-sight answers, dropped when the ground changes.
 var _los: Dictionary[int, bool] = {}
 var _think_ticks: int = 1
 var _next_id: int = 1
 ## Run inside a match (Simulation.soldier_world): the match owns the armies,
 ## refreshes the group bonuses and leads the groups, so step() skips both.
 var hosted: bool = false
+## The match's sight: squads and vehicles only engage enemies their side
+## sees, and smoke blocks their fire. Null in the prototype (no fog).
+var vision: Vision
 ## A card vehicle whose main gun has at least this penetration is armour
 ## built to fight armour, and carries a machine gun for infantry as well.
 const MG_FROM_PIERCE: int = 8
@@ -586,6 +589,11 @@ func _request_path(e: RefCounted, target_m: Vector2) -> void:
 ## paths found from now on see it.
 func refresh_ground(cells: Array[Vector2i]) -> void:
 	_pathfinder.refresh(cells)
+	cover.refresh(cells)
+	_los.clear()
+	for s: Soldier in soldiers:
+		if s.state != Soldier.State.DEAD and not s.mounted and cells.has(map.cell_of_m(s.ground_pos())):
+			_place(s, s.ground_pos())
 
 
 func _run_path_queue() -> void:
@@ -850,7 +858,7 @@ func _scan(side: int, at: Vector2, reach: float, out_squads: Array[Squad], out_v
 		var d2: float = at.distance_squared_to(o.center)
 		if d2 < near2:
 			_last_scan_near = true
-		if d2 <= reach2 and line_of_sight(at, o.center):
+		if d2 <= reach2 and _known(side, o) and line_of_sight(at, o.center):
 			out_squads.append(o)
 	for o: CombatVehicle in vehicles:
 		if o.side == side or o.dead:
@@ -858,14 +866,36 @@ func _scan(side: int, at: Vector2, reach: float, out_squads: Array[Squad], out_v
 		var d2: float = at.distance_squared_to(o.ground_pos())
 		if d2 < near2:
 			_last_scan_near = true
-		if d2 <= reach2 and line_of_sight(at, o.ground_pos()):
+		if d2 <= reach2 and _known(side, o) and line_of_sight(at, o.ground_pos()):
 			out_vehicles.append(o)
+
+
+## Whether `side` has eyes on `e` (always, without a match's sight).
+func _known(side: int, e: GroupUnit) -> bool:
+	return vision == null or vision.sees_id(side, e.id, e.side)
+
+
+## Smoke between (or around) two points hides them from each other unless
+## they are as close as sight finds someone in smoke or forest.
+func _smoked(a_m: Vector2, b_m: Vector2) -> bool:
+	if vision == null or vision.smoke_zones.is_empty() or a_m.distance_to(b_m) <= Vision.FOREST_REVEAL_M:
+		return false
+	var mpc: float = map.config.meters_per_cell
+	for z: Vector3 in vision.smoke_zones:
+		var c: Vector2 = Vector2(z.x, z.y) * mpc
+		if Geometry2D.get_closest_point_to_segment(c, a_m, b_m).distance_to(c) <= z.z * mpc:
+			return true
+	return false
 
 
 ## Grid line of sight between two points: forest, buildings and HQs in
 ## between block it, and so does ground higher than both ends (a ridge), as
 ## in Vision. The end cells themselves never block.
 func line_of_sight(a_m: Vector2, b_m: Vector2) -> bool:
+	return not _smoked(a_m, b_m) and _clear_ground(a_m, b_m)
+
+
+func _clear_ground(a_m: Vector2, b_m: Vector2) -> bool:
 	var a: Vector2i = map.cell_of_m(a_m)
 	var b: Vector2i = map.cell_of_m(b_m)
 	if a == b:

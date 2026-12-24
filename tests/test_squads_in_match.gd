@@ -199,7 +199,7 @@ func test_conscripts_shoot_worse_than_special_forces() -> void:
 func test_javelin_team_kills_a_tank() -> void:
 	var sim: Simulation = _sim()
 	sim.field_card(&"javelin", P, Vector2i(8, 3))
-	var tank: CombatVehicle = sim.field_card(&"tank", E, Vector2i(26, 3)) as CombatVehicle
+	var tank: CombatVehicle = sim.field_card(&"tank", E, Vector2i(20, 3)) as CombatVehicle
 	var section: Array[CombatVehicle] = sim.soldier_world.section(tank.id)
 	var hp0: float = 0.0
 	for v: CombatVehicle in section:
