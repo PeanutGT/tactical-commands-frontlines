@@ -88,6 +88,12 @@ func refresh_ground() -> Array[Vector2i]:
 	return changed
 
 
+## The squad or vehicle whose map symbol is under `screen`, or null.
+func mark_under(screen: Vector2) -> GroupUnit:
+	var id: int = overlay.marks.id_at(screen) if visible and _sim != null else 0
+	return _sim.any_unit(id) if id != 0 else null
+
+
 ## Shows or hides the supply range overlay.
 func set_supply_overlay(on: bool) -> void:
 	supply_shown = on

@@ -19,6 +19,8 @@ var _view: View3D
 var _style: StylePack
 var _selection: SelectionController
 var _time: float = 0.0
+## Map symbols over squads and vehicle sections.
+var marks: WorldMarks = WorldMarks.new()
 
 
 func setup(sim: Simulation, layer: UnitLayer, units: Units3D, view: View3D, style: StylePack, selection: SelectionController) -> void:
@@ -35,6 +37,7 @@ func setup(sim: Simulation, layer: UnitLayer, units: Units3D, view: View3D, styl
 func _process(delta: float) -> void:
 	_time += delta
 	if _sim != null and is_visible_in_tree():
+		marks.update(_sim, _layer.view_side, delta)
 		queue_redraw()
 
 
@@ -80,6 +83,8 @@ func _draw() -> void:
 			UnitLayer.draw_group_tag(self, p + Vector2(0.5, 0.42) * s, group, maxf(s * 0.32, GROUP_FONT_SIZE), _style.selection)
 	_draw_shots(ppc)
 	_draw_flashes(s)
+	marks.draw(self, func(cells: Vector2) -> Vector2: return _view.world_to_screen(cells * float(_style.cell_px)),
+		ppc, _layer.selected, _sim.armies[_layer.view_side])
 
 
 ## Muzzle flashes of the guns Units3D saw fire this frame.

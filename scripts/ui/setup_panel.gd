@@ -20,7 +20,7 @@ const REFUSED: Dictionary[BattleSetup.Result, String] = {
 }
 const IDLE_UNITS: Array[StringName] = [&"engineer"]
 ## Height of the scrolling unit list.
-const ROWS_H: float = 400.0
+const ROWS_H: float = 560.0
 
 var side: int = GameMap.Side.PLAYER
 ## [unit type, group] being placed, or empty.
@@ -65,6 +65,7 @@ func _ready() -> void:
 	bottom.add_child(auto)
 	var start: Button = Button.new()
 	start.text = "開戰"
+	start.theme_type_variation = &"StartButton"
 	start.custom_minimum_size = Vector2(90, 32)
 	start.pressed.connect(func() -> void: start_pressed.emit())
 	bottom.add_child(start)
@@ -88,11 +89,9 @@ func setup(sim: Simulation) -> void:
 		_rows.add_child(flow)
 		for id: StringName in row[2]:
 			var t: UnitType = UnitType.of(id)
-			var b: Button = Button.new()
-			b.text = "%s %d" % [t.display_name, t.weight]
+			var b: UnitButton = UnitButton.make(id, "%s %d" % [t.display_name, t.weight])
 			b.theme_type_variation = &"SmallButton"
 			b.toggle_mode = true
-			b.focus_mode = Control.FOCUS_NONE
 			b.tooltip_text = FormationScreen.card_details(id)
 			var g: int = row[0]
 			b.pressed.connect(_on_pick.bind(id, g, b))

@@ -1,8 +1,9 @@
 class_name SelectionPanel
 extends Control
 ## Bottom-left readout of the selected units. One unit: name, strength,
-## health and organization bars with numbers, status and weapon. Several:
-## one row each with small bars. Reads the simulation, never changes it.
+## health and organization bars with numbers, status and weapon. One squad or
+## vehicle: its symbol, strength and ammunition bars and how its men are.
+## Several: one row per squad, vehicle section or card unit with small bars. Reads the simulation, never changes it.
 
 ## Ammunition bar of squads and vehicles.
 const AMMO_COLOR: Color = Color(0.85, 0.75, 0.35)
@@ -14,6 +15,8 @@ const BAR_H: float = 6.0
 
 var _sim: Simulation
 var _units: UnitLayer
+## What is selected, one entry per squad, section or card unit.
+var _cards: Array[MemberStatus] = []
 
 
 func setup(sim: Simulation, units: UnitLayer) -> void:
@@ -24,35 +27,56 @@ func setup(sim: Simulation, units: UnitLayer) -> void:
 func _process(_delta: float) -> void:
 	if _sim == null:
 		return
-	var ids: Array[int] = _ids()
-	visible = not ids.is_empty()
+	_cards = _selected_cards()
+	visible = not _cards.is_empty()
 	if not visible:
 		return
-	var h: float = 116.0 if ids.size() == 1 else PAD * 2.0 + 24.0 + ROW_H * mini(ids.size(), MAX_ROWS) + (16.0 if ids.size() > MAX_ROWS else 0.0)
+	var n: int = _cards.size()
+	var h: float = 116.0 if n == 1 else PAD * 2.0 + 24.0 + ROW_H * mini(n, MAX_ROWS) + (16.0 if n > MAX_ROWS else 0.0)
 	# Anchored to the bottom edge: grow upwards from offset_bottom.
 	offset_top = offset_bottom - h
 	offset_right = offset_left + WIDTH
 	queue_redraw()
 
 
-func _ids() -> Array[int]:
-	var out: Array[int] = []
-	for id: int in _units.selected:
-		if _sim.any_unit(id) != null:
-			out.append(id)
-	out.sort()
-	return out
+func _selected_cards() -> Array[MemberStatus]:
+	var ids: Array[int] = []
+	ids.assign(_units.selected.keys())
+	ids.sort()
+	var units: Array[GroupUnit] = []
+	for id: int in ids:
+		var e: GroupUnit = _sim.any_unit(id)
+		if e != null:
+			units.append(e)
+	return MemberStatus.list(units, _sim.soldier_world, _sim.map.config.meters_per_cell)
 
 
 func _draw() -> void:
-	if _sim == null:
+	if _sim == null or _cards.is_empty():
 		return
 	draw_style_box(UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1), Rect2(Vector2.ZERO, size))
-	var ids: Array[int] = _ids()
-	if ids.size() == 1 and _sim.unit(ids[0]) != null:
-		_draw_one(_sim.unit(ids[0]))
+	if _cards.size() > 1:
+		_draw_many()
+	elif _sim.unit(_cards[0].ids[0]) != null:
+		_draw_one(_sim.unit(_cards[0].ids[0]))
 	else:
-		_draw_many(ids)
+		_draw_member(_cards[0])
+
+
+## One squad or vehicle section.
+func _draw_member(m: MemberStatus) -> void:
+	var font: Font = UiTheme.text_font()
+	var w: float = WIDTH - PAD * 2.0
+	draw_rect(Rect2(0, 0, 4, size.y), UiTheme.faction_color(m.type.faction))
+	UnitSymbol.draw(self, Vector2(PAD + 15.0, 21.0), 18.0, m.type.id, m.side)
+	draw_string(font, Vector2(PAD + 38.0, 27), m.type.display_name, HORIZONTAL_ALIGNMENT_LEFT, w * 0.6, 17, UiTheme.TEXT)
+	draw_string(UiTheme.stencil(700), Vector2(PAD, 27), "%d/%d" % [m.count, m.full], HORIZONTAL_ALIGNMENT_RIGHT, w, 18, UiTheme.TEXT)
+	_bar_line(Vector2(PAD, 44), w, "兵力", m.strength * 100.0, 100.0, MemberStatus.strength_color(m.strength))
+	_bar_line(Vector2(PAD, 64), w, "彈藥", m.ammo * 100.0, 100.0, AMMO_COLOR)
+	draw_string(font, Vector2(PAD, 92), MemberStatus.DOING_NAMES[m.doing], HORIZONTAL_ALIGNMENT_LEFT, w, 13, MemberStatus.DOING_COLORS[m.doing])
+	var sq: Squad = _sim.any_unit(m.ids[0]) as Squad
+	if sq != null:
+		draw_string(font, Vector2(PAD, 108), SquadMarks.summary(sq), HORIZONTAL_ALIGNMENT_LEFT, w, 12, UiTheme.TEXT_DIM)
 
 
 func _draw_one(u: SimUnit) -> void:
@@ -63,7 +87,7 @@ func _draw_one(u: SimUnit) -> void:
 	draw_rect(Rect2(0, 0, 4, size.y), UiTheme.faction_color(t.faction))
 	draw_string(font, Vector2(x, 26), t.display_name, HORIZONTAL_ALIGNMENT_LEFT, w * 0.6, 17, UiTheme.TEXT)
 	draw_string(UiTheme.stencil(700), Vector2(x, 26), "%d/%d" % [u.figures(), t.figures], HORIZONTAL_ALIGNMENT_RIGHT, w, 18, UiTheme.TEXT_DIM)
-	_bar_line(Vector2(x, 44), w, "兵力", u.hp, u.max_hp(), _hp_color(u.hp / u.max_hp()))
+	_bar_line(Vector2(x, 44), w, "兵力", u.hp, u.max_hp(), MemberStatus.strength_color(u.hp / u.max_hp()))
 	_bar_line(Vector2(x, 64), w, "組織", u.org, u.max_org(), _org_color(u))
 	draw_string(font, Vector2(x, 92), _status(u), HORIZONTAL_ALIGNMENT_LEFT, w, 13, UiTheme.UNKNOWN if u.routing or u.is_suppressed() else UiTheme.TEXT)
 	var weapon: String = "無武裝"
@@ -81,53 +105,28 @@ func _bar_line(top: Vector2, w: float, label: String, v: float, vmax: float, col
 	draw_string(UiTheme.stencil(600), top + Vector2(0, 11), "%d / %d" % [ceili(v), roundi(vmax)], HORIZONTAL_ALIGNMENT_RIGHT, w, 14, UiTheme.TEXT)
 
 
-## A squad or vehicle: name and men or health, strength bar and ammunition bar.
-func _draw_world_row(e: GroupUnit, y: float, w: float) -> void:
-	if e == null:
-		return
-	var font: Font = UiTheme.text_font()
-	draw_rect(Rect2(PAD, y + 4, 3, ROW_H - 8), UiTheme.faction_color(e.type.faction))
-	var name: String = e.type.display_name
-	var ammo: float = 1.0
-	if e is Squad:
-		var sq: Squad = e
-		name += " %d/%d" % [sq.alive_count(), sq.soldiers.size()]
-		var n: int = 0
-		ammo = 0.0
-		for s: Soldier in sq.soldiers:
-			if s.is_ok():
-				ammo += s.weapon.ammo_share()
-				n += 1
-		ammo = ammo / n if n > 0 else 0.0
-	elif (e as CombatVehicle).weapon != null:
-		ammo = (e as CombatVehicle).weapon.ammo_share()
-	draw_string(font, Vector2(PAD + 8, y + 15), name, HORIZONTAL_ALIGNMENT_LEFT, 130, 13, UiTheme.TEXT)
-	var bx: float = PAD + 144.0
-	var bw: float = w - 144.0
-	_bar(Rect2(bx, y + 5, bw, BAR_H), clampf(e.strength(), 0.0, 1.0), _hp_color(e.strength()))
-	_bar(Rect2(bx, y + 5 + BAR_H + 2, bw, BAR_H - 2), clampf(ammo, 0.0, 1.0), AMMO_COLOR)
-
-
-func _draw_many(ids: Array[int]) -> void:
+func _draw_many() -> void:
 	var font: Font = UiTheme.text_font()
 	var w: float = WIDTH - PAD * 2.0
-	draw_string(font, Vector2(PAD, 24), "已選 %d 個單位" % ids.size(), HORIZONTAL_ALIGNMENT_LEFT, w, 15, UiTheme.TEXT)
+	draw_string(font, Vector2(PAD, 24), "已選 %d 支" % _cards.size(), HORIZONTAL_ALIGNMENT_LEFT, w, 15, UiTheme.TEXT)
 	var y: float = PAD + 24.0
-	for i: int in mini(ids.size(), MAX_ROWS):
-		var u: SimUnit = _sim.unit(ids[i])
-		if u == null:
-			_draw_world_row(_sim.any_unit(ids[i]), y, w)
-			y += ROW_H
-			continue
-		draw_rect(Rect2(PAD, y + 4, 3, ROW_H - 8), UiTheme.faction_color(u.type.faction))
-		draw_string(font, Vector2(PAD + 8, y + 15), u.type.display_name, HORIZONTAL_ALIGNMENT_LEFT, 130, 13, UiTheme.TEXT)
-		var bx: float = PAD + 144.0
-		var bw: float = w - 144.0
-		_bar(Rect2(bx, y + 5, bw, BAR_H), clampf(u.hp / u.max_hp(), 0.0, 1.0), _hp_color(u.hp / u.max_hp()))
-		_bar(Rect2(bx, y + 5 + BAR_H + 2, bw, BAR_H - 2), clampf(u.org / u.max_org(), 0.0, 1.0), _org_color(u))
+	for i: int in mini(_cards.size(), MAX_ROWS):
+		var m: MemberStatus = _cards[i]
+		UnitSymbol.draw(self, Vector2(PAD + 10.0, y + 10.0), 12.0, m.type.id, m.side)
+		draw_string(font, Vector2(PAD + 27, y + 15), m.type.display_name, HORIZONTAL_ALIGNMENT_LEFT, 112, 13, UiTheme.TEXT)
+		draw_string(UiTheme.stencil(700), Vector2(PAD + 120, y + 15), "%d/%d" % [m.count, m.full], HORIZONTAL_ALIGNMENT_RIGHT, 44, 14, UiTheme.TEXT)
+		var second: float = m.ammo
+		var second_color: Color = AMMO_COLOR
+		var u: SimUnit = _sim.unit(m.ids[0])
+		if u != null:
+			second = u.org / u.max_org()
+			second_color = _org_color(u)
+		var bx: float = PAD + 176.0
+		_bar(Rect2(bx, y + 5, w - 176.0, BAR_H), clampf(m.strength, 0.0, 1.0), MemberStatus.strength_color(m.strength))
+		_bar(Rect2(bx, y + 5 + BAR_H + 2, w - 176.0, BAR_H - 2), clampf(second, 0.0, 1.0), second_color)
 		y += ROW_H
-	if ids.size() > MAX_ROWS:
-		draw_string(font, Vector2(PAD, y + 12), "還有 %d 個" % (ids.size() - MAX_ROWS), HORIZONTAL_ALIGNMENT_LEFT, w, 12, UiTheme.TEXT_DIM)
+	if _cards.size() > MAX_ROWS:
+		draw_string(font, Vector2(PAD, y + 12), "還有 %d 支" % (_cards.size() - MAX_ROWS), HORIZONTAL_ALIGNMENT_LEFT, w, 12, UiTheme.TEXT_DIM)
 
 
 func _bar(r: Rect2, f: float, col: Color) -> void:
@@ -161,10 +160,6 @@ func _status(u: SimUnit) -> String:
 	if u.stance != SimUnit.Stance.FREE:
 		parts.append(SelectionController.STANCE_NAMES[u.stance])
 	return "、".join(parts) if not parts.is_empty() else "待命"
-
-
-static func _hp_color(f: float) -> Color:
-	return UiTheme.NEUTRAL if f > 0.5 else (UiTheme.UNKNOWN if f > 0.25 else UiTheme.HOSTILE)
 
 
 static func _org_color(u: SimUnit) -> Color:

@@ -8,7 +8,7 @@ extends RefCounted
 ## parts drawn in code and per-card colours.
 
 const TEXT: Color = Color("e6e8e3")
-const TEXT_DIM: Color = Color("959a93")
+const TEXT_DIM: Color = Color("a9aea6")
 const GRAPHITE: Color = Color(0.137, 0.153, 0.169, 0.92)
 const GRAPHITE_LIGHT: Color = Color("323840")
 const EDGE: Color = Color("4a525b")

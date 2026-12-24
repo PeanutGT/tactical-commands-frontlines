@@ -1,11 +1,13 @@
 extends SceneTree
 ## Screenshots of the whole game for judging the UI and the models (not
 ## headless):
-##   godot --path . --resolution 1600x900 --script res://tools/shot_match.gd -- --map=hegu --out=<folder> [--seconds=150] [--lineup]
+##   godot --path . --resolution 1600x900 --script res://tools/shot_match.gd -- --map=hegu --out=<folder> [--seconds=150] [--lineup] [--time]
 ## Saves the 編成 screen, the pre-battle setup, the open match, a group picked
 ## (default zoom and close up on the fight), then a line-up of every soldier
 ## and vehicle card of both sides. An AI plays each side. --lineup saves only
-## the line-up, without playing the match first.
+## the line-up, without playing the match first. --time saves no pictures of
+## the fight but lets the match go on live at the default zoom and prints the
+## frame time with the HUD and map marks shown and hidden, twice each.
 
 const SETTLE: int = 6
 const LINEUP_GAP: float = 5.0
@@ -18,6 +20,10 @@ var _step: int = 0
 var _wait: int = 0
 var _me: AiPlayer
 var _lineup_only: bool = false
+var _time: bool = false
+var _spans: Array[float] = []
+var _last_us: int = 0
+const TIME_FRAMES: int = 400
 
 
 func _initialize() -> void:
@@ -28,15 +34,21 @@ func _initialize() -> void:
 			_seconds = float(arg.trim_prefix("--seconds="))
 		elif arg == "--lineup":
 			_lineup_only = true
+		elif arg == "--time":
+			_time = true
 	DirAccess.make_dir_recursive_absolute(_out)
 	_main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(_main)
+	# Keep the real pointer from opening tooltips in the pictures.
+	root.gui_disable_input = true
 
 
 func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame < 10:
 		return false
+	if _time and _step == 4:
+		return _time_frames()
 	if _wait > 0:
 		_wait -= 1
 		return false
@@ -68,6 +80,8 @@ func _process(_delta: float) -> bool:
 			_look_at_fight(30.0)
 		5:
 			_save("5_fight")
+			var one: Array[Squad] = _main.sim.squads_of(GameMap.Side.PLAYER)
+			_main._selection.select_ids(PackedInt32Array([one[0].id]))
 			_look_at_fight(64.0)
 		6:
 			if not _lineup_only:
@@ -77,6 +91,31 @@ func _process(_delta: float) -> bool:
 			_save("7_lineup")
 			return true
 	return false
+
+
+## One frame of the --time run; true when all four parts are done.
+func _time_frames() -> bool:
+	if _spans.is_empty() and _last_us == 0:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
+		_main.set_process(true)
+	var now: int = Time.get_ticks_usec()
+	var part: int = _spans.size() / TIME_FRAMES
+	if _last_us != 0:
+		_spans.append((now - _last_us) / 1000.0)
+	_last_us = now
+	if _spans.size() % TIME_FRAMES != 0 or _spans.is_empty():
+		return false
+	var list: Array[float] = _spans.slice(part * TIME_FRAMES)
+	list.sort()
+	var sum: float = 0.0
+	for v: float in list:
+		sum += v
+	print("%s: avg %.2f ms, median %.2f, p95 %.2f" % ["hidden" if part % 2 else "shown", sum / list.size(), list[list.size() / 2], list[int(list.size() * 0.95)]])
+	var show: bool = part % 2 == 1
+	(_main._hud as CanvasLayer).visible = show
+	_main._battle3d.overlay.visible = show
+	return part == 3
 
 
 func _run(seconds: float) -> void:

@@ -81,10 +81,7 @@ func _rebuild() -> void:
 		_types.add_child(none)
 	for o: Array in opts:
 		var t: UnitType = UnitType.of(o[0])
-		var b: Button = Button.new()
-		b.focus_mode = Control.FOCUS_NONE
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.text = "%s　權重 %d" % [t.display_name, t.weight]
+		var b: UnitButton = UnitButton.make(o[0], "%s　權重 %d" % [t.display_name, t.weight])
 		b.tooltip_text = FormationScreen.card_details(o[0])
 		if o[1] != Simulation.Deploy.OK:
 			b.disabled = true

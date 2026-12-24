@@ -11,6 +11,7 @@ const KIND_TEXT: Array[String] = ["", "部署令", "增益", "支援", "物件"]
 @onready var _key: Label = %Key
 @onready var _name: Label = %Name
 @onready var _kind: Label = %Kind
+@onready var _icon: CardIcon = %Icon
 
 
 func set_key(text: String) -> void:
@@ -19,6 +20,7 @@ func set_key(text: String) -> void:
 
 ## Shows card `id`, or an empty slot for SideState.EMPTY.
 func show_card(id: StringName) -> void:
+	_icon.card = id
 	var box: StyleBoxFlat = get_theme_stylebox("panel", "HandCard").duplicate() as StyleBoxFlat
 	if id == SideState.EMPTY:
 		_name.text = ""
@@ -43,5 +45,5 @@ func show_card(id: StringName) -> void:
 ## Dims the card when it cannot be played; the cost turns red when supply
 ## is short. `carried` fades the card that is being dragged.
 func set_state(affordable: bool, playable: bool, carried: bool) -> void:
-	modulate = Color(1, 1, 1, 0.35 if carried else 1.0) if playable else Color(0.55, 0.55, 0.55, 0.8)
+	modulate = Color(1, 1, 1, 0.35 if carried else 1.0) if playable else Color(0.6, 0.6, 0.6, 1.0)
 	_cost.add_theme_color_override("font_color", UiTheme.FRIEND if affordable else UiTheme.HOSTILE)

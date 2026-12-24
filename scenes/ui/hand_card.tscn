@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/hand_card.gd" id="1_card"]
+[ext_resource type="Script" path="res://scripts/ui/card_icon.gd" id="2_icon"]
 
 [node name="HandCard" type="PanelContainer"]
 custom_minimum_size = Vector2(136, 96)
@@ -22,6 +23,15 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"CardCost"
 text = "4"
+
+[node name="Icon" type="Control" parent="Body/Top"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+script = ExtResource("2_icon")
 
 [node name="Key" type="Label" parent="Body/Top"]
 unique_name_in_owner = true

@@ -1,5 +1,14 @@
 # Progress
 
+## 界面與模型（2026-12-24，本機分支 claude/ui-and-models，從 claude/unit-sim-depth 開出）
+
+- 模型：士兵依武器分 7 種（步槍、班長、機槍、醫護、發射器、狙擊、工兵），載具 15 種，全部用程式碼組成（`scripts/view3d/unit_models.gd`、`model_kit.gd`），陣營色直接塗在車身和軍服上；走路有步伐，選取改成腳下白圈。
+- 地圖符號：每班／每組車上方有 APP-6 兵種符號、兵力條、將領編號、交戰點，縮放時大小不變，可以直接點（`world_marks.gd`、`unit_symbol.gd`）。
+- 將領卡直接畫出底下每支部隊的符號和兵力；命令、計畫、指揮技、上限攤成一排，部隊狀態改成小卡。
+- 戰局面板從 150 px 縮到 102 px，新事件只顯示 25 秒；選取面板一班一列；手牌、布陣清單、技能牌有圖示和冷卻條；一般提示不再用紅字。
+- 效能（河谷，實際對局，RTX 3050）：平均約 14 ms／幀，整個界面加地圖符號約占 3 ms。
+- 測試 750 個全過。截圖 `docs/screenshots/ui_models_match.png`、`ui_models_lineup.png`；工具 `tools/shot_match.gd`（`--time` 量幀時間）。
+
 ## 單位模擬加深（2026-12-24，本機分支 claude/unit-sim-depth，從 claude/soldiers-in-match 開出）
 
 研究、缺口清單和決定都在 `docs/unit_sim_research.md`；Peanut 選 1A 2A 3A 4A。七段都做完：

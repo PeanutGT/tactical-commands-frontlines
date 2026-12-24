@@ -29,6 +29,7 @@ func _ready() -> void:
 		button.text = b[1]
 		button.tooltip_text = b[2]
 		button.theme_type_variation = &"SmallButton"
+		button.custom_minimum_size = Vector2(50, 30)
 		button.focus_mode = Control.FOCUS_NONE
 		var action: StringName = b[0]
 		button.pressed.connect(func() -> void: action_pressed.emit(action))

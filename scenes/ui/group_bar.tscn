@@ -11,75 +11,71 @@ script = ExtResource("1_bar")
 [node name="Actions" type="PanelContainer" parent="."]
 layout_mode = 2
 size_flags_horizontal = 0
-mouse_filter = 2
 theme_type_variation = &"HudBox"
 
 [node name="Box" type="VBoxContainer" parent="Actions"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 6
 
-[node name="Title" type="Label" parent="Actions/Box"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"Dim"
-
-[node name="OrderLine" type="HBoxContainer" parent="Actions/Box"]
+[node name="Line" type="HBoxContainer" parent="Actions/Box"]
 layout_mode = 2
 mouse_filter = 2
+theme_override_constants/separation = 6
 
-[node name="Label" type="Label" parent="Actions/Box/OrderLine"]
+[node name="Title" type="Label" parent="Actions/Box/Line"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="OrderLabel" type="Label" parent="Actions/Box/Line"]
 layout_mode = 2
 theme_type_variation = &"Dim"
 text = "命令"
 
-[node name="Orders" type="HBoxContainer" parent="Actions/Box/OrderLine"]
+[node name="Orders" type="HBoxContainer" parent="Actions/Box/Line"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
 
-[node name="PlanLine" type="HBoxContainer" parent="Actions/Box"]
-layout_mode = 2
-mouse_filter = 2
-
-[node name="Label" type="Label" parent="Actions/Box/PlanLine"]
+[node name="PlanLabel" type="Label" parent="Actions/Box/Line"]
 layout_mode = 2
 theme_type_variation = &"Dim"
 text = "計畫"
 
-[node name="Plans" type="HBoxContainer" parent="Actions/Box/PlanLine"]
+[node name="Plans" type="HBoxContainer" parent="Actions/Box/Line"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
 
-[node name="SkillLine" type="HBoxContainer" parent="Actions/Box"]
+[node name="SkillLine" type="HBoxContainer" parent="Actions/Box/Line"]
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Label" type="Label" parent="Actions/Box/SkillLine"]
+[node name="Label" type="Label" parent="Actions/Box/Line/SkillLine"]
 layout_mode = 2
 theme_type_variation = &"Dim"
 text = "指揮技"
 
-[node name="Skill" type="Button" parent="Actions/Box/SkillLine"]
+[node name="Skill" type="Button" parent="Actions/Box/Line/SkillLine"]
 unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"SmallButton"
 
-[node name="CapLine" type="HBoxContainer" parent="Actions/Box"]
+[node name="CapLine" type="HBoxContainer" parent="Actions/Box/Line"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
 
-[node name="Label" type="Label" parent="Actions/Box/CapLine"]
+[node name="Label" type="Label" parent="Actions/Box/Line/CapLine"]
 layout_mode = 2
 theme_type_variation = &"Dim"
 text = "上限"
 
-[node name="CapDown" type="Button" parent="Actions/Box/CapLine"]
+[node name="CapDown" type="Button" parent="Actions/Box/Line/CapLine"]
 unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
@@ -87,13 +83,13 @@ theme_type_variation = &"SmallButton"
 tooltip_text = "降低這個編組的權重上限（Shift 一次 5）"
 text = "－"
 
-[node name="CapText" type="Label" parent="Actions/Box/CapLine"]
+[node name="CapText" type="Label" parent="Actions/Box/Line/CapLine"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(110, 0)
+custom_minimum_size = Vector2(86, 0)
 layout_mode = 2
 horizontal_alignment = 1
 
-[node name="CapUp" type="Button" parent="Actions/Box/CapLine"]
+[node name="CapUp" type="Button" parent="Actions/Box/Line/CapLine"]
 unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
@@ -101,26 +97,28 @@ theme_type_variation = &"SmallButton"
 tooltip_text = "提高這個編組的權重上限（Shift 一次 5）"
 text = "＋"
 
-[node name="UnitLine" type="HBoxContainer" parent="Actions/Box"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 2
-
-[node name="Assign" type="Button" parent="Actions/Box/UnitLine"]
+[node name="Assign" type="Button" parent="Actions/Box/Line"]
 unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"SmallButton"
 tooltip_text = "把選取的單位編入這個編組"
-text = "編入選取"
+text = "編入"
 
-[node name="Unassign" type="Button" parent="Actions/Box/UnitLine"]
+[node name="Unassign" type="Button" parent="Actions/Box/Line"]
 unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"SmallButton"
 tooltip_text = "把選取的單位移出編組（回到閒置）"
-text = "移出選取"
+text = "移出"
+
+[node name="Members" type="HFlowContainer" parent="Actions/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
 
 [node name="Rows" type="HBoxContainer" parent="."]
 unique_name_in_owner = true

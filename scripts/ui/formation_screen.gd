@@ -269,6 +269,8 @@ func _toggle_button(border: Color) -> Button:
 	var b: Button = Button.new()
 	b.toggle_mode = true
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	# Not picked is still worth reading, also when no more can be picked.
+	b.add_theme_color_override("font_disabled_color", UiTheme.TEXT_DIM)
 	var picked: StyleBoxFlat = UiTheme.panel(UiTheme.GRAPHITE_LIGHT, border, 2)
 	b.add_theme_stylebox_override("pressed", picked)
 	b.add_theme_stylebox_override("hover_pressed", picked)

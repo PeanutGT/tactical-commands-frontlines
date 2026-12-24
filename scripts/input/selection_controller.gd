@@ -57,6 +57,8 @@ const BUILD_NAMES: Dictionary = {
 	Works.Type.TRENCH: "挖戰壕", Works.Type.WIRE: "拉鐵絲網", Works.Type.MG_NEST: "築機槍巢", Works.Type.OBS_POST: "搭觀測所",
 }
 
+## Callable(screen) -> GroupUnit or null: the unit whose map symbol is there.
+var mark_under: Callable
 var side: int = GameMap.Side.PLAYER
 ## Converts between the screen and the map; set by setup.
 var view: WorldView
@@ -380,15 +382,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _boxing:
 					_select_box(Rect2(_press_screen, Vector2.ZERO).expand(mb.position), mb.shift_pressed)
 				elif _double:
-					_select_same_type(_to_world(mb.position), mb.shift_pressed)
+					_select_same_type(_pick_world(mb.position), mb.shift_pressed)
 				else:
-					_select_click(_to_world(mb.position), mb.shift_pressed)
+					_select_click(_pick_world(mb.position), mb.shift_pressed)
 				_boxing = false
 				_double = false
 				queue_redraw()
 				get_viewport().set_input_as_handled()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-			var world: Vector2 = _to_world(mb.position)
+			var world: Vector2 = _pick_world(mb.position)
 			var t: SimUnit = _unit_at(world, -1 if mb.ctrl_pressed else 1 - side)
 			var ride: SimUnit = null if mb.ctrl_pressed else _unit_at(world, side)
 			var foe: GroupUnit = _world_at(world, 1 - side)
@@ -400,11 +402,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif t != null and not mb.alt_pressed:
 				_order_attack(t)
 			elif mb.alt_pressed:
-				_order_arrow(world)
+				_order_arrow(_to_world(mb.position))
 			elif ride != null and ride.type.transport_capacity > 0:
 				_order_board(ride)
 			else:
-				_order_move(world, mb.shift_pressed)
+				_order_move(_to_world(mb.position), mb.shift_pressed)
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _build_kind != Works.Type.NONE:
 		var mm_build: InputEventMouseMotion = event
@@ -798,6 +800,19 @@ func _draw_build_line(inv: Transform2D) -> void:
 
 func _to_world(screen: Vector2) -> Vector2:
 	return view.screen_to_world(screen)
+
+
+## Where a click at `screen` lands: on the squad or vehicle whose map symbol
+## is there, else on the ground.
+func _pick_world(screen: Vector2) -> Vector2:
+	var e: GroupUnit = mark_under.call(screen) if mark_under.is_valid() else null
+	if e is Squad:
+		for s: Soldier in (e as Squad).soldiers:
+			if s.state != Soldier.State.DEAD:
+				return _px(s.ground_pos() / _sim.map.config.meters_per_cell)
+	elif e != null:
+		return _px(_sim.world_cells(e))
+	return _to_world(screen)
 
 
 ## Drops dead units from the selection; call after simulation ticks.

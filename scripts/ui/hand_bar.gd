@@ -31,6 +31,7 @@ var _cards: Array[HandCard] = []
 var _drag_card: StringName = SideState.EMPTY
 var _message: String = ""
 var _message_left: float = 0.0
+var _message_bad: bool = false
 ## Standing instruction (picking a 運補車隊 destination), empty for none.
 var _prompt: String = ""
 ## Last cards shown, so a card is only redrawn when the hand changes.
@@ -48,9 +49,11 @@ func setup(sim: Simulation) -> void:
 		_shown.append(&"?")
 
 
-## Shows `text` over the hand for a moment (why a card could not be played).
-func flash(text: String) -> void:
+## Shows `text` over the hand for a moment, in red when it says why something
+## could not be done (`bad`).
+func flash(text: String, bad: bool = false) -> void:
 	_message = text
+	_message_bad = bad
 	_message_left = MESSAGE_SEC
 
 
@@ -74,7 +77,7 @@ func _process(delta: float) -> void:
 	_gauge.pending_cost = Card.cost(_drag_card) if _drag_card != SideState.EMPTY else 0
 	_status.visible = _message_left > 0.0 or _prompt != ""
 	_status.text = _message if _message_left > 0.0 else _prompt
-	_status.add_theme_color_override("font_color", UiTheme.BAD if _message_left > 0.0 else UiTheme.GOOD)
+	_status.add_theme_color_override("font_color", UiTheme.GOOD if _message_left <= 0.0 else (UiTheme.BAD if _message_bad else UiTheme.TEXT))
 
 	var cooling: PackedStringArray = PackedStringArray()
 	for c: Array in s.cooldowns:

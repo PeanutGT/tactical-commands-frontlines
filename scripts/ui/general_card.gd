@@ -1,8 +1,10 @@
 class_name GeneralCard
 extends Button
-## One general's card in the bottom bar (HOI4-style army card): the general's
-## number, name and specialty, the order and plan, and two bars along the
-## bottom: weight against the group's cap, and the members' strength.
+## One general's card in the bottom bar (HOI4-style army card): his number
+## and name, weight against the group's cap, the order and plan, a symbol
+## with a strength bar for every squad, section or card unit under him, and
+## two bars along the bottom: cap used, and the members' strength. `text`
+## holds the same as words (GroupBar.card_text_for) but is not drawn.
 ## Right-click asks for the selected units to be put under this general.
 
 ## Right mouse button on the card.
@@ -10,11 +12,27 @@ signal assign_requested
 
 const BAR_H: float = 4.0
 const SPECIALTY_COLORS: Array[Color] = [Color("d8b040"), Color("7fc070"), Color("70a8e0"), Color("c890e0")]
+const SYMBOL_H: float = 10.0
+## Members in one row, and the space each takes.
+const PER_ROW: int = 10
+const CELL: Vector2 = Vector2(16.0, 18.0)
 
 ## 0..1 of the cap used, and 0..1 of the members' full strength.
 var weight_share: float = 0.0
 var strength_share: float = 0.0
 var specialty: int = 0
+var number: int = 0
+var general_name: String = ""
+## "8/20" and "攻擊　計畫：突擊".
+var weight_text: String = ""
+var order_text: String = ""
+var members: Array[MemberStatus] = []
+
+
+func _init() -> void:
+	# The words are laid out in _draw; the button's own text stays unseen.
+	for c: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		add_theme_color_override(c, Color.TRANSPARENT)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -32,10 +50,44 @@ func set_bars(weight: float, strength: float) -> void:
 	queue_redraw()
 
 
+func set_words(p_weight: String, p_order: String) -> void:
+	if p_weight == weight_text and p_order == order_text:
+		return
+	weight_text = p_weight
+	order_text = p_order
+	queue_redraw()
+
+
+func set_members(list: Array[MemberStatus]) -> void:
+	members = list
+	queue_redraw()
+
+
 func _draw() -> void:
 	var w: float = size.x
-	draw_rect(Rect2(0.0, 0.0, 4.0, size.y), SPECIALTY_COLORS[clampi(specialty, 0, SPECIALTY_COLORS.size() - 1)])
-	var y: float = size.y - BAR_H * 2.0 - 4.0
+	var col: Color = SPECIALTY_COLORS[clampi(specialty, 0, SPECIALTY_COLORS.size() - 1)]
+	var font: Font = UiTheme.text_font()
+	draw_rect(Rect2(0.0, 0.0, 4.0, size.y), col)
+	draw_string(UiTheme.stencil(800), Vector2(10, 22), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
+	# A long name gets smaller letters rather than being cut off.
+	var name_size: int = 14
+	while name_size > 10 and font.get_string_size(general_name, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size).x > w - 74.0:
+		name_size -= 1
+	draw_string(font, Vector2(26, 20), general_name, HORIZONTAL_ALIGNMENT_LEFT, w - 74.0, name_size, UiTheme.TEXT)
+	draw_string(UiTheme.stencil(700), Vector2(0, 20), weight_text, HORIZONTAL_ALIGNMENT_RIGHT, w - 7.0, 15, UiTheme.TEXT)
+	draw_string(font, Vector2(10, 37), order_text, HORIZONTAL_ALIGNMENT_LEFT, w - 14.0, 12, UiTheme.TEXT_DIM.lightened(0.25))
+	for i: int in mini(members.size(), PER_ROW):
+		var m: MemberStatus = members[i]
+		var at: Vector2 = Vector2(18.0 + i * CELL.x, 52.0)
+		UnitSymbol.draw(self, at, SYMBOL_H, m.type.id, m.side)
+		var bar: Rect2 = Rect2(at + Vector2(-7.0, 8.0), Vector2(14, 3))
+		draw_rect(bar, Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(bar.position, Vector2(14.0 * clampf(m.strength, 0.0, 1.0), 3)), MemberStatus.strength_color(m.strength))
+		if m.doing in [MemberStatus.Doing.PINNED, MemberStatus.Doing.FIGHTING, MemberStatus.Doing.ROUTING]:
+			draw_rect(Rect2(at + Vector2(-7.0, -8.5), Vector2(14, 2)), MemberStatus.DOING_COLORS[m.doing])
+	if members.is_empty():
+		draw_string(font, Vector2(10, 57), "沒有單位", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.TEXT_DIM)
+	var y: float = size.y - BAR_H * 2.0 - 5.0
 	draw_rect(Rect2(8.0, y, w - 14.0, BAR_H), Color(UiTheme.TEXT_DIM, 0.25))
 	draw_rect(Rect2(8.0, y, (w - 14.0) * clampf(weight_share, 0.0, 1.0), BAR_H), UiTheme.FRIEND)
 	y += BAR_H + 2.0

@@ -297,6 +297,7 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_selection.setup(sim, _units, style, view)
 	_selection.order_note.connect(_hand.flash)
 	_selection.focus_requested.connect(view.center_on)
+	_selection.mark_under = _battle3d.mark_under
 	_hand.setup(sim)
 	_hud.setup_match(sim, _units, view, style)
 	_hud.minimap.focus_requested.connect(view.center_on)
@@ -337,6 +338,7 @@ func _begin_setup() -> void:
 	setting_up = true
 	_setup.setup(sim)
 	_setup.visible = true
+	_hud.set_battle(sim)
 	_hand.visible = false
 
 
@@ -417,7 +419,7 @@ func _on_deploy_type_chosen(unit_type: StringName, group: int) -> void:
 	if r == Simulation.Deploy.OK:
 		sim.issue(SimCommand.deploy_order(GameMap.Side.PLAYER, _picking[0], _picking[1], _picking[2], unit_type, group))
 	else:
-		_hand.flash(DEPLOY_REFUSED[r])
+		_hand.flash(DEPLOY_REFUSED[r], true)
 	_cancel_deploy_pick()
 
 
@@ -589,7 +591,7 @@ func _check_under_attack() -> void:
 		_alert_cell = cell
 		_hud.minimap.ping(cell)
 		sfx.play(&"alert")
-		_hand.flash(("總部遭受攻擊！" if u.type.structure else "我方%s遭受攻擊！" % u.type.display_name) + "（J 前往）")
+		_hand.flash(("總部遭受攻擊！" if u.type.structure else "我方%s遭受攻擊！" % u.type.display_name) + "（J 前往）", true)
 		return
 
 
@@ -677,7 +679,7 @@ func _on_card_dropped(slot: int, card: StringName, screen_pos: Vector2) -> void:
 			why = AIM_REFUSED[Card.aim(card)]
 		elif r == Simulation.Deploy.BAD_PLACE and Card.is_object(card):
 			why = OBJECT_REFUSED
-		_hand.flash(why)
+		_hand.flash(why, true)
 	elif Card.is_deploy(card):
 		_picking = [slot, card, cell]
 		var g: int = Hotkeys.order_group(sim.armies[GameMap.Side.PLAYER], _selection.selected_ids(), _selection.active_group)
@@ -719,7 +721,7 @@ func _input(event: InputEvent) -> void:
 		if r == Simulation.Deploy.OK:
 			sim.issue(SimCommand.deploy(GameMap.Side.PLAYER, _convoy[0], _convoy[1], _convoy[2], dest))
 		else:
-			_hand.flash("終點要是另一個己方據點或總部" if r == Simulation.Deploy.BAD_PLACE else DEPLOY_REFUSED[r])
+			_hand.flash("終點要是另一個己方據點或總部" if r == Simulation.Deploy.BAD_PLACE else DEPLOY_REFUSED[r], true)
 	elif mb.button_index != MOUSE_BUTTON_RIGHT:
 		return
 	_cancel_second_click()
