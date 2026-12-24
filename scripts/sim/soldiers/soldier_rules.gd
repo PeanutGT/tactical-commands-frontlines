@@ -148,6 +148,11 @@ const MAIN_GUN_HIT_FAR: float = 0.2
 ## Each point of armour above the weapon's penetration cuts damage this much
 ## more (rifle, penetration 0, against a tank's 14: about 5 %).
 const ARMOR_K: float = 1.4
+## Guns that lob (自走砲、火箭車、迫擊砲) leave targets closer than this; a
+## miss lands this far off the target.
+const INDIRECT_MIN_M: float = 80.0
+const INDIRECT_SCATTER_MIN_M: float = 8.0
+const INDIRECT_SCATTER_MAX_M: float = 35.0
 ## Armour and damage by the side a shot comes from: the front is what lies
 ## within 60 degrees of the heading, the rear the same behind.
 const FRONT_DOT: float = 0.5

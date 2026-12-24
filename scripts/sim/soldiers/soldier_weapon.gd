@@ -17,6 +17,10 @@ var vs_vehicles: bool = true
 ## Blast radius around a hit soldier; others in it take damage falling off
 ## to nothing at the edge (0: the hit man only).
 var splash_m: float = 0.0
+## Lobs over obstacles at whatever its side sees, halted only, and not at
+## targets closer than min_range_m.
+var indirect: bool = false
+var min_range_m: float = 0.0
 ## Rounds carried when full (Peanut 2026-12-21, 3B: shots use ammunition,
 ## supply refills it); 0 for never running out (the prototype).
 var max_ammo: int = 0
@@ -55,6 +59,11 @@ static func from_card(w: Weapon) -> SoldierWeapon:
 		w.cooldown_sec, SoldierRules.MAIN_GUN_HIT_NEAR, SoldierRules.MAIN_GUN_HIT_FAR, w.suppression)
 	out.pierce = w.penetration
 	out.splash_m = w.splash_m * SoldierRules.CARD_RANGE_SCALE
+	if w.indirect:
+		# Its misses burst too, so the blast keeps the card's own size.
+		out.indirect = true
+		out.min_range_m = SoldierRules.INDIRECT_MIN_M
+		out.splash_m = w.splash_m
 	out.vs_soldiers = w.targets == Weapon.Targets.GROUND or w.targets == Weapon.Targets.INFANTRY_ONLY
 	out.vs_vehicles = w.targets == Weapon.Targets.GROUND or w.targets == Weapon.Targets.ARMOR_ONLY
 	return out

@@ -1061,7 +1061,8 @@ func _think_vehicle(v: CombatVehicle) -> void:
 	if v.dead:
 		v.in_contact = false
 		return
-	_scan(v.side, v.ground_pos(), v.reach_m() * v.mods.mult(UnitMods.Stat.RANGE), v.contact_squads, v.contact_vehicles)
+	_scan(v.side, v.ground_pos(), v.reach_m() * v.mods.mult(UnitMods.Stat.RANGE), v.contact_squads, v.contact_vehicles,
+		v.weapon != null and v.weapon.indirect)
 	v.near_enemy = _last_scan_near
 	v.in_contact = not v.contact_squads.is_empty() or not v.contact_vehicles.is_empty()
 
@@ -1070,8 +1071,8 @@ var _last_scan_near: bool = false
 
 
 ## Enemy squads and vehicles within `reach` of `at` (further downhill) that
-## it can see.
-func _scan(side: int, at: Vector2, reach: float, out_squads: Array[Squad], out_vehicles: Array[CombatVehicle]) -> void:
+## it can see, or with `lob` that anyone on its side sees.
+func _scan(side: int, at: Vector2, reach: float, out_squads: Array[Squad], out_vehicles: Array[CombatVehicle], lob: bool = false) -> void:
 	var near2: float = SoldierRules.NEAR_M * SoldierRules.NEAR_M
 	var most: float = reach + SoldierCombat.height_reach(Simulation.HIGH_GROUND_MAX_LEVELS)
 	var most2: float = most * most
@@ -1082,7 +1083,7 @@ func _scan(side: int, at: Vector2, reach: float, out_squads: Array[Squad], out_v
 		var d2: float = at.distance_squared_to(o.center)
 		if d2 < near2:
 			_last_scan_near = true
-		if d2 <= most2 and in_reach(at, o.center, reach) and _known(side, o) and line_of_sight(at, o.center):
+		if d2 <= most2 and in_reach(at, o.center, reach) and _known(side, o) and (_spotted(side, o) if lob else line_of_sight(at, o.center)):
 			out_squads.append(o)
 	for o: CombatVehicle in vehicles:
 		if o.side == side or o.dead:
@@ -1090,7 +1091,7 @@ func _scan(side: int, at: Vector2, reach: float, out_squads: Array[Squad], out_v
 		var d2: float = at.distance_squared_to(o.ground_pos())
 		if d2 < near2:
 			_last_scan_near = true
-		if d2 <= most2 and in_reach(at, o.ground_pos(), reach) and _known(side, o) and line_of_sight(at, o.ground_pos()):
+		if d2 <= most2 and in_reach(at, o.ground_pos(), reach) and _known(side, o) and (_spotted(side, o) if lob else line_of_sight(at, o.ground_pos())):
 			out_vehicles.append(o)
 
 
@@ -1114,6 +1115,17 @@ func in_reach(from: Vector2, to: Vector2, reach: float) -> bool:
 ## Whether `side` has eyes on `e` (always, without a match's sight).
 func _known(side: int, e: GroupUnit) -> bool:
 	return vision == null or vision.sees_id(side, e.id, e.side)
+
+
+## Whether someone on `side` has eyes on `e`: the match's sight says so;
+## without one, a squad of its own in contact with it.
+func _spotted(side: int, e: GroupUnit) -> bool:
+	if vision != null:
+		return vision.sees_id(side, e.id, e.side)
+	for sq: Squad in squads:
+		if sq.side == side and (sq.contact_squads.has(e) or sq.contact_vehicles.has(e)):
+			return true
+	return false
 
 
 ## Smoke between (or around) two points hides them from each other unless
@@ -1340,7 +1352,7 @@ func _soldier_fire(s: Soldier) -> void:
 	# Anti-armour weapons go for vehicles first.
 	var veh: CombatVehicle = null
 	if w.vs_vehicles and w.pierce >= MG_FROM_PIERCE:
-		veh = _nearest_vehicle(here, reach, sq.contact_vehicles)
+		veh = _nearest_vehicle(w, here, reach, sq.contact_vehicles)
 	if veh == null and w.vs_soldiers:
 		var man: Soldier = pick_target(s, sq.contact_squads)
 		if man != null:
@@ -1348,7 +1360,7 @@ func _soldier_fire(s: Soldier) -> void:
 			s.cooldown = _reload(w, sq)
 			return
 	if veh == null and w.vs_vehicles:
-		veh = _nearest_vehicle(here, reach, sq.contact_vehicles)
+		veh = _nearest_vehicle(w, here, reach, sq.contact_vehicles)
 	if veh != null:
 		_shoot_vehicle(w, sq.mods, here, s.suppression, veh, sq.fire_scale, s.moving)
 		s.cooldown = _reload(w, sq)
@@ -1359,10 +1371,18 @@ func _soldier_fire(s: Soldier) -> void:
 ## The man of `among` soldier `s` shoots at: near, still fighting, in his
 ## own line of fire; each shooter leans to a slightly different one.
 func pick_target(s: Soldier, among: Array[Squad]) -> Soldier:
-	return _pick_man(s.ground_pos(), s.weapon.range_m * s.squad.mods.mult(UnitMods.Stat.RANGE), among, s.id)
+	return _pick_man(s.weapon, s.ground_pos(), s.weapon.range_m * s.squad.mods.mult(UnitMods.Stat.RANGE), among, s.id)
 
 
-func _pick_man(here: Vector2, reach: float, among: Array[Squad], salt: int) -> Soldier:
+## Whether `w` at `here` can hit `at`: in reach, and in a clear line unless it
+## lobs (then not too close).
+func _can_hit(w: SoldierWeapon, here: Vector2, at: Vector2, reach: float) -> bool:
+	if not in_reach(here, at, reach):
+		return false
+	return here.distance_to(at) >= w.min_range_m if w.indirect else line_of_sight(here, at)
+
+
+func _pick_man(w: SoldierWeapon, here: Vector2, reach: float, among: Array[Squad], salt: int) -> Soldier:
 	var best: Soldier = null
 	var best_score: float = INF
 	for o: Squad in among:
@@ -1378,7 +1398,7 @@ func _pick_man(here: Vector2, reach: float, among: Array[Squad], salt: int) -> S
 			var score: float = here.distance_squared_to(at) * (1.0 + 0.1 * float((salt * 7 + t.id) % 5))
 			if t.suppression >= SoldierRules.PINNED_AT:
 				score *= SoldierRules.PINNED_TARGET_SCORE
-			if score < best_score and in_reach(here, at, reach) and line_of_sight(here, at):
+			if score < best_score and _can_hit(w, here, at, reach):
 				best_score = score
 				best = t
 	return best
@@ -1414,13 +1434,13 @@ func boost(e: GroupUnit) -> float:
 ## One shot of gun `w` from `v`; returns its next cooldown. Soldiers first,
 ## unless `vehicles_first` (a main gun beside a machine gun goes for armour).
 func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> float:
-	if not w.can_fire():
+	if not w.can_fire() or (w.indirect and v.moving):
 		return SoldierRules.THINK_SEC
 	var here: Vector2 = v.ground_pos()
 	var reach: float = w.range_m * v.mods.mult(UnitMods.Stat.RANGE)
-	var veh: CombatVehicle = _nearest_vehicle(here, reach, v.contact_vehicles) if w.vs_vehicles else null
+	var veh: CombatVehicle = _nearest_vehicle(w, here, reach, v.contact_vehicles) if w.vs_vehicles else null
 	if w.vs_soldiers and not (vehicles_first and veh != null):
-		var man: Soldier = _pick_man(here, reach, v.contact_squads, v.id)
+		var man: Soldier = _pick_man(w, here, reach, v.contact_squads, v.id)
 		if man != null:
 			if not _laid(v, w, man.ground_pos()):
 				return SoldierRules.AIM_RETRY_SEC
@@ -1443,7 +1463,7 @@ func _laid(v: CombatVehicle, w: SoldierWeapon, at: Vector2) -> bool:
 	return v.turret.dot(v.aim) >= SoldierRules.AIM_DOT
 
 
-func _nearest_vehicle(here: Vector2, reach: float, among: Array[CombatVehicle]) -> CombatVehicle:
+func _nearest_vehicle(w: SoldierWeapon, here: Vector2, reach: float, among: Array[CombatVehicle]) -> CombatVehicle:
 	var best: CombatVehicle = null
 	var best_d2: float = INF
 	for o: CombatVehicle in among:
@@ -1451,7 +1471,7 @@ func _nearest_vehicle(here: Vector2, reach: float, among: Array[CombatVehicle]) 
 			continue
 		var at: Vector2 = o.ground_pos()
 		var d2: float = here.distance_squared_to(at)
-		if d2 < best_d2 and in_reach(here, at, reach) and line_of_sight(here, at):
+		if d2 < best_d2 and _can_hit(w, here, at, reach):
 			best_d2 = d2
 			best = o
 	return best
@@ -1494,6 +1514,8 @@ func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 		damage(t, dmg)
 		if w.splash_m > 0.0:
 			_splash(at, w.splash_m, dmg, shooter_side, t)
+	elif w.indirect:
+		_burst(w, mods, at, shooter_side, scale)
 
 
 ## Blast of `full` damage at `at` falling off to nothing at `radius`, on
@@ -1530,6 +1552,16 @@ func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 		if w.pierce >= MG_FROM_PIERCE and tick < v.aps_until:
 			dmg *= Support.APS_TAKEN
 		damage_vehicle(v, dmg)
+	elif w.indirect:
+		_burst(w, mods, v.ground_pos(), 1 - v.side, scale)
+
+
+## A lobbed shell that missed `at` goes off INDIRECT_SCATTER_* away.
+func _burst(w: SoldierWeapon, mods: UnitMods, at: Vector2, shooter_side: int, scale: float) -> void:
+	var way: Vector2 = Vector2(rng.next_float() - 0.5, rng.next_float() - 0.5)
+	way = way.normalized() if way != Vector2.ZERO else Vector2.RIGHT
+	var off: float = lerpf(SoldierRules.INDIRECT_SCATTER_MIN_M, SoldierRules.INDIRECT_SCATTER_MAX_M, rng.next_float())
+	_splash(at + way * off, w.splash_m, w.damage * mods.mult(UnitMods.Stat.FIREPOWER) * scale, shooter_side, null)
 
 
 # --- Helpers ---
