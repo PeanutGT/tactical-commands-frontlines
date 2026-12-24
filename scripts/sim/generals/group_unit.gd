@@ -11,6 +11,9 @@ var side: int = GameMap.Side.PLAYER
 var type: UnitType
 ## Bonuses from its general and group (Army.refresh); none while idle.
 var mods: UnitMods = UnitMods.new()
+## Who hit it last from the soldiers' world, 0 for support, for the results
+## screen only (Simulation._record_kill).
+var hurt_by: int = 0
 ## Damage of its shots: 1 in supply, less cut off (set by the match once a second).
 var fire_scale: float = 1.0
 ## Support card and skill effects on a squad or vehicle (Support,

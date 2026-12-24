@@ -116,6 +116,71 @@ func test_a_kill_and_a_loss_go_to_the_groups() -> void:
 	check_eq(r[0].kills + r[0].losses + r[2].kills + r[4].losses, 0, "nobody else")
 
 
+## Squads and platoons are one unit each, as in 出場單位.
+func test_a_squad_shot_down_counts_once_for_both_sides() -> void:
+	var sim: Simulation = Orders.make_sim(true)
+	var mine: Array[CombatVehicle] = sim.spawn_section(UnitType.of(&"tank"), P, Vector2i(20, 20))
+	for v: CombatVehicle in mine:
+		sim.armies[P].group_of[v.id] = 1
+		sim.armies[P].joined_tick[v.id] = 0
+	sim.setup_army(E, Orders.LINEUP, Orders.CAPS)
+	var foe: Squad = sim.spawn_squad(UnitType.infantry(), E, Vector2i(26, 20))
+	sim.armies[E].group_of[foe.id] = 2
+	sim.armies[E].joined_tick[foe.id] = 0
+	for i: int in 180 * SEC:
+		sim.step()
+		if not foe.is_alive():
+			break
+	check(not foe.is_alive(), "the squad is down")
+	Orders.run(sim, 2.0)
+	check_eq([sim.stats[P].kills, sim.stats[E].lost], [1, 1], "one unit for each side's tally")
+	check_eq([sim.stats[E].kills, sim.stats[P].lost], [0, 0], "nothing the other way")
+	check_eq(sim.armies[P].records[1].kills, 1, "the general whose tanks did it")
+	check_eq(sim.armies[E].records[2].losses, 1, "the general who lost it")
+	sim.dispose()
+
+
+func test_a_platoon_is_lost_with_its_last_vehicle() -> void:
+	var sim: Simulation = Orders.make_sim(true)
+	var cars: Array[CombatVehicle] = sim.spawn_section(UnitType.of(&"tank"), P, Vector2i(20, 20))
+	for v: CombatVehicle in cars:
+		sim.armies[P].group_of[v.id] = 3
+		sim.armies[P].joined_tick[v.id] = 0
+	for i: int in cars.size():
+		check_eq(sim.stats[P].lost, 0, "%d wrecks are not a platoon" % i)
+		sim.soldier_world.damage_vehicle(cars[i], 1.0e6)
+		# In the same tick, before groups refresh.
+		sim._record_world_kills()
+	check_eq([sim.stats[P].lost, sim.stats[E].kills], [1, 1], "the last one")
+	check_eq(sim.armies[P].records[3].losses, 1, "its general")
+	sim.dispose()
+
+
+func test_a_platoon_whose_rest_went_home_is_not_lost() -> void:
+	var sim: Simulation = Orders.make_sim(true)
+	var cars: Array[CombatVehicle] = sim.spawn_section(UnitType.of(&"tank"), P, Vector2i(20, 20))
+	sim.soldier_world.damage_vehicle(cars[0], 1.0e6)
+	sim.step()
+	for i: int in range(1, cars.size()):
+		sim.soldier_world.remove_vehicle(cars[i])
+	Orders.run(sim, 1.0)
+	check_eq(sim.stats[P].lost, 0, "the rest got away")
+	sim.dispose()
+
+
+func test_control_time_counts_squads() -> void:
+	var sim: Simulation = Orders.make_sim(true)
+	sim.influence = PlayerGround.new(sim.map.width, sim.map.height, sim.map.config.meters_per_cell)
+	sim.battle.deploy_ticks = 5 * SEC
+	var sq: Squad = sim.spawn_squad(UnitType.infantry(), P, Vector2i(20, 20))
+	sim.armies[P].group_of[sq.id] = 0
+	sim.armies[P].joined_tick[sq.id] = 0
+	Orders.run(sim, 15.0)
+	var sec: int = sim.armies[P].records[0].control_sec
+	check(sec >= 9 and sec <= 11, "about 10 s after deployment: %d" % sec)
+	sim.dispose()
+
+
 func test_supply_cut_reports_are_counted_per_group() -> void:
 	var sim: Simulation = Orders.make_sim(true)
 	Orders.grouped(sim, [UnitType.infantry()], 2, Vector2i(60, 5))

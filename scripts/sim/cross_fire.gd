@@ -132,6 +132,7 @@ func _squad_fire(w: SoldierWorld, sq: Squad) -> void:
 	if t == null or not t.is_alive():
 		return
 	var at: Vector2 = _aims[sq.id]
+	w.rounds.shooter = sq.id
 	for s: Soldier in sq.soldiers:
 		if not s.is_ok() or s.shaken or s.mounted or s.role == Soldier.Role.MEDIC or s.cooldown > 0.0:
 			continue
@@ -146,6 +147,7 @@ func _vehicle_fire(v: CombatVehicle) -> void:
 	if t == null or not t.is_alive():
 		return
 	var at: Vector2 = _aims[v.id]
+	_sim.soldier_world.rounds.shooter = v.id
 	if v.weapon != null and v.cooldown <= 0.0 and _shoot_card_unit(v.weapon, v.mods, v.ground_pos(), Gunnery.CAR_MUZZLE, 0.0, v.side, t, at, v.fire_scale):
 		v.cooldown = v.weapon.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
 	if v.mg != null and v.mg_cooldown <= 0.0 and _shoot_card_unit(v.mg, v.mods, v.ground_pos(), Gunnery.CAR_MUZZLE, 0.0, v.side, t, at, v.fire_scale):
@@ -169,7 +171,7 @@ func _shoot_card_unit(w: SoldierWeapon, mods: UnitMods, from: Vector2, muzzle: f
 	var strike: Array = []
 	if _sim.rng.next_float() < p:
 		strike = [t.id, w.damage / SoldierRules.CARD_DAMAGE_SCALE * mods.mult(UnitMods.Stat.FIREPOWER) * scale, w.pierce,
-			w.suppress / SoldierRules.CARD_DAMAGE_SCALE, w.pierce >= ANTI_ARMOR_PIERCE, from]
+			w.suppress / SoldierRules.CARD_DAMAGE_SCALE, w.pierce >= ANTI_ARMOR_PIERCE, from, _sim.soldier_world.rounds.shooter]
 	_sim.add_world_shot(side, from, at, not strike.is_empty())
 	_sim.soldier_world.rounds.fire_at_card(w, mods, from, muzzle, side, at, strike, lerpf(MISS_SHORT_M.x, MISS_SHORT_M.y, _sim.rng.next_float()), scale)
 	return true
@@ -178,6 +180,7 @@ func _shoot_card_unit(w: SoldierWeapon, mods: UnitMods, from: Vector2, muzzle: f
 func _card_hit(side: int, strike: Array) -> void:
 	var t: SimUnit = _sim.unit(strike[0])
 	if t != null:
+		t.hurt_by = strike[6]
 		_sim.world_strike(side, t, strike[1], strike[2], strike[3], strike[4], strike[5])
 
 
@@ -190,6 +193,7 @@ func card_unit_fire(u: SimUnit) -> bool:
 	if w == null or u.type.weapon == null or u.type.weapon.targets == Weapon.Targets.AIR_ONLY:
 		return false
 	var gun: SoldierWeapon = _gun(u.type)
+	w.rounds.shooter = u.id
 	var here: Vector2 = _metres(u)
 	var reach: float = gun.range_m * u.mods.mult(UnitMods.Stat.RANGE)
 	var r2: float = reach * reach
