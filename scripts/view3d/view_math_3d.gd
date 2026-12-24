@@ -163,6 +163,29 @@ static func footprint(view: Vector2, size: float, tilt_deg: float) -> Vector2:
 	return Vector2(view.x / ppu, size / sin(deg_to_rad(tilt_deg)))
 
 
+## A step on screen (x right, y down, in ground cells) as a step on the map
+## plane, for a camera turned `yaw` round the vertical axis.
+static func screen_to_ground(step: Vector2, yaw: float) -> Vector2:
+	return step.rotated(-yaw)
+
+
+## Size of the upright box around a `size` box turned by `yaw`.
+static func turned_extent(size: Vector2, yaw: float) -> Vector2:
+	var c: float = absf(cos(yaw))
+	var s: float = absf(sin(yaw))
+	return Vector2(size.x * c + size.y * s, size.x * s + size.y * c)
+
+
+## The part of a turned camera's `footprint` to keep on the map: a box along
+## the map's axes that fits inside the turned footprint, so with the view
+## pushed into a corner of the map that corner still shows. The footprint
+## itself (sides swapped as needed) at every quarter turn.
+static func turned_footprint(footprint: Vector2, yaw: float) -> Vector2:
+	var box: Vector2 = turned_extent(footprint, yaw)
+	var reach: Vector2 = turned_extent(box, yaw)
+	return box * minf(1.0, minf(footprint.x / reach.x, footprint.y / reach.y))
+
+
 ## Orthographic size that shows the whole `map_size` on `view` pixels.
 static func fit_size(view: Vector2, map_size: Vector2, tilt_deg: float) -> float:
 	var across: float = map_size.x * view.y / view.x

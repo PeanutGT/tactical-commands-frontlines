@@ -18,6 +18,7 @@ func test_every_model_exists() -> void:
 	for row: Array in Scenery3D.OBJECTS:
 		names.append_array(row[0])
 		names.append(row[1])
+	names.append_array(Scenery3D.SHORT_HEDGES)
 	for n: String in names:
 		var mesh: Mesh = Scenery3D.mesh_of(n)
 		check(mesh != null, "model %s" % n)
@@ -59,6 +60,35 @@ func test_fallen_building_and_broken_object_change_model() -> void:
 	check(map.cover_objects[0].broken, "object broke")
 	check(_count(s, Scenery3D.Family.RUBBLE) > rubble, "rubble where the building stood")
 	s.free()
+
+
+## A hedge bends by being many short pieces: each is drawn where, and as long
+## and deep as, it gives cover.
+func test_hedges_are_drawn_where_they_cover() -> void:
+	for dir: String in ["res://maps/hegu", "res://maps/hewan"]:
+		var map: GameMap = MapLoader.load_map(dir)
+		var s: Scenery3D = _view(map)
+		var mpc: float = map.config.meters_per_cell
+		var turns: Dictionary[int, bool] = {}
+		var off: int = 0
+		for k: int in map.cover_objects.size():
+			var o: CoverObject = map.cover_objects[k]
+			if o.kind != CoverObject.Kind.HEDGE:
+				continue
+			turns[roundi(o.rot_deg)] = true
+			var at: PackedInt32Array = s._object_at[k]
+			var b: Scenery3D.Batch = s.batches[at[0]]
+			var x: Vector3 = b.basis(at[1]).x
+			var model_m: float = Scenery3D.SHORT_HEDGE_MODEL_M if o.length_m <= Scenery3D.SHORT_HEDGE_M else 15.0
+			var place: Vector3 = b.place(at[1])
+			if Vector2(place.x, place.z).distance_to(o.pos / mpc) > 0.05 \
+					or absf(x.length() * model_m - o.length_m) > 0.1 \
+					or absf(b.basis(at[1]).z.length() * Scenery3D.HEDGE_MODEL_DEPTH_M - o.depth_m) > 0.05 \
+					or absf(Vector2(x.x, x.z).normalized().cross(Vector2.from_angle(deg_to_rad(o.rot_deg)))) > 0.02:
+				off += 1
+		check_eq(off, 0, "%s: hedges drawn off their cover" % dir)
+		check(turns.size() > 90, "%s: hedges run every way (%d)" % [dir, turns.size()])
+		s.free()
 
 
 func _count(s: Scenery3D, family: Scenery3D.Family) -> int:

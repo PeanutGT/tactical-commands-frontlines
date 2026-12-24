@@ -96,7 +96,7 @@ func test_ray_picks_cell_through_height_field() -> void:
 	var rows: Array[String] = ["......", "......", "......", "......"]
 	var heights: Array[String] = ["000000", "000000", "000222", "000222"]
 	var f: HeightField = HeightField.new(TestCase.map_from_rows(rows, heights))
-	var dir: Vector3 = Basis(Vector3.RIGHT, deg_to_rad(-60.0)) * Vector3.FORWARD
+	var dir: Vector3 = Basis(Vector3.RIGHT, deg_to_rad(-CameraRig3D.TILT_DEG)) * Vector3.FORWARD
 	# Aim at the middle of cell (4, 3) on the plateau from far away.
 	var target: Vector3 = Vector3(4.5, f.ground_at(Vector2(4.5, 3.5)), 3.5)
 	var hit: Vector3 = ViewMath3D.ray_ground(target - dir * 50.0, dir, f.surface_at, f.max_height())
@@ -111,8 +111,8 @@ func test_clamp_target_keeps_view_on_map() -> void:
 
 func test_fit_size_shows_whole_map() -> void:
 	var view: Vector2 = Vector2(1600, 900)
-	var size: float = ViewMath3D.fit_size(view, Vector2(192, 192), 60.0)
-	var fp: Vector2 = ViewMath3D.footprint(view, size, 60.0)
+	var size: float = ViewMath3D.fit_size(view, Vector2(192, 192), CameraRig3D.TILT_DEG)
+	var fp: Vector2 = ViewMath3D.footprint(view, size, CameraRig3D.TILT_DEG)
 	check(fp.x >= 192.0 - 0.001 and fp.y >= 192.0 - 0.001, "footprint %s covers the map" % fp)
 	check(is_equal_approx(fp.y, 192.0) or is_equal_approx(fp.x, 192.0), "and just fits")
 
@@ -201,3 +201,58 @@ func test_wire_turns_along_its_run() -> void:
 	check(is_equal_approx(Works3D.wire_angle(across, Vector2i(2, 1)), 0.0), "left-right run")
 	var down: GameMap = _works_map([Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, 2)] as Array[Vector2i], Works.Type.WIRE)
 	check(is_equal_approx(Works3D.wire_angle(down, Vector2i(2, 1)), PI * 0.5), "up-down run")
+
+
+func test_screen_steps_follow_the_turned_view() -> void:
+	for deg: float in [0.0, 45.0, 90.0, 180.0, -120.0]:
+		var yaw: float = deg_to_rad(deg)
+		var b: Basis = Basis.from_euler(Vector3(-deg_to_rad(75.0), yaw, 0.0))
+		var right: Vector2 = ViewMath3D.screen_to_ground(Vector2.RIGHT, yaw)
+		check(right.is_equal_approx(Vector2(b.x.x, b.x.z)), "%s: right is the camera's right" % deg)
+		var down: Vector2 = ViewMath3D.screen_to_ground(Vector2.DOWN, yaw)
+		check(down.is_equal_approx(Vector2(b.z.x, b.z.z).normalized()), "%s: down is towards the camera" % deg)
+
+
+func test_turned_view_shows_corners_and_stays_on_the_map() -> void:
+	var fp: Vector2 = Vector2(40, 20)
+	check(ViewMath3D.turned_footprint(fp, 0.0).is_equal_approx(fp), "not turned")
+	check(ViewMath3D.turned_footprint(fp, PI * 0.5).is_equal_approx(Vector2(20, 40)), "quarter turn swaps the sides")
+	for deg: int in range(-180, 181, 15):
+		var yaw: float = deg_to_rad(deg)
+		var half: Vector2 = ViewMath3D.turned_footprint(fp, yaw) * 0.5
+		for corner: Vector2 in [half, Vector2(half.x, -half.y)]:
+			# Ground to screen is the turn the other way.
+			var s: Vector2 = ViewMath3D.screen_to_ground(corner, -yaw).abs()
+			check(s.x <= 20.001 and s.y <= 10.001, "%d: a map corner stays in view: %s" % [deg, s])
+
+
+func test_fit_size_covers_a_turned_map() -> void:
+	var view: Vector2 = Vector2(1600, 900)
+	var map: Vector2 = Vector2(384, 128)
+	for deg: int in range(0, 181, 30):
+		var yaw: float = deg_to_rad(deg)
+		var fp: Vector2 = ViewMath3D.footprint(view, ViewMath3D.fit_size(view, ViewMath3D.turned_extent(map, yaw), 75.0), 75.0)
+		for corner: Vector2 in [map * 0.5, Vector2(map.x, -map.y) * 0.5]:
+			var s: Vector2 = ViewMath3D.screen_to_ground(corner, -yaw).abs()
+			check(s.x <= fp.x * 0.5 + 0.01 and s.y <= fp.y * 0.5 + 0.01, "%d: whole map in view" % deg)
+
+
+func test_minimap_frame_is_cut_not_squashed() -> void:
+	var area: Rect2 = Rect2(0, 0, 100, 50)
+	var inside: PackedVector2Array = PackedVector2Array([Vector2(50, 10), Vector2(60, 20), Vector2(50, 30), Vector2(40, 20)])
+	var parts: Array[PackedVector2Array] = Minimap.clip_frame(inside, area)
+	check_eq(parts.size(), 1, "one frame")
+	check_eq(parts[0].size(), 4, "left alone inside the map")
+	var over: PackedVector2Array = PackedVector2Array([Vector2(0, -20), Vector2(20, 0), Vector2(0, 20), Vector2(-20, 0)])
+	for p: Vector2 in Minimap.clip_frame(over, area)[0]:
+		check(area.grow(0.01).has_point(p) and p.x + p.y <= 20.01, "cut along the frame's own edge: %s" % p)
+
+
+func test_lean_is_where_the_sight_line_lands() -> void:
+	var rig: CameraRig3D = CameraRig3D.new()
+	for deg: float in [0.0, 70.0, 180.0, -130.0]:
+		rig.yaw = deg_to_rad(deg)
+		var look: Vector3 = -Basis.from_euler(Vector3(-deg_to_rad(CameraRig3D.TILT_DEG), rig.yaw, 0.0)).z
+		var hit: Vector3 = ViewMath3D.ray_plane(Vector3(5, 2, 5), look, 0.0)
+		check((Vector2(hit.x, hit.z) - Vector2(5, 5)).is_equal_approx(rig.lean() * 2.0), "%s: %s" % [deg, hit])
+	rig.free()

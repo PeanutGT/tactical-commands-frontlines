@@ -55,6 +55,12 @@ const OBJECTS: Array[Array] = [
 ## Hedges up to this long use the short model (6 m).
 const SHORT_HEDGE_M: float = 9.0
 const SHORT_HEDGE_MODEL_M: float = 6.0
+const SHORT_HEDGES: Array[String] = ["hedge_short", "hedge_short_b", "hedge_short_c"]
+## Depth of the hedge the models stand for, and how low and high hedges grow
+## (times the model's height; only looks, the cover is the same).
+const HEDGE_MODEL_DEPTH_M: float = 1.5
+const HEDGE_LOW: float = 0.7
+const HEDGE_HIGH: float = 1.45
 ## Share of cliff edges with rocks at their foot.
 const CLIFF_ROCKS_PCT: int = 55
 ## Floats of one instance in a MultiMesh buffer: transform, colour (white:
@@ -116,6 +122,7 @@ var _by_key: Dictionary[String, Batch] = {}
 var _materials: Array[ShaderMaterial] = []
 var _clock: float = 0.0
 var _ppc: float = 0.0
+var _lean: Vector2 = Vector2.ZERO
 ## Where each building, cover object and wood cell is drawn:
 ## [batch index, instance] pairs.
 var _building_at: Array[PackedInt32Array] = []
@@ -179,6 +186,15 @@ func set_zoom(ppc: float) -> void:
 	_ppc = ppc
 	for b: Batch in batches:
 		_zoom_batch(b)
+
+
+## Which way what stands in front of units leans over them (CameraRig3D.lean).
+func set_lean(lean: Vector2) -> void:
+	if lean.is_equal_approx(_lean):
+		return
+	_lean = lean
+	for m: ShaderMaterial in _materials:
+		m.set_shader_parameter("lean", lean)
 
 
 func _zoom_batch(b: Batch) -> void:
@@ -354,7 +370,7 @@ func _add_object(k: int) -> PackedInt32Array:
 	var model_m: float = spec[2]
 	var parts: int = maxi(1, roundi(o.length_m / model_m))
 	if o.kind == CoverObject.Kind.HEDGE and o.length_m <= SHORT_HEDGE_M:
-		model = "hedge_short"
+		model = SHORT_HEDGES[floori(_number(o) * 997.0) % SHORT_HEDGES.size()]
 		model_m = SHORT_HEDGE_MODEL_M
 		parts = 1
 	var piece: float = o.length_m / parts
@@ -362,7 +378,12 @@ func _add_object(k: int) -> PackedInt32Array:
 	var at: PackedInt32Array = PackedInt32Array()
 	for n: int in parts:
 		var mid: Vector2 = (o.pos + along * piece * (n - (parts - 1) * 0.5)) / mpc
-		at.append_array(_place(model, spec[3], _object_xform(o, mid, piece / model_m), _number(o)))
+		var xf: Transform3D = _object_xform(o, mid, piece / model_m)
+		if o.kind == CoverObject.Kind.HEDGE:
+			var grown: float = clampf(_wood_noise.get_noise_2d(o.pos.x * 0.7, o.pos.y * 0.7) + _number(o) * 0.4 + 0.3, 0.0, 1.0)
+			xf.basis.y *= lerpf(HEDGE_LOW, HEDGE_HIGH, grown)
+			xf.basis.z *= o.depth_m / HEDGE_MODEL_DEPTH_M
+		at.append_array(_place(model, spec[3], xf, _number(o)))
 	return at
 
 
@@ -462,6 +483,7 @@ func _make_materials() -> void:
 		m.set_shader_parameter("event", EVENT[f])
 		m.set_shader_parameter("map_size", Vector2(_map.width, _map.height))
 		m.set_shader_parameter("veil", _veil_tex)
+		m.set_shader_parameter("lean", _lean)
 		if area != null:
 			m.set_shader_parameter("play_area", area)
 		_materials.append(m)

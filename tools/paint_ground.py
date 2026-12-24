@@ -4,7 +4,8 @@
 
 Changes maps/<name>/terrain.png only, and only cells that are plain ground
 (or were painted by this tool before), so it can be run again at will. Run it
-after make_hegu_rework.py or make_hewan.py, which write terrain.png anew.
+after make_hegu_rework.py or make_hewan.py, which write terrain.png anew, and
+before hedges are laid: they follow the crops, not the other way round.
 Marsh lies in the low ground by the rivers, sand along their banks, more
 mud and sand in patches elsewhere, crops as whole fields on level ground. All of it keeps clear of roads, houses,
 points, spawn zones, bridges and fords, so the main ways stay as fast as they
@@ -79,8 +80,8 @@ def paint(name: str) -> None:
     solid = np.zeros((h, w), bool)
     for o in json.loads((MAPS / name / "cover.json").read_text(encoding="utf8"))["objects"]:
         x, y = int(o["x"] // CELL_M), int(o["y"] // CELL_M)
-        if o["kind"] in DRY_KINDS and 0 <= x < w and 0 <= y < h:
-            solid[y, x] = True
+        if 0 <= x < w and 0 <= y < h:
+            solid[y, x] |= o["kind"] in DRY_KINDS
     # Only ground in play counts: what lies outside is out of reach.
     mask = MAPS / name / "mask.png"
     if mask.exists():
@@ -131,7 +132,7 @@ def paint(name: str) -> None:
             turn = np.radians(FIELD_TURNS[mix(int(cx) // FIELD_PATCH, int(cy) // FIELD_PATCH, 2) % len(FIELD_TURNS)])
             lx, ly = rng.uniform(7, 13), rng.uniform(4, 7)
             dx, dy = xs - cx, ys - cy
-            u, v = dx * np.cos(turn) - dy * np.sin(turn), dx * np.sin(turn) + dy * np.cos(turn)
+            u, v = dx * np.cos(turn) + dy * np.sin(turn), dy * np.cos(turn) - dx * np.sin(turn)
             field = (np.abs(u) <= lx / 2) & (np.abs(v) <= ly / 2) & (xs >= x0) & (xs < x0 + w // 2)
             if field.sum() < 24 or flat[field].mean() < 0.97:
                 continue

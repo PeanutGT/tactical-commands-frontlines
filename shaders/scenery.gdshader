@@ -23,6 +23,9 @@ uniform float outside_dim : hint_range(0.0, 1.0) = 0.55;
 uniform sampler2D veil : filter_linear, hint_default_black;
 // How see-through, 1 = gone.
 uniform float veil_strength : hint_range(0.0, 1.0) = 0.8;
+// What a point hides on the ground lies this far on (cells, map plane) for
+// each cell of its height: the way the camera looks (CameraRig3D.lean()).
+uniform vec2 lean = vec2(0.0, -0.268);
 // How far the wind bends a tree top, in cells, and how fast.
 uniform float wind = 0.022;
 uniform float wind_pace = 1.3;
@@ -87,9 +90,7 @@ void vertex() {
 }
 
 void fragment() {
-	// The camera looks 60 degrees down towards -z: what this point covers on
-	// the ground lies 1 / tan(60°) of its height further on.
-	vec2 behind = vec2(at.x, at.z - max(0.0, at.y - base_y) * 0.577);
+	vec2 behind = at.xz + max(0.0, at.y - base_y) * lean;
 	float cover = texture(veil, behind / map_size).r;
 	if (cover > 0.02) {
 		float grain = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));

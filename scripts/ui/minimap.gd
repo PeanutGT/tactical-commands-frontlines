@@ -13,6 +13,7 @@ const FRAME: Color = Color(0.9, 0.92, 0.88, 0.9)
 const DOT_PX: float = 3.0
 const POI_PX: float = 5.0
 const HQ_PX: float = 6.0
+const HEADING_PX: float = 7.0
 ## Darkness of ground never seen and seen before.
 const FOG_UNEXPLORED: float = 0.8
 const FOG_EXPLORED: float = 0.45
@@ -194,20 +195,39 @@ func _draw() -> void:
 		if _units.selected.has(u.id):
 			col = UiTheme.TEXT
 		draw_rect(Rect2(p - Vector2.ONE * DOT_PX * 0.5, Vector2.ONE * DOT_PX), col)
-	# Camera view.
-	# Camera view: the ground under the four screen corners.
+	# Camera view: the ground under the four screen corners, cut to the map.
 	var view: Vector2 = get_viewport_rect().size
 	var frame: PackedVector2Array = PackedVector2Array()
-	for corner: Vector2 in [Vector2.ZERO, Vector2(view.x, 0.0), view, Vector2(0.0, view.y), Vector2.ZERO]:
+	for corner: Vector2 in [Vector2.ZERO, Vector2(view.x, 0.0), view, Vector2(0.0, view.y)]:
 		var c: Vector2 = _view.screen_to_world(corner) / float(_style.cell_px)
-		frame.append((origin + c * k).clamp(area.position, area.end))
-	draw_polyline(frame, FRAME, 1.0)
+		frame.append(origin + c * k)
+	for part: PackedVector2Array in clip_frame(frame, area):
+		part.append(part[0])
+		draw_polyline(part, FRAME, 1.0)
+	_draw_heading(frame, area)
 	for p: Array in _pings:
 		var at: Vector2 = origin + (p[0] as Vector2) * k
 		for r: int in PING_RINGS:
 			var f: float = fposmod(float(p[1]) * 1.6 - r * 0.33, 1.0)
 			draw_arc(at, 2.0 + f * PING_PX, 0.0, TAU, 24, Color(PING, (1.0 - f) * (1.0 - float(p[1]) / PING_SEC)), 2.0, true)
 		draw_circle(at, 2.5, PING)
+
+
+## The camera's view (four corners, minimap pixels) cut to the map picture.
+static func clip_frame(frame: PackedVector2Array, area: Rect2) -> Array[PackedVector2Array]:
+	return Geometry2D.intersect_polygons(frame, PackedVector2Array([
+		area.position, Vector2(area.end.x, area.position.y), area.end, Vector2(area.position.x, area.end.y)]))
+
+
+## With the camera turned, an arrow in the middle of its view points where
+## the top of the screen looks.
+func _draw_heading(frame: PackedVector2Array, area: Rect2) -> void:
+	var ahead: Vector2 = (frame[0] + frame[1] - frame[2] - frame[3]).normalized()
+	if absf(ahead.angle_to(Vector2.UP)) < 0.02:
+		return
+	var at: Vector2 = ((frame[0] + frame[1] + frame[2] + frame[3]) * 0.25).clamp(area.position, area.end)
+	var side: Vector2 = ahead.orthogonal() * HEADING_PX * 0.6
+	draw_colored_polygon(PackedVector2Array([at + ahead * HEADING_PX, at - ahead * HEADING_PX * 0.6 + side, at - ahead * HEADING_PX * 0.6 - side]), FRAME)
 
 
 ## Shown part of the map inside the panel's border.

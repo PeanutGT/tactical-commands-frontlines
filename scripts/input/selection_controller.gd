@@ -785,17 +785,20 @@ func _draw_build_line(inv: Transform2D) -> void:
 		cells = [_line_from]
 	elif _sim.map.in_bounds(_line_to):
 		cells = [_line_to]
-	var k: float = view.screen_scale() / get_canvas_transform().get_scale().x
-	var half: float = float(_style.cell_px) * 0.35 * k
+	var half: float = float(_style.cell_px) * 0.35
 	var col: Color = Color(0.85, 0.85, 0.85) if _build_kind == Works.Type.WIRE else Color(0.85, 0.62, 0.25)
 	for c: Vector2i in cells:
-		var at: Vector2 = inv * view.world_to_screen((Vector2(c) + Vector2(0.5, 0.5)) * float(_style.cell_px))
-		var rect: Rect2 = Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0)
+		# On the ground, so the squares turn with the camera.
+		var mid: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * float(_style.cell_px)
+		var quad: PackedVector2Array = PackedVector2Array()
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			quad.append(inv * view.world_to_screen(mid + corner * half))
 		if FieldWorks.can_build(_sim.map, c):
 			var fill: Color = col
 			fill.a = 0.45
-			draw_rect(rect, fill)
-		draw_rect(rect, col, false, 1.5)
+			draw_colored_polygon(quad, fill)
+		quad.append(quad[0])
+		draw_polyline(quad, col, 1.5)
 
 
 func _to_world(screen: Vector2) -> Vector2:

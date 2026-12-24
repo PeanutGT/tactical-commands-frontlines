@@ -61,6 +61,13 @@ vec4 over(vec4 a, vec4 b, float w) {
 	return mix(a, b, smoothstep(0.3, 0.7, w + rough * 0.45));
 }
 
+// Scenery.mix: whole numbers only, so every graphics card finds the same fields.
+uint mix_cells(int x, int y, uint salt) {
+	uint h = (uint(x) * 374761393u + uint(y) * 668265263u + salt * 1274126177u) & 0x7FFFFFFFu;
+	h = ((h ^ (h >> 13u)) * 1103515245u) & 0x7FFFFFFFu;
+	return h ^ (h >> 16u);
+}
+
 // Fields: strips of grass, stubble, plough land and low green crops. Ripe
 // grain is left to the ground that hides infantry (soil_map).
 vec4 fields(vec4 grass, vec2 p, vec2 dx, vec2 dy, float open) {
@@ -69,9 +76,9 @@ vec4 fields(vec4 grass, vec2 p, vec2 dx, vec2 dy, float open) {
 	mat2 r = mat2(vec2(cos(turn), -sin(turn)), vec2(sin(turn), cos(turn)));
 	vec2 q = r * p;
 	float row = floor(q.y / field_size.y);
-	q.x += floor(hash(vec2(row, patch_at.x + 7.0 * patch_at.y)) * field_size.x / 3.0) * 3.0;
+	q.x += float(mix_cells(int(row), int(patch_at.x + 7.0 * patch_at.y), 71u) % 4u) * field_size.x / 4.0;
 	vec2 id = vec2(floor(q.x / field_size.x), row) + patch_at * 31.0;
-	float pick = hash(id);
+	float pick = float(mix_cells(int(id.x), int(id.y), 72u) % 1000u) / 1000.0;
 	if (pick < 0.4) {
 		return grass;
 	}

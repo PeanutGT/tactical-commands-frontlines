@@ -29,6 +29,12 @@ var _difficulty: String = ""
 var _details: bool = false
 
 
+func _ready() -> void:
+	# The controls list lies over the panels at the bottom, not under them.
+	_help.z_index = 50
+	_help.add_theme_stylebox_override("normal", UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1))
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key == null or not key.pressed or key.echo or key.physical_keycode != KEY_F10:
