@@ -87,6 +87,11 @@ def rows(t, play) -> list:
     return out
 
 
+def write_cover(path, objects: list) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        f.write('{"objects": [\n' + ",\n".join(json.dumps(o, separators=(",", ":")) for o in objects) + "\n]}\n")
+
+
 def lay(name: str) -> None:
     folder = MAPS / name
     t = np.array(Image.open(folder / "terrain.png").convert("RGB"))
@@ -102,8 +107,7 @@ def lay(name: str) -> None:
     kept = [o for o in objects if o["kind"] != "hedge" or in_wood(o)]
     new = [{"kind": "hedge", "x": round(x * CELL_M, 1), "y": round(y * CELL_M, 1), "rot": deg % 180, "length": 15}
            for x, y, deg in rows(t, play)]
-    with open(path, "w", encoding="utf-8") as f:
-        f.write('{"objects": [\n' + ",\n".join(json.dumps(o, separators=(",", ":")) for o in kept + new) + "\n]}\n")
+    write_cover(path, kept + new)
     print(f"{name}: {len(objects)} -> {len(kept) + len(new)} objects, {len(new)} pieces of hedge round fields, "
           f"{sum(o['kind'] == 'hedge' for o in kept)} hedges left in the woods")
 

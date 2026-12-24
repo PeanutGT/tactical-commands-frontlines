@@ -21,8 +21,10 @@ const KEYS: Array[String] = ["low_wall", "ruin", "hedge", "trench", "sandbag", "
 const COVER: Array[float] = [0.45, 0.5, 0.25, 0.6, 0.55, 0.55, 0.4, 0.1, 0.4, 0.2, 0.3, 0.45]
 ## The same once broken: a wall's stones and a burnt-out car still help.
 const BROKEN_COVER: Array[float] = [0.15, 0.3, 0.0, 0.6, 0.2, 0.55, 0.0, 0.0, 0.1, 0.0, 0.0, 0.35]
-const DEFAULT_LENGTH_M: Array[float] = [10.0, 8.0, 15.0, 10.0, 4.0, 4.0, 8.0, 10.0, 3.0, 3.0, 3.0, 4.5]
-const DEFAULT_DEPTH_M: Array[float] = [0.5, 6.0, 1.5, 1.5, 1.0, 3.0, 0.8, 0.3, 2.0, 2.0, 2.0, 2.0]
+## Loose things are as large as they are drawn (Scenery3D.OBJECTS), which is
+## larger than life, like the soldiers and vehicles beside them.
+const DEFAULT_LENGTH_M: Array[float] = [10.0, 14.0, 15.0, 10.0, 4.0, 7.0, 8.0, 10.0, 5.5, 5.5, 4.5, 15.0]
+const DEFAULT_DEPTH_M: Array[float] = [0.5, 11.0, 1.5, 1.5, 1.0, 4.5, 0.8, 0.3, 5.0, 4.5, 8.0, 6.5]
 
 ## A wall shields someone this close behind it, and this far past its ends.
 const LEE_M: float = 4.0

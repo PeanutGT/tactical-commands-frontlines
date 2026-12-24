@@ -1,5 +1,15 @@
 # Progress
 
+## 模型大小與建築擺放（2026-12-24，本機分支 claude/natural-hedges，已含 claude/terrain-water 的 342a61b）
+
+- Peanut：房子放大一點、所有模型大小要合理、建築擺放合理。士兵（6 倍，約 11 m 高）和戰車（4.4 倍，重戰車 33×18 m）的畫法不動，其他東西配合它們。
+- 房子：一般 2×2 格（畫出來約 35 m 見方），最小 2×1、最大 3×3，房子之間留一格。數量變少：河谷 123 棟、河灣 545 棟，佔的格數比原本少約一成。佔格＝擋路＝畫面（`Scenery.HOUSE_SIZES`、`Scenery3D._add_building`）。
+- 其他：民用車、廢墟、樹、乾草放大，矮牆、籬笆、樹籬、沙包、木箱、油桶加高（`Scenery3D.OBJECTS`）；車、廢墟、木箱、油桶、乾草、石頭的掩體範圍改成跟畫面一樣大（`CoverObject.DEFAULT_*`）。
+- 擺放：`tools/place_houses.py`。河谷的村子沿路成排；河灣照真實市區的位置重排，去掉坡上、河岸、落單的；每棟房子後面有院子（圍牆或籬笆、棚屋、車、雜物）。
+- 順序：地圖產生器 → `paint_ground.py` → `shape_ways.py` → 匯入 → `save_roads.gd` → `place_houses.py` → `lay_hedges.py` → 匯入。
+- 掩體總數：河谷 7,578、河灣 13,261。河谷三個交戰地帶「10 公尺內有掩體」36–38%（標準 35%）。步行與補給差距都在 10% 內。每幀約 10 ms（河谷、河灣）。
+- 測試 797 個全過（新增：房子不壓到畫出來的路、不超出佔的格子）。截圖 `docs/screenshots/houses_*.jpg`、`scale_lineup.jpg`。
+
 ## 新地形的玩法效果（2026-12-24，本機分支 claude/terrain-water，Peanut 選 1C）
 
 - 新增沼澤、高作物田、泥地、沙地，規則和數字見 `docs/terrain_look.md`；數字是起始值，等試玩調整。

@@ -32,26 +32,45 @@ const TREES_LEAF: Array[String] = ["broad_a", "broad_b", "broad_a", "broad_c"]
 ## Trees on one wood cell, at least and at most.
 const TREES_MIN: int = 3
 const TREES_MAX: int = 4
-## Building models by footprint; the first ones are the most common.
+## Soldiers and vehicles are drawn about 4 to 6 times life size (Soldiers3D),
+## so what stands around them is drawn larger than its model too.
+const TREE_SCALE: float = 1.35
+## Building models by footprint, the first ones the most common: a house of
+## 2 x 2 cells is a one-cell model at twice its size, and so on (_fit).
 const BUILDINGS_1: Array[String] = ["b11_a", "b11_b", "b11_c", "b11_d", "b11_e", "b11_a", "b11_c", "b11_d"]
 const BUILDINGS_2: Array[String] = ["b21_a", "b21_c", "b21_b", "b21_c", "b21_d", "b21_e", "b21_a"]
 const BUILDINGS_4: Array[String] = ["b22_e", "b22_a", "b22_c", "b22_e", "b22_b", "b22_a", "b22_e", "b22_c", "b22_d"]
+## Footprints of building models, and how much taller than the model a house
+## of more cells than that is drawn.
+const BASE_1: Vector2 = Vector2(1.0, 1.0)
+const BASE_2: Vector2 = Vector2(2.0, 1.0)
+const BASE_4: Vector2 = Vector2(2.0, 2.0)
+const HOUSE_RISE: float = 1.7
+const BLOCK_RISE: float = 1.45
 ## Models of each CoverObject.Kind, standing and broken ("" = no model), the
-## length in metres the model stands for, and its family.
+## length in metres the model stands for, its family, how much larger it is
+## drawn all round, and how much taller on top of that.
 const OBJECTS: Array[Array] = [
-	[["low_wall"], "low_wall_broken", 10.0, Family.OBJECT],
-	[["ruin_a", "ruin_b"], "ruin_broken", 8.0, Family.OBJECT],
-	[["hedge_long"], "hedge_broken", 15.0, Family.OBJECT],
-	[["trench_bank"], "trench_bank", 10.0, Family.SMALL],
-	[["sandbag"], "sandbag_broken", 4.0, Family.SMALL],
-	[["rock_a", "rock_b"], "rock_a", 4.0, Family.SMALL],
-	[["log"], "log_broken", 8.0, Family.SMALL],
-	[["fence"], "fence_broken", 10.0, Family.SMALL],
-	[["crates_a", "crates_b"], "crates_broken", 3.0, Family.SMALL],
-	[["fuel"], "fuel_broken", 3.0, Family.SMALL],
-	[["hay"], "hay_broken", 3.0, Family.SMALL],
-	[["car_a", "car_b"], "car_wreck", 4.5, Family.SMALL],
+	[["low_wall"], "low_wall_broken", 10.0, Family.OBJECT, 1.0, 1.8],
+	[["ruin_a", "ruin_b"], "ruin_broken", 14.0, Family.OBJECT, 1.5, 1.0],
+	[["hedge_long"], "hedge_broken", 15.0, Family.OBJECT, 1.0, 1.4],
+	[["trench_bank"], "trench_bank", 10.0, Family.SMALL, 1.0, 1.0],
+	[["sandbag"], "sandbag_broken", 4.0, Family.SMALL, 1.0, 1.6],
+	[["rock_a", "rock_b"], "rock_a", 7.0, Family.SMALL, 1.0, 1.3],
+	[["log"], "log_broken", 8.0, Family.SMALL, 1.0, 1.0],
+	[["fence"], "fence_broken", 10.0, Family.SMALL, 1.0, 1.7],
+	[["crates_a", "crates_b"], "crates_broken", 5.5, Family.SMALL, 1.0, 1.6],
+	[["fuel"], "fuel_broken", 5.5, Family.SMALL, 1.0, 1.7],
+	[["hay"], "hay_broken", 4.5, Family.SMALL, 1.25, 1.4],
+	[["car_a", "car_b"], "car_wreck", 15.0, Family.SMALL, 1.85, 1.0],
 ]
+## Houses turn to a road this near (cells), by how it runs along this much
+## more of it; and by this much at the most (radians) for their cells, so that
+## long ones do not stick out of the ground they block.
+const ROAD_REACH: float = 5.0
+const ROAD_PART: float = 2.5
+const MAX_TURN: Array[float] = [0.0, 0.79, 0.3, 0.2, 0.45, 0.2, 0.2, 0.15]
+const MAX_TURN_IN_ROW: float = 0.2
 ## Hedges up to this long use the short model (6 m).
 const SHORT_HEDGE_M: float = 9.0
 const SHORT_HEDGE_MODEL_M: float = 6.0
@@ -289,9 +308,17 @@ func _hurt_building(k: int) -> void:
 	if not live.fallen or b.buf[at[1] * STRIDE + CUSTOM] >= 0.0:
 		return
 	b.set_custom(at[1], 0, _clock)
-	var s: Vector2i = live.rect.size
-	var model: String = "w22_a" if s.x * s.y == 4 else ("w21_a" if s.x * s.y == 2 else ("w11_a" if k % 2 == 0 else "w11_b"))
-	_place(model, Family.RUBBLE, Transform3D(b.basis(at[1]), b.place(at[1])), 0.0, _clock)
+	var s: Vector2 = Vector2(maxi(live.rect.size.x, live.rect.size.y), mini(live.rect.size.x, live.rect.size.y))
+	var model: String = "w11_a" if k % 2 == 0 else "w11_b"
+	var base: Vector2 = BASE_1
+	if s.y >= 2.0:
+		model = "w22_a"
+		base = BASE_4
+	elif s.x >= 2.0:
+		model = "w21_a"
+		base = BASE_2
+	var lie: Basis = b.basis(at[1]).orthonormalized() * Basis.from_scale(Vector3(s.x / base.x, 1.0 if s == base else 1.3, s.y / base.y))
+	_place(model, Family.RUBBLE, Transform3D(lie, b.place(at[1])), 0.0, _clock)
 	for c: Vector2i in live.cells():
 		_puff(Vector3(c.x + 0.5, b.place(at[1]).y + 0.2, c.y + 0.5), 1.0)
 
@@ -303,19 +330,79 @@ func _add_building(k: int) -> void:
 	var r: Rect2i = b.rect
 	var pick: int = Scenery.mix(r.position.x, r.position.y, 5)
 	var list: Array[String] = BUILDINGS_1
+	var base: Vector2 = BASE_1
+	var rise: float = HOUSE_RISE if r.get_area() > 1 else 1.0
 	var quarter: int = pick / 64 % 4
-	if r.size.x * r.size.y == 4:
-		list = BUILDINGS_4
-	elif r.size != Vector2i.ONE:
+	if r.size.x != r.size.y:
 		list = BUILDINGS_2
+		base = BASE_2
+		rise = HOUSE_RISE if r.get_area() > 2 else BLOCK_RISE
 		quarter = (pick / 64 % 2) * 2 + (1 if r.size.y > r.size.x else 0)
+	elif r.size.x > 2:
+		list = BUILDINGS_4
+		base = BASE_4
+		rise = BLOCK_RISE
+	# The model's own axes: its length lies along the longer side.
+	var size: Vector2 = Vector2(maxi(r.size.x, r.size.y), mini(r.size.x, r.size.y)) / base
 	var mid: Vector2 = Vector2(r.position) + Vector2(r.size) * 0.5
 	var ground: float = _field.cell_height(r.position)
 	for c: Vector2i in b.cells():
 		for n: int in 4:
 			ground = minf(ground, _field.corner(c, n))
-	var xf: Transform3D = Transform3D(Basis(Vector3.UP, quarter * PI * 0.5), Vector3(mid.x, ground, mid.y))
+	var most: float = MAX_TURN[mini(r.get_area(), MAX_TURN.size() - 1)]
+	if _has_neighbour(r):
+		most = minf(most, MAX_TURN_IN_ROW)
+	var turn: float = _towards_road(mid, quarter * PI * 0.5, most)
+	var xf: Transform3D = Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(Vector3(size.x, rise, size.y)), Vector3(mid.x, ground, mid.y))
 	_building_at.append(_place(list[pick % 61 % list.size()], Family.BUILDING, xf, float(pick / 7 % 97) / 97.0))
+
+
+## Whether another house is built onto the one on cells `r`.
+func _has_neighbour(r: Rect2i) -> bool:
+	for y: int in range(maxi(0, r.position.y - 1), mini(_map.height, r.end.y + 1)):
+		for x: int in range(maxi(0, r.position.x - 1), mini(_map.width, r.end.x + 1)):
+			var beside: bool = (x >= r.position.x and x < r.end.x) != (y >= r.position.y and y < r.end.y)
+			if beside and _plan.building_at[y * _map.width + x] >= 0:
+				return true
+	return false
+
+
+## `yaw` turned to stand square to the road near `mid` (cells), by `most`
+## radians at the most; as it is when there is no road near.
+func _towards_road(mid: Vector2, yaw: float, most: float) -> float:
+	var road: PackedVector2Array = PackedVector2Array()
+	var least: float = ROAD_REACH
+	var c: Vector2i = Vector2i(mid.floor())
+	var reach: int = ceili(ROAD_REACH + ROAD_PART)
+	for y: int in range(maxi(0, c.y - reach), mini(_map.height, c.y + reach + 1)):
+		for x: int in range(maxi(0, c.x - reach), mini(_map.width, c.x + reach + 1)):
+			if _map.terrain[y * _map.width + x] == Terrain.Type.ROAD:
+				road.append(Vector2(x + 0.5, y + 0.5))
+				least = minf(least, mid.distance_to(road[-1]))
+	if least >= ROAD_REACH:
+		return yaw
+	# The way the nearest stretch of road runs: the long axis of its cells.
+	var sum: Vector2 = Vector2.ZERO
+	var part: PackedVector2Array = PackedVector2Array()
+	for p: Vector2 in road:
+		if mid.distance_to(p) < least + ROAD_PART:
+			part.append(p)
+			sum += p
+	if part.size() < 3:
+		return yaw
+	var middle: Vector2 = sum / part.size()
+	var xx: float = 0.0
+	var yy: float = 0.0
+	var xy: float = 0.0
+	for p: Vector2 in part:
+		var d: Vector2 = p - middle
+		xx += d.x * d.x
+		yy += d.y * d.y
+		xy += d.x * d.y
+	# On the map y runs down, so a turn to the right is a negative yaw.
+	var way: float = -0.5 * atan2(2.0 * xy, xx - yy)
+	var off: float = wrapf(way - yaw, -PI * 0.25, PI * 0.25)
+	return yaw + clampf(off, -most, most)
 
 
 static func _make_wood_noise() -> FastNoiseLite:
@@ -338,7 +425,7 @@ func _add_trees(c: Vector2i) -> void:
 		# One in each quarter of the cell, shaken about.
 		var p: Vector2 = Vector2(c) + Vector2(0.27 + 0.46 * (t % 2), 0.27 + 0.46 * (t / 2 % 2)) \
 			+ Vector2(float(h / 128 % 100) / 100.0 - 0.5, float(h / 16384 % 100) / 100.0 - 0.5) * 0.34
-		var size: float = 0.78 + 0.4 * float(h / 53 % 100) / 100.0
+		var size: float = (0.78 + 0.4 * float(h / 53 % 100) / 100.0) * TREE_SCALE
 		var xf: Transform3D = Transform3D(Basis(Vector3.UP, float(h % 628) * 0.01).scaled(Vector3.ONE * size), Vector3(p.x, _field.ground_at(p), p.y))
 		at.append_array(_place(list[h / 101 % list.size()], Family.TREE, xf, float(h / 11 % 100) / 100.0))
 	_trees_at[_map.index_of(c)] = at
@@ -394,7 +481,9 @@ func _object_xform(o: CoverObject, mid: Vector2, stretch: float) -> Transform3D:
 	var rise: float = clampf((_field.ground_at(mid + half) - _field.ground_at(mid - half)) / 0.4, -0.7, 0.7)
 	var x: Vector3 = Vector3(along.x, rise, along.y).normalized()
 	var z: Vector3 = x.cross(Vector3.UP).normalized()
-	return Transform3D(Basis(x * stretch, z.cross(x).normalized(), z), Vector3(mid.x, _field.ground_at(mid), mid.y))
+	var spec: Array = OBJECTS[o.kind]
+	var wide: float = spec[4]
+	return Transform3D(Basis(x * stretch * wide, z.cross(x).normalized() * wide * float(spec[5]), z * wide), Vector3(mid.x, _field.ground_at(mid), mid.y))
 
 
 static func _number(o: CoverObject) -> float:
