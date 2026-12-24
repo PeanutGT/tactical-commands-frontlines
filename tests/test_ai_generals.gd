@@ -296,6 +296,14 @@ func test_the_recon_group_takes_a_point_nobody_defends() -> void:
 	check_eq(o.target, _point(sim, MIDDLE), "to nobody's point")
 
 
+func test_each_side_lists_the_targets_near_its_own_hq_first() -> void:
+	var sim: Simulation = _sim()
+	for side: int in [P, E]:
+		var ai: AiPlayer = AiPlayer.new(sim, side, AiPlayer.Difficulty.HARD, 4)
+		var near: int = LEFT if side == P else RIGHT
+		check_eq(ai.targets(), [_point(sim, near), _point(sim, MIDDLE), _point(sim, LEFT + RIGHT - near)] as Array[Vector2i], "side %d" % side)
+
+
 func test_the_hq_waits_while_a_point_stands_open() -> void:
 	var sim: Simulation = _sim()
 	sim.map.config.weight_cap = 5

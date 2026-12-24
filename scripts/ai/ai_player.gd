@@ -953,7 +953,8 @@ func targets_or_hq() -> Array[Vector2i]:
 
 ## Where idle units head (docs/core_redesign.md sections 3 and 8): points
 ## the side does not hold, then bridges whose ground it does not control
-## (its own control zone is its own to know).
+## (its own control zone is its own to know). The nearest to home first, so
+## that both sides choose alike whatever order the map lists them in.
 func targets() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for i: int in sim.map.pois.size():
@@ -963,6 +964,11 @@ func targets() -> Array[Vector2i]:
 		var s: Battle.KeySite = sim.battle.sites[k]
 		if s.kind == Battle.SiteKind.BRIDGE and sim.battle.site_holder[k] != side:
 			out.append(Vector2i(s.center.floor()))
+	var home: Vector2 = sim.home_centre(side)
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da: float = home.distance_squared_to(Vector2(a))
+		var db: float = home.distance_squared_to(Vector2(b))
+		return da < db or (da == db and (a.x < b.x or (a.x == b.x and a.y < b.y))))
 	return out
 
 
