@@ -78,6 +78,10 @@ var sim: Simulation
 var side: int = GameMap.Side.ENEMY
 var difficulty: Difficulty = Difficulty.NORMAL
 var generals: AiGenerals
+var commander: AiCommander
+## Off: every assault group goes for the nearest target on its own, and one
+## group answers each threat (to compare).
+var plans_attacks: bool = true
 var skills: AiSkills
 var objects: AiObjects
 
@@ -94,6 +98,7 @@ func _init(p_sim: Simulation, p_side: int, p_difficulty: Difficulty, _seed_value
 	side = p_side
 	difficulty = p_difficulty
 	generals = AiGenerals.new(self)
+	commander = AiCommander.new(self)
 	skills = AiSkills.new(self)
 	objects = AiObjects.new(self)
 
@@ -132,6 +137,7 @@ func update() -> void:
 	_play_card(skills.think())
 	if sim.armies[side] != null:
 		_assign_idle()
+		commander.look()
 		generals.think()
 	var busy: Dictionary[int, bool] = _dig_in()
 	busy.merge(_defend())
@@ -808,9 +814,19 @@ func pushes_for_hq() -> bool:
 	var own: float = sim.battle.index.total * (1.0 if side == GameMap.Side.PLAYER else -1.0)
 	if own >= BattleRules.WIN_INDEX:
 		return false
-	if own <= -BattleRules.WIN_INDEX and not sim.hq_shielded():
+	if must_attack():
 		return true
+	# Points nobody defends bring supply for the rest of the match: first those.
+	if plans_attacks and sim.hq_shielded() and not commander.open_points().is_empty():
+		return false
 	return sim.field_weight(side) >= sim.map.config.weight_cap * ATTACK_AT
+
+
+## Behind on the battle index by enough to lose, with the HQs open: only
+## destroying the enemy HQ helps now.
+func must_attack() -> bool:
+	var own: float = sim.battle.index.total * (1.0 if side == GameMap.Side.PLAYER else -1.0)
+	return own <= -BattleRules.WIN_INDEX and not sim.hq_shielded()
 
 
 ## Section 12 rules 2 and 4: idle units take the nearest point the side does

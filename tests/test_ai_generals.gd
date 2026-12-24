@@ -216,7 +216,8 @@ func test_an_attacked_point_draws_a_defender() -> void:
 	var sim: Simulation = _sim()
 	_hold(sim, MIDDLE, E)
 	_hold(sim, RIGHT, E)
-	_member(sim, &"scout_car", Vector2i(30, 6), _group_of(sim, AiPlayer.Role.RECON))
+	for x: int in [40, 41]:
+		_member(sim, &"infantry", Vector2i(x, 6), _group_of(sim, AiPlayer.Role.HOLD))
 	# A player tank on the rear point, right next to the AI's squad: seen.
 	sim.spawn(UnitType.tank(), P, Vector2i(44, 4))
 	sim.spawn(UnitType.infantry(), E, Vector2i(45, 5))
@@ -269,6 +270,8 @@ func test_recon_screens_further_ahead_on_hard() -> void:
 	for d: AiPlayer.Difficulty in [AiPlayer.Difficulty.EASY, AiPlayer.Difficulty.HARD]:
 		var sim: Simulation = _sim()
 		_hold(sim, RIGHT, E)
+		_hold(sim, MIDDLE, P)
+		_hold(sim, LEFT, P)
 		var recon: int = _group_of(sim, AiPlayer.Role.RECON)
 		_member(sim, &"scout_car", Vector2i(48, 5), recon)
 		var ai: AiPlayer = _ai(sim, d)
@@ -277,6 +280,66 @@ func test_recon_screens_further_ahead_on_hard() -> void:
 		check_eq(o.kind, GroupOrder.Kind.SCREEN, "the recon group screens")
 		ahead.append(sim.map.pois[RIGHT].center.x - float(o.target.x))
 	check(ahead[1] > ahead[0] + 3.0, "hard screens further towards the next point: %s" % [ahead])
+
+
+# --- The commander (AiCommander) ----------------------------------------------
+
+func test_the_recon_group_takes_a_point_nobody_defends() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, RIGHT, E)
+	_hold(sim, LEFT, P)
+	var recon: int = _group_of(sim, AiPlayer.Role.RECON)
+	_member(sim, &"scout_car", Vector2i(48, 5), recon)
+	_play(sim, _ai(sim), 3.0)
+	var o: GroupOrder = sim.armies[E].orders[recon]
+	check_eq(o.kind, GroupOrder.Kind.ATTACK, "it goes there")
+	check_eq(o.target, _point(sim, MIDDLE), "to nobody's point")
+
+
+func test_the_hq_waits_while_a_point_stands_open() -> void:
+	var sim: Simulation = _sim()
+	sim.map.config.weight_cap = 5
+	_member(sim, &"tank", Vector2i(48, 5), _group_of(sim, AiPlayer.Role.ASSAULT))
+	sim.tick = roundi(BattleRules.DEPLOY_SEC + 1.0) * Simulation.TICK_RATE
+	var ai: AiPlayer = _ai(sim)
+	check(not ai.pushes_for_hq(), "points nobody defends come first")
+	ai.plans_attacks = false
+	check(ai.pushes_for_hq(), "strong enough otherwise")
+
+
+func test_a_second_assault_group_joins_an_attack_that_is_too_weak() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, RIGHT, E)
+	var assault: Array[int] = []
+	for g: int in sim.armies[E].group_count():
+		if AiPlayer.role_of(sim.armies[E].generals[g]) == AiPlayer.Role.ASSAULT:
+			assault.append(g)
+	_member(sim, &"tank", Vector2i(36, 5), assault[0])
+	_member(sim, &"tank", Vector2i(36, 6), assault[1])
+	for x: int in [26, 27, 28]:
+		sim.spawn(UnitType.tank(), P, Vector2i(x, 3))
+	_play(sim, _ai(sim), 2.0)
+	var orders: Array[GroupOrder] = sim.armies[E].orders
+	check_eq(orders[assault[0]].target, orders[assault[1]].target, "both at one target")
+
+
+func test_known_enemies_fade_and_a_hopeless_point_is_given_up() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, RIGHT, E)
+	var hold: int = _group_of(sim, AiPlayer.Role.HOLD)
+	_member(sim, &"scout_car", Vector2i(47, 5), hold)
+	for x: int in [43, 44, 45]:
+		sim.spawn(UnitType.tank(), P, Vector2i(x, 3))
+	var ai: AiPlayer = _ai(sim)
+	sim.step()
+	ai.commander.look()
+	var at: Vector2 = sim.map.pois[RIGHT].center
+	var known: float = ai.commander.foe_at(at, 8.0)
+	check(known >= 14.0, "three tanks known: %.1f" % known)
+	check(ai.commander.defend_orders([hold], {hold: Vector2(47, 5)}).is_empty(), "one scout car does not save it")
+	for id: int in ai.commander._known:
+		ai.commander._known[id][2] = sim.tick - 30 * Simulation.TICK_RATE
+	check(absf(ai.commander.foe_at(at, 8.0) - known * 0.5) < 0.1, "half as sure after half a minute")
 
 
 # --- Skill cards --------------------------------------------------------------

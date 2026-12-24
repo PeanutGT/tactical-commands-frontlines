@@ -97,9 +97,18 @@ func desired_orders() -> Dictionary[int, Array]:
 	var enemy_hq: Vector2i = ai.enemy_hq_cell()
 	var targets: Array[Vector2i] = ai.targets_or_hq()
 	var taken: Dictionary[Vector2i, int] = {}
+	if ai.plans_attacks:
+		var assault: Array[int] = []
+		for g: int in groups:
+			if _role(g) == AiPlayer.Role.ASSAULT:
+				assault.append(g)
+		out = ai.commander.attack_orders(assault, centres, ([enemy_hq] as Array[Vector2i]) if push else targets)
+		for g: int in assault:
+			if _pinned(g):
+				out[g] = [GroupOrder.Kind.DEFEND, Vector2i(centres[g].floor()), true]
 	# Assault groups first: each takes the nearest target not yet taken.
 	for g: int in groups:
-		if _role(g) != AiPlayer.Role.ASSAULT:
+		if _role(g) != AiPlayer.Role.ASSAULT or out.has(g):
 			continue
 		if push:
 			out[g] = [GroupOrder.Kind.ATTACK, enemy_hq, false]
@@ -125,12 +134,22 @@ func desired_orders() -> Dictionary[int, Array]:
 			AiPlayer.Role.HOLD:
 				out[g] = [GroupOrder.Kind.DEFEND, front, false] if not held.is_empty() else [GroupOrder.Kind.ATTACK, targets[0], false]
 			AiPlayer.Role.RECON:
-				if held.is_empty():
+				var open: Vector2i = ai.commander.point_for_recon(centres[g]) if ai.plans_attacks else Vector2i(-1, -1)
+				if open.x >= 0:
+					out[g] = [GroupOrder.Kind.ATTACK, open, false]
+				elif held.is_empty():
 					out[g] = [GroupOrder.Kind.SCREEN, targets[0], false]
 				else:
 					out[g] = [GroupOrder.Kind.SCREEN, ai.screen_cell(held[0], targets), false]
 			_:
 				out[g] = [GroupOrder.Kind.DEFEND, _rear_cell(held), false]
+	if ai.plans_attacks:
+		var others: Array[int] = []
+		for g: int in groups:
+			if _role(g) != AiPlayer.Role.ASSAULT:
+				others.append(g)
+		out.merge(ai.commander.defend_orders(others, centres), true)
+		return out
 	# A place under attack pulls the nearest holding group back to it.
 	if not push:
 		var spare: Array[int] = []
