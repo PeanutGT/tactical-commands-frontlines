@@ -166,8 +166,8 @@ static func _from_row(row: Array) -> UnitType:
 	return t
 
 
-## Section 11 總部 health (task 11 balance: was 2000).
-const HQ_HP: float = 4000.0
+## Section 11 總部 health (was 4000 until squads and vehicles could hit it).
+const HQ_HP: float = 12000.0
 
 
 ## Section 11 總部: HQ_HP health and a self-defence gun (range 8, damage 30).
