@@ -71,7 +71,7 @@ func setup_map(p_map: GameMap, style: StylePack) -> void:
 		hq = Hq3D.new()
 		hq.name = "Hq"
 		add_child(hq)
-	hq.setup(map, terrain.field, style)
+	hq.setup(map, terrain.field, style, scenery.material_of(Scenery3D.Family.OBJECT))
 	view = View3D.new(camera, terrain.field, style.cell_px)
 	camera.setup(Vector2(map.width, map.height), ViewMath3D.LEVEL_H, style.cell_px, map.play_bounds_cells(GameMap.VIEW_EDGE_M))
 	_decals.world_2d = get_viewport().world_2d
@@ -92,6 +92,7 @@ func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StyleP
 	point_signs.start_match(sim, view, terrain.chunks[0].material_override)
 	terrain.set_fog(fog.texture, style)
 	scenery.set_fog(fog.texture, style)
+	hq.set_fog(fog.texture, style)
 	scenery.start_match(sim.scenery)
 
 
@@ -120,6 +121,7 @@ func _process(delta: float) -> void:
 	scenery.set_zoom(camera.px_per_cell)
 	terrain.detail.set_zoom(camera.px_per_cell)
 	scenery.set_lean(camera.lean())
+	hq.set_lean(camera.lean())
 	hq.face(camera.yaw)
 	_refresh_soldiers(delta)
 	if supply_shown and _sim != null and _sim.supply.revision != _supply_revision:

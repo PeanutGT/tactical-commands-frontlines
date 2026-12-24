@@ -83,7 +83,9 @@ func _draw() -> void:
 			UnitLayer.draw_group_tag(self, p + Vector2(0.5, 0.42) * s, group, maxf(s * 0.32, GROUP_FONT_SIZE), _style.selection)
 	_draw_shots(ppc)
 	_draw_flashes(s)
-	marks.draw(self, func(cells: Vector2) -> Vector2: return _view.world_to_screen(cells * float(_style.cell_px)),
+	var to_screen: Callable = func(cells: Vector2) -> Vector2: return _view.world_to_screen(cells * float(_style.cell_px))
+	HqSigns.draw(self, _sim, to_screen, ppc, _view.camera.yaw)
+	marks.draw(self, to_screen,
 		ppc, _layer.selected, _sim.armies[_layer.view_side])
 
 

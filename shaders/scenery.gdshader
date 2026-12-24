@@ -3,7 +3,8 @@ render_mode diffuse_lambert, specular_disabled;
 // Buildings, trees and cover objects of the 3D view (Scenery3D), one
 // MultiMesh per model and chunk. Models come from tools/blender/make_scenery.py:
 // COLOR = paint × baked ambient occlusion, UV.x = part (0 plain, 1 roof,
-// 2 leaves, 3 wall), UV.y = how much the wind moves it.
+// 2 leaves, 3 wall, and of an HQ (Hq3D, tools/blender/make_hq.py) 4 side's
+// colour, 5 camouflage), UV.y = how much the wind moves it.
 // INSTANCE_CUSTOM: x = when its event began on `clock` (-1 = none yet),
 // y = soot 0..1, z = its own number 0..1 (tints, wind), w = hidden when > 0.5.
 
@@ -29,6 +30,12 @@ uniform vec2 lean = vec2(0.0, -0.268);
 // How far the wind bends a tree top, in cells, and how fast.
 uniform float wind = 0.022;
 uniform float wind_pace = 1.3;
+// HQs: the side's colour, its camouflage (ground colour, blotches), and how
+// burnt all of it is, 0..1.
+uniform vec3 side_color = vec3(1.0);
+uniform vec3 camo = vec3(1.0);
+uniform vec3 blotch = vec3(0.6);
+uniform float burnt : hint_range(0.0, 1.0) = 0.0;
 // Light added on top of the sun and ambient light.
 uniform float glow : hint_range(0.0, 1.0) = 0.08;
 // Gamma the paints are read with: higher is darker and more saturated.
@@ -105,12 +112,19 @@ void fragment() {
 		paint *= pow(ROOFS[int(own.y * 5.99)], vec3(contrast)) * 1.35 * (0.86 + 0.28 * tile);
 	} else if (part > 1.5 && part < 2.5) {
 		paint *= mix(vec3(0.70, 0.74, 0.66), vec3(0.98, 0.88, 0.74), own.y);
+	} else if (part > 4.5) {
+		vec2 p = local.xz * 6.0 + local.y * 3.0;
+		float n = sin(p.x * 1.7 + sin(p.y * 1.3) * 1.4) + sin(p.y * 1.9 + sin(p.x * 1.1 + 2.0) * 1.6);
+		paint *= pow(mix(camo, blotch, step(0.35, n)), vec3(contrast));
+	} else if (part > 3.5) {
+		paint *= pow(side_color, vec3(contrast));
 	} else if (part > 2.5) {
 		paint *= mix(vec3(0.86, 0.86, 0.88), vec3(1.1, 1.05, 0.96), fract(own.y * 7.0));
 	}
-	if (own.x > 0.0) {
+	float soot = max(own.x, burnt);
+	if (soot > 0.0) {
 		float blot = hash(floor(at.xz * 9.0) + floor(at.y * 9.0));
-		paint = mix(paint, SOOT, clamp(own.x * (0.45 + 0.7 * blot), 0.0, 0.85));
+		paint = mix(paint, SOOT, clamp(soot * (0.45 + 0.7 * blot), 0.0, 0.85));
 	}
 	vec2 uv = at.xz / map_size;
 	float out_of_play = 1.0 - texture(play_area, uv).r;
