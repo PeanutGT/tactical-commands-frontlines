@@ -20,7 +20,7 @@ const WATER_DROP: float = 0.1
 const BANK: Vector2 = Vector2(0.3, 0.9)
 ## Fields lie this many cells clear of anything else.
 const FARM_CLEAR: int = 2
-const SMALL_ROAD: int = 14
+const FAR_OUT: float = 4.0
 ## Side of a square of fields that share one heading, in cells, and the
 ## headings (degrees): as tools/dress_hegu.py laid the hedges.
 const FIELD_PATCH: int = 32
@@ -112,44 +112,48 @@ static func dip(w: float, f: float) -> float:
 	return lerpf(BED, FORD_BED, clampf(f / maxf(w, 0.01), 0.0, 1.0)) * smoothstep(BANK.x, BANK.y, w)
 
 
-## Picture of roads and woods for the shader: R = water, G = paved road,
-## B = track (a road one cell wide), A = wood.
+## Picture of water and woods for the shader: R = water, A = wood.
 func cover_image() -> Image:
 	var ground: PackedInt32Array = TerrainLayer.ground_types(_map)
-	var road: PackedByteArray = PackedByteArray()
-	road.resize(ground.size())
-	for i: int in ground.size():
-		# A road runs on over its bridges.
-		road[i] = 1 if ground[i] == Terrain.Type.ROAD or ground[i] == Terrain.Type.BRIDGE else 0
-	var broad: PackedByteArray = PackedByteArray()
-	broad.resize(ground.size())
-	for y: int in height - 1:
-		for x: int in width - 1:
-			var i: int = y * width + x
-			if road[i] == 1 and road[i + 1] == 1 and road[i + width] == 1 and road[i + width + 1] == 1:
-				broad[i] = 1
-				broad[i + 1] = 1
-				broad[i + width] = 1
-				broad[i + width + 1] = 1
-	_drop_small(broad)
-	var paved: PackedFloat32Array = _spread(broad)
 	var out: Image = Image.create_empty(width, height, false, Image.FORMAT_RGBA8)
 	for i: int in ground.size():
 		var wood: bool = ground[i] == Terrain.Type.FOREST or ground[i] == Terrain.Type.FELLED
-		out.set_pixel(i % width, i / width, Color(water[i], paved[i], float(road[i] - broad[i]), 1.0 if wood else 0.0))
+		out.set_pixel(i % width, i / width, Color(water[i], 0.0, 0.0, 1.0 if wood else 0.0))
 	return out
 
 
-## Clears groups of fewer than SMALL_ROAD cells: kinks in a track, not roads.
-func _drop_small(on: PackedByteArray) -> void:
-	var seen: PackedByteArray = PackedByteArray()
-	seen.resize(on.size())
-	for i: int in on.size():
-		if on[i] == 1 and seen[i] == 0:
-			var group: PackedInt32Array = WaterFlow.fill(PackedInt32Array([i]), on, seen, width, height)
-			if group.size() < SMALL_ROAD:
-				for n: int in group:
-					on[n] = 0
+## Picture of the roads (RoadLines.image).
+func road_image() -> Image:
+	var ground: PackedInt32Array = TerrainLayer.ground_types(_map)
+	var road: PackedByteArray = PackedByteArray()
+	var house: PackedByteArray = PackedByteArray()
+	road.resize(ground.size())
+	house.resize(ground.size())
+	for i: int in ground.size():
+		# A road runs on over its bridges.
+		road[i] = 1 if ground[i] == Terrain.Type.ROAD or ground[i] == Terrain.Type.BRIDGE else 0
+		house[i] = 1 if ground[i] == Terrain.Type.BUILDING else 0
+	var places: Array[CellGroup] = _map.pois.duplicate()
+	places.append_array(_map.hqs)
+	return RoadLines.new(road, house, places, width, height).image()
+
+
+## How far each cell of water lies from dry land, in cells up to FAR_OUT; 0 on
+## land. Where the river is deep.
+func offshore() -> PackedFloat32Array:
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(width * height)
+	for i: int in out.size():
+		if water[i] < 0.7:
+			continue
+		var c: Vector2i = Vector2i(i % width, i / width)
+		var best: float = FAR_OUT
+		for y: int in range(maxi(0, c.y - int(FAR_OUT)), mini(height, c.y + int(FAR_OUT) + 1)):
+			for x: int in range(maxi(0, c.x - int(FAR_OUT)), mini(width, c.x + int(FAR_OUT) + 1)):
+				if water[y * width + x] < 0.7:
+					best = minf(best, Vector2(x - c.x, y - c.y).length())
+		out[i] = best
+	return out
 
 
 ## Picture of the rest: R = yards round houses, G = open enough for fields,

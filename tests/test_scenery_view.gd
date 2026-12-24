@@ -88,6 +88,42 @@ func test_hedges_are_drawn_where_they_cover() -> void:
 		s.free()
 
 
+## Houses are drawn on the ground they block and beside the roads as those
+## are drawn, not on them.
+func test_houses_stand_beside_the_roads() -> void:
+	for dir: String in ["res://maps/hegu", "res://maps/hewan"]:
+		var map: GameMap = MapLoader.load_map(dir)
+		var s: Scenery3D = _view(map)
+		var live: Scenery = Scenery.new(map)
+		var roads: Image = GroundMasks.new(map).road_image()
+		var on_road: Array[Vector2i] = []
+		var outside: int = 0
+		var small: int = 0
+		for k: int in live.buildings.size():
+			var r: Rect2i = live.buildings[k].rect
+			small += 1 if r.get_area() < 2 else 0
+			var at: PackedInt32Array = s._building_at[k]
+			var b: Scenery3D.Batch = s.batches[at[0]]
+			var box: AABB = b.near.get_aabb()
+			var deep: float = 0.0
+			for n: int in 25:
+				# Spots all over its outline and floor.
+				var spot: Vector3 = Vector3(box.position.x + box.size.x * (n % 5) * 0.25, 0.0, box.position.z + box.size.z * (n / 5) * 0.25)
+				var p3: Vector3 = b.place(at[1]) + b.basis(at[1]) * spot
+				var p: Vector2 = Vector2(p3.x, p3.z)
+				var px: Vector2i = Vector2i(p * RoadLines.FINE).clamp(Vector2i.ZERO, roads.get_size() - Vector2i.ONE)
+				var c: Color = roads.get_pixelv(px)
+				deep = maxf(deep, maxf(RoadLines.MAIN_WIDTH * 0.5 - c.r * RoadLines.REACH, RoadLines.LANE_WIDTH * 0.5 - c.g * RoadLines.REACH))
+				if not Rect2(r).grow(0.45).has_point(p):
+					outside += 1
+			if deep > 0.3:
+				on_road.append(r.position)
+		check(on_road.is_empty(), "%s: houses on a road: %s" % [dir, on_road])
+		check_eq(outside, 0, "%s: corners far off the cells they block" % dir)
+		check_eq(small, 0, "%s: houses of a single cell" % dir)
+		s.free()
+
+
 func _count(s: Scenery3D, family: Scenery3D.Family) -> int:
 	var n: int = 0
 	for b: Scenery3D.Batch in s.batches:

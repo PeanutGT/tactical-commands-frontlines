@@ -40,6 +40,10 @@ class Burst:
 ## CoverObject.Kind (0: cannot be broken). An 砲擊 takes 84, a missile 175, a
 ## tank round that strikes about 35.
 const BUILDING_HP: float = 200.0
+## Footprints of buildings in cells, largest first. The ordinary house is
+## 2 × 2; maps leave a gap between houses, so each stands as it was laid
+## out (tools/place_houses.py).
+const HOUSE_SIZES: Array[Vector2i] = [Vector2i(3, 3), Vector2i(3, 2), Vector2i(2, 3), Vector2i(2, 2), Vector2i(2, 1), Vector2i(1, 2), Vector2i.ONE]
 const TREES_HP: float = 120.0
 const OBJECT_HP: Array[float] = [45.0, 90.0, 25.0, 0.0, 45.0, 0.0, 60.0, 10.0, 25.0, 15.0, 20.0, 45.0]
 ## Which vehicles flatten each kind by driving over it.
@@ -257,16 +261,9 @@ func hash_parts() -> Array:
 	return [hp, trees, object_hp]
 
 
-## Joins the building cells at `c` into one building: 2 × 2, a pair, or one.
+## Joins the building cells at `c` into the largest building that fits.
 func _add_building(c: Vector2i) -> void:
-	var pick: int = mix(c.x, c.y) % 100
-	var sizes: Array[Vector2i] = []
-	if pick < 45:
-		sizes.append(Vector2i(2, 2))
-	if pick < 85:
-		sizes.append_array([Vector2i(2, 1), Vector2i(1, 2)] if pick % 2 == 0 else [Vector2i(1, 2), Vector2i(2, 1)])
-	sizes.append(Vector2i.ONE)
-	for s: Vector2i in sizes:
+	for s: Vector2i in HOUSE_SIZES:
 		if not _free(Rect2i(c, s)):
 			continue
 		var b: Building = Building.new()

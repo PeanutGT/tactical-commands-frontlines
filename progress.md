@@ -7,6 +7,24 @@
 - 程式：`scripts/view3d/points/`、`shaders/point_regions.gdshader`（疊在地面材質的 next_pass）。截圖 `tools/shot_points.gd`。2D（F9）仍是舊圓圈。
 - 效能：一般距離每幀中位數，有地區 9.5–9.9 ms，沒有 9.2–9.8 ms（RTX 3050，交替各量三次）。
 
+## 模型大小與建築擺放（2026-12-24，本機分支 claude/natural-hedges，已含 claude/terrain-water 的 342a61b）
+
+- Peanut：房子放大一點、所有模型大小要合理、建築擺放合理。士兵（6 倍，約 11 m 高）和戰車（4.4 倍，重戰車 33×18 m）的畫法不動，其他東西配合它們。
+- 房子：一般 2×2 格（畫出來約 35 m 見方），最小 2×1、最大 3×3，房子之間留一格。數量變少：河谷 123 棟、河灣 545 棟，佔的格數比原本少約一成。佔格＝擋路＝畫面（`Scenery.HOUSE_SIZES`、`Scenery3D._add_building`）。
+- 其他：民用車、廢墟、樹、乾草放大，矮牆、籬笆、樹籬、沙包、木箱、油桶加高（`Scenery3D.OBJECTS`）；車、廢墟、木箱、油桶、乾草、石頭的掩體範圍改成跟畫面一樣大（`CoverObject.DEFAULT_*`）。
+- 擺放：`tools/place_houses.py`。河谷的村子沿路成排；河灣照真實市區的位置重排，去掉坡上、河岸、落單的；每棟房子後面有院子（圍牆或籬笆、棚屋、車、雜物）。
+- 順序：地圖產生器 → `paint_ground.py` → `shape_ways.py` → 匯入 → `save_roads.gd` → `place_houses.py` → `lay_hedges.py` → 匯入。
+- 掩體總數：河谷 7,578、河灣 13,261。河谷三個交戰地帶「10 公尺內有掩體」36–38%（標準 35%）。步行與補給差距都在 10% 內。每幀約 10 ms（河谷、河灣）。
+- 測試 797 個全過（新增：房子不壓到畫出來的路、不超出佔的格子）。截圖 `docs/screenshots/houses_*.jpg`、`scale_lineup.jpg`。
+
+## 新地形的玩法效果（2026-12-24，本機分支 claude/terrain-water，Peanut 選 1C）
+
+- 新增沼澤、高作物田、泥地、沙地，規則和數字見 `docs/terrain_look.md`；數字是起始值，等試玩調整。
+- 河谷和河灣都已放上（`tools/paint_ground.py`），主要道路不受影響；`tools/check_balance.gd` 的六項步行與補給差距都在 10% 內，跟放之前差不到 1 個百分點。
+- 已合併 claude/camera-rotate（75 度、可旋轉）和 claude/natural-hedges 第一版。
+- 測試 791 個全過。截圖 `docs/screenshots/terrain_soils.jpg`。
+- 道路與河流：主要道路統一 2 格寬、河面加寬，寬度表在 `docs/terrain_look.md`（`tools/shape_ways.py`、`road_lines.gd`）。河灣有 53 個掩體物件落在新的水面、河谷和河灣有 10 段樹籬離開麥田，等房屋重擺時一起重放。
+
 ## 樹籬只圍麥田（2026-12-24，本機分支 claude/natural-hedges，已含 claude/terrain-water 的 0ab9de2）
 
 - Peanut：樹籬在田地周圍排直線合理，在草地上雜亂。所以草地上的樹籬全拿掉，只留沿麥田四邊的直線（每邊一個出入口）和樹林裡的矮叢。取代上一版彎曲的樹籬。
@@ -17,7 +35,7 @@
 
 ## 地形外觀與河水（2026-12-24，本機分支 claude/terrain-water，從 claude/map-models 開出）
 
-- 只改外觀，玩法規則沒動。做法與 shader 參數見 `docs/terrain_look.md`。
+- 這一步只改外觀。做法與 shader 參數見 `docs/terrain_look.md`。
 - 地面：12 種新材質（草、乾草、土、礫石、岩石、鋪面、犁田、麥田、菜田、林地、泥岸、橋面）；路、林邊、河岸改成曲線；懸崖改成岩壁；加上田地、碎石灘、蘆葦、草叢、石頭。
 - 河水：依河道算出的水流、深淺、岸邊泡沫、淺灘急流、波光；橋改成沿道路的筆直橋面，炸斷後中段落水。
 - 效能（RTX 3050，`tools/shot_match.gd --time`，同一台前後對比，含介面，各兩輪）：河谷 10.0／9.7 → 10.0／9.7 ms，河灣 11.4／10.7 → 11.4／11.1 ms。載入時建地面 1.0 → 1.7 秒（河谷）、1.0 → 1.9 秒（河灣）。

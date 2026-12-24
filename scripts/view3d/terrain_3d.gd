@@ -58,6 +58,9 @@ func build(map: GameMap, style: StylePack) -> void:
 	_set_both("map_size", Vector2(map.width, map.height))
 	_set_both("cover_map", ImageTexture.create_from_image(field.masks.cover_image()))
 	_set_both("use_map", ImageTexture.create_from_image(field.masks.use_image()))
+	_mat.set_shader_parameter("road_map", ImageTexture.create_from_image(field.masks.road_image()))
+	_mat.set_shader_parameter("road_reach", RoadLines.REACH)
+	_mat.set_shader_parameter("road_half", Vector3(RoadLines.MAIN_WIDTH, RoadLines.LANE_WIDTH, RoadLines.STREET_WIDTH) * 0.5)
 	_mat.set_shader_parameter("soil_map", ImageTexture.create_from_image(field.masks.soil_image()))
 	if map.play_area != null:
 		var area: Texture2D = ImageTexture.create_from_image(play_area_image(map.play_area))

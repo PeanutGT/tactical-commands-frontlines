@@ -8,7 +8,8 @@ render_mode blend_mix, depth_draw_never, cull_back, diffuse_lambert, specular_di
 #include "res://shaders/surface.gdshaderinc"
 // Ripple normals, tiling: RG broad waves, BA fine ones.
 uniform sampler2D ripples : filter_linear_mipmap, repeat_enable;
-// The current, one texel per cell: direction x speed, 1 = the usual speed.
+// One texel per cell. RG: the current, direction x speed, 1 = the usual speed;
+// B: cells to the nearest bank.
 uniform sampler2D current : filter_linear, repeat_disable;
 // Cells the water runs in a second at speed 1.
 uniform float flow_speed : hint_range(0.0, 2.0) = 0.42;
@@ -21,6 +22,12 @@ uniform float ripple_strength : hint_range(0.0, 3.0) = 1.0;
 // Colour of water over a shallow bed and over a deep one.
 uniform vec4 shallow_color : source_color = vec4(0.42, 0.49, 0.38, 1.0);
 uniform vec4 deep_color : source_color = vec4(0.16, 0.26, 0.25, 1.0);
+// Colour of the channel in the middle of a broad river, and the cells from the
+// bank over which the shelf falls away to it.
+uniform vec4 channel_color : source_color = vec4(0.09, 0.17, 0.19, 1.0);
+uniform vec2 channel_from = vec2(1.1, 2.6);
+// How far sand banks along the shore lift the bed towards the surface.
+uniform float shoals : hint_range(0.0, 1.0) = 0.6;
 // Depth, in cells, over which the bed fades from sight.
 uniform float clear_depth = 0.3;
 // Cover of the water at the shoreline and in the middle of the river.
@@ -59,8 +66,13 @@ void fragment() {
 	float water = smooth_cells(cover_map, p).r;
 	float ford = clamp(smooth_cells(use_map, p).b / max(water, 0.01), 0.0, 1.0);
 	float depth = mix(BED, FORD_BED, ford) * smoothstep(BANK.x, BANK.y, water) - WATER_DROP;
+	vec3 stream = texture(current, p / map_size).rgb;
+	// A shelf along the banks with sand bars on it, a channel in the middle.
+	float channel = smoothstep(channel_from.x, channel_from.y, stream.b + (value_noise(p * 0.45 + 60.0) - 0.5) * 0.9) * (1.0 - ford);
+	float bar = smoothstep(0.52, 0.75, value_noise(p * 0.28 + 40.0)) * (1.0 - smoothstep(1.0, 2.0, stream.b));
+	depth *= 1.0 - shoals * bar;
 	// Slower along the banks, faster where a ford holds it up.
-	vec2 v = texture(current, p / map_size).rg * (smoothstep(-0.02, 0.2, depth) * 0.7 + 0.3) * (1.0 + 0.8 * ford);
+	vec2 v = stream.rg * (smoothstep(-0.02, 0.2, depth) * 0.7 + 0.3) * (1.0 + 0.8 * ford);
 	float speed = length(v);
 	// Ponds and side arms only drift with the wind.
 	v += vec2(0.10, 0.05) * (1.0 - smoothstep(0.0, 0.3, speed));
@@ -72,6 +84,7 @@ void fragment() {
 
 	float hidden = 1.0 - exp(-max(depth, 0.0) / clear_depth);
 	vec3 col = mix(shallow_color.rgb, deep_color.rgb, hidden);
+	col = mix(col, channel_color.rgb, channel * 0.75);
 	// Silt drawn out along the current.
 	col *= 1.0 + 0.22 * (broad.r + broad.g) * (0.4 + 0.6 * clamp(speed, 0.0, 1.0));
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);

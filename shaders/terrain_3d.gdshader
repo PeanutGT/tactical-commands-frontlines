@@ -10,6 +10,13 @@ shader_type spatial;
 uniform sampler2DArray ground : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 // Cells covered by one repeat of a material.
 uniform float tile_cells = 5.0;
+// Distance to the middle of the nearest main road (R) and lane (G), white at
+// `road_reach` cells, and whether that lane is a paved street (B): RoadLines.
+uniform sampler2D road_map : hint_default_white, filter_linear, repeat_disable;
+uniform float road_reach = 1.4;
+// Half the width in cells of a main road, a lane and a street (set from
+// RoadLines, where the widths are kept).
+uniform vec3 road_half = vec3(0.90, 0.45, 0.50);
 // Heading in radians of the fields in each square of `field_patch` cells.
 uniform sampler2D field_turns : filter_nearest, repeat_disable;
 uniform float field_patch = 32.0;
@@ -176,27 +183,40 @@ vec3 ground_at(vec2 p, vec3 n, inout float pool) {
 	if (churned > 0.0) {
 		c = over(c, material(DIRT, p, dx, dy), churned);
 	}
-	// Tracks: two ruts with grass between.
-	float track = cover.b + (value_noise(p * 3.0) - 0.5) * 0.12;
-	if (track > 0.12) {
-		float middle = smoothstep(0.62, 0.72, track);
+	// Lanes: a paved street between houses, else two ruts with grass between.
+	vec3 way = texture(road_map, p / map_size).rgb * vec3(road_reach, road_reach, 1.0);
+	float ragged = (value_noise(p * 3.0) - 0.5) * 0.10 + (value_noise(p * 9.0) - 0.5) * 0.05;
+	float soft = max(0.03, length(vec2(length(dx), length(dy))) * 0.5);
+	float street = smoothstep(0.35, 0.65, way.b);
+	float lane = way.g + ragged * mix(1.0, 0.4, street);
+	float lane_half = mix(road_half.y, road_half.z, street);
+	if (lane < lane_half + 0.3) {
 		vec4 rut = material(DIRT, p, dx, dy);
-		rut.rgb *= 1.12 - 0.22 * smoothstep(0.42, 0.55, track) * (1.0 - middle);
-		c = over(c, rut, smoothstep(0.18, 0.42, track) * (1.0 - 0.3 * middle));
+		float middle = 1.0 - smoothstep(0.05, 0.11, lane);
+		rut.rgb *= 1.14 - 0.24 * (1.0 - smoothstep(0.0, 0.1, abs(way.g - road_half.y * 0.55)));
+		vec4 track = over(c, rut, (1.0 - smoothstep(lane_half - 0.06 - soft, lane_half + 0.06 + soft, lane)) * (1.0 - 0.75 * middle));
+		vec4 town = over(c, material(GRAVEL, p * 1.3, dx * 1.3, dy * 1.3), (1.0 - smoothstep(lane_half + 0.02, lane_half + 0.2, lane)) * 0.8);
+		vec4 stone = material(PAVED, p * 1.4, dx * 1.4, dy * 1.4);
+		stone.rgb *= vec3(1.05, 0.98, 0.88);
+		town = over(town, stone, 1.0 - smoothstep(lane_half - soft, lane_half + soft, lane));
+		c = mix(track, town, street);
 	}
-	// Paved roads: worn edge of gravel, then the surface.
-	float road = cover.g + (value_noise(p * 2.6) - 0.5) * 0.07;
-	if (road > 0.1) {
-		c = over(c, material(GRAVEL, p * 1.3, dx * 1.3, dy * 1.3), smoothstep(0.2, 0.42, road) * 0.9);
+	// Main roads: gravel shoulder, asphalt with wheel tracks and a worn line.
+	float road = way.r + ragged * 0.5;
+	float asphalt = 1.0 - smoothstep(road_half.x - soft, road_half.x + soft, road);
+	if (road < road_half.x + 0.4) {
+		c = over(c, material(GRAVEL, p * 1.3, dx * 1.3, dy * 1.3), (1.0 - smoothstep(road_half.x + 0.04, road_half.x + 0.24, road)) * 0.9);
 		vec4 paved = material(PAVED, p, dx, dy);
-		// Wheels polish the middle, dirt gathers at the sides.
-		paved.rgb *= mix(vec3(0.93, 0.89, 0.82), vec3(1.0), smoothstep(0.5, 0.8, road));
-		c = over(c, paved, smoothstep(0.4, 0.52, road));
+		paved.rgb *= mix(vec3(0.76, 0.76, 0.78), vec3(0.88, 0.83, 0.75), smoothstep(road_half.x - 0.2, road_half.x, road));
+		paved.rgb *= 1.0 - 0.10 * (1.0 - smoothstep(0.03, 0.13, abs(way.r - road_half.x * 0.5)));
+		float line = (1.0 - smoothstep(0.02, 0.02 + soft, way.r)) * smoothstep(0.3, 0.5, value_noise(p * 5.0) + 0.1);
+		paved.rgb = mix(paved.rgb, vec3(0.62, 0.61, 0.56), line * 0.55);
+		c = over(c, paved, asphalt);
 	}
 	// Banks: lush grass, then mud and gravel bars down into the water.
 	if (cover.r > 0.0) {
 		float deep = dip(cover.r, use.b);
-		c.rgb *= mix(vec3(1.0), vec3(0.86, 0.95, 0.82), smoothstep(0.0, 0.2, cover.r) * (1.0 - smoothstep(0.35, 0.5, road)));
+		c.rgb *= mix(vec3(1.0), vec3(0.86, 0.95, 0.82), smoothstep(0.0, 0.2, cover.r) * (1.0 - asphalt));
 		float bar = max(smoothstep(0.4, 0.62, value_noise(p * 0.22 + 40.0)), clamp(use.b * 3.0, 0.0, 1.0));
 		vec4 shore = over(material(MUD, p, dx, dy), material(GRAVEL, p, dx, dy), bar);
 		c = over(c, shore, smoothstep(0.004, 0.06, deep + (fine - 0.5) * 0.03));
