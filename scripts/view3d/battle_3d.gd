@@ -90,11 +90,10 @@ func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StyleP
 
 
 ## The map changed under us (sim.map_revision): rebuild the ground chunks,
-## field works and bridge rails that the changed cells touch. Returns the changed cells.
+## field works and bridges that the changed cells touch. Returns the changed cells.
 func refresh_ground() -> Array[Vector2i]:
 	var changed: Array[Vector2i] = terrain.refresh()
 	works.refresh(changed)
-	scenery.refresh(changed)
 	return changed
 
 
@@ -113,6 +112,7 @@ func set_supply_overlay(on: bool) -> void:
 
 func _process(delta: float) -> void:
 	scenery.set_zoom(camera.px_per_cell)
+	terrain.detail.set_zoom(camera.px_per_cell)
 	_refresh_soldiers(delta)
 	if supply_shown and _sim != null and _sim.supply.revision != _supply_revision:
 		_update_supply()

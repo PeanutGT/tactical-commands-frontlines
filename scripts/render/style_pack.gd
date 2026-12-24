@@ -28,6 +28,9 @@ extends Resource
 @export var terrain_tints: Array[Color] = []
 ## Cells covered by one repeat of a ground picture.
 @export var terrain_tile_cells: float = 8.0
+## Ground materials of the 3D view, one per texture layer, in the order of the
+## layer constants of terrain_3d.gdshader (tools/make_ground_textures.py).
+@export var surface_textures: Array[Texture2D] = []
 ## Unit pictures per UnitType.id (see UnitArt); types without one are drawn
 ## as dev shapes.
 var unit_art: Dictionary[StringName, UnitArt] = {}
@@ -78,6 +81,8 @@ static func nato() -> StylePack:
 		preload("res://art/terrain/bridge.png"),
 		preload("res://art/terrain/ford.png"),
 	]
+	for n: String in ["grass", "dry_grass", "dirt", "gravel", "rock", "paved", "plough", "wheat", "crop", "litter", "mud", "deck"]:
+		s.surface_textures.append(load("res://art/ground/%s.png" % n))
 	# Points of interest and the HQ are plain ground with markers on top;
 	# spawn zones are road tinted towards their side's colour.
 	s.terrain_layer = [0, 1, 2, 3, 4, 0, 2, 2, 0, 5, 6, 2, 0]

@@ -1,6 +1,6 @@
 class_name Scenery3D
 extends Node3D
-## Buildings, trees, cover objects, cliff rocks and bridge rails of the 3D
+## Buildings, trees, cover objects and cliff rocks of the 3D
 ## view, as models (art/models/scenery.glb, made by
 ## tools/blender/make_scenery.py). One MultiMesh per model and chunk of the
 ## map, so what is off screen is not drawn. When the camera is far away the
@@ -116,12 +116,11 @@ var _by_key: Dictionary[String, Batch] = {}
 var _materials: Array[ShaderMaterial] = []
 var _clock: float = 0.0
 var _ppc: float = 0.0
-## Where each building, cover object, wood cell and bridge cell is drawn:
+## Where each building, cover object and wood cell is drawn:
 ## [batch index, instance] pairs.
 var _building_at: Array[PackedInt32Array] = []
 var _object_at: Array[PackedInt32Array] = []
 var _trees_at: Dictionary[int, PackedInt32Array] = {}
-var _rails_at: Dictionary[int, PackedInt32Array] = {}
 var _broken_seen: int = 0
 ## Where the needle woods are.
 var _wood_noise: FastNoiseLite = _make_wood_noise()
@@ -149,9 +148,7 @@ func setup(map: GameMap, field: HeightField) -> void:
 		match map.terrain[i]:
 			Terrain.Type.FOREST:
 				_add_trees(c)
-			Terrain.Type.BRIDGE:
-				_add_rails(c)
-			Terrain.Type.WATER, Terrain.Type.BUILDING:
+			Terrain.Type.BRIDGE, Terrain.Type.WATER, Terrain.Type.BUILDING:
 				pass
 			_:
 				_add_cliff_rocks(c)
@@ -283,17 +280,6 @@ func _hurt_building(k: int) -> void:
 		_puff(Vector3(c.x + 0.5, b.place(at[1]).y + 0.2, c.y + 0.5), 1.0)
 
 
-## A bridge cell changed (it broke): its rails go with it.
-func refresh(cells: Array[Vector2i]) -> void:
-	for c: Vector2i in cells:
-		var i: int = _map.index_of(c)
-		if _rails_at.has(i) and _map.terrain[i] != Terrain.Type.BRIDGE:
-			var at: PackedInt32Array = _rails_at[i]
-			for n: int in range(0, at.size(), 2):
-				batches[at[n]].set_custom(at[n + 1], 3, 1.0)
-			_rails_at.erase(i)
-
-
 # --- Placing things ---
 
 func _add_building(k: int) -> void:
@@ -340,23 +326,6 @@ func _add_trees(c: Vector2i) -> void:
 		var xf: Transform3D = Transform3D(Basis(Vector3.UP, float(h % 628) * 0.01).scaled(Vector3.ONE * size), Vector3(p.x, _field.ground_at(p), p.y))
 		at.append_array(_place(list[h / 101 % list.size()], Family.TREE, xf, float(h / 11 % 100) / 100.0))
 	_trees_at[_map.index_of(c)] = at
-
-
-func _add_rails(c: Vector2i) -> void:
-	var at: PackedInt32Array = PackedInt32Array()
-	for k: int in 4:
-		var n: Vector2i = c + TerrainMesher.EDGE_STEP[k]
-		if not _map.in_bounds(n) or _map.terrain_at(n) != Terrain.Type.WATER:
-			continue
-		var out: Vector3 = TerrainMesher.EDGE_NORMAL[k]
-		var top: float = -INF
-		for j: int in 4:
-			top = maxf(top, _field.corner(c, j))
-		var turn: float = 0.0 if k % 2 == 0 else PI * 0.5
-		at.append_array(_place("rail", Family.SMALL, Transform3D(Basis(Vector3.UP, turn),
-			Vector3(c.x + 0.5, top + ViewMath3D.DECK_H, c.y + 0.5) + out * 0.46), 0.5))
-	if not at.is_empty():
-		_rails_at[_map.index_of(c)] = at
 
 
 ## Rocks on `c` at the foot of the cliffs around it.
@@ -507,7 +476,6 @@ func _clear() -> void:
 	_building_at.clear()
 	_object_at.clear()
 	_trees_at.clear()
-	_rails_at.clear()
 	_live = null
 	_broken_seen = 0
 	_hits_seen = 0

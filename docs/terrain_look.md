@@ -1,0 +1,70 @@
+# 3D 地形與河水的畫法
+
+只屬於畫面層；模擬只看 `GameMap` 的格子，走不走得過、掩護和視野都沒有改。
+
+- `GroundMasks`：把每格的水、路、樹林、院落、田地做成兩張小圖。shader 和 `HeightField` 用同一條平滑曲線（3×3 格的 B-spline）去讀，所以路和河岸是曲線，而且畫出來的水線剛好在地面低於水面的地方。一格寬的小島一定露出來，一格寬的水道一定有水。
+- `HeightField`：一般格子一個面；懸崖和河邊的格子切成 4×4，懸崖變成彎曲的岩壁，河床往下凹。單位站的高度也用它。
+- `WaterFlow`：把河當成水壓問題解一次，得到每格的水流；會繞過小島，池塘和死水不流。出口是地圖上最靠下的那個開口。
+- `Water3D`、`Bridges3D`、`GroundDetail3D`：水面；沿道路方向的筆直橋面與斷橋；蘆葦、草叢、石頭（純裝飾，不是掩體，拉遠不畫）。
+- 田地分塊跟 `tools/dress_hegu.py` 排樹籬用的格線一致，樹籬會落在田邊。
+- 材質由 `tools/make_ground_textures.py` 產生到 `art/ground/`，光影固定從左下來，跟場景的 Sun 一致。
+- 看圖和量時間：`tools/shot_terrain.gd`（可指定旋轉與俯角、`--break` 炸橋、`--time`）。
+
+## Shader 參數
+
+### 水面 water_3d.gdshader
+
+- `ripples`：水波法線圖，RG 是大波、BA 是細波
+- `current`：每格的水流方向×速度，載入時由 WaterFlow 算出
+- `flow_speed`：水流速度，每秒流過幾格
+- `flow_cycle`：水紋循環秒數，太長會拉扯變形，太短會看出重複
+- `ripple_scale`：大波、細波每格重複幾次，越大波越小
+- `ripple_strength`：波面起伏強度
+- `shallow_color`：淺水顏色
+- `deep_color`：深水顏色
+- `clear_depth`：多深（格）以後看不到河床，越大越清澈
+- `cover_range`：岸邊與河心的不透明度
+- `sky_color`：水面反射的天空色
+- `mirror`：最少反射多少天空
+- `sun_dir`：指向太陽的方向，要跟場景的 Sun 一致
+- `sun_color`：波光顏色
+- `glitter`：波光強度
+- `foam_color`：泡沫顏色
+- `foam_depth`：岸邊泡沫延伸到多深（格）
+
+### 地面 terrain_3d.gdshader
+
+- `ground`：12 種地面材質（RGB 顏色、A 高度）
+- `tile_cells`：材質每幾格重複一次
+- `field_turns`：每個田區的田埂方向
+- `field_patch`：一個田區的邊長（格）
+- `field_size`：一塊田的大小（格）
+- `field_strength`：田地顏色跟草地差多少
+- `low_shade`：最低地的亮度
+- `high_shade`：最高地的亮度，讓高低看得出來
+- `brightness`：地面整體亮度
+- `saturation`：地面彩度，調低讓迷彩單位更明顯
+- `level_h`：一級高度的世界高度
+- `rock_slope`：多陡開始露出岩石、多陡全是岩石
+
+### 共用 surface.gdshaderinc（前兩個都引用它）
+
+- `map_size`：地圖大小（格）
+- `cover_map`：每格的水、鋪面路、土路、樹林
+- `use_map`：每格的院落、可作田地、淺灘、出兵區
+- `decals`：地圖標示貼圖（據點圈、路線）
+- `has_decals`：是否有標示貼圖
+- `supply`：補給範圍
+- `supply_overlay`：補給範圍顯示強度（L 鍵）
+- `supplied_tint`：有補給的顏色
+- `cut_off_tint`：斷補給的顏色
+- `play_area`：可遊玩範圍
+- `outside_dim`：範圍外變暗多少
+
+### 蘆葦與草叢 ground_detail.gdshader
+
+- `map_size`：地圖大小（格）
+- `play_area`：可遊玩範圍
+- `outside_dim`：範圍外變暗多少
+- `wind`：風吹彎的幅度（格）
+- `wind_pace`：風的快慢

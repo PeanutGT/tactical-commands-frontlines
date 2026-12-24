@@ -1,183 +1,212 @@
 shader_type spatial;
-// Ground of the 3D view (docs/map_3d_plan.md section 3). Meshes come from
-// TerrainMesher: UV = cell coordinates on top faces (x along / y down the
-// wall on walls), vertex colour R = TerrainMesher.Kind / 255. Painting
-// follows terrain.gdshader (the 2D ground): soft borders between the terrain
-// pictures, then the map decals (markers, orders) and fog.
+// Ground and bridges of the 3D view (docs/terrain_look.md). Meshes come from
+// TerrainMesher and Bridges3D: vertex colour R = TerrainMesher.Kind / 255,
+// UV = cell coordinates on the ground, along / across a bridge on its deck,
+// along / down on walls.
 
-// One texel per cell: R = Terrain.Type, G = height level, B = 1 where a
-// bridge deck runs left-right. Same layout as the 2D ground's `cells`.
-uniform sampler2D cells : filter_nearest;
-// Ground pictures, one texture layer each (StylePack.terrain_textures).
-uniform sampler2DArray ground : source_color, filter_linear_mipmap, repeat_enable;
-// Map size in cells.
-uniform vec2 map_size;
-// Cells covered by one repeat of a ground picture.
-uniform float tile_cells = 8.0;
-// Texture layer per Terrain.Type (StylePack.terrain_layer).
-uniform int layer_of[13];
-// Colour multiplier per Terrain.Type (StylePack.terrain_tints).
-uniform vec4 tint_of[13];
-// Width of the soft border between two terrain types, in cells.
-uniform float blend_width = 0.3;
-// How far borders wander from the cell grid, in cells.
-uniform float edge_wobble = 0.22;
-#include "res://shaders/fog.gdshaderinc"
-// Map decals (MapMarkers, DeployOverlay, move paths) drawn over the whole
-// map, premultiplied by alpha; `has_decals` is false until it exists.
-uniform sampler2D decals : source_color, filter_linear;
-uniform bool has_decals = false;
-// Supply range of the side being shown (SupplyNet), one texel per cell:
-// 1 = in supply, 0 = cut off. Filtered so the edge of the range is soft.
-uniform sampler2D supply : filter_linear;
-// How strongly the supply overlay tints the ground, 0 = hidden (the L key).
-uniform float supply_overlay : hint_range(0.0, 1.0) = 0.0;
-// Tints of ground in supply and out of it, and of the edge line between.
-uniform vec4 supplied_tint : source_color = vec4(0.25, 0.55, 1.0, 1.0);
-uniform vec4 cut_off_tint : source_color = vec4(0.95, 0.25, 0.15, 1.0);
-// Playable area (map format v3), one texel per mask pixel spanning the map:
-// 1 = in play. White by default, so maps without a mask show no change.
-// Ground out of play is greyed and darkened by `outside_dim`.
-uniform sampler2D play_area : hint_default_white, filter_linear;
-uniform float outside_dim : hint_range(0.0, 1.0) = 0.55;
+#include "res://shaders/surface.gdshaderinc"
+// Ground materials, one layer each (StylePack.surface_textures): RGB colour,
+// A height, so borders between two materials follow stones and tufts.
+uniform sampler2DArray ground : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+// Cells covered by one repeat of a material.
+uniform float tile_cells = 5.0;
+// Heading in radians of the fields in each square of `field_patch` cells.
+uniform sampler2D field_turns : filter_nearest, repeat_disable;
+uniform float field_patch = 32.0;
+// Size of one field in cells: a multiple of the 3-cell grid hedges stand on.
+uniform vec2 field_size = vec2(12.0, 6.0);
+// How strongly fields differ from the grass around them.
+uniform float field_strength : hint_range(0.0, 1.0) = 0.8;
 // Ground brightness at level 0 and at level 3 (in between follows the
 // surface height, so ramps shade smoothly): high ground reads lighter.
-uniform float low_shade = 0.84;
-uniform float high_shade = 1.2;
+uniform float low_shade = 0.9;
+uniform float high_shade = 1.22;
+// Brightness of all materials, and how much of their colour is kept (1 = all):
+// muted ground lets the camouflaged units stand out.
+uniform float brightness = 1.08;
+uniform float saturation : hint_range(0.0, 1.5) = 0.72;
 // World height of one elevation level (ViewMath3D.LEVEL_H).
 uniform float level_h = 1.0;
-// Colour of cliff faces and bridge sides.
-uniform vec4 cliff_color : source_color = vec4(0.42, 0.37, 0.30, 1.0);
-uniform vec4 deck_side_color : source_color = vec4(0.30, 0.24, 0.18, 1.0);
-// Colour of dug earth: trench floors and trench walls (TerrainMesher.Kind
-// TRENCH), and the earth thrown up beside them (Kind SPOIL). Mottled with
-// noise and darker on the walls' lower half.
-uniform vec4 trench_color : source_color = vec4(0.36, 0.27, 0.18, 1.0);
+// How steep the ground must be to show rock: upward part of its normal where
+// rock begins and where it is all rock.
+uniform vec2 rock_slope = vec2(0.86, 0.62);
 
-// Trodden earth between houses, and leaves and needles under trees.
-uniform vec4 yard_color : source_color = vec4(0.56, 0.48, 0.36, 1.0);
-uniform vec4 floor_color : source_color = vec4(0.36, 0.32, 0.20, 1.0);
+// Layers of `ground`, in the order of StylePack.surface_textures.
+const float GRASS = 0.0;
+const float DRY = 1.0;
+const float DIRT = 2.0;
+const float GRAVEL = 3.0;
+const float ROCK = 4.0;
+const float PAVED = 5.0;
+const float PLOUGH = 6.0;
+const float WHEAT = 7.0;
+const float CROP = 8.0;
+const float LITTER = 9.0;
+const float MUD = 10.0;
+const float DECK = 11.0;
 
 varying flat int kind;
 varying vec3 world_pos;
+varying vec3 world_normal;
 
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+// Material `layer` at `uv` (cells), whose change per pixel is `dx`, `dy`.
+vec4 material(float layer, vec2 uv, vec2 dx, vec2 dy) {
+	return textureGrad(ground, vec3(uv / tile_cells, layer), dx / tile_cells, dy / tile_cells);
 }
 
-float value_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+// `b` over `a` by the share `w`; the higher material wins on the border.
+vec4 over(vec4 a, vec4 b, float w) {
+	float rough = (b.a - a.a) * (1.0 - abs(2.0 * w - 1.0));
+	return mix(a, b, smoothstep(0.3, 0.7, w + rough * 0.45));
 }
 
-vec3 cell_data(ivec2 c) {
-	c = clamp(c, ivec2(0), ivec2(map_size) - 1);
-	return texelFetch(cells, c, 0).rgb * 255.0;
+// Fields: strips of grass, wheat, stubble, plough land and green crops.
+vec4 fields(vec4 grass, vec2 p, vec2 dx, vec2 dy, float open) {
+	vec2 patch_at = floor(p / field_patch);
+	float turn = texelFetch(field_turns, ivec2(patch_at), 0).r;
+	mat2 r = mat2(vec2(cos(turn), -sin(turn)), vec2(sin(turn), cos(turn)));
+	vec2 q = r * p;
+	float row = floor(q.y / field_size.y);
+	q.x += floor(hash(vec2(row, patch_at.x + 7.0 * patch_at.y)) * field_size.x / 3.0) * 3.0;
+	vec2 id = vec2(floor(q.x / field_size.x), row) + patch_at * 31.0;
+	float pick = hash(id);
+	if (pick < 0.36) {
+		return grass;
+	}
+	// Grass verge along the field's edges, and where fields must end.
+	vec2 in_field = vec2(mod(q.x, field_size.x), mod(q.y, field_size.y));
+	vec2 border = min(in_field, field_size - in_field);
+	vec2 in_patch = mod(p, field_patch);
+	vec2 rim = min(in_patch, field_patch - in_patch);
+	float verge = min(min(border.x, border.y), min(rim.x, rim.y));
+	float w = smoothstep(0.1, 0.45, verge + 0.2 * value_noise(p * 2.0) - 0.1) * smoothstep(0.45, 0.65, open);
+	if (w <= 0.0) {
+		return grass;
+	}
+	bool lengthways = hash(id + 5.3) < 0.7;
+	vec2 uv = lengthways ? q : q.yx;
+	vec2 gx = r * dx;
+	vec2 gy = r * dy;
+	gx = lengthways ? gx : gx.yx;
+	gy = lengthways ? gy : gy.yx;
+	float layer = pick < 0.56 ? DRY : (pick < 0.74 ? WHEAT : (pick < 0.86 ? PLOUGH : CROP));
+	vec4 crop = material(layer, uv, gx, gy);
+	crop.rgb *= 0.92 + 0.16 * hash(id + 2.1);
+	return over(grass, mix(grass, crop, field_strength), w);
 }
 
-vec3 ground_color(int t, vec2 p, bool across) {
-	vec2 uv = p / tile_cells;
-	if (t == 4 || t == 11) {
-		// Yards round the houses: trodden earth, grass and paving in patches;
-		// dustier once the house has come down.
-		vec3 earth = yard_color.rgb * (0.8 + 0.4 * value_noise(p * 6.0));
-		vec3 paved = texture(ground, vec3(uv, float(layer_of[2]))).rgb * 0.9;
-		vec3 grass = texture(ground, vec3(uv, float(layer_of[0]))).rgb * tint_of[0].rgb;
-		vec3 yard = mix(mix(earth, paved, smoothstep(0.35, 0.6, value_noise(p * 0.23))), grass, smoothstep(0.55, 0.8, value_noise(p * 0.9 + 7.0)));
-		return t == 11 ? mix(yard, vec3(0.30, 0.26, 0.21), 0.55) : yard;
-	}
-	if (t == 1 || t == 12) {
-		// The trees are models; this is the forest floor under them.
-		vec3 grass = texture(ground, vec3(uv, float(layer_of[0]))).rgb * tint_of[0].rgb;
-		vec3 litter = floor_color.rgb * (0.7 + 0.6 * value_noise(p * 7.0));
-		return mix(grass * 0.55, litter, 0.35 + 0.45 * value_noise(p * 1.3)) * (t == 12 ? 1.25 : 1.0);
-	}
-	float layer = float(layer_of[t]);
-	vec3 a;
-	if (t == 9) {
-		a = texture(ground, vec3(across ? uv.yx : uv, layer)).rgb;
-	} else {
-		a = texture(ground, vec3(uv, layer)).rgb;
-		vec3 b = texture(ground, vec3(uv * 0.71 + vec2(0.37, 0.59), layer)).rgb;
-		a = mix(a, b, smoothstep(0.35, 0.65, value_noise(p * 0.09)));
-	}
-	return a * tint_of[t].rgb;
-}
+vec3 ground_at(vec2 p, vec3 n) {
+	vec2 dx = dFdx(p);
+	vec2 dy = dFdy(p);
+	vec4 cover = smooth_cells(cover_map, p);
+	vec4 use = smooth_cells(use_map, p);
+	float fine = value_noise(p * 1.7);
+	float broad = value_noise(p * 0.13) * 0.65 + value_noise(p * 0.31 + 9.0) * 0.35;
+	float up = clamp(world_pos.y / (3.0 * level_h), 0.0, 1.0);
 
-// Soft blend of the four nearest cells' ground pictures at `p` (cells).
-vec3 blended_ground(vec2 p) {
-	vec2 q = p + (vec2(value_noise(p * 1.7), value_noise(p * 1.7 + 19.3)) - 0.5) * edge_wobble * 2.0;
-	vec2 g = q - 0.5;
-	ivec2 base = ivec2(floor(g));
-	vec2 f = smoothstep(vec2(0.5 - blend_width * 0.5), vec2(0.5 + blend_width * 0.5), fract(g));
-	vec3 c00 = cell_data(base);
-	vec3 c10 = cell_data(base + ivec2(1, 0));
-	vec3 c01 = cell_data(base + ivec2(0, 1));
-	vec3 c11 = cell_data(base + ivec2(1, 1));
-	int t00 = int(round(c00.r));
-	int t10 = int(round(c10.r));
-	int t01 = int(round(c01.r));
-	int t11 = int(round(c11.r));
-	if (t00 == t10 && t00 == t01 && t00 == t11) {
-		return ground_color(t00, p, cell_data(ivec2(floor(p))).b > 0.5);
+	// Meadow: green in the hollows, dry on open and high ground. A second
+	// look at another scale hides the repeat.
+	vec4 grass = material(GRASS, p, dx, dy);
+	vec4 grass2 = material(GRASS, p * 0.43 + 1.7, dx * 0.43, dy * 0.43);
+	grass = mix(grass, grass2, 0.4);
+	float dry = smoothstep(0.42, 0.72, broad + up * 0.1 + fine * 0.12 - 0.05);
+	if (dry > 0.0) {
+		grass = over(grass, material(DRY, p * 0.8, dx * 0.8, dy * 0.8), dry * 0.75);
 	}
-	vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
-	return ground_color(t00, p, c00.b > 0.5) * w.x + ground_color(t10, p, c10.b > 0.5) * w.y
-		+ ground_color(t01, p, c01.b > 0.5) * w.z + ground_color(t11, p, c11.b > 0.5) * w.w;
+	grass.rgb *= 0.9 + 0.2 * value_noise(p * 0.55 + 31.0);
+	vec4 c = grass;
+	if (use.g > 0.4) {
+		c = fields(c, p, dx, dy, use.g);
+	}
+	// Woods: leaves and needles, thinning out at the edge.
+	float wood = smoothstep(0.2, 0.75, cover.a + (fine - 0.5) * 0.3);
+	if (wood > 0.0) {
+		c = over(c, material(LITTER, p, dx, dy), wood * 0.9);
+	}
+	// Yards: trodden earth with grass left over, gravel near the houses.
+	float yard = smoothstep(0.12, 0.6, use.r + (fine - 0.5) * 0.25);
+	if (yard > 0.0) {
+		vec4 earth = material(DIRT, p, dx, dy);
+		vec4 stone = material(GRAVEL, p, dx, dy);
+		c = over(c, over(earth, stone, smoothstep(0.35, 0.7, value_noise(p * 0.45 + 3.0))), yard * 0.85);
+	}
+	// Assembly ground where a side comes on: churned up by tracks.
+	float churned = use.a * smoothstep(0.3, 0.75, value_noise(p * 0.3 + 50.0) * 0.7 + value_noise(p * 1.1) * 0.3) * 0.8;
+	if (churned > 0.0) {
+		c = over(c, material(DIRT, p, dx, dy), churned);
+	}
+	// Tracks: two ruts with grass between.
+	float track = cover.b + (value_noise(p * 3.0) - 0.5) * 0.12;
+	if (track > 0.12) {
+		float middle = smoothstep(0.62, 0.72, track);
+		vec4 rut = material(DIRT, p, dx, dy);
+		rut.rgb *= 1.12 - 0.22 * smoothstep(0.42, 0.55, track) * (1.0 - middle);
+		c = over(c, rut, smoothstep(0.18, 0.42, track) * (1.0 - 0.3 * middle));
+	}
+	// Paved roads: worn edge of gravel, then the surface.
+	float road = cover.g + (value_noise(p * 2.6) - 0.5) * 0.07;
+	if (road > 0.1) {
+		c = over(c, material(GRAVEL, p * 1.3, dx * 1.3, dy * 1.3), smoothstep(0.2, 0.42, road) * 0.9);
+		vec4 paved = material(PAVED, p, dx, dy);
+		// Wheels polish the middle, dirt gathers at the sides.
+		paved.rgb *= mix(vec3(0.93, 0.89, 0.82), vec3(1.0), smoothstep(0.5, 0.8, road));
+		c = over(c, paved, smoothstep(0.4, 0.52, road));
+	}
+	// Banks: lush grass, then mud and gravel bars down into the water.
+	if (cover.r > 0.0) {
+		float deep = dip(cover.r, use.b);
+		c.rgb *= mix(vec3(1.0), vec3(0.86, 0.95, 0.82), smoothstep(0.0, 0.2, cover.r) * (1.0 - smoothstep(0.35, 0.5, road)));
+		float bar = max(smoothstep(0.4, 0.62, value_noise(p * 0.22 + 40.0)), clamp(use.b * 3.0, 0.0, 1.0));
+		vec4 shore = over(material(MUD, p, dx, dy), material(GRAVEL, p, dx, dy), bar);
+		c = over(c, shore, smoothstep(0.004, 0.06, deep + (fine - 0.5) * 0.03));
+		// Wet at the waterline, darker the deeper it lies.
+		c.rgb *= mix(1.0, 0.68, smoothstep(WATER_DROP - 0.05, WATER_DROP, deep));
+	}
+	// Steep ground: rock, with grass left on its ledges.
+	float steep = smoothstep(rock_slope.x, rock_slope.y, n.y + (fine - 0.5) * 0.16);
+	steep *= 1.0 - smoothstep(0.0, 0.2, cover.r);
+	if (steep > 0.0) {
+		// Seen along whichever axis the face turns to.
+		vec2 side = abs(n.x) > abs(n.z) ? vec2(world_pos.z, -world_pos.y) : vec2(world_pos.x, -world_pos.y);
+		vec4 rock = material(ROCK, side * 1.2, dFdx(world_pos.xz) * 1.2, dFdy(world_pos.xz) * 1.2);
+		c = over(c, rock, steep);
+	}
+	c.rgb = mix(vec3(dot(c.rgb, vec3(0.3, 0.59, 0.11))), c.rgb, saturation);
+	return c.rgb * mix(low_shade, high_shade, up) * brightness;
 }
 
 void vertex() {
 	kind = int(round(COLOR.r * 255.0));
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = NORMAL;
 }
 
 void fragment() {
-	// Map position in cells, from the world position (walls included).
 	vec2 p = world_pos.xz;
+	vec3 n = normalize(world_normal);
 	vec3 col;
 	if (kind == 0) {
-		col = blended_ground(UV) * mix(low_shade, high_shade, clamp(world_pos.y / (3.0 * level_h), 0.0, 1.0));
+		col = ground_at(p, n);
 	} else if (kind == 3) {
-		// Trench: floor and walls share the dug-earth colour; the floor is
-		// darker (in shadow between the walls), walls fade darker downwards.
-		float n = 0.8 + 0.35 * value_noise(UV * 5.0);
-		bool floor_face = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y > 0.7;
-		// Trodden mud, lighter where it has dried.
-		float dry = value_noise(p * 9.0) * 0.45;
-		col = trench_color.rgb * n * (floor_face ? 0.6 + dry : mix(0.95, 1.35, fract(-UV.y * 4.0)));
+		// Trench: trodden earth, the floor in the shade of its walls.
+		vec3 earth = texture(ground, vec3((n.y > 0.7 ? p : UV) / tile_cells * 2.0, DIRT)).rgb;
+		float damp = value_noise(p * 7.0) * 0.4;
+		col = earth * (n.y > 0.7 ? 0.5 + damp : 0.95);
 	} else if (kind == 4) {
 		// Spoil thrown up along a trench: bare earth thinning out into grass.
-		float bare = smoothstep(0.25, 0.7, value_noise(p * 2.3) * 0.7 + value_noise(p * 6.0) * 0.35) * 0.8;
-		vec3 earth = vec3(0.40, 0.34, 0.24) * (0.85 + 0.3 * value_noise(p * 8.0));
-		col = mix(blended_ground(UV), earth, bare) * mix(low_shade, high_shade, clamp(world_pos.y / (3.0 * level_h), 0.0, 1.0));
+		float bare = smoothstep(0.25, 0.7, value_noise(p * 2.3) * 0.7 + value_noise(p * 6.0) * 0.35) * 0.85;
+		vec3 earth = texture(ground, vec3(p / tile_cells, DIRT)).rgb * brightness;
+		col = mix(ground_at(p, n), earth, bare);
+	} else if (kind == 5) {
+		col = texture(ground, vec3(UV / tile_cells * 2.0, DECK)).rgb * brightness;
+	} else if (kind == 2) {
+		col = texture(ground, vec3(UV / tile_cells, DECK)).rgb * 0.95;
 	} else {
-		// Walls: a flat colour with a little noise, darker towards the foot.
-		vec3 base = kind == 1 ? cliff_color.rgb : deck_side_color.rgb;
-		float n = 0.85 + 0.3 * value_noise(UV * vec2(3.0, 6.0));
-		col = base * n * mix(0.75, 1.0, fract(-UV.y));
+		// The map's edge: a cut through topsoil and subsoil.
+		col = texture(ground, vec3(UV / tile_cells, DIRT)).rgb * 0.7;
 	}
-	if (has_decals) {
-		vec4 d = texture(decals, p / map_size);
-		col = col * (1.0 - d.a) + d.rgb;
-	}
-	if (supply_overlay > 0.0) {
-		float s = texture(supply, p / map_size).r;
-		float inside = smoothstep(0.35, 0.65, s);
-		vec3 tint = mix(cut_off_tint.rgb, supplied_tint.rgb, inside);
-		// Brighter line where the range ends (s near 0.5); cut-off ground is
-		// tinted more lightly than ground in supply so the map stays readable.
-		float edge = 1.0 - smoothstep(0.0, 0.18, abs(s - 0.5));
-		col = mix(col, tint, supply_overlay * (mix(0.22, 0.4, inside) + 0.45 * edge));
-	}
-	float out_of_play = 1.0 - texture(play_area, p / map_size).r;
-	if (out_of_play > 0.0) {
-		float grey = dot(col, vec3(0.3, 0.59, 0.11));
-		col = mix(col, vec3(grey) * (1.0 - outside_dim), out_of_play);
-	}
-	float f = fog_dark(p / map_size);
-	ALBEDO = col * (1.0 - f);
+	col = overlaid(col, p);
+	ALBEDO = col * (1.0 - fog_dark(p / map_size));
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;
 }

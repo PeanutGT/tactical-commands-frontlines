@@ -1,11 +1,19 @@
 class_name Terrain3D
 extends Node3D
 ## The ground of the 3D view: one MeshInstance3D per CHUNK × CHUNK cells,
-## all sharing one ShaderMaterial (terrain_3d.gdshader). When the map
-## changes while a match runs (sim.map_revision), only the changed texels of
-## the cell picture are redrawn, and only chunks whose shape changed (heights,
-## bridges, trenches) are rebuilt; the changed cells are found by comparing the
-## map with a copy kept here, so the simulation needs no extra hooks.
+## all sharing one ShaderMaterial (terrain_3d.gdshader), with the rivers
+## (Water3D) and bridges (Bridges3D) in it. When the map changes while a match
+## runs (sim.map_revision), only chunks whose shape changed (heights, trenches)
+## are rebuilt; the changed cells are found by comparing the map with a copy
+## kept here, so the simulation needs no extra hooks.
+##
+## Nodes made here:
+## - Terrain3D (Node3D)
+##   - Chunk_x_y (MeshInstance3D × chunks: material_override = the ground's)
+##   - Water (Water3D: transparent, casts no shadow)
+##   - Bridges (Bridges3D)
+##     - Bridge_n (MeshInstance3D: material_override = the ground's)
+##   - Detail (GroundDetail3D: reeds, tufts, stones; no shadows)
 
 const SHADER: Shader = preload("res://shaders/terrain_3d.gdshader")
 
@@ -17,8 +25,9 @@ var last_rebuilt: Array[Vector2i] = []
 
 var _map: GameMap
 var _mat: ShaderMaterial
-var _cells_img: Image
-var _cells_tex: ImageTexture
+var water: Water3D
+var bridges: Bridges3D
+var detail: GroundDetail3D
 var _terrain_copy: PackedByteArray = PackedByteArray()
 var _elevation_copy: PackedByteArray = PackedByteArray()
 var _works_copy: PackedByteArray = PackedByteArray()
@@ -29,14 +38,30 @@ func build(map: GameMap, style: StylePack) -> void:
 	field = HeightField.new(map)
 	_mat = ShaderMaterial.new()
 	_mat.shader = SHADER
-	TerrainLayer.set_style_uniforms(_mat, style, TerrainLayer.ground_array(style))
-	_mat.set_shader_parameter("map_size", Vector2(map.width, map.height))
+	_mat.set_shader_parameter("ground", TerrainLayer.texture_array(style.surface_textures))
 	_mat.set_shader_parameter("level_h", ViewMath3D.LEVEL_H)
-	_cells_img = TerrainLayer.cell_image(map)
-	_cells_tex = ImageTexture.create_from_image(_cells_img)
-	_mat.set_shader_parameter("cells", _cells_tex)
+	_mat.set_shader_parameter("field_turns", ImageTexture.create_from_image(field.masks.field_turns()))
+	_mat.set_shader_parameter("field_patch", float(GroundMasks.FIELD_PATCH))
+	if water == null:
+		water = Water3D.new()
+		water.name = "Water"
+		add_child(water)
+		bridges = Bridges3D.new()
+		bridges.name = "Bridges"
+		add_child(bridges)
+		detail = GroundDetail3D.new()
+		detail.name = "Detail"
+		add_child(detail)
+	water.build(field, map)
+	bridges.build(field, map, _mat)
+	detail.build(field, map)
+	_set_both("map_size", Vector2(map.width, map.height))
+	_set_both("cover_map", ImageTexture.create_from_image(field.masks.cover_image()))
+	_set_both("use_map", ImageTexture.create_from_image(field.masks.use_image()))
 	if map.play_area != null:
-		_mat.set_shader_parameter("play_area", ImageTexture.create_from_image(play_area_image(map.play_area)))
+		var area: Texture2D = ImageTexture.create_from_image(play_area_image(map.play_area))
+		_set_both("play_area", area)
+		detail.mat.set_shader_parameter("play_area", area)
 	for c: MeshInstance3D in chunks:
 		c.queue_free()
 	chunks.clear()
@@ -52,6 +77,12 @@ func build(map: GameMap, style: StylePack) -> void:
 	_keep_copy()
 
 
+## Sets a parameter that ground and water share (surface.gdshaderinc).
+func _set_both(param: StringName, value: Variant) -> void:
+	_mat.set_shader_parameter(param, value)
+	water.mat.set_shader_parameter(param, value)
+
+
 ## One luminance texel per mask pixel: 1 in play, 0 out.
 static func play_area_image(area: PlayArea) -> Image:
 	var data: PackedByteArray = PackedByteArray()
@@ -64,19 +95,21 @@ static func play_area_image(area: PlayArea) -> Image:
 ## Fog of war to draw (FogLayer's texture; null = none).
 func set_fog(tex: Texture2D, style: StylePack) -> void:
 	FogLayer.set_uniforms(_mat, tex, style)
+	FogLayer.set_uniforms(water.mat, tex, style)
+	FogLayer.set_uniforms(detail.mat, tex, style)
 
 
 ## Supply range texture (one texel per cell, 1 = in supply) and how strongly
 ## to tint the ground with it (0 hides the overlay).
 func set_supply(tex: Texture2D, strength: float) -> void:
-	_mat.set_shader_parameter("supply", tex)
-	_mat.set_shader_parameter("supply_overlay", strength)
+	_set_both("supply", tex)
+	_set_both("supply_overlay", strength)
 
 
 ## Map decals drawn over the ground (premultiplied alpha), or null for none.
 func set_decals(tex: Texture2D) -> void:
-	_mat.set_shader_parameter("decals", tex)
-	_mat.set_shader_parameter("has_decals", tex != null)
+	_set_both("decals", tex)
+	_set_both("has_decals", tex != null)
 
 
 ## The map changed under us: redraw what it touched. Returns the cells found
@@ -85,26 +118,15 @@ func refresh() -> Array[Vector2i]:
 	var painted: Array[Vector2i] = ViewMath3D.changed_cells(_terrain_copy, _map.terrain, _map.width)
 	var raised: Array[Vector2i] = ViewMath3D.changed_cells(_elevation_copy, _map.elevation, _map.width)
 	var works_changed: Array[Vector2i] = ViewMath3D.changed_cells(_works_copy, _map.works, _map.width)
-	# Cells whose shape in the mesh is another one now.
-	var shaped: Array[Vector2i] = raised.duplicate()
-	for c: Vector2i in painted:
-		if _is_bridge_change(_map.index_of(c)):
-			shaped.append(c)
-	if not shaped.is_empty():
-		var lo: Vector2i = shaped[0]
-		var hi: Vector2i = shaped[0]
-		for c: Vector2i in shaped:
+	if not raised.is_empty():
+		var lo: Vector2i = raised[0]
+		var hi: Vector2i = raised[0]
+		for c: Vector2i in raised:
 			lo = lo.min(c)
 			hi = hi.max(c)
 		field.refresh(Rect2i(lo - Vector2i.ONE, hi - lo + Vector2i(3, 3)))
-		# Deck directions and the ground under points may change with it.
-		_cells_img = TerrainLayer.cell_image(_map)
-		_cells_tex.update(_cells_img)
-	elif not painted.is_empty():
-		for c: Vector2i in painted:
-			_cells_img.set_pixel(c.x, c.y, Color8(_map.terrain_at(c), _map.elevation_at(c), 0))
-		_cells_tex.update(_cells_img)
-	last_rebuilt = ViewMath3D.dirty_chunks(shaped, _map.width, _map.height)
+	bridges.refresh()
+	last_rebuilt = ViewMath3D.dirty_chunks(raised, _map.width, _map.height)
 	for k: Vector2i in _works_chunks(works_changed):
 		if not last_rebuilt.has(k):
 			last_rebuilt.append(k)
@@ -116,10 +138,6 @@ func refresh() -> Array[Vector2i]:
 	if not changed.is_empty():
 		_keep_copy()
 	return changed
-
-
-func _is_bridge_change(i: int) -> bool:
-	return _terrain_copy[i] == Terrain.Type.BRIDGE or _map.terrain[i] == Terrain.Type.BRIDGE
 
 
 ## Chunks to rebuild for works-only changes: those of cells where a trench

@@ -126,26 +126,37 @@ func test_figure_transform_matches_2d_heading() -> void:
 	check(nose.is_equal_approx(Vector3(1, 0, 0)), "picture top points +x: %s" % nose)
 
 
-func test_terrain_mesher_walls_only_at_cliffs() -> void:
-	var rows: Array[String] = ["...", "..."]
-	var flat: HeightField = HeightField.new(TestCase.map_from_rows(rows, ["000", "000"] as Array[String]))
-	var cliff: HeightField = HeightField.new(TestCase.map_from_rows(rows, ["002", "002"] as Array[String]))
-	var a: Array = TerrainMesher.build(flat, Rect2i(0, 0, 2, 2))
-	var b: Array = TerrainMesher.build(cliff, Rect2i(0, 0, 2, 2))
-	var tops: int = 4 * 6
-	# Flat: the four tops plus skirts on the two outer edges of each edge cell.
-	check_eq((a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), tops + 6 * 6, "flat: tops + map-edge skirts")
-	var n_cliff: int = (b[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-	check_eq(n_cliff, (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), "low side of a cliff gets no wall")
-	var high: Array = TerrainMesher.build(cliff, Rect2i(2, 0, 1, 2))
-	var colors: PackedColorArray = high[Mesh.ARRAY_COLOR]
-	var cliff_verts: int = 0
-	for c: Color in colors:
-		if roundi(c.r * 255.0) == TerrainMesher.Kind.CLIFF:
-			cliff_verts += 1
-	# Two cells, each: a wall to the west (the cliff), plus map-edge skirts
-	# east and on its outer north/south edge.
-	check_eq(cliff_verts, 2 * 3 * 6, "cliff walls on the high side")
+func test_terrain_mesher_is_fine_only_where_needed() -> void:
+	var rows: Array[String] = ["........", "........"]
+	var flat: HeightField = HeightField.new(TestCase.map_from_rows(rows))
+	# Four corners per plain cell and six vertices per skirt: every cell of the
+	# two rows has one long outer edge, the four end cells a second.
+	var plain: PackedVector3Array = TerrainMesher.build(flat, Rect2i(0, 0, 8, 2))[Mesh.ARRAY_VERTEX]
+	check_eq(plain.size(), 16 * 4 + (16 + 4) * 6, "flat: tops + map-edge skirts")
+	var cliff: HeightField = HeightField.new(TestCase.map_from_rows(rows, ["00000222", "00000222"] as Array[String]))
+	check(not cliff.is_fine(Vector2i(2, 0)), "plain away from the cliff")
+	check(cliff.is_fine(Vector2i(4, 0)) and cliff.is_fine(Vector2i(5, 0)), "fine on both sides of it")
+	check(is_equal_approx(cliff.ground_at(Vector2(2.5, 1.0)), 0.0), "level below")
+	check(is_equal_approx(cliff.ground_at(Vector2(7.5, 1.0)), 2.0 * ViewMath3D.LEVEL_H), "level above")
+	check(cliff.ground_at(Vector2(4.4, 1.0)) < 0.35, "the foot stays by the low cell")
+	check(cliff.ground_at(Vector2(5.6, 1.0)) > 2.0 * ViewMath3D.LEVEL_H - 0.35, "the top by the high one")
+
+
+func test_ground_has_no_gaps() -> void:
+	# Hills, a cliff, a ramp and a river with a ford and a bridge: neighbours
+	# agree about the height along the edge they share.
+	var rows: Array[String] = ["....~~...", "....~~...", "...bbbb..", "....oo...", "....~~..."]
+	var heights: Array[String] = ["120000002", "120000002", "110000012", "100000012", "100000012"]
+	var f: HeightField = HeightField.new(TestCase.map_from_rows(rows, heights))
+	var worst: float = 0.0
+	for y: int in f.height:
+		for x: int in f.width:
+			for n: int in 5:
+				if x + 1 < f.width:
+					worst = maxf(worst, absf(f.height_in(Vector2i(x, y), 1.0, n * 0.25) - f.height_in(Vector2i(x + 1, y), 0.0, n * 0.25)))
+				if y + 1 < f.height:
+					worst = maxf(worst, absf(f.height_in(Vector2i(x, y), n * 0.25, 1.0) - f.height_in(Vector2i(x, y + 1), n * 0.25, 0.0)))
+	check(worst < 0.0001, "edges meet: %f" % worst)
 
 
 func _works_map(cells: Array[Vector2i], kind: int) -> GameMap:

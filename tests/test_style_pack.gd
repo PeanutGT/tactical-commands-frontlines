@@ -34,6 +34,6 @@ func test_nato_pack_layers() -> void:
 
 func test_point_on_bridge_is_painted_as_deck() -> void:
 	var map: GameMap = map_from_rows(ROWS)
-	var ground: PackedInt32Array = TerrainLayer._ground_types(map)
+	var ground: PackedInt32Array = TerrainLayer.ground_types(map)
 	check_eq(ground[2 * 5 + 2], Terrain.Type.BRIDGE, "point cell takes the bridge around it")
 	check(TerrainLayer._deck_runs_across(ground, map, 2, 2), "deck runs left-right")

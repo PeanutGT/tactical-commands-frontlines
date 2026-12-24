@@ -1,13 +1,14 @@
 class_name TerrainMesher
 extends RefCounted
-## Builds the mesh arrays of one terrain chunk from a HeightField: a top face
-## per cell on its four corners, a wall wherever the ground next door ends
-## lower (cliffs, the map edge), boxes for bridge decks, and a
-## groove for trenches (field works). Buildings are models (Scenery3D).
-## UV holds the cell coordinates (the shader paints by them); vertex colour R
-## holds the surface Kind / 255. Triangles wind clockwise seen from outside.
+## Builds the mesh arrays of one terrain chunk from a HeightField: one face per
+## plain cell, FINE × FINE faces per cell at a cliff or a river, walls down the
+## map's edge, and a groove for trenches (field works). Buildings are models
+## (Scenery3D), bridges stand on their own (Bridges3D). UV holds the cell
+## coordinates; vertex colour R holds the surface Kind / 255. Triangles wind
+## clockwise seen from outside.
 
-enum Kind { GROUND, CLIFF, DECK_SIDE, TRENCH, SPOIL }
+## CLIFF: cut earth at the map's edge. DECK and DECK_SIDE: bridges.
+enum Kind { GROUND, CLIFF, DECK_SIDE, TRENCH, SPOIL, DECK }
 
 ## Map edge walls go down to this height.
 const SKIRT_Y: float = -0.6
@@ -21,13 +22,12 @@ const TRENCH_DEPTH: float = 0.22
 ## neighbour and that neighbour's matching corners (same points, other cell).
 const EDGE_STEP: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 const EDGE_NORMAL: Array[Vector3] = [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)]
-## For edge k: which corners of the neighbour sit at our corners k and k + 1.
-const NEIGHBOUR_CORNER: Array[Vector2i] = [Vector2i(3, 2), Vector2i(0, 3), Vector2i(1, 0), Vector2i(2, 1)]
 
 var verts: PackedVector3Array = PackedVector3Array()
 var normals: PackedVector3Array = PackedVector3Array()
 var uvs: PackedVector2Array = PackedVector2Array()
 var colors: PackedColorArray = PackedColorArray()
+var indices: PackedInt32Array = PackedInt32Array()
 
 
 ## Mesh arrays (Mesh.ARRAY_MAX long) for the cells in `rect`.
@@ -36,43 +36,76 @@ static func build(field: HeightField, rect: Rect2i) -> Array:
 	for y: int in range(rect.position.y, rect.end.y):
 		for x: int in range(rect.position.x, rect.end.x):
 			m._cell(field, Vector2i(x, y))
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = m.verts
-	arrays[Mesh.ARRAY_NORMAL] = m.normals
-	arrays[Mesh.ARRAY_TEX_UV] = m.uvs
-	arrays[Mesh.ARRAY_COLOR] = m.colors
-	return arrays
+	return m.arrays()
+
+
+func arrays() -> Array:
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_TEX_UV] = uvs
+	out[Mesh.ARRAY_COLOR] = colors
+	out[Mesh.ARRAY_INDEX] = indices
+	return out
 
 
 func _cell(field: HeightField, c: Vector2i) -> void:
-	var g: Array[Vector3] = []
-	for k: int in 4:
-		var o: Vector2i = c + HeightField.CORNERS[k]
-		g.append(Vector3(o.x, field.corner(c, k), o.y))
+	var fine: bool = field.is_fine(c)
 	if field.is_trench(c):
-		_trench(field, c, g)
+		_trench(field, c)
+	elif fine:
+		_fine_top(field, c)
 	else:
-		_quad(g, Kind.GROUND)
+		var at: int = verts.size()
+		for k: int in 4:
+			var o: Vector2i = c + HeightField.CORNERS[k]
+			verts.append(Vector3(o.x, field.corner(c, k), o.y))
+			normals.append(field.grid_normal(o.x, o.y))
+			uvs.append(Vector2(o))
+			colors.append(Color(0.0, 0.0, 0.0, 1.0))
+		for i: int in [0, 1, 2, 0, 2, 3]:
+			indices.append(at + i)
 	for k: int in 4:
-		var n: Vector2i = c + EDGE_STEP[k]
-		var a: Vector3 = g[k]
-		var b: Vector3 = g[(k + 1) % 4]
-		var na: float = SKIRT_Y
-		var nb: float = SKIRT_Y
-		if n.x >= 0 and n.y >= 0 and n.x < field.width and n.y < field.height:
-			na = field.corner(n, NEIGHBOUR_CORNER[k].x)
-			nb = field.corner(n, NEIGHBOUR_CORNER[k].y)
-		if a.y > na + 0.001 or b.y > nb + 0.001:
-			_wall(a, b, minf(na, a.y), minf(nb, b.y), EDGE_NORMAL[k], Kind.CLIFF)
-	if field.is_bridge(c):
-		var deck: float = maxf(maxf(g[0].y, g[1].y), maxf(g[2].y, g[3].y)) + ViewMath3D.DECK_H
-		_box(field, c, g, deck, Kind.GROUND, Kind.DECK_SIDE, func(n: Vector2i) -> bool: return field.is_bridge(n))
+		if field.has(c + EDGE_STEP[k]):
+			continue
+		# The map ends here: cut earth down to SKIRT_Y.
+		var parts: int = HeightField.FINE if fine else 1
+		var from: Vector2 = Vector2(HeightField.CORNERS[k])
+		var to: Vector2 = Vector2(HeightField.CORNERS[(k + 1) % 4])
+		for n: int in parts:
+			var a: Vector2 = from.lerp(to, float(n) / parts)
+			var b: Vector2 = from.lerp(to, float(n + 1) / parts)
+			_wall(Vector3(c.x + a.x, field.height_in(c, a.x, a.y), c.y + a.y), Vector3(c.x + b.x, field.height_in(c, b.x, b.y), c.y + b.y),
+				SKIRT_Y, SKIRT_Y, EDGE_NORMAL[k], Kind.CLIFF)
+
+
+func _fine_top(field: HeightField, c: Vector2i) -> void:
+	const F: int = HeightField.FINE
+	var at: int = verts.size()
+	for v: int in F + 1:
+		for u: int in F + 1:
+			var px: int = c.x * F + u
+			var py: int = c.y * F + v
+			var p: Vector2 = Vector2(px, py) / F
+			verts.append(Vector3(p.x, field.fine_height(px, py), p.y))
+			normals.append(field.fine_normal(px, py))
+			uvs.append(p)
+			colors.append(Color(0.0, 0.0, 0.0, 1.0))
+	for v: int in F:
+		for u: int in F:
+			var i: int = at + v * (F + 1) + u
+			var j: int = i + F + 1
+			# Split along the flatter diagonal, so cliff faces stay smooth.
+			if absf(verts[i].y - verts[j + 1].y) <= absf(verts[i + 1].y - verts[j].y):
+				indices.append_array([i, i + 1, j + 1, i, j + 1, j])
+			else:
+				indices.append_array([i, i + 1, j, i + 1, j + 1, j])
 
 
 ## The cell's top as 3 × 3 parts, the dug ones lowered by TRENCH_DEPTH, with
 ## walls down into the groove wherever a dug part meets ground left standing.
-func _trench(field: HeightField, c: Vector2i, g: Array[Vector3]) -> void:
+func _trench(field: HeightField, c: Vector2i) -> void:
 	for j: int in 3:
 		for i: int in 3:
 			var p: Array[Vector3] = []
@@ -80,7 +113,7 @@ func _trench(field: HeightField, c: Vector2i, g: Array[Vector3]) -> void:
 				var o: Vector2i = HeightField.CORNERS[k]
 				var u: float = TRENCH_SPLIT[i + o.x]
 				var v: float = TRENCH_SPLIT[j + o.y]
-				p.append(Vector3(c.x + u, _bilinear(g, u, v), c.y + v))
+				p.append(Vector3(c.x + u, field.height_in(c, u, v), c.y + v))
 			if not dug(field, c, i, j):
 				_quad(p, Kind.SPOIL)
 				continue
@@ -119,25 +152,6 @@ static func dug(field: HeightField, c: Vector2i, i: int, j: int) -> bool:
 	return false
 
 
-## Height at (u, v) inside a cell from its corners (CORNERS order).
-static func _bilinear(g: Array[Vector3], u: float, v: float) -> float:
-	return lerpf(lerpf(g[0].y, g[1].y, u), lerpf(g[3].y, g[2].y, u), v)
-
-
-## A flat top at `top` over the cell, with side walls down to its ground
-## except towards a neighbour for which `joined` is true.
-func _box(field: HeightField, c: Vector2i, g: Array[Vector3], top: float, top_kind: Kind, side_kind: Kind, joined: Callable) -> void:
-	var t: Array[Vector3] = []
-	for p: Vector3 in g:
-		t.append(Vector3(p.x, top, p.z))
-	_quad(t, top_kind)
-	for k: int in 4:
-		var n: Vector2i = c + EDGE_STEP[k]
-		if n.x >= 0 and n.y >= 0 and n.x < field.width and n.y < field.height and joined.call(n):
-			continue
-		_wall(t[k], t[(k + 1) % 4], g[k].y, g[(k + 1) % 4].y, EDGE_NORMAL[k], side_kind)
-
-
 ## Two triangles over corners in CORNERS order (clockwise seen from above).
 func _quad(p: Array[Vector3], kind: Kind) -> void:
 	var n: Vector3 = (p[2] - p[0]).cross(p[1] - p[0]).normalized()
@@ -169,3 +183,4 @@ func _vertex(p: Vector3, n: Vector3, uv: Vector2, kind: Kind) -> void:
 	normals.append(n)
 	uvs.append(uv)
 	colors.append(Color(float(kind) / 255.0, 0.0, 0.0, 1.0))
+	indices.append(verts.size() - 1)

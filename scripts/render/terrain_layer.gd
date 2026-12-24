@@ -17,10 +17,10 @@ func build(map: GameMap, style: StylePack) -> void:
 		_build_textured(map, style)
 
 
-## One texel per cell for the ground shaders (2D and 3D): R = terrain type
+## One texel per cell for the 2D ground shader: R = terrain type
 ## painted there, G = height level, B = 1 where a bridge deck runs left-right.
 static func cell_image(map: GameMap) -> Image:
-	var ground: PackedInt32Array = _ground_types(map)
+	var ground: PackedInt32Array = ground_types(map)
 	var cells: Image = Image.create_empty(map.width, map.height, false, Image.FORMAT_RGB8)
 	for y: int in map.height:
 		for x: int in map.width:
@@ -31,7 +31,7 @@ static func cell_image(map: GameMap) -> Image:
 	return cells
 
 
-## Ground pictures and colours of `style` as the ground shaders' uniforms.
+## Ground pictures and colours of `style` as the 2D ground shader's uniforms.
 static func set_style_uniforms(mat: ShaderMaterial, style: StylePack, ground: Texture2DArray) -> void:
 	var layers: PackedInt32Array = PackedInt32Array()
 	var tints: PackedColorArray = PackedColorArray()
@@ -50,7 +50,7 @@ func _build_textured(map: GameMap, style: StylePack) -> void:
 	scale = Vector2(style.cell_px, style.cell_px)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if _ground == null:
-		_ground = ground_array(style)
+		_ground = texture_array(style.terrain_textures)
 	var mat: ShaderMaterial = material as ShaderMaterial
 	if mat == null:
 		mat = ShaderMaterial.new()
@@ -64,9 +64,9 @@ func _build_textured(map: GameMap, style: StylePack) -> void:
 
 
 ## Ground pictures as one texture array, all converted to the same format.
-static func ground_array(style: StylePack) -> Texture2DArray:
+static func texture_array(textures: Array[Texture2D]) -> Texture2DArray:
 	var images: Array[Image] = []
-	for tex: Texture2D in style.terrain_textures:
+	for tex: Texture2D in textures:
 		var img: Image = tex.get_image()
 		if img.is_compressed():
 			img.decompress()
@@ -82,7 +82,7 @@ static func ground_array(style: StylePack) -> Texture2DArray:
 ## Terrain type whose ground is painted in each cell: point-of-interest and
 ## HQ cells (shown by markers) take the most common passable type around
 ## them, so a point on a bridge is painted as bridge deck.
-static func _ground_types(map: GameMap) -> PackedInt32Array:
+static func ground_types(map: GameMap) -> PackedInt32Array:
 	var out: PackedInt32Array = PackedInt32Array()
 	out.resize(map.terrain.size())
 	for i: int in map.terrain.size():
