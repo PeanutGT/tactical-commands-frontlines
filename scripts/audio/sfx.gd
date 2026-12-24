@@ -1,21 +1,31 @@
 class_name Sfx
 extends Node
 ## Sound effects. Each sound has a name; a file `res://audio/sfx/<name>.ogg`
-## (or .wav) replaces the built-in placeholder, which is synthesised at
-## start-up, so real sounds can be dropped in without touching code.
-## A small pool of players plays them; each sound has a minimum gap so a
-## volley does not stack into noise.
+## (or .wav), or several called <name>_1, <name>_2 ..., replaces the built-in
+## placeholder, which is synthesised at start-up, so real sounds can be
+## dropped in without touching code. Several versions take turns.
+## The sounds of the fighting have players of their own, behind a limiter, so
+## that a volley neither cuts off an alert nor overloads the speakers; each
+## sound has a minimum gap so that it does not stack into noise.
 
 const DIR: String = "res://audio/sfx"
 const RATE: int = 22050
 const VOICES: int = 10
+const BATTLE_VOICES: int = 24
+## Left, middle and right: Godot pans buses, not plain players.
+const BATTLE_BUSES: Array[StringName] = [&"BattleLeft", &"BattleMid", &"BattleRight"]
+const BATTLE_BUS: StringName = &"Battle"
+const PAN: float = 0.6
 const BUS_VOLUME_DB: float = -6.0
 
 ## Name -> [minimum gap between plays (s), volume dB].
 const SOUNDS: Dictionary[StringName, Array] = {
-	&"shot_small": [0.07, -14.0],
-	&"shot_big": [0.12, -8.0],
-	&"blast": [0.12, -6.0],
+	&"rifle": [0.06, -4.0],
+	&"mg": [0.09, -4.0],
+	&"cannon": [0.1, 2.0],
+	&"explosion": [0.1, 3.0],
+	&"near_miss": [0.25, -5.0],
+	&"armor_hit": [0.08, -3.0],
 	&"vehicle_lost": [0.25, -4.0],
 	&"deploy": [0.15, -8.0],
 	&"order": [0.08, -12.0],
@@ -28,47 +38,141 @@ const SOUNDS: Dictionary[StringName, Array] = {
 }
 
 var muted: bool = false
-var _streams: Dictionary[StringName, AudioStream] = {}
+## Sound -> its versions (Array[AudioStream]), and the one played last.
+var _streams: Dictionary[StringName, Array] = {}
+var _version: Dictionary[StringName, int] = {}
 var _last: Dictionary[StringName, float] = {}
+## Seconds of frames shown, not of the wall clock, so that a film made with
+## --write-movie sounds like the game.
+var _clock: float = 0.0
 var _players: Array[AudioStreamPlayer] = []
 var _next: int = 0
+var _battle_players: Array[AudioStreamPlayer] = []
+var _battle_next: int = 0
 
 
 func _ready() -> void:
-	for i: int in VOICES:
+	_make_buses()
+	for i: int in VOICES + BATTLE_VOICES:
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
 		add_child(p)
-		_players.append(p)
+		(_players if i < VOICES else _battle_players).append(p)
 	for id: StringName in SOUNDS:
-		_streams[id] = _load(id)
+		_streams[id] = load_all(id)
+
+
+func _process(delta: float) -> void:
+	_clock += delta
 
 
 ## Plays `id` unless it played less than its gap ago.
 func play(id: StringName) -> void:
-	if muted or not _streams.has(id):
+	if not _ready_for(id):
 		return
-	var now: float = Time.get_ticks_msec() / 1000.0
-	if now - _last.get(id, -100.0) < float(SOUNDS[id][0]):
-		return
-	_last[id] = now
 	var p: AudioStreamPlayer = _players[_next]
 	_next = (_next + 1) % _players.size()
-	p.stream = _streams[id]
-	p.volume_db = float(SOUNDS[id][1]) + BUS_VOLUME_DB
-	p.pitch_scale = randf_range(0.94, 1.06) if String(id).begins_with("shot") or id == &"blast" else 1.0
-	p.play()
+	_start(p, id, 0.0, 1.0)
+
+
+## Plays the loudest of each sound among `cues`, heard as `heard` says:
+## Callable(cue: BattleSounds.Cue) -> Vector2 as BattleSounds.hearing.
+func play_battle(cues: Array[BattleSounds.Cue], heard: Callable) -> void:
+	if muted:
+		return
+	var best: Dictionary[StringName, Array] = {}
+	for c: BattleSounds.Cue in cues:
+		var h: Vector2 = heard.call(c)
+		var db: float = h.x + c.db
+		if h.x > BattleSounds.SILENT_DB and (not best.has(c.id) or db > float(best[c.id][0])):
+			best[c.id] = [db, h.y, c.pitch]
+	for id: StringName in best:
+		if not _ready_for(id):
+			continue
+		var p: AudioStreamPlayer = _battle_player()
+		var pan: float = best[id][1]
+		p.bus = BATTLE_BUSES[0 if pan < -0.33 else (2 if pan > 0.33 else 1)]
+		_start(p, id, best[id][0], best[id][2])
 
 
 func stream(id: StringName) -> AudioStream:
-	return _streams.get(id)
+	return _streams[id][0] if _streams.has(id) else null
 
 
-func _load(id: StringName) -> AudioStream:
-	for ext: String in ["ogg", "wav"]:
-		var path: String = "%s/%s.%s" % [DIR, id, ext]
-		if ResourceLoader.exists(path):
-			return load(path)
-	return placeholder(id)
+## Every version of `id` there is a file for, else its placeholder.
+static func load_all(id: StringName) -> Array[AudioStream]:
+	var out: Array[AudioStream] = []
+	var names: Array[String] = [String(id)]
+	for i: int in range(1, 10):
+		names.append("%s_%d" % [id, i])
+	for file: String in names:
+		for ext: String in ["ogg", "wav"]:
+			var path: String = "%s/%s.%s" % [DIR, file, ext]
+			if ResourceLoader.exists(path):
+				out.append(load(path) as AudioStream)
+				break
+	if out.is_empty():
+		out.append(placeholder(id))
+	return out
+
+
+## Any of `count` versions but the `last` one.
+static func next_version(count: int, last: int) -> int:
+	if count <= 1:
+		return 0
+	if last < 0:
+		return randi_range(0, count - 1)
+	return (last + randi_range(1, count - 1)) % count
+
+
+func _ready_for(id: StringName) -> bool:
+	if muted or not _streams.has(id):
+		return false
+	if _clock - _last.get(id, -100.0) < float(SOUNDS[id][0]):
+		return false
+	_last[id] = _clock
+	return true
+
+
+func _start(p: AudioStreamPlayer, id: StringName, db: float, pitch: float) -> void:
+	_version[id] = next_version(_streams[id].size(), _version.get(id, -1))
+	p.stream = _streams[id][_version[id]]
+	p.volume_db = float(SOUNDS[id][1]) + BUS_VOLUME_DB + db
+	p.pitch_scale = pitch * (randf_range(0.96, 1.04) if BattleSounds.IDS.has(id) else 1.0)
+	p.play()
+
+
+## A battle player that is idle, else the one started longest ago.
+func _battle_player() -> AudioStreamPlayer:
+	for i: int in _battle_players.size():
+		var at: int = (_battle_next + i) % _battle_players.size()
+		if not _battle_players[at].playing:
+			_battle_next = at
+			break
+	var p: AudioStreamPlayer = _battle_players[_battle_next]
+	_battle_next = (_battle_next + 1) % _battle_players.size()
+	return p
+
+
+## Buses outlive the scene, so a rematch finds them there.
+static func _make_buses() -> void:
+	if AudioServer.get_bus_index(BATTLE_BUS) >= 0:
+		return
+	_add_bus(BATTLE_BUS, &"Master")
+	var limiter: AudioEffectHardLimiter = AudioEffectHardLimiter.new()
+	limiter.ceiling_db = -3.0
+	AudioServer.add_bus_effect(AudioServer.get_bus_index(BATTLE_BUS), limiter)
+	for i: int in BATTLE_BUSES.size():
+		_add_bus(BATTLE_BUSES[i], BATTLE_BUS)
+		var pan: AudioEffectPanner = AudioEffectPanner.new()
+		pan.pan = PAN * (i - 1)
+		AudioServer.add_bus_effect(AudioServer.get_bus_index(BATTLE_BUSES[i]), pan)
+
+
+static func _add_bus(bus: StringName, into: StringName) -> void:
+	AudioServer.add_bus()
+	var at: int = AudioServer.bus_count - 1
+	AudioServer.set_bus_name(at, bus)
+	AudioServer.set_bus_send(at, into)
 
 
 ## The built-in stand-in for `id`.
@@ -76,12 +180,12 @@ static func placeholder(id: StringName) -> AudioStreamWAV:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash(id)
 	match id:
-		&"shot_small":
+		&"rifle", &"mg", &"near_miss", &"armor_hit":
 			return _make(0.09, func(t: float) -> float: return rng.randf_range(-1, 1) * exp(-t * 60.0) * 0.7)
-		&"shot_big":
+		&"cannon":
 			return _make(0.35, func(t: float) -> float:
 				return (rng.randf_range(-1, 1) * 0.6 + sin(TAU * 70.0 * t) * 0.6) * exp(-t * 14.0))
-		&"blast":
+		&"explosion":
 			return _make(0.7, _rumble(rng, 7.0))
 		&"vehicle_lost":
 			return _make(1.1, _rumble(rng, 4.0))

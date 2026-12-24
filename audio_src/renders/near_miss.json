@@ -1,0 +1,134 @@
+{
+ "ffmpeg": "9.0.2-full_build-www.gyan.dev",
+ "files": [
+  {
+   "output": "near_miss_a_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "near_miss_a_2.ogg",
+   "pitch": 1.0971,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "near_miss_a_3.ogg",
+   "pitch": 1.0233,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "near_miss_b_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -8,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -20,
+     "delay_ms": 8
+    }
+   ]
+  },
+  {
+   "output": "near_miss_b_2.ogg",
+   "pitch": 1.0242,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -8,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -19.41,
+     "delay_ms": 12.86
+    }
+   ]
+  },
+  {
+   "output": "near_miss_b_3.ogg",
+   "pitch": 0.9687,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -8,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -19.08,
+     "delay_ms": 8.49
+    }
+   ]
+  },
+  {
+   "output": "near_miss_c_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "near_miss_c_2.ogg",
+   "pitch": 0.9047,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "near_miss_c_3.ogg",
+   "pitch": 1.0797,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    }
+   ]
+  }
+ ]
+}

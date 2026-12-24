@@ -22,6 +22,9 @@ signal cursor_cell_changed(cell: Vector2i)
 const MAX_TICKS_PER_FRAME: int = 8
 ## Game speeds; -/+ step through them, 1× by default.
 const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 3.0]
+## Screen pixels per cell at which the fighting is at its quietest and loudest.
+const HEARD_FAR_PX: float = 4.0
+const HEARD_CLOSE_PX: float = 40.0
 const DEFAULT_SPEED: int = 1
 const VIEW_SETTING: String = "tcf/view/mode"
 const TOGGLE_VIEW_KEY: Key = KEY_F9
@@ -117,6 +120,7 @@ var _menu: MatchMenu
 ## Top-centre tag: 暫停 or the game speed when it is not 1×.
 var _speed_tag: Label
 var sfx: Sfx
+var _battle_sounds: BattleSounds = BattleSounds.new()
 var _works_2d: WorksLayer
 ## Cover objects and the shading of ground out of play (map format v3).
 var _cover_2d: CoverObjectsLayer
@@ -810,21 +814,23 @@ func _show_supply() -> void:
 ## Sounds and alerts for what happened in the ticks just run.
 func _tick_feedback() -> void:
 	var me: int = GameMap.Side.PLAYER
+	var cues: Array[BattleSounds.Cue] = []
+	if sim.soldier_world != null:
+		cues = _battle_sounds.fresh(sim.soldier_world.rounds)
 	for sh: Simulation.Shot in sim.shots:
-		if sh.from == sh.to:
-			if _on_screen(sh.to):
-				sfx.play(&"blast")
-			continue
-		if sh.splash > 0 and _on_screen(sh.to):
-			sfx.play(&"blast")
-		elif _on_screen(sh.from) or _on_screen(sh.to):
-			sfx.play(&"shot_big" if sh.big else &"shot_small")
+		if sh.flown:
+			continue  # Among the rounds already.
+		if sh.from == sh.to or sh.splash > 0:
+			cues.append(_card_cue(&"explosion", sh.to))
+		else:
+			cues.append(_card_cue(&"cannon" if sh.big else &"rifle", sh.from))
 	var flying: Dictionary = {}
 	for sh: Simulation.Shell in sim.shells:
 		flying[sh] = true
-		if not _heard_shells.has(sh) and sh.src != null and _on_screen(sh.src.pos):
-			sfx.play(&"shot_big")
+		if not _heard_shells.has(sh) and sh.src != null:
+			cues.append(_card_cue(&"cannon", sh.src.pos))
 	_heard_shells = flying
+	sfx.play_battle(cues, _heard)
 	for u: SimUnit in sim.deaths:
 		if u.type.vehicle and _on_screen(u.pos) and (Viewer.owns(_units.view_side, u.side) or Viewer.cell_visible(sim.vision, _units.view_side, u.cell())):
 			sfx.play(&"vehicle_lost")
@@ -838,6 +844,23 @@ func _tick_feedback() -> void:
 	_point_owner = sim.points.owner.duplicate()
 	if not is_watching():
 		_check_under_attack()
+
+
+## The sound `id` of a card unit at sub-cell position `pos`.
+func _card_cue(id: StringName, pos: Vector2i) -> BattleSounds.Cue:
+	var at_m: Vector2 = Vector2(pos) / float(Simulation.SUBCELL) * map.config.meters_per_cell
+	return BattleSounds.Cue.new(id, Vector3(at_m.x, at_m.y, 0.0), _units.view_side)
+
+
+## How the viewer hears `cue` (BattleSounds.hearing): his own rounds always,
+## others where he sees the ground, as the picture shows them.
+func _heard(cue: BattleSounds.Cue) -> Vector2:
+	var cell: Vector2i = map.cell_of_m(cue.at_m)
+	if not Viewer.owns(_units.view_side, cue.side) and not (map.in_bounds(cell) and Viewer.cell_visible(sim.vision, _units.view_side, cell)):
+		return Vector2(BattleSounds.SILENT_DB, 0.0)
+	var at: Vector2 = view.world_to_screen(cue.at_m / map.config.meters_per_cell * float(style.cell_px))
+	var close: float = inverse_lerp(log(HEARD_FAR_PX), log(HEARD_CLOSE_PX), log(maxf(view.screen_scale() * style.cell_px, 1.0)))
+	return BattleSounds.hearing(at, get_viewport().get_visible_rect().size, close)
 
 
 ## A player unit (or the HQ) hit this tick out of sight: say so, ping the

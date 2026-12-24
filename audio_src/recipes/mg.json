@@ -1,0 +1,93 @@
+{
+ "name": "mg",
+ "seed": 2,
+ "count": 3,
+ "level_db": -15,
+ "candidates": [
+  {
+   "id": "a",
+   "note": "light machine gun, crisp",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs482121.mp3",
+     "at": 0.08,
+     "len": 0.33,
+     "gain_db": 0,
+     "highpass": 130,
+     "look": 0.06,
+     "fade": 0.06
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 150,
+     "to": 60,
+     "decay": 30,
+     "len": 0.09,
+     "drive_db": 12,
+     "lowpass": 800,
+     "gain_db": -12,
+     "repeat_ms": [
+      0,
+      100,
+      200
+     ]
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "heavy .50 calibre",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs239138.mp3",
+     "at": 0,
+     "len": 0.4,
+     "gain_db": 0,
+     "highpass": 70,
+     "look": 0.05,
+     "fade": 0.1
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "three AR-15 shots put together, drier",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs427597.mp3",
+     "at": 0.5,
+     "len": 0.2,
+     "gain_db": 0,
+     "highpass": 160,
+     "look": 0.2,
+     "fade": 0.12,
+     "repeat_ms": [
+      0,
+      92,
+      185
+     ]
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 150,
+     "to": 60,
+     "decay": 30,
+     "len": 0.09,
+     "drive_db": 12,
+     "lowpass": 800,
+     "gain_db": -12,
+     "repeat_ms": [
+      0,
+      92,
+      185
+     ]
+    }
+   ]
+  }
+ ]
+}
