@@ -22,6 +22,9 @@ M = rework.TILE_M
 FIELD_GRID = 3.0
 FIELD_PATCH = 32
 FIELD_TURNS = (0, 12, -10, 20, -18, 6)
+# Share of the objects out in the fields that is left out, for a cleaner map
+# (Peanut's choice). Villages, trenches and sandbags keep all of theirs.
+FIELD_THINNING_PCT = 30
 
 
 def mix(x: int, y: int, salt: int = 0) -> int:
@@ -112,6 +115,8 @@ def dress(c, objects: list) -> list:
         wood = nearest(c, o["x"], o["y"], FOREST, 2)
         house = nearest(c, o["x"], o["y"], BUILDING, 4)
         road = nearest(c, o["x"], o["y"], ROAD, 2)
+        if house is None and mix(o["x"], o["y"], i + 7) % 100 < FIELD_THINNING_PCT:
+            continue
         turn = field_turn(o["x"], o["y"])
         if kind == "hedge":
             if wood is not None:

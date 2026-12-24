@@ -1,5 +1,15 @@
 # Progress
 
+## 新地圖「河灣」，照真實地形重製（2026-12-24，本機分支 claude/map-models）
+
+- 地點：法國色當的默茲河渡口，7.7 × 2.6 公里（384×128 格）。河道、運河、湖、橋、主要道路、樹林、每棟建築、樹籬圍牆、山丘起伏都照真實資料；出兵區、總部、據點、通往兩端的小路、一處淺灘、工事和多數小掩體是另外加的。地名用虛構的。
+- 工具：`tools/real_map/fetch.py`（抓資料，換 `STRIPS` 就能換地點）→ `sedan.json` → `make_hewan.py`。
+- 資料授權：OpenStreetMap（ODbL，公開發行時要標示來源，地圖資料可能要以相同授權公開）；高度 EU-DEM（Copernicus）。來源寫在 `maps/hewan/map.json` 的 `credit`，遊戲裡還沒有顯示。
+- 平衡（`tools/check_balance.gd`）：六項步行與補給差距都在 10% 內，兩邊據點價值各 14。
+- 每幀約 11 ms；468 兵 48 車的模擬平均 18.7 ms，跟河谷差不多。
+- 河谷依 Peanut 的 3B 把田野物件減三成（全圖 13,206 → 10,093）；1A 不加路障、2A 建築耐久不變。
+- 測試 771 個全過。截圖 `docs/screenshots/hewan_*.png`。
+
 ## 地圖模型與可破壞物件（2026-12-24，本機分支 claude/map-models，從 claude/deploy-crash-walk-speed 開出）
 
 - 模型：85 個 Blender 低多邊形模型（`tools/blender/make_scenery.py` → `art/models/scenery.glb`）：針葉／闊葉樹、15 種建築、廢墟、圍牆、樹籬、岩石、圓木、柵欄、木箱、油桶、乾草、汽車、工事、崖腳石、橋欄。拉遠換簡化版。

@@ -1,0 +1,124 @@
+{
+  "version": 3,
+  "id": "hewan",
+  "name": "河灣",
+  "files": {
+    "terrain": "terrain.png",
+    "height": "height.png",
+    "works": "works.png",
+    "cover": "cover.json"
+  },
+  "cliffs": "ramps",
+  "tileM": 20,
+  "tacticalM": 5,
+  "coarseM": 40,
+  "weightCap": 100,
+  "deckSize": 8,
+  "handSize": 4,
+  "startSupply": 5,
+  "supplyCap": 10,
+  "timeLimitSec": 1200,
+  "startPoints": 4,
+  "pointValueRadiusM": 100,
+  "points": [
+    {
+      "x": 60,
+      "y": 47,
+      "name": "北原高地",
+      "value": 2.5,
+      "home": "player"
+    },
+    {
+      "x": 100,
+      "y": 28,
+      "name": "上村",
+      "value": 1.5,
+      "home": "player"
+    },
+    {
+      "x": 104,
+      "y": 94,
+      "name": "林間空地",
+      "value": 1.0,
+      "home": "player"
+    },
+    {
+      "x": 140,
+      "y": 46,
+      "name": "老城坡",
+      "value": 2.5,
+      "home": "player"
+    },
+    {
+      "x": 138,
+      "y": 86,
+      "name": "東郊",
+      "value": 2.5,
+      "home": "player"
+    },
+    {
+      "x": 162,
+      "y": 60,
+      "name": "河西橋頭",
+      "value": 4.0,
+      "home": "player"
+    },
+    {
+      "x": 182,
+      "y": 48,
+      "name": "河中島",
+      "value": 4.0,
+      "home": "none"
+    },
+    {
+      "x": 208,
+      "y": 26,
+      "name": "湖畔工廠",
+      "value": 2.5,
+      "home": "none"
+    },
+    {
+      "x": 198,
+      "y": 72,
+      "name": "橋南鎮",
+      "value": 4.0,
+      "home": "none"
+    },
+    {
+      "x": 236,
+      "y": 58,
+      "name": "鐵路岔口",
+      "value": 4.0,
+      "home": "enemy"
+    },
+    {
+      "x": 238,
+      "y": 100,
+      "name": "果園村",
+      "value": 2.5,
+      "home": "enemy"
+    },
+    {
+      "x": 264,
+      "y": 64,
+      "name": "南坡",
+      "value": 2.5,
+      "home": "enemy"
+    },
+    {
+      "x": 286,
+      "y": 32,
+      "name": "北脊",
+      "value": 2.5,
+      "home": "enemy"
+    },
+    {
+      "x": 290,
+      "y": 86,
+      "name": "林緣高地",
+      "value": 2.5,
+      "home": "enemy"
+    }
+  ],
+  "credit": "Shapes (c) OpenStreetMap contributors, ODbL 1.0; heights: EU-DEM, Copernicus Land Monitoring Service"
+}

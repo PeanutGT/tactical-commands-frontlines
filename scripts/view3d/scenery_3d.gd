@@ -123,6 +123,8 @@ var _object_at: Array[PackedInt32Array] = []
 var _trees_at: Dictionary[int, PackedInt32Array] = {}
 var _rails_at: Dictionary[int, PackedInt32Array] = {}
 var _broken_seen: int = 0
+## Where the needle woods are.
+var _wood_noise: FastNoiseLite = _make_wood_noise()
 var _hits_seen: int = 0
 ## Batches given instances since the last upload.
 var _grown: Dictionary[Batch, bool] = {}
@@ -314,14 +316,22 @@ func _add_building(k: int) -> void:
 	_building_at.append(_place(list[pick % 61 % list.size()], Family.BUILDING, xf, float(pick / 7 % 97) / 97.0))
 
 
+static func _make_wood_noise() -> FastNoiseLite:
+	var n: FastNoiseLite = FastNoiseLite.new()
+	n.seed = 3
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 0.045
+	return n
+
+
 func _add_trees(c: Vector2i) -> void:
 	# Needle and leaf trees keep to their own patches of wood.
-	var patch: int = Scenery.mix(c.x / 9, c.y / 9, 3) % 100
+	var pines: bool = _wood_noise.get_noise_2d(c.x, c.y) < 0.0
 	var at: PackedInt32Array = PackedInt32Array()
 	var n: int = TREES_MIN + Scenery.mix(c.x, c.y, 11) % (TREES_MAX - TREES_MIN + 1)
 	for t: int in n:
 		var h: int = Scenery.mix(c.x, c.y, 100 + t)
-		var needle: bool = h % 100 < (85 if patch < 45 else 12)
+		var needle: bool = h % 100 < (85 if pines else 12)
 		var list: Array[String] = TREES_NEEDLE if needle else TREES_LEAF
 		# One in each quarter of the cell, shaken about.
 		var p: Vector2 = Vector2(c) + Vector2(0.27 + 0.46 * (t % 2), 0.27 + 0.46 * (t / 2 % 2)) \

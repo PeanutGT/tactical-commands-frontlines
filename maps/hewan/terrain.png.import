@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://buysccefdoc03"
+path="res://.godot/imported/terrain.png-678a0463ab0a95e001413c88788d63cf.image"
+
+[deps]
+
+source_file="res://maps/hewan/terrain.png"
+dest_files=["res://.godot/imported/terrain.png-678a0463ab0a95e001413c88788d63cf.image"]
+
+[params]
+
