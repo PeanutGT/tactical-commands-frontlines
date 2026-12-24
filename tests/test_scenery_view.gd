@@ -62,20 +62,18 @@ func test_fallen_building_and_broken_object_change_model() -> void:
 	s.free()
 
 
-## A hedge bends by being many short pieces: each is drawn where, and as long
-## and deep as, it gives cover.
+## Every piece of hedge is drawn where, and as long and deep as, it gives
+## cover.
 func test_hedges_are_drawn_where_they_cover() -> void:
 	for dir: String in ["res://maps/hegu", "res://maps/hewan"]:
 		var map: GameMap = MapLoader.load_map(dir)
 		var s: Scenery3D = _view(map)
 		var mpc: float = map.config.meters_per_cell
-		var turns: Dictionary[int, bool] = {}
 		var off: int = 0
 		for k: int in map.cover_objects.size():
 			var o: CoverObject = map.cover_objects[k]
 			if o.kind != CoverObject.Kind.HEDGE:
 				continue
-			turns[roundi(o.rot_deg)] = true
 			var at: PackedInt32Array = s._object_at[k]
 			var b: Scenery3D.Batch = s.batches[at[0]]
 			var x: Vector3 = b.basis(at[1]).x
@@ -87,7 +85,6 @@ func test_hedges_are_drawn_where_they_cover() -> void:
 					or absf(Vector2(x.x, x.z).normalized().cross(Vector2.from_angle(deg_to_rad(o.rot_deg)))) > 0.02:
 				off += 1
 		check_eq(off, 0, "%s: hedges drawn off their cover" % dir)
-		check(turns.size() > 90, "%s: hedges run every way (%d)" % [dir, turns.size()])
 		s.free()
 
 

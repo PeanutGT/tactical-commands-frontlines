@@ -431,9 +431,9 @@ def main() -> None:
     Image.fromarray(np.dstack([c.h, c.h, c.h])).save(DST / "height.png")
     Image.fromarray(c.w).save(DST / "works.png")
     mask_image().save(DST / "mask.png")
-    from dress_hegu import dress, grow_hedges  # they build on this module
+    from dress_hegu import dress  # it builds on this module
 
-    objects = grow_hedges(c, dress(c, cover(c)))
+    objects = dress(c, cover(c))
     write_cover(objects)
     with open(DST / "map.json", "w", encoding="utf-8") as f:
         json.dump(map_json(), f, ensure_ascii=False, indent=2)
