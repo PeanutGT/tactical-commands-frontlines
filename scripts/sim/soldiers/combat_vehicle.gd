@@ -37,6 +37,26 @@ var path_index: int = 0
 var target: Vector2 = Vector2.ZERO
 var moving: bool = false
 var needs_path: bool = false
+## Half its length and width, metres (Traffic.half_size).
+var half: Vector2 = Traffic.half_size(&"apc")
+## Its way for the next ticks when it goes round someone (unit vector; zero:
+## straight to the next waypoint), its share of full speed, and which side it
+## last chose (Traffic).
+var steer: Vector2 = Vector2.ZERO
+var pace: float = 1.0
+var lean: float = 0.0
+## Off the straight lines of its path, and the cell and waypoint for which the
+## way on was last checked.
+var strayed: bool = false
+var line_cell: Vector2i = Vector2i(-1, -1)
+var line_index: int = -1
+## The nearest it has come to which waypoint, and when; until `slip_until` it
+## slips through other vehicles.
+var gain_index: int = -1
+var gain_left: float = 0.0
+var gain_tick: int = 0
+var slip_until: int = 0
+var slipped: bool = false
 var passengers: Squad
 var in_contact: bool = false
 var near_enemy: bool = false

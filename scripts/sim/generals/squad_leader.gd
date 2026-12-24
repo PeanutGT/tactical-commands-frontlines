@@ -206,8 +206,12 @@ static func _regroup(world: SoldierWorld, elems: Array[GroupUnit], spots: Dictio
 				sq.posture = Squad.Posture.PRONE
 
 
+## In place: on its spot, or on the one next to it that it was given because
+## a friend had that one.
 static func _at(e: GroupUnit, spot: Vector2) -> bool:
-	return pos_of(e).distance_to(spot) <= SoldierRules.GROUP_ARRIVE_M
+	if pos_of(e).distance_to(spot) <= SoldierRules.GROUP_ARRIVE_M:
+		return true
+	return e.has_spot and e.goal.distance_to(spot) < 1.0 and pos_of(e).distance_to(e.get(&"target")) <= SoldierRules.GROUP_ARRIVE_M
 
 
 static func _spacing(kind: GroupOrder.Kind) -> float:

@@ -21,6 +21,11 @@ var boost_until: int = 0
 var rapid_until: int = 0
 var aps_until: int = 0
 
+## Where a squad or vehicle was told to go; its `target` is the free spot
+## there it was given (`has_spot` once it has one, Traffic.spot_for).
+var goal: Vector2 = Vector2.INF
+var has_spot: bool = false
+
 
 ## Takes new bonuses (Army.refresh); SimUnit also keeps its health share.
 func set_mods(m: UnitMods) -> void:

@@ -54,6 +54,8 @@ var threat: Vector2 = Vector2.ZERO
 var alert_until: int = 0
 ## Lee of vehicles near it, as (x, y, cover), for soldiers seeking cover.
 var vehicle_cover: PackedVector3Array = PackedVector3Array()
+## Standing vehicles near it (Traffic.note_parked), which soldiers keep out of.
+var parked: PackedVector2Array = PackedVector2Array()
 ## Serial of the last think, so soldiers redo their cover search after it.
 var think_serial: int = 0
 ## Average position of its soldiers on the ground (updated each tick).

@@ -62,6 +62,25 @@ func begin(from: Vector2i, to: Vector2i, vehicle: bool, weight: float = 1.0) -> 
 	return Search.new(self, from, goal, cls, weight)
 
 
+## `to`, or the nearest cell to it that can be reached from `from` (`to`
+## itself when `from` is on ground this class cannot enter).
+func reachable_near(from: Vector2i, to: Vector2i, vehicle: bool) -> Vector2i:
+	var goal: Vector2i = _map.nearest_playable(to)
+	var cls: int = 1 if vehicle else 0
+	_ensure_regions(cls)
+	var area: int = _region[cls][_map.index_of(from)] if _map.in_bounds(from) else -1
+	if area < 0 or _region[cls][_map.index_of(goal)] == area:
+		return goal
+	return _nearest_in(cls, area, goal)
+
+
+## A bit per DIRS entry saying whether that step is allowed from `cell`.
+func steps_from(cell: Vector2i, vehicle: bool) -> int:
+	var cls: int = 1 if vehicle else 0
+	_ensure_tables(cls)
+	return _step_mask[cls][_map.index_of(cell)]
+
+
 ## One A* search (Pathfinder.begin).
 class Search:
 	var _pf: Pathfinder

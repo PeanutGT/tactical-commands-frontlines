@@ -78,7 +78,7 @@ func update() -> void:
 		if sq.anchor.distance_to(centre * mpc) > REACH_CELLS * mpc:
 			j.left = 0
 			if not sq.moving and not sq.needs_path:
-				w.order_move(sq, centre * mpc)
+				w.order_move(sq, centre * mpc, true)
 			continue
 		if j.left <= 0:
 			w.order_halt(sq)
