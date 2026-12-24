@@ -157,6 +157,8 @@ class Shot:
 	var hit: bool = true
 	## Fired by a vehicle's gun (the view picks a louder sound); view only.
 	var big: bool = false
+	## The rounds of the soldiers' world show it too (the 3D view draws those).
+	var flown: bool = false
 
 
 ## Indirect fire in the air: lands on `impact` at tick `land_tick`.
@@ -2336,6 +2338,7 @@ func add_world_shot(side: int, from_m: Vector2, to_m: Vector2, hit: bool) -> voi
 	s.from = _subcells(from_m)
 	s.to = _subcells(to_m)
 	s.hit = hit
+	s.flown = true
 	shots.append(s)
 
 
@@ -2498,14 +2501,19 @@ func home_centre(side: int) -> Vector2:
 	return Vector2(hq[side].pos) / SUBCELL if hq[side] != null else Vector2(map.width, map.height) * 0.5
 
 
-## A blast for the view to draw (support cards), radius in cells.
-func add_blast(side: int, at: Vector2i, radius_cells: float) -> void:
+## A blast for the view to draw (support cards), radius in cells. `shells`:
+## the soldiers' world has its own rounds going off there.
+func add_blast(side: int, at: Vector2i, radius_cells: float, shells: bool = false) -> void:
 	var s: Shot = Shot.new()
 	s.side = side
 	s.from = at
 	s.to = at
 	s.splash = roundi(radius_cells * SUBCELL)
+	s.flown = soldier_world != null
 	shots.append(s)
+	if s.flown and not shells:
+		var mpc: float = map.config.meters_per_cell
+		soldier_world.rounds.show_burst(side, Vector2(at) / SUBCELL * mpc, radius_cells * mpc)
 
 
 ## Standing bridges with a cell within `r` cells of `at` (cells).
@@ -2583,9 +2591,9 @@ func _update_scenery() -> void:
 	for b: Scenery.Burst in scenery.take_bursts():
 		var at: Vector2 = b.at / mpc
 		var r: float = b.radius_m / mpc
-		cross_fire.blast(NO_WINNER, func(p: Vector2) -> bool: return p.distance_to(at) <= r, b.damage, BURST_PEN, BURST_SUPPRESS)
+		cross_fire.explode(b.at, b.radius_m, b.damage, BURST_PEN, BURST_SUPPRESS)
 		scenery.blast(b.at, b.radius_m, b.damage * DAMAGE_SCALE)
-		add_blast(GameMap.Side.PLAYER, Vector2i((at * SUBCELL).round()), r)
+		add_blast(GameMap.Side.PLAYER, Vector2i((at * SUBCELL).round()), r, true)
 
 
 ## Changes the ground of `cells` while the match runs: terrain (a

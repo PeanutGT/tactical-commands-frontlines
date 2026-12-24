@@ -31,5 +31,11 @@ var guided: bool = false
 var bounced: bool = false
 ## Still over the building it was fired from (the headquarters' gun).
 var leaving: bool = false
+## Falls on friend and foe alike (support cards, things blowing up).
+var everyone: bool = false
+## What it does to a card unit where it was aimed: the arguments of
+## Simulation.world_strike after the side, with the unit's id for the unit.
+## Empty for none.
+var strike: Array = []
 ## Cover objects it has already gone through.
 var through: PackedInt32Array = PackedInt32Array()

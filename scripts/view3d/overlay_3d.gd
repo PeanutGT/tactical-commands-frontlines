@@ -177,10 +177,13 @@ func _draw_white_flag(p: Vector2, s: float) -> void:
 	draw_colored_polygon(flag, UnitLayer.FLAG)
 
 
-## Tracers, blasts and sparks the 2D layer keeps (world pixels), projected.
+## Tracers, blasts and sparks the 2D layer keeps (world pixels), projected;
+## those that Rounds3D draws already are left out.
 func _draw_shots(ppc: float) -> void:
 	var k: float = ppc / float(_style.cell_px)
 	for e: Array in _layer.shot_effects():
+		if e[5]:
+			continue
 		var to: Vector2 = _view.world_to_screen(e[1])
 		if float(e[2]) > 0.0:
 			var a: float = float(e[3]) / UnitLayer.BLAST_SEC
@@ -192,7 +195,7 @@ func _draw_shots(ppc: float) -> void:
 			var t: float = 1.0 - float(e[3]) / UnitLayer.TRACER_SEC
 			draw_line(from.lerp(to, maxf(t - 0.3, 0.0)), from.lerp(to, t), _style.unit_colors[e[4]].lightened(0.6), 1.5)
 	for sp: Array in _layer.spark_effects():
-		if float(sp[1]) > UnitLayer.SPARK_SEC:
+		if sp[3] or float(sp[1]) > UnitLayer.SPARK_SEC:
 			continue
 		var f: float = 1.0 - float(sp[1]) / UnitLayer.SPARK_SEC
 		var at: Vector2 = _view.world_to_screen(sp[0])
