@@ -1,5 +1,12 @@
 # Progress
 
+## 佔點改成地區（2026-12-24，本機分支 claude/point-markers，從 claude/natural-hedges cfeb955 開出）
+
+- Peanut 不要圓圈，要地區感，並加入 B 的旗桿。每個據點現在代表一塊地區：可玩範圍依距離分給最近的據點，河流、懸崖、樹林算比較遠，所以邊界常沿著它們走。只改畫面，佔領規則仍是 60 公尺半徑（近景的四個角標）。
+- 佔領中：降旗升旗，新顏色從地區邊界往內收；爭奪中：兩面旗，邊界一帶紅藍斜線。小地圖畫同樣的地區。
+- 程式：`scripts/view3d/points/`、`shaders/point_regions.gdshader`（疊在地面材質的 next_pass）。截圖 `tools/shot_points.gd`。2D（F9）仍是舊圓圈。
+- 效能：一般距離每幀中位數，有地區 9.5–9.9 ms，沒有 9.2–9.8 ms（RTX 3050，交替各量三次）。
+
 ## 樹籬只圍麥田（2026-12-24，本機分支 claude/natural-hedges，已含 claude/terrain-water 的 0ab9de2）
 
 - Peanut：樹籬在田地周圍排直線合理，在草地上雜亂。所以草地上的樹籬全拿掉，只留沿麥田四邊的直線（每邊一個出入口）和樹林裡的矮叢。取代上一版彎曲的樹籬。

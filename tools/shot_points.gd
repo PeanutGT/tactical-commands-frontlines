@@ -1,8 +1,7 @@
 extends SceneTree
-## Screenshots of the points of interest in every look of PointSigns (not
-## headless), with the points near the first bridge put into set states:
-##   godot --path . --resolution 1600x900 --script res://tools/shot_points.gd -- --map=hegu --out=<folder> [--seconds=25]
-## Saves <look>_<view>.png. Views: near (being taken), fight (contested,
+## Screenshots of the points of interest (PointSigns; not headless), with the points near the first bridge put into set states:
+##   godot --path . --resolution 1600x900 --script res://tools/shot_points.gd -- --map=hegu --out=<folder> [--seconds=25] [--time]
+## --time then measures frames with and without the districts. Views: near (being taken), fight (contested,
 ## camera turned), far (default zoom), all (whole map).
 
 const SETTLE: int = 5
@@ -13,6 +12,14 @@ var _out: String = "user://shots"
 var _seconds: float = 25.0
 var _frame: int = 0
 var _shot: int = -1
+const PARTS: int = 6
+const TIME_FRAMES: int = 250
+var _time: bool = false
+var _ground: Material
+var _pass: Material
+var _spans: Array[float] = []
+var _spans_left: int = 0
+var _last_us: int = 0
 var _sent: Dictionary[int, bool] = {}
 
 
@@ -22,6 +29,8 @@ func _initialize() -> void:
 			_out = arg.trim_prefix("--out=")
 		elif arg.begins_with("--seconds="):
 			_seconds = float(arg.trim_prefix("--seconds="))
+		elif arg == "--time":
+			_time = true
 	DirAccess.make_dir_recursive_absolute(_out)
 	_main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(_main)
@@ -30,6 +39,8 @@ func _initialize() -> void:
 
 func _process(_delta: float) -> bool:
 	_frame += 1
+	if _spans_left > 0:
+		return _time_frame()
 	if _frame < 8:
 		return false
 	if _frame == 8:
@@ -37,15 +48,41 @@ func _process(_delta: float) -> bool:
 	if _frame % SETTLE != 0:
 		return false
 	if _shot >= 0:
-		var file: String = "%s_%s.png" % [PointSigns.Look.keys()[_shot / VIEWS.size()].to_lower(), VIEWS[_shot % VIEWS.size()]]
+		var file: String = VIEWS[_shot] + ".png"
 		root.get_texture().get_image().save_png(_out.path_join(file))
 		print("saved ", file)
 	_shot += 1
-	if _shot >= VIEWS.size() * PointSigns.Look.size():
+	if _shot >= VIEWS.size():
+		if _time:
+			_measure()
+			return false
 		return true
-	PointSigns.look = (_shot / VIEWS.size()) as PointSigns.Look
-	_look(VIEWS[_shot % VIEWS.size()])
+	_look(VIEWS[_shot])
 	return false
+
+
+## Frame times at the default zoom, in turn with and without the districts.
+func _measure() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	_look("far")
+	_ground = _main._battle3d.terrain.chunks[0].material_override
+	_pass = _ground.next_pass
+	_spans_left = PARTS * TIME_FRAMES
+	_last_us = Time.get_ticks_usec()
+
+
+func _time_frame() -> bool:
+	var now: int = Time.get_ticks_usec()
+	_spans.append((now - _last_us) / 1000.0)
+	_last_us = now
+	_spans_left -= 1
+	if _spans_left % TIME_FRAMES == 0:
+		_spans.sort()
+		print("%s: median %.2f ms" % ["with districts" if _ground.next_pass != null else "without", _spans[_spans.size() / 2]])
+		_spans.clear()
+		_ground.next_pass = null if _ground.next_pass != null else _pass
+	return _spans_left == 0
 
 
 func _begin() -> void:

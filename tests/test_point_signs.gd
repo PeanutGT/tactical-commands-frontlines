@@ -1,6 +1,6 @@
 extends TestCase
-## What the view shows about points of interest (PointState), and that the
-## edge on the ground is the real capture area (PointAreas3D).
+## What the view shows about points of interest (PointState), and the
+## districts they stand for on the map (PointRegions).
 
 const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
@@ -40,16 +40,31 @@ func test_state_follows_a_capture() -> void:
 	check(absf(s.share - 0.6) < 0.001, "the count shown is paused")
 
 
-func test_edge_lies_on_the_ground_round_the_capture_radius() -> void:
-	var map: GameMap = map_from_rows(ROWS)
-	var field: HeightField = HeightField.new(map)
-	var points: CapturePoints = CapturePoints.new(map)
-	var areas: PointAreas3D = PointAreas3D.new()
-	areas.setup(map, field, points.radius_cells)
-	check_eq(areas.get_child_count(), 1, "one band per point")
-	var mi: MeshInstance3D = areas.get_child(0)
-	check_eq((mi.material_override as ShaderMaterial).get_shader_parameter("radius"), points.radius_cells, "real capture radius")
-	var box: AABB = mi.mesh.get_aabb()
-	check(absf(box.size.x * 0.5 - points.radius_cells - PointAreas3D.OUT) < 0.01, "band reaches past the radius")
-	check(box.position.y > 0.0, "above the ground")
-	areas.free()
+func test_whole_map_is_shared_out_and_holds_every_capture_area() -> void:
+	var map: GameMap = MapLoader.load_map("res://maps/hegu")
+	var radius: float = CapturePoints.new(map).radius_cells
+	var whole: PointRegions = PointRegions.new(map, radius)
+	var left: int = 0
+	for i: int in whole.ids.size():
+		if (whole.ids[i] == PointRegions.NONE) == (map.playable[i] == 1):
+			left += 1
+	check_eq(left, 0, "every playable cell has a district, no other cell does")
+	var outside: int = 0
+	for p: int in map.pois.size():
+		var c: Vector2 = map.pois[p].center
+		for k: int in 16:
+			var cell: Vector2i = Vector2i(c + Vector2.from_angle(TAU * k / 16.0) * radius)
+			if map.is_playable(cell) and whole.at(cell) != p:
+				outside += 1
+	check_eq(outside, 0, "capture areas lie in their own district")
+
+
+func test_river_parts_districts() -> void:
+	var rows: Array[String] = []
+	for y: int in 9:
+		rows.append("....~~..........")
+	rows[4] = ".y..~~.......y.."
+	var map: GameMap = map_from_rows(rows)
+	var r: PointRegions = PointRegions.new(map, 1.0)
+	check_eq(r.at(Vector2i(3, 4)), 0, "near bank")
+	check_eq(r.at(Vector2i(6, 4)), 1, "far bank, though the other point is nearer")

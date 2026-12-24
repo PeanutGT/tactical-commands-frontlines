@@ -29,8 +29,7 @@ var works: Works3D
 var hq: Hq3D
 ## Buildings, trees and cover objects.
 var scenery: Scenery3D
-## Points of interest: the edge of each on the ground, and the sign over it.
-var point_areas: PointAreas3D = PointAreas3D.new()
+## Points of interest: their districts on the ground, and their names.
 var point_signs: PointSigns = PointSigns.new()
 ## Supply range overlay on the ground (L), for `supply_side`.
 var supply_shown: bool = false
@@ -50,8 +49,6 @@ var _supply_revision: int = -1
 func _ready() -> void:
 	# Light from the top left, as the 2D pictures are shaded.
 	($Sun as DirectionalLight3D).rotation_degrees = Vector3(-50.0, -35.0, 0.0)
-	point_areas.name = "PointAreas"
-	add_child(point_areas)
 	point_signs.name = "PointSigns"
 	_overlay_layer.add_child(point_signs)
 	_overlay_layer.move_child(point_signs, 0)
@@ -92,8 +89,7 @@ func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StyleP
 	units.setup(sim, layer, style, terrain.field)
 	hq.start_match(sim)
 	overlay.setup(sim, layer, units, view, style, selection)
-	point_areas.setup(map, terrain.field, sim.points.radius_cells)
-	point_signs.start_match(sim, view, point_areas)
+	point_signs.start_match(sim, view, terrain.chunks[0].material_override)
 	terrain.set_fog(fog.texture, style)
 	scenery.set_fog(fog.texture, style)
 	scenery.start_match(sim.scenery)
@@ -104,7 +100,6 @@ func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StyleP
 func refresh_ground() -> Array[Vector2i]:
 	var changed: Array[Vector2i] = terrain.refresh()
 	works.refresh(changed)
-	point_areas.refresh(changed)
 	return changed
 
 

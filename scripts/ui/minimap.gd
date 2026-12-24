@@ -22,6 +22,9 @@ const OUTSIDE_DIM: float = 0.6
 
 var view_side: int = GameMap.Side.PLAYER
 
+## Draws the points' districts, here as on the ground.
+var point_signs: PointSigns
+
 var _sim: Simulation
 var _units: UnitLayer
 var _view: WorldView
@@ -172,8 +175,8 @@ func _draw() -> void:
 	var area: Rect2 = _map_rect()
 	var k: float = area.size.x / _bounds.size.x
 	var origin: Vector2 = area.position - _bounds.position * k
-	for i: int in _sim.map.pois.size():
-		PointSigns.draw_mini(self, origin + _sim.map.pois[i].center * k, PointState.of(_sim, i), Time.get_ticks_msec() / 1000.0)
+	if point_signs != null:
+		point_signs.draw_mini(self, origin, k)
 	for side: int in 2:
 		var hq: SimUnit = _sim.hq[side]
 		if hq != null:
