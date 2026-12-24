@@ -125,7 +125,7 @@ func _xform(at_m: Vector2, facing: Vector2, size_m: Vector3) -> Transform3D:
 	var c: Vector2 = at_m / _mpc
 	var f: Vector2 = facing if facing.length_squared() > 0.0001 else Vector2.RIGHT
 	var fwd: Vector3 = Vector3(f.x, 0.0, f.y)
-	var right: Vector3 = Vector3(-f.y, 0.0, f.x)
+	var right: Vector3 = Vector3(f.y, 0.0, -f.x)
 	var b: Basis = Basis(right * size_m.x * k, Vector3.UP * size_m.y * k, fwd * size_m.z * k)
 	var y: float = _field.stand_at(c) + size_m.y * k * 0.5
 	return Transform3D(b, Vector3(c.x, y, c.y))
