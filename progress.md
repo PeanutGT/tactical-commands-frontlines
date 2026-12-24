@@ -5,8 +5,8 @@
 - Peanut：樹籬在田地周圍排直線合理，在草地上雜亂。所以草地上的樹籬全拿掉，只留沿麥田四邊的直線（每邊一個出入口）和樹林裡的矮叢。取代上一版彎曲的樹籬。
 - 工具：`tools/lay_hedges.py`，只改 `cover.json`，從 `terrain.png` 讀麥田位置。順序：地圖產生器 → `paint_ground.py` → `lay_hedges.py`。測試 `tests/test_hedges.gd` 會抓出離開麥田的樹籬。
 - 掩體總數：河谷 14,940 → 8,019，河灣 16,446 → 10,326。河谷模擬約 20.3 ms（468 兵 48 車，量一次），每幀約 10 ms。
-- 待決定：河谷三個交戰地帶「10 公尺內有掩體」從 50–52% 降到 38–39%，低於原訂 50%，`test_wide_map.gd` 有一項因此不過，標準還沒動。試過再加 2,500 個石頭和圓木也只到 43–45%。
-- 其餘測試全過。對比圖 `docs/screenshots/hedges_fields_*.jpg`。
+- 河谷三個交戰地帶「10 公尺內有掩體」從 50–52% 降到 38–39%。Peanut 選 A：草地保持乾淨，標準改成 35%（`test_wide_map.gd`）。試過再加 2,500 個石頭和圓木也只到 43–45%。
+- 測試 792 個全過。對比圖 `docs/screenshots/hedges_fields_*.jpg`。
 
 ## 地形外觀與河水（2026-12-24，本機分支 claude/terrain-water，從 claude/map-models 開出）
 
