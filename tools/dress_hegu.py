@@ -14,7 +14,7 @@ import json
 import math
 
 import make_hegu_rework as rework
-from make_wide import BUILDING, FOREST, ROAD
+from make_wide import BRIDGE, BUILDING, FOREST, HQ, ROAD, WATER
 
 M = rework.TILE_M
 # Field boundaries run this far apart (cells); fields turn a little from one
@@ -25,6 +25,15 @@ FIELD_TURNS = (0, 12, -10, 20, -18, 6)
 # Share of the objects out in the fields that is left out, for a cleaner map
 # (Peanut's choice). Villages, trenches and sandbags keep all of theirs.
 FIELD_THINNING_PCT = 30
+# Hedges are written as pieces about this long (metres), each a cover object
+# of its own, so that the cover bends and breaks off where the hedge does.
+HEDGE_PIECE_M = 7.0
+# The bends: (how far a hedge strays from its field's edge, over what length).
+HEDGE_BENDS_M = ((19.0, 120.0), (4.5, 32.0))
+# Pieces missing one by one, and stretches (GAP_M across) where most are.
+HEDGE_GAP_PCT = 3
+HEDGE_BARE_PCT = 7
+HEDGE_GAP_M = 13.0
 
 
 def mix(x: int, y: int, salt: int = 0) -> int:
@@ -174,6 +183,86 @@ def dress(c, objects: list) -> list:
     return out
 
 
+
+def noise(x: float, y: float, salt: int) -> float:
+    """Smooth -1..1 over the plane, one bump a unit."""
+    ix, iy = math.floor(x), math.floor(y)
+    fx, fy = x - ix, y - iy
+    fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+
+    def at(dx: int, dy: int) -> float:
+        return mix(ix + dx, iy + dy, salt) % 2001 / 1000.0 - 1.0
+    a = at(0, 0) + (at(1, 0) - at(0, 0)) * fx
+    b = at(0, 1) + (at(1, 1) - at(0, 1)) * fx
+    return a + (b - a) * fy
+
+
+def bent(x: float, y: float, share: float = 1.0):
+    """Where the point (metres) of a straight field edge really runs. The
+    same for every hedge there, so those in one line stay in one line."""
+    dx = sum(far * noise(x / over, y / over, 41 + k) for k, (far, over) in enumerate(HEDGE_BENDS_M))
+    dy = sum(far * noise(x / over, y / over, 51 + k) for k, (far, over) in enumerate(HEDGE_BENDS_M))
+    return x + dx * share, y + dy * share
+
+
+def grow_hedges(c, objects: list) -> list:
+    """Straight hedges into bending ones with gaps, thick and thin by turns."""
+    out = []
+    stands: dict = {}
+    for o in objects:
+        if o["kind"] != "hedge":
+            out.append(o)
+            continue
+        length = o.get("length", 10)
+        a = math.radians(o["rot"])
+        n = max(1, round(length / HEDGE_PIECE_M))
+        ends, most = [], -1
+        for share in (1.0, 0.6, 0.3, 0.0):  # less bent where it would run into a road or a river
+            tried = [bent(o["x"] + math.cos(a) * length * (k / n - 0.5), o["y"] + math.sin(a) * length * (k / n - 0.5), share)
+                     for k in range(n + 1)]
+            fit = sum(grows(c, {"x": (p[0] + q[0]) / 2, "y": (p[1] + q[1]) / 2}) for p, q in zip(tried, tried[1:]))
+            if fit > most:
+                ends, most = tried, fit
+        for (x0, y0), (x1, y1) in zip(ends, ends[1:]):
+            x, y = (x0 + x1) / 2, (y0 + y1) / 2
+            h = mix(round(x * 2), round(y * 2), 61)
+            bare = mix(int(x // HEDGE_GAP_M), int(y // HEDGE_GAP_M), 62) % 100 < HEDGE_BARE_PCT
+            if n > 1 and h % 100 < (75 if bare else HEDGE_GAP_PCT):
+                continue
+            rot = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 180
+            p = {"kind": "hedge", "x": round(x, 1), "y": round(y, 1), "rot": round(rot, 1),
+                 # A little over, so that bends stay closed.
+                 "length": round(math.hypot(x1 - x0, y1 - y0) + 0.8, 1),
+                 "depth": round(1.6 + 0.5 * noise(x / 19, y / 19, 63) + (h >> 8) % 5 * 0.1 - 0.2, 1)}
+            if not grows(c, p) or _doubled(stands, p):
+                continue
+            stands.setdefault((int(x // 10), int(y // 10)), []).append(p)
+            out.append(p)
+    return out
+
+
+def grows(c, p: dict) -> bool:
+    """Whether a hedge piece may stand at exactly its place (free() looks at
+    the nearest whole metre)."""
+    px, py = p["x"] // rework.TACTICAL_M, p["y"] // rework.TACTICAL_M
+    return (free(c, p) and rework.in_mask((px + 0.5) / rework.SUB, (py + 0.5) / rework.SUB)
+            and cell(c, p["x"], p["y"]) not in (None, ROAD, BUILDING, WATER, BRIDGE, HQ))
+
+
+def _doubled(stands: dict, p: dict) -> bool:
+    """Whether another piece already stands here: one running the same way, or
+    one it would cross (there the way through stays open)."""
+    bx, by = int(p["x"] // 10), int(p["y"] // 10)
+    for y in range(by - 1, by + 2):
+        for x in range(bx - 1, bx + 2):
+            for q in stands.get((x, y), ()):
+                turn = abs(p["rot"] - q["rot"]) % 180
+                near = math.hypot(p["x"] - q["x"], p["y"] - q["y"])
+                if near < (4.0 if min(turn, 180 - turn) < 35 else 4.5):
+                    return True
+    return False
+
+
 def main() -> None:
     c = rework.Canvas()
     rework.heights(c)
@@ -184,7 +273,7 @@ def main() -> None:
     rework.points_and_bases(c)
     rework.works(c)
     raw = rework.cover(c)
-    objects = dress(c, raw)
+    objects = grow_hedges(c, dress(c, raw))
     rework.write_cover(objects)
     count = {}
     for o in objects:

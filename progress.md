@@ -1,5 +1,14 @@
 # Progress
 
+## 樹籬改自然（2026-12-24，本機分支 claude/natural-hedges，從 claude/camera-rotate 開出）
+
+- 河谷和河灣的樹籬從筆直長條改成約 7 公尺一段的短段：沿田界彎曲、有缺口，十字交叉處留通道，粗細高低不一。每一段都是獨立的掩體，所以掩體跟著彎、打壞也只壞一段。
+- 產生：`tools/dress_hegu.py` 的 `grow_hedges`（只寫 `cover.json`，不動地形圖）；`make_hegu_rework.py`、`make_hewan.py` 也會用到，但這兩個會重寫 `terrain.png`。
+- 模型多了 `hedge_short_b`、`hedge_short_c`；高低只影響外觀，掩護值一樣。
+- 掩體總數：河谷 10,093 → 14,940，河灣 12,154 → 16,446（多出來的是同一條樹籬切成的短段）。河谷三個主要地帶 10 公尺內有掩體的比例仍有一半以上。
+- 每幀約 10–11 ms（改前約 9.5–10）；468 兵 48 車的模擬平均 22.1 ms（改前 20.5，各量一次）。
+- 測試 777 個全過。對比圖 `docs/screenshots/hedges_before_after.png`、`hedges_hewan_before_after.png`。
+
 ## 視角 75 度與旋轉（2026-12-24，本機分支 claude/camera-rotate，從 claude/map-models 開出）
 
 - 3D 鏡頭俯角 60° → 75°（從地面量，90 是正上方），玩家可繞垂直軸旋轉；取代固定視角的決定。只改畫面層。

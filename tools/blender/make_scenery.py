@@ -821,6 +821,13 @@ def objects():
             r = m.rng.uniform(0.065, 0.085)
             m.blob(x, 0.09, m.rng.uniform(-0.012, 0.012), r, m.rng.uniform(0.1, 0.14), r * 0.95, [LEAF_A, LEAF_C, PINE_C], LEAF, sub=1 if length < 0.5 else 1, rough=0.16, sway=0.12, flat=0.0, jit=0.12)
         out.append(m)
+    # Two more short ones, grown out: uneven bushes, some taller, and a thin one.
+    for name, seed, bushes in (("hedge_short_b", 71, ((-0.12, 0.09, 0.13), (-0.055, 0.075, 0.1), (0.01, 0.1, 0.19), (0.075, 0.08, 0.12), (0.125, 0.07, 0.09))),
+                               ("hedge_short_c", 72, ((-0.125, 0.06, 0.08), (-0.07, 0.07, 0.11), (-0.015, 0.055, 0.075), (0.04, 0.085, 0.14), (0.11, 0.075, 0.1)))):
+        m = Model(name, seed)
+        for x, r, h in bushes:
+            m.blob(x, h * 0.55, m.rng.uniform(-0.03, 0.03), r, h, r * m.rng.uniform(0.85, 1.1), [LEAF_A, LEAF_C, PINE_C], LEAF, sub=1, rough=0.2, sway=0.12, flat=0.0, jit=0.14)
+        out.append(m)
     m = Model("hedge_broken", 58)
     for k in range(9):
         x = -0.375 + 0.75 * (k + 0.5) / 9
