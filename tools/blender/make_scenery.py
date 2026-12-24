@@ -244,9 +244,9 @@ class Model:
         self.box(x, y, z, 0.06, h, 0.06, col)
         self.box(x, y + h, z, 0.075, 0.015, 0.075, STONE_D, top=DARK)
 
-    def rubble(self, x, z, rx, rz, h, n, cols, size=(0.03, 0.09)):
+    def rubble(self, x, z, rx, rz, h, n, cols, size=(0.03, 0.09), heap=(DUST, DUST, DUST_D)):
         """A heap of broken pieces."""
-        self.blob(x, 0, z, rx, h, rz, [DUST, DUST, DUST_D], sub=2, rough=0.22, flat=0.0, jit=0.16)
+        self.blob(x, 0, z, rx, h, rz, list(heap), sub=2, rough=0.22, flat=0.0, jit=0.16)
         keep = self.m.copy()
         for _ in range(n):
             a, r = self.rng.uniform(0, math.tau), math.sqrt(self.rng.random())
@@ -268,7 +268,7 @@ class Model:
         self.box(0, 0, 0, t, d.length, t, col, bottom=True)
         self.m = keep
 
-    def wall_stub(self, a, b, y0, y1, t, col, steps=4, part=WALL):
+    def wall_stub(self, a, b, y0, y1, t, col, steps=4, part=WALL, top=BRICK_D):
         """Broken-off wall from a to b (x, z), its top jagged between y0, y1."""
         for k in range(steps):
             u, w = k / steps, (k + 1) / steps
@@ -276,7 +276,7 @@ class Model:
             x, z = a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m
             h = self.rng.uniform(y0, y1)
             dx, dz = abs(b[0] - a[0]) / steps, abs(b[1] - a[1]) / steps
-            self.box(x, 0, z, max(dx, t), h, max(dz, t), col, part, top=BRICK_D, jit=0.09)
+            self.box(x, 0, z, max(dx, t), h, max(dz, t), col, part, top=top, jit=0.09)
 
     # -- output --
     def make(self):
@@ -1144,4 +1144,5 @@ def main():
         preview(obs, args[0])
 
 
-main()
+if __name__ == "__main__":
+    main()

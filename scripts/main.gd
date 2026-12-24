@@ -653,7 +653,7 @@ func set_view_3d(on: bool) -> void:
 	for n: CanvasItem in [_terrain, _units, _fog, _works_2d, _cover_2d, _play_area_2d] as Array[CanvasItem]:
 		n.visible = not on
 	_track_marks.active = on
-	_markers.points_shown = not on
+	_markers.places_shown = not on
 	if sim != null:
 		_show_supply()
 	_grid.visible = _grid.visible and not on

@@ -17,8 +17,9 @@ const FUSE: Color = Color("ff5040")
 ## Set once a match starts; until then points are drawn unheld.
 var sim: Simulation
 var view_side: int = GameMap.Side.PLAYER
-## Off in the 3D view, which has its own signs for them (PointSigns).
-var points_shown: bool = true
+## Points and HQs; off in the 3D view, which has its own signs for them
+## (PointSigns, HqSigns).
+var places_shown: bool = true
 ## Turn of the 3D camera (radians); bars and dials stay upright on screen.
 var yaw: float = 0.0
 
@@ -41,7 +42,7 @@ func _draw() -> void:
 	if _map == null:
 		return
 	var s: float = _style.cell_px
-	for i: int in _map.pois.size() if points_shown else 0:
+	for i: int in _map.pois.size() if places_shown else 0:
 		var poi: CellGroup = _map.pois[i]
 		var r: float = (sqrt(float(poi.cells.size())) / 2.0 + 0.6) * s
 		var c: Vector2 = poi.center * s
@@ -55,7 +56,7 @@ func _draw() -> void:
 		if sim != null and sim.points.taker[i] != CellGroup.NO_OWNER:
 			var a: float = TAU * sim.points.share(i)
 			draw_arc(c, r + 4.0, -PI / 2.0 - yaw, -PI / 2.0 - yaw + a, 48, _style.hq_colors[sim.points.taker[i]], 4.0, true)
-	for hq: CellGroup in _map.hqs:
+	for hq: CellGroup in _map.hqs if places_shown else ([] as Array[CellGroup]):
 		var b: Rect2i = hq.bounds()
 		var rect: Rect2 = Rect2(Vector2(b.position) * s, Vector2(b.size) * s)
 		draw_rect(rect, _style.hq_colors[hq.owner], true)
