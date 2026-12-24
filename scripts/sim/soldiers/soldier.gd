@@ -21,7 +21,8 @@ var stance: Stance = Stance.STAND
 var state: State = State.OK
 ## 0..SUPPRESS_MAX; high values make the soldier go prone, then freeze.
 var suppression: float = 0.0
-## Cover of the ground it stands on, 0..1.
+## Most cover the ground it stands on can give, 0..1 (what it gives against
+## a shot depends on where that comes from: SoldierWorld.cover_against).
 var cover: float = 0.0
 ## Seconds until it can fire again.
 var cooldown: float = 0.0
@@ -39,6 +40,9 @@ var lag: float = 0.0
 ## slot), and the squad think it was worked out on.
 var cover_goal: Vector2 = Vector2.ZERO
 var cover_think: int = -1
+## The slot and threat cover_goal was picked for (cover_think -1: none held).
+var cover_slot: Vector2 = Vector2.ZERO
+var cover_threat: Vector2 = Vector2.ZERO
 
 
 func is_ok() -> bool:

@@ -108,6 +108,6 @@ func test_cover_field_values_from_terrain_and_works() -> void:
 	check(is_equal_approx(c.cover_at_cell(Vector2i(0, 0)), SoldierRules.COVER_FOREST), "forest")
 	check(is_equal_approx(c.cover_at_cell(Vector2i(4, 0)), SoldierRules.COVER_BESIDE_BUILDING), "next to a building")
 	check(is_equal_approx(c.cover_at_cell(Vector2i(5, 1)), SoldierRules.COVER_TRENCH), "trench")
-	var p: Vector2 = c.best_near(Vector2(70.0, 30.0), 60.0)
+	var p: Vector2 = c.best_against(Vector2(70.0, 30.0), 60.0, Vector2(-300.0, 30.0))
 	check_eq(map.cell_of_m(p), Vector2i(5, 1), "best cover within 60 m is the trench")
-	check_eq(c.best_near(Vector2(10.0, 30.0), 10.0), Vector2(10.0, 30.0), "no cover in reach: stay")
+	check_eq(c.best_against(Vector2(10.0, 30.0), 10.0, Vector2(-300.0, 30.0)), Vector2(10.0, 30.0), "no cover in reach: stay")

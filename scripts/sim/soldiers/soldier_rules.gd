@@ -167,6 +167,30 @@ const COVER_SEARCH_M: float = 45.0
 ## Keep this far inside a cover cell's edge.
 const COVER_INSET_M: float = 1.0
 
+## A place this much further away (per metre) is worth that much less cover.
+const COVER_TRAVEL_COST: float = 0.004
+## Squadmates keep this far apart in cover.
+const COVER_ELBOW_M: float = 1.5
+## A building covers a side when at least this share of the way to the
+## shooter points at it.
+const COVER_BUILDING_SIDE: float = 0.38
+## Behind a halted or wrecked vehicle: its cover, how far behind it one
+## stands and how wide it shields.
+const COVER_VEHICLE: float = 0.5
+const VEHICLE_LEE_M: float = 4.5
+const VEHICLE_HALF_WIDTH_M: float = 2.5
+## Full cover would take this share off the suppression of a shot.
+const COVER_STEADIES: float = 0.6
+## Soldiers look for a better place this often (in squad thinks), or at once
+## when their spot or the threat has moved this far.
+const COVER_RETHINK: int = 6
+const COVER_SEARCHES_PER_TICK: int = 20
+const COVER_STALE_M: float = 5.0
+const THREAT_STALE_M: float = 40.0
+## A squad stays in cover this long after losing sight of the enemy or
+## being shot at.
+const ALERT_SEC: float = 5.0
+
 # --- Wounds and medics ---
 ## Chance that lethal damage wounds instead of killing.
 const WOUND_CHANCE: float = 0.6

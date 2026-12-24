@@ -33,6 +33,12 @@ var in_contact: bool = false
 var near_enemy: bool = false
 var contact_squads: Array[Squad] = []
 var contact_vehicles: Array[CombatVehicle] = []
+## Where fire comes from (its nearest contact, or whoever shot at it last)
+## and the tick until which it stays alert to it after losing contact.
+var threat: Vector2 = Vector2.ZERO
+var alert_until: int = 0
+## Lee of vehicles near it, as (x, y, cover), for soldiers seeking cover.
+var vehicle_cover: PackedVector3Array = PackedVector3Array()
 ## Serial of the last think, so soldiers redo their cover search after it.
 var think_serial: int = 0
 ## Average position of its soldiers on the ground (updated each tick).

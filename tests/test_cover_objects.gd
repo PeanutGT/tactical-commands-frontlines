@@ -63,22 +63,22 @@ func test_cover_field_reads_objects_on_the_fine_grid() -> void:
 	check_eq(c.cover_at(Vector2(30.0, 33.0)), 0.0, "past the end of the wall: open")
 
 
-func test_best_near_finds_a_wall_inside_an_open_cell() -> void:
+func test_best_place_finds_a_wall_inside_an_open_cell() -> void:
 	var map: GameMap = map_from_rows(["......", "......", "......"])
 	map.cover_objects = [CoverObject.make(CoverObject.Kind.LOW_WALL, Vector2(50.0, 32.5), 10.0, 0.0)] as Array[CoverObject]
 	var c: CoverField = CoverField.new(map)
-	var p: Vector2 = c.best_near(Vector2(50.0, 45.0), 20.0)
+	var p: Vector2 = c.best_against(Vector2(50.0, 45.0), 20.0, Vector2(50.0, -200.0))
 	check(is_equal_approx(c.cover_at(p), CoverObject.COVER[CoverObject.Kind.LOW_WALL]), "moves behind the wall (%s)" % p)
 	check(p.distance_to(Vector2(50.0, 45.0)) < 15.0, "nearest point of the wall (%s)" % p)
-	check_eq(c.best_near(Vector2(110.0, 50.0), 10.0), Vector2(110.0, 50.0), "nothing in reach: stay")
+	check_eq(c.best_against(Vector2(110.0, 50.0), 10.0, Vector2(110.0, -200.0)), Vector2(110.0, 50.0), "nothing in reach: stay")
 
 
-func test_best_near_prefers_better_cover() -> void:
+func test_best_place_prefers_better_cover() -> void:
 	var map: GameMap = map_from_rows(["......", "......", "......"])
 	map.works[map.index_of(Vector2i(4, 1))] = Works.Type.TRENCH
 	map.cover_objects = [CoverObject.make(CoverObject.Kind.HEDGE, Vector2(70.0, 32.5), 10.0, 0.0)] as Array[CoverObject]
 	var c: CoverField = CoverField.new(map)
-	var p: Vector2 = c.best_near(Vector2(70.0, 30.0), 30.0)
+	var p: Vector2 = c.best_against(Vector2(70.0, 30.0), 30.0, Vector2(70.0, -200.0))
 	check_eq(map.cell_of_m(p), Vector2i(4, 1), "the trench beats the hedge")
 
 
@@ -92,15 +92,15 @@ func test_cover_outside_play_is_never_chosen() -> void:
 	check_eq(map.set_play_mask(rgba, 24, 12), "", "mask fits")
 	map.cover_objects = [CoverObject.make(CoverObject.Kind.SANDBAG, Vector2(52.5, 32.5), 5.0, 0.0)] as Array[CoverObject]
 	var c: CoverField = CoverField.new(map)
-	check_eq(c.best_near(Vector2(62.5, 32.5), 20.0), Vector2(62.5, 32.5), "the sandbags are out of play")
+	check_eq(c.best_against(Vector2(62.5, 32.5), 20.0, Vector2(62.5, -200.0)), Vector2(62.5, 32.5), "the sandbags are out of play")
 
 
 func test_squad_under_fire_takes_cover_behind_walls() -> void:
 	var map: GameMap = SquadsTest.open_map()
-	# Two low walls 20 m south of where the squad stops.
+	# Two low walls facing the enemy, 15 m ahead of where the squad stops.
 	map.cover_objects = [
-		CoverObject.make(CoverObject.Kind.LOW_WALL, Vector2(230.0, 232.5), 20.0, 0.0),
-		CoverObject.make(CoverObject.Kind.LOW_WALL, Vector2(255.0, 232.5), 20.0, 0.0),
+		CoverObject.make(CoverObject.Kind.LOW_WALL, Vector2(255.0, 200.0), 20.0, 90.0),
+		CoverObject.make(CoverObject.Kind.LOW_WALL, Vector2(255.0, 222.0), 20.0, 90.0),
 	] as Array[CoverObject]
 	var w: SoldierWorld = SoldierWorld.new(map, 5)
 	var a: Squad = w.add_squad(GameMap.Side.PLAYER, Vector2(240.0, 210.0), 9, true, true)

@@ -59,6 +59,8 @@ var _near: PackedInt32Array = PackedInt32Array()
 var _los: Dictionary[int, bool] = {}
 var _think_ticks: int = 1
 var _next_id: int = 1
+## Searches for a place in cover left this tick; the rest wait for the next.
+var _cover_budget: int = 0
 ## Run inside a match (Simulation.soldier_world): the match owns the armies,
 ## refreshes the group bonuses and leads the groups, so step() skips both.
 var hosted: bool = false
@@ -529,6 +531,7 @@ func step() -> void:
 	t = _lap(2, t)
 	_build_hash()
 	t = _lap(3, t)
+	_cover_budget = SoldierRules.COVER_SEARCHES_PER_TICK
 	for s: Soldier in soldiers:
 		if s.state == Soldier.State.DEAD or s.mounted:
 			continue
@@ -831,6 +834,96 @@ func _think_squad(sq: Squad) -> void:
 	_scan(sq.side, sq.center, reach, sq.contact_squads, sq.contact_vehicles)
 	sq.near_enemy = _last_scan_near
 	sq.in_contact = not sq.contact_squads.is_empty() or not sq.contact_vehicles.is_empty()
+	if sq.in_contact:
+		_alert(sq, _nearest_contact(sq))
+	if is_alert(sq):
+		_find_vehicle_cover(sq)
+
+
+## The squad knows there is an enemy at `from`.
+func _alert(sq: Squad, from: Vector2) -> void:
+	sq.threat = from
+	sq.alert_until = tick + roundi(SoldierRules.ALERT_SEC * SoldierRules.TICK_RATE)
+
+
+## In contact, or was a moment ago.
+func is_alert(sq: Squad) -> bool:
+	return sq.in_contact or tick < sq.alert_until
+
+
+func _nearest_contact(sq: Squad) -> Vector2:
+	var best: Vector2 = sq.threat
+	var best_d2: float = INF
+	for o: Squad in sq.contact_squads:
+		var d2: float = sq.center.distance_squared_to(o.center)
+		if d2 < best_d2:
+			best_d2 = d2
+			best = o.center
+	for o: CombatVehicle in sq.contact_vehicles:
+		var d2: float = sq.center.distance_squared_to(o.ground_pos())
+		if d2 < best_d2:
+			best_d2 = d2
+			best = o.ground_pos()
+	return best
+
+
+## Places behind wrecks and friendly halted vehicles, away from the threat.
+func _find_vehicle_cover(sq: Squad) -> void:
+	sq.vehicle_cover.clear()
+	var reach: float = SoldierRules.COVER_SEARCH_M + SoldierRules.COHESION_M
+	for v: CombatVehicle in vehicles:
+		var at: Vector2 = v.ground_pos()
+		if not _shelters(v, sq.side) or v.moving or v.needs_path or at.distance_squared_to(sq.center) > reach * reach:
+			continue
+		var away: Vector2 = (at - sq.threat).normalized()
+		var across: Vector2 = Vector2(-away.y, away.x)
+		for k: float in [-0.5, 0.5]:
+			var p: Vector2 = at + away * (SoldierRules.VEHICLE_LEE_M - 0.5) + across * k * SoldierRules.COVER_ELBOW_M * 1.2
+			sq.vehicle_cover.append(Vector3(p.x, p.y, SoldierRules.COVER_VEHICLE))
+
+
+func _shelters(v: CombatVehicle, side: int) -> bool:
+	return v.dead or v.side == side
+
+
+## Cover `side`'s man at `p` has against a shot from `from`: the ground's, or
+## a vehicle's he stands right behind.
+func cover_against(p: Vector2, from: Vector2, side: int) -> float:
+	var c: float = cover.cover_from(p, from)
+	if c >= SoldierRules.COVER_VEHICLE:
+		return c
+	for v: CombatVehicle in vehicles:
+		var at: Vector2 = v.ground_pos()
+		if at.distance_squared_to(p) > SoldierRules.VEHICLE_LEE_M * SoldierRules.VEHICLE_LEE_M or not _shelters(v, side):
+			continue
+		var way: Vector2 = (from - p).normalized()
+		var ahead: float = (at - p).dot(way)
+		if ahead > 0.0 and ahead < from.distance_to(p) and absf((at - p).cross(way)) <= SoldierRules.VEHICLE_HALF_WIDTH_M:
+			return SoldierRules.COVER_VEHICLE
+	return c
+
+
+## Picks `s` a place to fight from near his slot `goal`: kept until it is
+## old, or his slot or the threat has moved.
+func _seek_cover(s: Soldier, goal: Vector2) -> Vector2:
+	var sq: Squad = s.squad
+	if s.cover_think >= 0 and sq.think_serial - s.cover_think < SoldierRules.COVER_RETHINK \
+			and s.cover_slot.distance_squared_to(goal) < SoldierRules.COVER_STALE_M * SoldierRules.COVER_STALE_M \
+			and s.cover_threat.distance_squared_to(sq.threat) < SoldierRules.THREAT_STALE_M * SoldierRules.THREAT_STALE_M:
+		return s.cover_goal
+	if _cover_budget <= 0:
+		return s.cover_goal if s.cover_think >= 0 else goal
+	_cover_budget -= 1
+	var taken: PackedVector2Array = PackedVector2Array()
+	for o: Soldier in sq.soldiers:
+		if o != s and o.is_ok() and o.cover_think >= 0:
+			taken.append(o.cover_goal)
+	s.cover_goal = cover.best_against(goal, SoldierRules.COVER_SEARCH_M, sq.threat, taken, sq.vehicle_cover,
+		line_of_sight.bind(sq.threat))
+	s.cover_think = sq.think_serial
+	s.cover_slot = goal
+	s.cover_threat = sq.threat
+	return s.cover_goal
 
 
 func _think_vehicle(v: CombatVehicle) -> void:
@@ -990,12 +1083,11 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 	else:
 		s.treating = 0.0
 		goal = sq.slot_world(s.slot)
-		if sq.in_contact and not sq.moving:
-			if s.cover_think != sq.think_serial:
-				s.cover_goal = cover.best_near(goal, SoldierRules.COVER_SEARCH_M)
-				s.cover_think = sq.think_serial
-			goal = s.cover_goal
+		if not sq.moving and is_alert(sq):
+			goal = _seek_cover(s, goal)
 			to_cover = true
+		else:
+			s.cover_think = -1
 		if not Movement.passable(map, map.cell_of_m(goal), false):
 			goal = sq.anchor
 
@@ -1201,9 +1293,12 @@ func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 	shots_fired += 1
 	w.spend()
 	var at: Vector2 = t.ground_pos()
-	var p: float = SoldierCombat.hit_chance(w, from.distance_to(at), shooter_suppression, t.stance, t.cover, t.moving,
+	var shield: float = cover_against(at, from, t.side)
+	var p: float = SoldierCombat.hit_chance(w, from.distance_to(at), shooter_suppression, t.stance, shield, t.moving,
 		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY), on_move, levels_above(from, at))
-	var suppression: float = w.suppress * mods.mult(UnitMods.Stat.FIREPOWER)
+	var suppression: float = w.suppress * mods.mult(UnitMods.Stat.FIREPOWER) * (1.0 - SoldierRules.COVER_STEADIES * shield)
+	if not t.squad.in_contact:
+		_alert(t.squad, from)
 	suppress(t, suppression)
 	_near.clear()
 	_hash.query(at, SoldierRules.SUPPRESS_SPLASH_M, _near)
@@ -1213,7 +1308,7 @@ func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 			suppress(o, suppression * SoldierRules.SUPPRESS_SPLASH_FACTOR)
 	if rng.next_float() < p:
 		hits += 1
-		var dmg: float = SoldierCombat.shot_damage(w, mods, t.squad.mods, t.cover, false) * scale
+		var dmg: float = SoldierCombat.shot_damage(w, mods, t.squad.mods, shield, false) * scale
 		damage(t, dmg)
 		if w.splash_m > 0.0:
 			_splash(at, w.splash_m, dmg, shooter_side, t)
