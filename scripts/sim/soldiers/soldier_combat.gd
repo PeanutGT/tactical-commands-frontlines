@@ -5,11 +5,13 @@ extends RefCounted
 
 
 ## `range_mult` and `accuracy` are the shooter's group bonuses (1 for none);
-## the chance never goes above 1.
+## the chance never goes above 1. `on_move`: the shooter is walking or
+## driving. `levels`: elevation levels it stands above the target (negative
+## below); high ground works as for card units (Simulation.HIGH_GROUND_*).
 static func hit_chance(w: SoldierWeapon, dist_m: float, shooter_suppression: float, target_stance: int, target_cover: float, target_moving: bool,
-		range_mult: float = 1.0, accuracy: float = 1.0) -> float:
+		range_mult: float = 1.0, accuracy: float = 1.0, on_move: bool = false, levels: int = 0) -> float:
 	var reach: float = w.range_m * range_mult
-	if dist_m > reach:
+	if dist_m > reach + height_reach(levels):
 		return 0.0
 	var p: float = lerpf(w.hit_near, w.hit_far, clampf(dist_m / reach, 0.0, 1.0)) * accuracy
 	p *= 1.0 - SoldierRules.SUPPRESS_ACCURACY * clampf(shooter_suppression, 0.0, SoldierRules.SUPPRESS_MAX) / SoldierRules.SUPPRESS_MAX
@@ -17,7 +19,18 @@ static func hit_chance(w: SoldierWeapon, dist_m: float, shooter_suppression: flo
 	p *= 1.0 - clampf(target_cover, 0.0, 1.0)
 	if target_moving:
 		p *= SoldierRules.MOVING_HIT
+	if on_move:
+		p *= SoldierRules.FIRE_ON_MOVE
+	if levels > 0:
+		p *= 1.0 + Simulation.HIGH_GROUND_DAMAGE_PER_LEVEL * mini(levels, Simulation.HIGH_GROUND_MAX_LEVELS)
+	elif levels < 0:
+		p *= Simulation.LOW_GROUND_DAMAGE
 	return minf(p, 1.0)
+
+
+## Metres of extra range from standing `levels` above the target.
+static func height_reach(levels: int) -> float:
+	return clampi(levels, 0, Simulation.HIGH_GROUND_MAX_LEVELS) * Simulation.HIGH_GROUND_RANGE_M
 
 
 ## Against a vehicle with card armour `armor` (-1: the prototype's flat

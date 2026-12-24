@@ -150,6 +150,11 @@ const SUPPRESS_ACCURACY: float = 0.6
 ## Hit chance factor per target Stance (stand, crouch, prone).
 const STANCE_HIT: Array[float] = [1.0, 0.75, 0.5]
 const MOVING_HIT: float = 0.8
+## Hit chance factor of a shooter on the move.
+const FIRE_ON_MOVE: float = 0.5
+## A pinned man counts as this many times further away (squared) when others
+## pick a target, so fire shifts to whoever still shoots back.
+const PINNED_TARGET_SCORE: float = 3.0
 
 # --- Cover (hit chance × (1 − cover)) ---
 const COVER_FOREST: float = 0.35
