@@ -43,6 +43,33 @@ static func damage(w: SoldierWeapon, vs_vehicle: bool, armor: int = -1) -> float
 	return w.damage / (1.0 + maxi(0, armor - w.pierce) * SoldierRules.ARMOR_K)
 
 
+## Armour a shot from direction `to_shooter` meets on a vehicle heading
+## `facing` (unit vectors); -1 (the prototype's flat armour) stays.
+static func armor_towards(armor: int, facing: Vector2, to_shooter: Vector2) -> int:
+	if armor < 0:
+		return armor
+	var d: float = facing.dot(to_shooter)
+	if d >= SoldierRules.FRONT_DOT:
+		return armor
+	return roundi(armor * (SoldierRules.REAR_ARMOR if d <= -SoldierRules.FRONT_DOT else SoldierRules.SIDE_ARMOR))
+
+
+static func side_damage(facing: Vector2, to_shooter: Vector2) -> float:
+	var d: float = facing.dot(to_shooter)
+	if d >= SoldierRules.FRONT_DOT:
+		return 1.0
+	return SoldierRules.REAR_DAMAGE if d <= -SoldierRules.FRONT_DOT else SoldierRules.SIDE_DAMAGE
+
+
+## `from` turned towards `to` by at most the angle whose (cosine, sine) is
+## `step` (unit vectors).
+static func turn(from: Vector2, to: Vector2, step: Vector2) -> Vector2:
+	if from.dot(to) >= step.x:
+		return to
+	var s: float = step.y if from.cross(to) >= 0.0 else -step.y
+	return Vector2(from.x * step.x - from.y * s, from.x * s + from.y * step.x).normalized()
+
+
 ## Damage of one hit after group bonuses: the shooter's firepower (and
 ## damage against infantry when the target is a soldier), the target's damage
 ## taken, and damage taken in the open when it has no cover.

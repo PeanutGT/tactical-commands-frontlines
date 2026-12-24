@@ -120,6 +120,7 @@ func add_squad(side: int, at_m: Vector2, size: int = SoldierRules.SQUAD_SIZE, me
 		sq.soldiers.append(s)
 		soldiers.append(s)
 	sq.set_formation(sq.formation)
+	sq.leader = sq.soldiers[0] if size > 0 else null
 	for s: Soldier in sq.soldiers:
 		var p: Vector2 = sq.slot_world(s.slot)
 		if not Movement.passable(map, map.cell_of_m(p), false):
@@ -137,6 +138,7 @@ func add_vehicle(side: int, at_m: Vector2, card: StringName = &"apc") -> CombatV
 	v.type = UnitType.of(card)
 	v.weapon = SoldierWeapon.vehicle_mg()
 	v.facing = Vector2.RIGHT if side == GameMap.Side.PLAYER else Vector2.LEFT
+	v.turret = v.facing
 	v.target = at_m
 	v.pos = Vector3(at_m.x, at_m.y, _height(map.cell_of_m(at_m)))
 	vehicles.append(v)
@@ -206,7 +208,9 @@ func remove_squad(sq: Squad) -> void:
 func dispose() -> void:
 	for s: Soldier in soldiers:
 		s.squad = null
+		s.fetch = null
 	for sq: Squad in squads:
+		sq.leader = null
 		sq.soldiers.clear()
 		sq.contact_squads.clear()
 		sq.contact_vehicles.clear()
@@ -474,15 +478,30 @@ func wound(s: Soldier) -> void:
 	s.bleed = 0.0
 	s.stance = Soldier.Stance.PRONE
 	s.moving = false
+	_shake_squad(s, SoldierRules.MORALE_LOSS_WOUNDED)
 
 
 func kill(s: Soldier) -> void:
+	var loss: float = SoldierRules.MORALE_LOSS_SQUADMATE
+	if s.state == Soldier.State.WOUNDED:
+		loss -= SoldierRules.MORALE_LOSS_WOUNDED
 	s.state = Soldier.State.DEAD
 	s.hp = 0.0
 	s.moving = false
-	for o: Soldier in s.squad.soldiers:
+	_shake_squad(s, loss)
+
+
+## `s` went down: his squad loses `loss` morale, more when he led it.
+func _shake_squad(s: Soldier, loss: float) -> void:
+	var sq: Squad = s.squad
+	s.fetch = null
+	if sq.leader == s:
+		sq.leader = null
+		sq.leader_due = tick + roundi(SoldierRules.LEADER_GAP_SEC * SoldierRules.TICK_RATE)
+		loss += SoldierRules.MORALE_LOSS_LEADER
+	for o: Soldier in sq.soldiers:
 		if o.is_ok():
-			o.morale = maxf(0.0, o.morale - SoldierRules.MORALE_LOSS_SQUADMATE)
+			o.morale = maxf(0.0, o.morale - loss)
 
 
 func suppress(s: Soldier, amount: float) -> void:
@@ -521,6 +540,8 @@ func step() -> void:
 		_advance_squad(sq, dt)
 	for v: CombatVehicle in vehicles:
 		_advance_vehicle(v, dt)
+	if tick % SoldierRules.VEHICLE_PUSH_TICKS == 0:
+		_spread_vehicles()
 	t = _lap(1, t)
 	for sq: Squad in squads:
 		if (tick + sq.id) % _think_ticks == 0:
@@ -564,7 +585,7 @@ func state_hash() -> int:
 	for s: Soldier in soldiers:
 		d.append_array([s.pos.x, s.pos.y, s.pos.z, s.hp, s.suppression, s.state, s.stance, s.morale, s.weapon.ammo])
 	for v: CombatVehicle in vehicles:
-		d.append_array([v.pos.x, v.pos.y, v.hp, v.weapon.ammo if v.weapon != null else 0, v.mg.ammo if v.mg != null else 0,
+		d.append_array([v.pos.x, v.pos.y, v.facing.x, v.facing.y, v.turret.x, v.turret.y, v.hp, v.weapon.ammo if v.weapon != null else 0, v.mg.ammo if v.mg != null else 0,
 			v.shield, v.boost_until, v.rapid_until, v.aps_until])
 	for sq: Squad in squads:
 		d.append_array([sq.boost_until, sq.rapid_until])
@@ -724,7 +745,7 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 ## halves; the leader's position goes ahead with the moving team. `fit` men
 ## stand, the moving one furthest behind by `lag`.
 func _update_bounds(sq: Squad, fit: int, lag: float) -> void:
-	var can: bool = sq.moving and sq.posture == Squad.Posture.AUTO and sq.board_target == null and is_alert(sq) \
+	var can: bool = sq.moving and sq.posture == Squad.Posture.AUTO and sq.board_target == null and sq.leader != null and is_alert(sq) \
 		and fit >= SoldierRules.BOUND_MIN_MEN and sq.path_index < sq.path.size() \
 		and (sq.path[sq.path_index] - sq.anchor).dot(sq.threat - sq.anchor) > 0.0
 	if not can:
@@ -761,8 +782,6 @@ func _walk(e: RefCounted, step: float) -> void:
 			if e is Squad:
 				var turned: Vector2 = facing + (dir - facing) * minf(1.0, SoldierRules.TURN_RATE * SoldierRules.TICK_SEC)
 				facing = turned.normalized() if turned.length_squared() > 0.0001 else dir
-			else:
-				facing = dir
 		if step >= d:
 			at = path[i]
 			step -= d
@@ -796,13 +815,54 @@ func _move_stance(sq: Squad) -> int:
 func _advance_vehicle(v: CombatVehicle, dt: float) -> void:
 	if v.dead:
 		return
-	if v.moving:
+	if v.moving and v.path_index < v.path.size():
+		var way: Vector2 = v.path[v.path_index] - v.ground_pos()
+		if way.length_squared() > 0.0001:
+			v.facing = SoldierCombat.turn(v.facing, way.normalized(), SoldierRules.HULL_TURN)
+			if v.facing.dot(way.normalized()) < SoldierRules.DRIVE_DOT:
+				return
 		_walk(v, v.speed_mps * Movement.terrain_speed(map, map.cell_of_m(v.ground_pos()), true)
 			* v.mods.mult(UnitMods.Stat.SPEED) * boost(v) * dt)
+	elif tick < v.face_until and v.threat != v.ground_pos():
+		v.facing = SoldierCombat.turn(v.facing, (v.threat - v.ground_pos()).normalized(), SoldierRules.HULL_TURN)
 	if v.passengers != null:
 		for s: Soldier in v.passengers.soldiers:
 			if s.mounted:
 				s.pos = v.pos
+
+
+## Pushes vehicles standing in each other apart (wrecks stay put).
+func _spread_vehicles() -> void:
+	var gap: float = SoldierRules.VEHICLE_GAP_M
+	var n: int = vehicles.size()
+	for i: int in n:
+		var a: CombatVehicle = vehicles[i]
+		for j: int in range(i + 1, n):
+			var b: CombatVehicle = vehicles[j]
+			var dx: float = b.pos.x - a.pos.x
+			if dx >= gap or dx <= -gap or (a.dead and b.dead):
+				continue
+			var d: Vector2 = Vector2(dx, b.pos.y - a.pos.y)
+			var l: float = d.length()
+			if l >= gap:
+				continue
+			var way: Vector2 = d / l if l > 0.01 else Vector2(0.0, 1.0)
+			var share: float = (gap - l) * (1.0 if a.dead or b.dead else 0.5)
+			if not a.dead:
+				_shove(a, -way * share)
+			if not b.dead:
+				_shove(b, way * share)
+
+
+func _shove(v: CombatVehicle, by: Vector2) -> void:
+	var c0: Vector2i = map.cell_of_m(v.ground_pos())
+	var to: Vector2 = v.ground_pos() + by
+	var c1: Vector2i = map.cell_of_m(to)
+	if c1 == c0 or (map.in_bounds(c1) and Movement.can_step(map, c0, c1, true)):
+		v.pos = Vector3(to.x, to.y, _height(c1))
+	# Someone stands on its spot: close by will do.
+	if v.moving and v.path_index >= v.path.size() - 1 and to.distance_to(v.target) < SoldierRules.VEHICLE_GAP_M * 1.5:
+		v.moving = false
 
 
 func _mount(sq: Squad, v: CombatVehicle) -> void:
@@ -851,6 +911,9 @@ func _unload(v: CombatVehicle, hurt: bool) -> void:
 
 func _think_squad(sq: Squad) -> void:
 	sq.think_serial += 1
+	if sq.leader == null and tick >= sq.leader_due:
+		sq.leader = sq.next_leader()
+	_send_for_weapon(sq)
 	sq.contact_squads.clear()
 	sq.contact_vehicles.clear()
 	sq.near_enemy = false
@@ -868,6 +931,42 @@ func _think_squad(sq: Squad) -> void:
 		_alert(sq, _nearest_contact(sq))
 	if is_alert(sq):
 		_find_vehicle_cover(sq)
+
+
+## Sends a rifleman (the leader last) for a special weapon with rounds left
+## lying with a fallen squadmate, one at a time.
+func _send_for_weapon(sq: Squad) -> void:
+	var body: Soldier = null
+	for s: Soldier in sq.soldiers:
+		if s.fetch != null:
+			return
+		if body == null and not s.is_ok() and s.weapon.name != &"rifle" and s.weapon.can_fire():
+			body = s
+	if body == null or sq.riding != null:
+		return
+	var best: Soldier = null
+	var best_d: float = INF
+	for s: Soldier in sq.soldiers:
+		if s.is_ok() and not s.shaken and s.role == Soldier.Role.RIFLE and s.weapon.name == &"rifle":
+			var d: float = s.ground_pos().distance_to(body.ground_pos())
+			if d <= SoldierRules.FETCH_M and d + (SoldierRules.FETCH_M if s == sq.leader else 0.0) < best_d:
+				best_d = d + (SoldierRules.FETCH_M if s == sq.leader else 0.0)
+				best = s
+	if best != null:
+		best.fetch = body
+		best.fetching = 0.0
+
+
+## `s` and the fallen man he went to swap weapons and jobs.
+func _take_weapon(s: Soldier) -> void:
+	var body: Soldier = s.fetch
+	s.fetch = null
+	var w: SoldierWeapon = s.weapon
+	var role: Soldier.Role = s.role
+	s.weapon = body.weapon
+	s.role = body.role
+	body.weapon = w
+	body.role = role
 
 
 ## The squad knows there is an enemy at `from`.
@@ -974,21 +1073,25 @@ var _last_scan_near: bool = false
 ## it can see.
 func _scan(side: int, at: Vector2, reach: float, out_squads: Array[Squad], out_vehicles: Array[CombatVehicle]) -> void:
 	var near2: float = SoldierRules.NEAR_M * SoldierRules.NEAR_M
+	var most: float = reach + SoldierCombat.height_reach(Simulation.HIGH_GROUND_MAX_LEVELS)
+	var most2: float = most * most
 	_last_scan_near = false
 	for o: Squad in squads:
 		if o.side == side or o.riding != null or o.is_wiped_out():
 			continue
-		if at.distance_squared_to(o.center) < near2:
+		var d2: float = at.distance_squared_to(o.center)
+		if d2 < near2:
 			_last_scan_near = true
-			if _known(side, o) and in_reach(at, o.center, reach) and line_of_sight(at, o.center):
-				out_squads.append(o)
+		if d2 <= most2 and in_reach(at, o.center, reach) and _known(side, o) and line_of_sight(at, o.center):
+			out_squads.append(o)
 	for o: CombatVehicle in vehicles:
 		if o.side == side or o.dead:
 			continue
-		if at.distance_squared_to(o.ground_pos()) < near2:
+		var d2: float = at.distance_squared_to(o.ground_pos())
+		if d2 < near2:
 			_last_scan_near = true
-			if _known(side, o) and in_reach(at, o.ground_pos(), reach) and line_of_sight(at, o.ground_pos()):
-				out_vehicles.append(o)
+		if d2 <= most2 and in_reach(at, o.ground_pos(), reach) and _known(side, o) and line_of_sight(at, o.ground_pos()):
+			out_vehicles.append(o)
 
 
 ## Elevation levels `a_m` stands above `b_m`.
@@ -1098,18 +1201,38 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 	var sq: Squad = s.squad
 	s.suppression = maxf(0.0, s.suppression - SoldierRules.SUPPRESS_DECAY_PER_SEC * dt)
 	if s.suppression <= 0.0:
-		s.morale = minf(SoldierRules.MORALE_START, s.morale + SoldierRules.MORALE_RECOVER_PER_SEC * dt)
-	var broken: bool = s.morale < SoldierRules.MORALE_BREAK
-	if s.suppression >= SoldierRules.PRONE_AT or broken:
+		var calm: float = SoldierRules.MORALE_RECOVER_PER_SEC * (1.0 if sq.leader != null else SoldierRules.LEADERLESS_RECOVER)
+		s.morale = minf(SoldierRules.MORALE_START, s.morale + calm * dt)
+	elif s.suppression >= SoldierRules.PINNED_AT:
+		s.morale = maxf(0.0, s.morale - SoldierRules.MORALE_PINNED_PER_SEC * dt)
+	if s.shaken != (s.morale < (SoldierRules.MORALE_RALLY if s.shaken else SoldierRules.MORALE_BREAK)):
+		s.shaken = not s.shaken
+		s.cover_think = -1
+		s.fetch = null
+		s.hold_pos = s.ground_pos()
+	if s.suppression >= SoldierRules.PRONE_AT or s.shaken:
 		s.stance = Soldier.Stance.PRONE
 	else:
 		s.stance = _move_stance(sq) as Soldier.Stance
 
-	var patient: Soldier = _patient_for(s) if s.role == Soldier.Role.MEDIC else null
+	var patient: Soldier = _patient_for(s) if s.role == Soldier.Role.MEDIC and not s.shaken else null
+	if s.fetch != null and (s.fetch.is_ok() or s.role != Soldier.Role.RIFLE):
+		s.fetch = null
 	var goal: Vector2
 	var to_cover: bool = false
 	if patient != null:
 		goal = patient.ground_pos()
+	elif s.shaken:
+		goal = s.hold_pos
+		if is_alert(sq):
+			var away: Vector2 = (s.hold_pos - sq.threat).normalized() * SoldierRules.SHAKEN_BACK_M
+			goal = _seek_cover(s, s.hold_pos + away, SoldierRules.SHAKEN_BACK_M)
+			to_cover = true
+		if not Movement.passable(map, map.cell_of_m(goal), false):
+			goal = s.ground_pos()
+	elif s.fetch != null:
+		goal = s.fetch.ground_pos()
+		to_cover = true
 	else:
 		s.treating = 0.0
 		goal = sq.slot_world(s.slot)
@@ -1127,7 +1250,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 	var here: Vector2 = s.ground_pos()
 	var to: Vector2 = goal - here
 	var d: float = to.length()
-	s.lag = d if patient == null else 0.0
+	s.lag = d if patient == null and s.fetch == null and not s.shaken else 0.0
 	s.moving = false
 	if patient != null and d <= SoldierRules.REVIVE_REACH_M:
 		s.stance = Soldier.Stance.CROUCH
@@ -1135,7 +1258,12 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		if s.treating >= SoldierRules.REVIVE_SEC - 0.0001:
 			_revive(patient)
 			s.treating = 0.0
-	elif d > 0.05 and s.suppression < SoldierRules.PINNED_AT and not broken:
+	elif s.fetch != null and d <= SoldierRules.FETCH_REACH_M:
+		s.stance = Soldier.Stance.CROUCH
+		s.fetching += dt
+		if s.fetching >= SoldierRules.FETCH_SEC - 0.0001:
+			_take_weapon(s)
+	elif d > 0.05 and s.suppression < SoldierRules.PINNED_AT:
 		# Under fire, soldiers dash for cover crouched and drop prone there.
 		if (to_cover or (patient != null and sq.in_contact)) and d > SoldierRules.CATCH_UP_M:
 			s.stance = Soldier.Stance.CROUCH
@@ -1146,7 +1274,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		_move_soldier(s, to / d, minf(speed * dt, d))
 
 	s.cooldown = maxf(0.0, s.cooldown - dt)
-	if patient == null and sq.in_contact and s.cooldown <= 0.0:
+	if patient == null and s.fetch == null and not s.shaken and sq.in_contact and s.cooldown <= 0.0:
 		_soldier_fire(s)
 
 
@@ -1238,6 +1366,11 @@ func _pick_man(here: Vector2, reach: float, among: Array[Squad], salt: int) -> S
 	var best: Soldier = null
 	var best_score: float = INF
 	for o: Squad in among:
+		# Its men are about COHESION_M around its middle: skip it when even
+		# the nearest could not beat the best so far.
+		var nearest: float = maxf(0.0, here.distance_to(o.center) - SoldierRules.COHESION_M)
+		if nearest * nearest >= best_score:
+			continue
 		for t: Soldier in o.soldiers:
 			if t.state != Soldier.State.OK or t.mounted:
 				continue
@@ -1256,6 +1389,9 @@ func _vehicle_fire(v: CombatVehicle, dt: float) -> void:
 		return
 	v.cooldown = maxf(0.0, v.cooldown - dt)
 	v.mg_cooldown = maxf(0.0, v.mg_cooldown - dt)
+	if not v.in_contact:
+		v.aim = Vector2.ZERO
+	v.turret = SoldierCombat.turn(v.turret, v.aim if v.aim != Vector2.ZERO else v.facing, SoldierRules.TURRET_TURN)
 	if not v.in_contact:
 		return
 	if v.weapon != null and v.cooldown <= 0.0:
@@ -1286,12 +1422,25 @@ func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> f
 	if w.vs_soldiers and not (vehicles_first and veh != null):
 		var man: Soldier = _pick_man(here, reach, v.contact_squads, v.id)
 		if man != null:
+			if not _laid(v, w, man.ground_pos()):
+				return SoldierRules.AIM_RETRY_SEC
 			_shoot_soldier(w, v.mods, here, 0.0, v.side, man, v.fire_scale, v.moving)
 			return _reload(w, v)
 	if veh != null:
+		if not _laid(v, w, veh.ground_pos()):
+			return SoldierRules.AIM_RETRY_SEC
 		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale, v.moving)
 		return _reload(w, v)
 	return SoldierRules.THINK_SEC
+
+
+## Turns the turret to `at` for the main gun; true once it points there (the
+## machine gun swings freely).
+func _laid(v: CombatVehicle, w: SoldierWeapon, at: Vector2) -> bool:
+	if w != v.weapon or at == v.ground_pos():
+		return true
+	v.aim = (at - v.ground_pos()).normalized()
+	return v.turret.dot(v.aim) >= SoldierRules.AIM_DOT
 
 
 func _nearest_vehicle(here: Vector2, reach: float, among: Array[CombatVehicle]) -> CombatVehicle:
@@ -1367,11 +1516,17 @@ func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 		scale: float = 1.0, on_move: bool = false) -> void:
 	shots_fired += 1
 	w.spend()
+	if w.pierce >= MG_FROM_PIERCE:
+		v.threat = from
+		v.face_until = tick + roundi(SoldierRules.FACE_THREAT_SEC * SoldierRules.TICK_RATE)
 	var p: float = SoldierCombat.hit_chance(w, from.distance_to(v.ground_pos()), shooter_suppression, Soldier.Stance.STAND, 0.0, v.moving,
 		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY), on_move, levels_above(from, v.ground_pos()))
 	if rng.next_float() < p:
 		hits += 1
-		var dmg: float = SoldierCombat.shot_damage(w, mods, v.mods, 0.0, true, v.armor) * scale
+		var side: Vector2 = (from - v.ground_pos()).normalized()
+		var dmg: float = SoldierCombat.shot_damage(w, mods, v.mods, 0.0, true, SoldierCombat.armor_towards(v.armor, v.facing, side)) * scale
+		if v.armor >= 0:
+			dmg *= SoldierCombat.side_damage(v.facing, side)
 		if w.pierce >= MG_FROM_PIERCE and tick < v.aps_until:
 			dmg *= Support.APS_TAKEN
 		damage_vehicle(v, dmg)

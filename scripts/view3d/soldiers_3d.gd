@@ -15,7 +15,10 @@ const BODY_M: Vector3 = Vector3(0.6, 1.8, 0.4)
 const CROUCH_HEIGHT: float = 0.65
 const PRONE_HEIGHT: float = 0.25
 const PRONE_LENGTH_M: float = 1.8
-const VEHICLE_M: Vector3 = Vector3(3.0, 2.4, 6.5)
+const VEHICLE_M: Vector3 = Vector3(3.0, 2.0, 6.5)
+## Turret and gun as one bar on the hull, reaching out over the front.
+const TURRET_M: Vector3 = Vector3(1.4, 0.9, 5.0)
+const TURRET_FORWARD_M: float = 1.6
 ## How much bigger than life figures are drawn.
 const FIGURE_SCALE: float = 4.0
 const SIDE_COLORS: Array[Color] = [Color(0.35, 0.55, 0.95), Color(0.9, 0.3, 0.25)]
@@ -38,6 +41,7 @@ var _field: HeightField
 var _mpc: float = 20.0
 var _men: MultiMeshInstance3D
 var _cars: MultiMeshInstance3D
+var _turrets: MultiMeshInstance3D
 
 
 func setup(world: SoldierWorld, field: HeightField) -> void:
@@ -47,8 +51,10 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	if _men == null:
 		_men = _make_batch("Soldiers")
 		_cars = _make_batch("Vehicles")
+		_turrets = _make_batch("Turrets")
 	_men.multimesh.instance_count = world.soldiers.size()
 	_cars.multimesh.instance_count = world.vehicles.size()
+	_turrets.multimesh.instance_count = world.vehicles.size()
 	refresh()
 
 
@@ -62,6 +68,7 @@ func refresh() -> void:
 		_men.multimesh.instance_count = _world.soldiers.size() + GROW_SPARE
 	if _cars.multimesh.instance_count < _world.vehicles.size():
 		_cars.multimesh.instance_count = _world.vehicles.size() + GROW_SPARE
+		_turrets.multimesh.instance_count = _world.vehicles.size() + GROW_SPARE
 	var mm: MultiMesh = _men.multimesh
 	var n: int = 0
 	for s: Soldier in _world.soldiers:
@@ -85,6 +92,7 @@ func refresh() -> void:
 		n += 1
 	mm.visible_instance_count = n
 	var vm: MultiMesh = _cars.multimesh
+	var tm: MultiMesh = _turrets.multimesh
 	n = 0
 	for v: CombatVehicle in _world.vehicles:
 		if shown.is_valid() and not shown.call(v.id, v.side):
@@ -96,8 +104,13 @@ func refresh() -> void:
 			color = Color(0.2, 0.2, 0.2)
 		vm.set_instance_transform(n, _xform(v.ground_pos(), v.facing, VEHICLE_M))
 		vm.set_instance_color(n, color)
+		var top: Transform3D = _xform(v.ground_pos() + v.turret * TURRET_FORWARD_M * FIGURE_SCALE, v.turret, TURRET_M)
+		top.origin.y = _field.stand_at(v.ground_pos() / _mpc) + (VEHICLE_M.y + TURRET_M.y * 0.5) * FIGURE_SCALE / _mpc
+		tm.set_instance_transform(n, top)
+		tm.set_instance_color(n, color.darkened(0.25))
 		n += 1
 	vm.visible_instance_count = n
+	tm.visible_instance_count = n
 
 
 ## Figures drawn this frame (for the prototype's readout).

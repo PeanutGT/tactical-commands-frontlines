@@ -96,7 +96,7 @@ func _squad_fire(w: SoldierWorld, sq: Squad) -> void:
 		return
 	var at: Vector2 = _metres(t)
 	for s: Soldier in sq.soldiers:
-		if not s.is_ok() or s.mounted or s.role == Soldier.Role.MEDIC or s.cooldown > 0.0:
+		if not s.is_ok() or s.shaken or s.mounted or s.role == Soldier.Role.MEDIC or s.cooldown > 0.0:
 			continue
 		if _shoot_card_unit(s.weapon, sq.mods, s.ground_pos(), s.suppression, sq.side, t, at, sq.fire_scale):
 			s.cooldown = s.weapon.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())

@@ -8,6 +8,12 @@ extends GroupUnit
 
 var pos: Vector3 = Vector3.ZERO
 var facing: Vector2 = Vector2.RIGHT
+## Where the turret points, and where the gunner wants it (zero: ahead).
+var turret: Vector2 = Vector2.RIGHT
+var aim: Vector2 = Vector2.ZERO
+## Where the last anti-armour shot came from, faced until tick `face_until`.
+var threat: Vector2 = Vector2.ZERO
+var face_until: int = 0
 var hp: float = SoldierRules.VEHICLE_HP
 ## 附加裝甲 left: soaks damage before the hull.
 var shield: float = 0.0

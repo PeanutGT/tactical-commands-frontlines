@@ -35,6 +35,11 @@ var bound_team: int = 0
 var bound_since: int = 0
 var bound_left: float = 0.0
 
+## Who leads; null from when the leader falls until the next man takes over
+## at tick `leader_due`.
+var leader: Soldier
+var leader_due: int = 0
+
 ## Contact (refreshed every THINK_SEC): enemy squads and vehicles in range
 ## and sight.
 var in_contact: bool = false
@@ -94,6 +99,17 @@ func slot_world(i: int) -> Vector2:
 ## Whether `s` stays put and shoots while the other half moves.
 func holds(s: Soldier) -> bool:
 	return bounding and s.slot % 2 != bound_team
+
+
+## Next in line to lead: the first fit rifleman, else anyone fit.
+func next_leader() -> Soldier:
+	var any: Soldier = null
+	for s: Soldier in soldiers:
+		if s.is_ok():
+			if s.role == Soldier.Role.RIFLE:
+				return s
+			any = s if any == null else any
+	return any
 
 
 func alive_count() -> int:

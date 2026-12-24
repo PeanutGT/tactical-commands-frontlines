@@ -30,6 +30,11 @@ var cooldown: float = 0.0
 var bleed: float = 0.0
 ## Medic: seconds spent treating the current patient.
 var treating: float = 0.0
+## Broke below MORALE_BREAK and not yet back up to MORALE_RALLY.
+var shaken: bool = false
+## Fallen squadmate whose weapon it is going to pick up, and seconds at it.
+var fetch: Soldier
+var fetching: float = 0.0
 ## Riding in a vehicle: off the ground, cannot fire or be hit.
 var mounted: bool = false
 ## Moved during its last update (harder to hit).

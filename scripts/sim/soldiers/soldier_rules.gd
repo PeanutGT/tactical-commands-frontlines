@@ -85,9 +85,27 @@ const LOS_CACHE_MAX: int = 50000
 const SOLDIER_HP: float = 100.0
 const MORALE_START: float = 100.0
 const MORALE_LOSS_SQUADMATE: float = 12.0
+## Of that, this much already when he goes down wounded.
+const MORALE_LOSS_WOUNDED: float = 6.0
+## On top when it is the leader.
+const MORALE_LOSS_LEADER: float = 10.0
+## Lost per second while pinned (suppression at PINNED_AT or more).
+const MORALE_PINNED_PER_SEC: float = 2.0
 const MORALE_RECOVER_PER_SEC: float = 2.0
-## Below this morale a soldier stays down and does not advance.
+## Recovery is this much slower while nobody leads the squad.
+const LEADERLESS_RECOVER: float = 0.5
+## Seconds until the next man takes over from a fallen leader.
+const LEADER_GAP_SEC: float = 8.0
+## Below this morale a soldier is shaken: he stops shooting and falls back
+## to cover SHAKEN_BACK_M away from the threat until he is up to MORALE_RALLY.
 const MORALE_BREAK: float = 30.0
+const MORALE_RALLY: float = 50.0
+const SHAKEN_BACK_M: float = 30.0
+## A squad's special weapon (machine gun, missile) lying with a fallen man
+## is picked up by a rifleman within FETCH_M; it takes FETCH_SEC.
+const FETCH_M: float = 45.0
+const FETCH_REACH_M: float = 2.0
+const FETCH_SEC: float = 2.0
 
 # --- Weapons ---
 const RIFLE_RANGE_M: float = 300.0
@@ -130,6 +148,29 @@ const MAIN_GUN_HIT_FAR: float = 0.2
 ## Each point of armour above the weapon's penetration cuts damage this much
 ## more (rifle, penetration 0, against a tank's 14: about 5 %).
 const ARMOR_K: float = 1.4
+## Armour and damage by the side a shot comes from: the front is what lies
+## within 60 degrees of the heading, the rear the same behind.
+const FRONT_DOT: float = 0.5
+const SIDE_ARMOR: float = 0.6
+const REAR_ARMOR: float = 0.4
+const SIDE_DAMAGE: float = 1.3
+const REAR_DAMAGE: float = 1.7
+## Cosine and sine of the turn in one tick: hulls 40 degrees a second (2 a
+## tick), turrets 60 (3 a tick). Constants, so no trigonometry in the sim.
+const HULL_TURN: Vector2 = Vector2(0.99939083, 0.03489950)
+const TURRET_TURN: Vector2 = Vector2(0.99862953, 0.05233596)
+## A vehicle drives only when it points this much (cosine) its way, and its
+## main gun fires only when the turret points this much at the target.
+const DRIVE_DOT: float = 0.7
+const AIM_DOT: float = 0.99
+## A gunner still laying the gun looks again this soon.
+const AIM_RETRY_SEC: float = 0.2
+## A halted vehicle keeps its front to the last anti-armour shot this long.
+const FACE_THREAT_SEC: float = 12.0
+## Vehicles (and wrecks) are pushed this far apart, checked every
+## VEHICLE_PUSH_TICKS ticks.
+const VEHICLE_GAP_M: float = 9.0
+const VEHICLE_PUSH_TICKS: int = 4
 ## Rounds carried (3B), by weapon name; a card weapon ("main") by its card.
 const AMMO: Dictionary[StringName, int] = {&"rifle": 90, &"mg": 300, &"vehicle_mg": 500}
 const CARD_AMMO: Dictionary[StringName, int] = {&"sniper": 25, &"javelin": 4, &"loitering": 3, &"bazooka": 6,
