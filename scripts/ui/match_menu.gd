@@ -114,9 +114,9 @@ func _ready() -> void:
 
 ## The pause menu; `speed` is the current game speed shown under the title.
 func show_pause(speed: String) -> void:
-	_title.text = "暫停"
+	_title.text = "選單"
 	_title.add_theme_color_override("font_color", UiTheme.TEXT)
-	_subtitle.text = "遊戲速度 %s｜P 暫停、－／＋ 調速度" % speed
+	_subtitle.text = "遊戲速度 %s｜P 暫停（可看地圖、下命令）、－／＋ 調速度" % speed
 	_panel.add_theme_stylebox_override("panel", _panel_box(UiTheme.EDGE))
 	_panel.custom_minimum_size = Vector2(WIDTH, 0)
 	_world.visible = false

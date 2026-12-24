@@ -101,6 +101,11 @@ var focus_soldier: int = 0
 const WORLD_PICK_CELLS: float = 0.6
 ## Space pressed on a skill aimed at a place: the next left click fires it.
 var _skill_aim: bool = false
+## The clock stands still: draw where the orders given meanwhile will go.
+var show_pending: bool = false:
+	set(on):
+		show_pending = on
+		queue_redraw()
 
 
 ## Pointer for the mouse at `screen`: what a click there would do.
@@ -230,10 +235,11 @@ func change_group_cap(g: int, delta: int) -> void:
 	var army: Army = _sim.armies[side]
 	if army == null or not army.valid_group(g):
 		return
-	var cap: int = army.caps[g] + delta
-	while cap != army.caps[g] and not army.can_set_cap(g, cap, _sim.group_units()):
+	var now: int = PendingOrders.cap(_sim, side, g)
+	var cap: int = now + delta
+	while cap != now and not army.can_set_cap(g, cap, _sim.group_units()):
 		cap -= signi(delta)
-	if cap == army.caps[g]:
+	if cap == now:
 		order_note.emit("上限不能再低於編組現有權重" if delta < 0 else "地圖權重上限已分完")
 		return
 	_sim.issue(SimCommand.set_cap(side, g, cap))
@@ -562,7 +568,8 @@ func _cycle_posture(ids: PackedInt32Array) -> void:
 	if squads.is_empty():
 		order_note.emit("車輛沒有姿勢可以切換")
 		return
-	var next: int = (int(_sim.squad(squads[0]).posture) + 1) % POSTURE_NAMES.size()
+	var now: int = PendingOrders.stance(_sim, side, SimCommand.Kind.SQUAD_POSTURE, squads[0], _sim.squad(squads[0]).posture)
+	var next: int = (now + 1) % POSTURE_NAMES.size()
 	_sim.issue(SimCommand.squad_posture(side, squads, next))
 	order_note.emit("姿勢：%s" % POSTURE_NAMES[next])
 
@@ -626,7 +633,7 @@ func _cycle_stance(ids: PackedInt32Array) -> void:
 	if first == null:
 		_cycle_posture(ids)
 		return
-	var next: int = (int(first.stance) + 1) % STANCE_NAMES.size()
+	var next: int = (PendingOrders.stance(_sim, side, SimCommand.Kind.STANCE, first.id, first.stance) + 1) % STANCE_NAMES.size()
 	_sim.issue(SimCommand.set_stance(side, ids, next))
 	order_note.emit("開火姿態：%s" % STANCE_NAMES[next])
 
@@ -819,8 +826,8 @@ func _process(delta: float) -> void:
 	if _marker_left > 0.0:
 		_marker_left -= delta
 		queue_redraw()
-	elif _build_kind != Works.Type.NONE:
-		# The camera may pan under the line being laid out.
+	elif _build_kind != Works.Type.NONE or show_pending:
+		# The camera may pan under what is drawn on the ground.
 		queue_redraw()
 
 
@@ -836,12 +843,35 @@ func _draw() -> void:
 		draw_rect(rect, _style.selection, false, 1.0)
 	if _build_kind != Works.Type.NONE:
 		_draw_build_line(inv)
+	if show_pending and _sim != null:
+		_draw_pending(inv)
 	if _marker_left > 0.0:
 		var t: float = _marker_left / MARKER_SEC
 		var c: Color = UnitLayer.ATTACK_MOVE if _marker_attack else _style.order_marker
 		c.a = t
 		var k: float = view.screen_scale() / get_canvas_transform().get_scale().x
 		draw_arc(inv * view.world_to_screen(_marker_pos), float(_style.cell_px) * (0.3 + 0.5 * t) * k, 0.0, TAU, 24, c, 2.0, true)
+
+
+## Orders given while the clock stands still: a dashed line per squad or
+## vehicle to where it will go, with a ring at each stop.
+func _draw_pending(inv: Transform2D) -> void:
+	var ways: Dictionary[int, PackedVector3Array] = PendingOrders.routes(_sim, side)
+	var fresh: Dictionary[int, bool] = PendingOrders.replaced(_sim, side)
+	for id: int in ways:
+		var e: GroupUnit = _sim.any_unit(id)
+		if e == null:
+			continue
+		var start: Vector2 = _layer.world_pos(e as SimUnit) if e is SimUnit else _px(_sim.world_cells(e))
+		if not (e is SimUnit) and not fresh.has(id):
+			start = _px(_sim.world_orders.last_stop(e) / _sim.map.config.meters_per_cell)
+		var from: Vector2 = inv * view.world_to_screen(start)
+		for p: Vector3 in ways[id]:
+			var to: Vector2 = inv * view.world_to_screen(_px(Vector2(p.x, p.y)))
+			var c: Color = UnitLayer.ATTACK_MOVE if p.z > 0.0 else _style.order_marker
+			draw_dashed_line(from, to, c, 3.0, 10.0, true, true)
+			draw_arc(to, 8.0, 0.0, TAU, 20, c, 3.0, true)
+			from = to
 
 
 ## The cells the dragged line will cover: filled where works can go,

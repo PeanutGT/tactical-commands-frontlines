@@ -83,6 +83,8 @@ var _terrain_2d_stale: bool = false
 ## 運補車隊 dropped and waiting for its destination: [slot, card, start cell].
 var _convoy: Array = []
 var paused: bool = false
+## The clock already stood still when the Esc menu opened.
+var _paused_before_menu: bool = false
 ## Before the battle: both sides place units for free (BattleSetup); the
 ## simulation does not step until 開戰.
 var setting_up: bool = false
@@ -208,15 +210,15 @@ func _build_menu() -> void:
 	_menu = MatchMenu.new()
 	_menu.name = "MatchMenu"
 	_hud.add_child(_menu)
-	_menu.resume_requested.connect(func() -> void: set_paused(false))
+	_menu.resume_requested.connect(func() -> void: set_menu(false))
 	_menu.rematch_requested.connect(rematch)
 	_menu.menu_requested.connect(back_to_menu)
 	_menu.quit_requested.connect(func() -> void: get_tree().quit())
 	_menu.button_pressed.connect(func() -> void: sfx.play(&"click"))
 	_speed_tag = Label.new()
 	_speed_tag.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_speed_tag.position = Vector2(-60, 118)
-	_speed_tag.size = Vector2(120, 28)
+	_speed_tag.position = Vector2(-300, 118)
+	_speed_tag.size = Vector2(600, 28)
 	_speed_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_speed_tag.add_theme_font_override("font", UiTheme.stencil(700))
 	_speed_tag.add_theme_font_size_override("font_size", 22)
@@ -237,16 +239,30 @@ func back_to_menu() -> void:
 	get_tree().reload_current_scene()
 
 
-## Stops or restarts the clock; pausing opens the Esc menu.
+## Stops or restarts the clock (P). The map, the selection and orders go on
+## working; the orders run when the clock does.
 func set_paused(on: bool) -> void:
 	if sim == null or sim.winner != Simulation.NO_WINNER:
 		return
 	paused = on
+	if not on:
+		_menu.close()
+	_selection.show_pending = on
+	_update_speed_tag()
+
+
+## Opens or closes the Esc menu. The clock stands still under it and goes
+## back to what it was doing before.
+func set_menu(on: bool) -> void:
+	if sim == null or sim.winner != Simulation.NO_WINNER or on == _menu.visible:
+		return
 	if on:
+		_paused_before_menu = paused
+		set_paused(true)
 		_menu.show_pause(_speed_text())
 	else:
 		_menu.close()
-	_update_speed_tag()
+		set_paused(_paused_before_menu)
 
 
 func change_speed(step: int) -> void:
@@ -263,7 +279,9 @@ func _speed_text() -> String:
 
 func _update_speed_tag() -> void:
 	_speed_tag.visible = paused or speed_index != DEFAULT_SPEED
-	_speed_tag.text = "暫停" if paused else _speed_text()
+	var waiting: int = PendingOrders.count(sim, GameMap.Side.PLAYER) if paused and sim != null else 0
+	var more: String = "可以看地圖、下命令" if waiting == 0 else "已下 %d 道命令，繼續後執行" % waiting
+	_speed_tag.text = "暫停　%s　P 繼續" % more if paused else _speed_text()
 
 
 ## Another map picked on the 編成 screen: remember it and start the scene over.
@@ -419,7 +437,9 @@ func _on_deploy_type_chosen(unit_type: StringName, group: int) -> void:
 	if _picking.is_empty():
 		return
 	var r: Simulation.Deploy = sim.can_deploy(GameMap.Side.PLAYER, _picking[0], _picking[1], _picking[2], Vector2i(-1, -1), unit_type, group)
-	if r == Simulation.Deploy.OK:
+	if r == Simulation.Deploy.OK and _spent_while_paused(_picking[0], _picking[1], _picking[2], group):
+		pass
+	elif r == Simulation.Deploy.OK:
 		sim.issue(SimCommand.deploy_order(GameMap.Side.PLAYER, _picking[0], _picking[1], _picking[2], unit_type, group))
 	else:
 		_hand.flash(DEPLOY_REFUSED[r], true)
@@ -477,6 +497,8 @@ func _process(delta: float) -> void:
 			_tick_time = minf(_tick_time, Simulation.TICK_SEC)
 		_units.alpha = _tick_time / Simulation.TICK_SEC
 
+	if paused:
+		_update_speed_tag()
 	var cell: Vector2i = _screen_cell(get_viewport().get_mouse_position())
 	if not map.in_bounds(cell):
 		cell = Vector2i(-1, -1)
@@ -520,11 +542,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 ## Esc backs out of whatever is half done first (a card in hand, a convoy
 ## or barrage waiting for its second click, an order mode); otherwise it
-## opens or closes the pause menu.
+## opens or closes the menu.
 func _on_escape() -> void:
 	if sim == null or sim.winner != Simulation.NO_WINNER:
 		return
-	if setting_up and not _setup.picked.is_empty():
+	if _menu.visible:
+		set_menu(false)
+	elif setting_up and not _setup.picked.is_empty():
 		_setup.clear_pick()
 	elif _hand.dragging_slot >= 0:
 		_hand._end_drag()
@@ -535,7 +559,7 @@ func _on_escape() -> void:
 	elif _selection.busy():
 		return  # SelectionController cancels its own mode.
 	else:
-		set_paused(not paused)
+		set_menu(not _menu.visible)
 	get_viewport().set_input_as_handled()
 
 
@@ -635,6 +659,7 @@ func _show_result() -> void:
 	var r: String = RESULT_TEXT[sim.winner] if sim.winner != Simulation.DRAW else RESULT_TEXT[2]
 	var col: Color = UiTheme.side_color(sim.winner) if sim.winner != Simulation.DRAW else UiTheme.UNKNOWN
 	paused = false
+	_selection.show_pending = false
 	_update_speed_tag()
 	sfx.play(&"victory" if sim.winner == GameMap.Side.PLAYER else &"defeat")
 	_menu.show_result(r, ResultSummary.from_sim(sim, sim.end_reason, sim.winner), col, sim.stats)
@@ -676,6 +701,8 @@ func set_view_3d(on: bool) -> void:
 func _on_card_dropped(slot: int, card: StringName, screen_pos: Vector2) -> void:
 	var cell: Vector2i = _screen_cell(screen_pos)
 	var r: Simulation.Deploy = sim.can_deploy(GameMap.Side.PLAYER, slot, card, cell)
+	if r == Simulation.Deploy.OK and _spent_while_paused(slot, card, cell, Army.IDLE):
+		return
 	if r != Simulation.Deploy.OK:
 		var why: String = DEPLOY_REFUSED[r]
 		if r == Simulation.Deploy.BAD_PLACE and Card.is_support(card):
@@ -697,6 +724,19 @@ func _on_card_dropped(slot: int, card: StringName, screen_pos: Vector2) -> void:
 		_deploy.set_line(cell)
 	else:
 		sim.issue(SimCommand.deploy(GameMap.Side.PLAYER, slot, card, cell))
+
+
+## Whether orders given since the clock stopped already use this hand slot or
+## the supply the card needs; says so.
+func _spent_while_paused(slot: int, card: StringName, cell: Vector2i, group: int) -> bool:
+	var me: int = GameMap.Side.PLAYER
+	if PendingOrders.slot_played(sim, me, slot):
+		_hand.flash("這張牌已經打出，繼續後生效", true)
+		return true
+	if sim.sides[me].supply < PendingOrders.supply(sim, me) + PendingOrders.cost(sim, me, card, cell, group):
+		_hand.flash("補給不足（先前下的牌還沒扣）", true)
+		return true
+	return false
 
 
 ## While a 運補車隊 waits for its destination (or a 彈幕射擊 for the far end

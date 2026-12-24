@@ -383,6 +383,11 @@ func issue(cmd: SimCommand) -> void:
 	_pending.append(cmd)
 
 
+## Orders of `side` issued but not run yet.
+func pending(side: int) -> Array[SimCommand]:
+	return _pending.filter(func(c: SimCommand) -> bool: return c.side == side)
+
+
 func step() -> void:
 	if winner != NO_WINNER:
 		return
