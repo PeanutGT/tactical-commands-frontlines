@@ -204,6 +204,9 @@ func test_javelin_team_kills_a_tank() -> void:
 	var hp0: float = 0.0
 	for v: CombatVehicle in section:
 		hp0 += v.hp
+		# The tanks see the team as well: hold their fire, or it is gone
+		# before its second missile.
+		v.cooldown = 60.0
 	for i: int in 40 * Simulation.TICK_RATE:
 		sim.step()
 	var hp1: float = 0.0

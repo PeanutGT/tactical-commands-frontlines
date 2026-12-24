@@ -78,9 +78,7 @@ static func hurts(w: SoldierWeapon, from: Vector2, v: CombatVehicle) -> bool:
 
 ## Damage of one hit of `w` from `from` on `v` as it stands.
 static func vehicle_harm(w: SoldierWeapon, from: Vector2, v: CombatVehicle) -> float:
-	var side: Vector2 = (from - v.ground_pos()).normalized()
-	var harm: float = SoldierCombat.damage(w, true, SoldierCombat.armor_towards(v.armor, v.facing, side))
-	return harm * SoldierCombat.side_damage(v.facing, side) if v.armor >= 0 else harm
+	return Gunnery.vehicle_harm(w, from, v)
 
 
 static func _led(world: SoldierWorld, e: GroupUnit) -> bool:

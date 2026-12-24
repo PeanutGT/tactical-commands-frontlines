@@ -105,6 +105,11 @@ func test_cover_takes_the_edge_off_suppression() -> void:
 	var gun: SoldierWeapon = SoldierWeapon.rifle()
 	gun.damage = 0.0
 	for s: Soldier in [open, covered]:
+		gun.hit_near = 1.0
+		gun.hit_far = 1.0
 		w.shoot_soldier(gun, UnitMods.new(), Vector2(300.0, 100.0), 0.0, E, s)
+	for i: int in 12:
+		w.rounds.step()
+		w.tick += 1
 	check(is_equal_approx(open.suppression, 8.0), "in the open: %.2f" % open.suppression)
 	check(is_equal_approx(covered.suppression, 8.0 * (1.0 - 0.6 * WALL)), "behind the wall: %.2f" % covered.suppression)

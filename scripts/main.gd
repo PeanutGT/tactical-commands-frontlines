@@ -481,6 +481,7 @@ func _frame_start() -> void:
 func _process(delta: float) -> void:
 	if map == null:
 		return
+	_battle3d.match_speed = SPEEDS[speed_index] if not paused else 0.0
 	if sim != null and not paused and not setting_up:
 		_tick_time += delta * SPEEDS[speed_index]
 		var ticks: int = 0

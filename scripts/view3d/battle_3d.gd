@@ -34,12 +34,15 @@ var point_signs: PointSigns = PointSigns.new()
 ## Supply range overlay on the ground (L), for `supply_side`.
 var supply_shown: bool = false
 var supply_side: int = GameMap.Side.PLAYER
+## Game speed, for what moves between two ticks (0 while paused).
+var match_speed: float = 1.0
 
 ## How strongly the supply overlay tints the ground.
 const SUPPLY_OVERLAY_STRENGTH: float = 0.55
 
 var _sim: Simulation
 var _soldiers: Soldiers3D
+var _rounds: Rounds3D
 var _layer: UnitLayer
 var _selection: SelectionController
 var _supply_tex: ImageTexture
@@ -142,9 +145,23 @@ func _refresh_soldiers(delta: float) -> void:
 		units.use_models = true
 		_soldiers.focus = func() -> int: return _selection.focus_soldier
 		_soldiers.setup(_sim.soldier_world, terrain.field)
+		_rounds = Rounds3D.new()
+		_rounds.name = "Rounds"
+		add_child(_rounds)
+		_rounds.shown = _sees_round
+		_rounds.setup(_sim.soldier_world, terrain.field)
 	_soldiers.set_zoom(camera.px_per_cell)
 	_soldiers.refresh(delta)
+	_rounds.set_zoom(camera.px_per_cell)
+	_rounds.refresh(delta * match_speed)
 	scenery.set_units(_soldiers.men_at, _soldiers.cars_at, delta)
+
+
+## Whether the viewer sees a round of `side` at `at_m`: his own always,
+## others where he sees the ground.
+func _sees_round(at_m: Vector2, side: int) -> bool:
+	var c: Vector2i = map.cell_of_m(at_m)
+	return side == _layer.view_side or (map.in_bounds(c) and _sim.vision.cell_visible(_layer.view_side, c))
 
 
 ## Copies the shown side's supply table into the overlay texture (only when
