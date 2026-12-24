@@ -153,7 +153,6 @@ def cover(c, country) -> list:
                     o = rework.obj("low_wall" if s["tag"] == "wall" else "hedge", x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, rot, max(6, min(15, int(d / n))))
                     if rework.free(c, o["x"] / CELL_M, o["y"] / CELL_M):
                         out.append(o)
-    out = dress_hegu.grow_hedges(c, out)
     # Sandbags at the bridge ends.
     for y in range(H):
         for x in range(W):
