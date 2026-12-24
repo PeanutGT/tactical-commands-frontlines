@@ -12,12 +12,18 @@ extends RefCounted
 
 ## How often squads and vehicles look for card units to shoot (0.5 s).
 const SCAN_TICKS: int = 10
-## Share of a support shell's card damage a soldier in the blast takes, and
-## the chance he is caught at all (shells scatter; a full hit kills).
-const BLAST_SHARE: float = 0.5
-const BLAST_HIT_CHANCE: float = 0.6
-## Lying flat halves blast damage.
-const BLAST_PRONE: float = 0.5
+## A support card's shells: blast radius, the share of the card's damage and
+## suppression each does (several reach the same spot), how many metres apart
+## they fall along a line, how many fall in a circle for each of its square
+## metres, and how long the salvo takes.
+const SHELL_SPLASH_M: float = 30.0
+const SHELL_SHARE: float = 0.5
+const SHELL_SUPPRESS: float = 0.4
+const SHELL_GAP_M: float = 12.0
+const SHELLS_PER_M2: float = 0.0016
+const SALVO_TICKS: int = 30
+## Misses on a card unit fall this far short of it, metres.
+const MISS_SHORT_M: Vector2 = Vector2(22.0, 45.0)
 ## Anti-armour shots (by penetration) are halved by 主動防護系統 as a card
 ## unit's are.
 const ANTI_ARMOR_PIERCE: int = 8
@@ -41,6 +47,8 @@ func update() -> void:
 	var w: SoldierWorld = _sim.soldier_world
 	if w == null:
 		return
+	if not w.rounds.on_card.is_valid():
+		w.rounds.on_card = _card_hit
 	if _sim.tick % SCAN_TICKS == 0:
 		_scan(w)
 	for sq: Squad in w.squads:
@@ -127,7 +135,7 @@ func _squad_fire(w: SoldierWorld, sq: Squad) -> void:
 	for s: Soldier in sq.soldiers:
 		if not s.is_ok() or s.shaken or s.mounted or s.role == Soldier.Role.MEDIC or s.cooldown > 0.0:
 			continue
-		if _shoot_card_unit(s.weapon, sq.mods, s.ground_pos(), s.suppression, sq.side, t, at, sq.fire_scale):
+		if _shoot_card_unit(s.weapon, sq.mods, s.ground_pos(), SoldierWorld._muzzle(s), s.suppression, sq.side, t, at, sq.fire_scale):
 			s.cooldown = s.weapon.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
 
 
@@ -138,14 +146,15 @@ func _vehicle_fire(v: CombatVehicle) -> void:
 	if t == null or not t.is_alive():
 		return
 	var at: Vector2 = _aims[v.id]
-	if v.weapon != null and v.cooldown <= 0.0 and _shoot_card_unit(v.weapon, v.mods, v.ground_pos(), 0.0, v.side, t, at, v.fire_scale):
+	if v.weapon != null and v.cooldown <= 0.0 and _shoot_card_unit(v.weapon, v.mods, v.ground_pos(), Gunnery.CAR_MUZZLE, 0.0, v.side, t, at, v.fire_scale):
 		v.cooldown = v.weapon.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
-	if v.mg != null and v.mg_cooldown <= 0.0 and _shoot_card_unit(v.mg, v.mods, v.ground_pos(), 0.0, v.side, t, at, v.fire_scale):
+	if v.mg != null and v.mg_cooldown <= 0.0 and _shoot_card_unit(v.mg, v.mods, v.ground_pos(), Gunnery.CAR_MUZZLE, 0.0, v.side, t, at, v.fire_scale):
 		v.mg_cooldown = v.mg.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
 
 
-## One shot of `w` at card unit `t`; false when it cannot fire at it.
-func _shoot_card_unit(w: SoldierWeapon, mods: UnitMods, from: Vector2, suppression: float, side: int, t: SimUnit, at: Vector2,
+## One shot of `w` at card unit `t`; false when it cannot fire at it. Whether
+## it is well aimed is settled now, what it does when the round gets there.
+func _shoot_card_unit(w: SoldierWeapon, mods: UnitMods, from: Vector2, muzzle: float, suppression: float, side: int, t: SimUnit, at: Vector2,
 		scale: float) -> bool:
 	if not w.can_fire():
 		return false
@@ -157,11 +166,19 @@ func _shoot_card_unit(w: SoldierWeapon, mods: UnitMods, from: Vector2, suppressi
 	if p <= 0.0:
 		return false
 	w.spend()
-	_sim.add_world_shot(side, from, at, _sim.rng.next_float() < p)
-	if _sim.shots.back().hit:
-		var dmg: float = w.damage / SoldierRules.CARD_DAMAGE_SCALE * mods.mult(UnitMods.Stat.FIREPOWER) * scale
-		_sim.world_strike(side, t, dmg, w.pierce, w.suppress / SoldierRules.CARD_DAMAGE_SCALE, w.pierce >= ANTI_ARMOR_PIERCE, from)
+	var strike: Array = []
+	if _sim.rng.next_float() < p:
+		strike = [t.id, w.damage / SoldierRules.CARD_DAMAGE_SCALE * mods.mult(UnitMods.Stat.FIREPOWER) * scale, w.pierce,
+			w.suppress / SoldierRules.CARD_DAMAGE_SCALE, w.pierce >= ANTI_ARMOR_PIERCE, from]
+	_sim.add_world_shot(side, from, at, not strike.is_empty())
+	_sim.soldier_world.rounds.fire_at_card(w, mods, from, muzzle, side, at, strike, lerpf(MISS_SHORT_M.x, MISS_SHORT_M.y, _sim.rng.next_float()), scale)
 	return true
+
+
+func _card_hit(side: int, strike: Array) -> void:
+	var t: SimUnit = _sim.unit(strike[0])
+	if t != null:
+		_sim.world_strike(side, t, strike[1], strike[2], strike[3], strike[4], strike[5])
 
 
 # --- Card units shooting the soldiers' world -----------------------------------
@@ -224,28 +241,76 @@ func _gun(t: UnitType) -> SoldierWeapon:
 
 # --- Support shells ------------------------------------------------------------
 
-## A support shell of `side` going off over every soldier and vehicle (friend
-## and foe) whose cell position `caught` takes (Callable(Vector2) -> bool),
-## with the card's damage, penetration and suppression.
-func blast(side: int, caught: Callable, card_damage: float, penetration: int, suppression: float) -> void:
-	var w: SoldierWorld = _sim.soldier_world
-	if w == null:
+## Shells of `side`'s support card coming down over a circle (cells): on
+## soldiers and vehicles, friend and foe. Damage, penetration and
+## suppression are the card's.
+func shell_circle(side: int, at: Vector2, radius: float, card_damage: float, penetration: int, suppression: float) -> void:
+	if _sim.soldier_world == null:
+		return
+	var r: float = radius * _sim.map.config.meters_per_cell
+	var spots: PackedVector2Array = PackedVector2Array()
+	for i: int in maxi(1, roundi(PI * r * r * SHELLS_PER_M2)):
+		var off: Vector2 = Vector2.ONE
+		while off.length_squared() > 1.0:
+			off = Vector2(_sim.rng.next_float(), _sim.rng.next_float()) * 2.0 - Vector2.ONE
+		spots.append(at * _sim.map.config.meters_per_cell + off * r)
+	_shells(side, spots, card_damage, penetration, suppression)
+
+
+## The same along a line `half` cells to either side of `at`, `width` cells
+## to either side of it.
+func shell_line(side: int, at: Vector2, dir: Vector2, half: float, width: float, card_damage: float, penetration: int, suppression: float) -> void:
+	if _sim.soldier_world == null:
 		return
 	var mpc: float = _sim.map.config.meters_per_cell
-	var full: float = card_damage * Simulation.DAMAGE_SCALE * SoldierRules.CARD_DAMAGE_SCALE
-	for s: Soldier in w.soldiers:
-		if not s.is_ok() or s.mounted or not caught.call(s.ground_pos() / mpc):
-			continue
-		w.suppress(s, suppression)
-		if _sim.rng.next_float() >= BLAST_HIT_CHANCE:
-			continue
-		var dmg: float = full * BLAST_SHARE * (1.0 - s.cover)
-		if s.stance == Soldier.Stance.PRONE:
-			dmg *= BLAST_PRONE
-		w.damage(s, dmg)
-	for v: CombatVehicle in w.vehicles:
-		if not v.dead and caught.call(v.ground_pos() / mpc):
-			w.damage_vehicle(v, full / (1.0 + maxi(0, v.armor - penetration) * SoldierRules.ARMOR_K))
+	var n: int = maxi(1, ceili(half * 2.0 * mpc / SHELL_GAP_M))
+	var spots: PackedVector2Array = PackedVector2Array()
+	for i: int in n:
+		var along: float = ((i + _sim.rng.next_float()) / n * 2.0 - 1.0) * half
+		var beside: float = (_sim.rng.next_float() * 2.0 - 1.0) * width
+		spots.append((at + dir * along + Vector2(-dir.y, dir.x) * beside) * mpc)
+	_shells(side, spots, card_damage, penetration, suppression)
+
+
+## One shell on each spot (metres), one after the other.
+func _shells(side: int, spots: PackedVector2Array, card_damage: float, penetration: int, suppression: float) -> void:
+	var w: SoldierWeapon = shell(card_damage * SHELL_SHARE, penetration, suppression * SHELL_SUPPRESS, SHELL_SPLASH_M)
+	for i: int in spots.size():
+		_sim.soldier_world.rounds.fall(w, side, spots[i], _shell_way(side, spots[i]), _shell_after(i, spots.size()))
+
+
+func _shell_after(i: int, n: int) -> int:
+	return roundi(RoundFlight.FALL_SEC * Simulation.TICK_RATE) + SALVO_TICKS * i / n
+
+
+## Support flies in from its side's home.
+func _shell_way(side: int, to_m: Vector2) -> Vector2:
+	var way: Vector2 = to_m - _sim.home_centre(side) * _sim.map.config.meters_per_cell
+	return way.normalized() if way.length() > 1.0 else Vector2.RIGHT
+
+
+## A missile card at `to_m`, following `v` when it is aimed at a vehicle.
+func missile(side: int, to_m: Vector2, v: CombatVehicle, card_damage: float, penetration: int, suppression: float, splash_m: float) -> void:
+	var w: SoldierWeapon = shell(card_damage, penetration, suppression, splash_m)
+	if v != null:
+		w.flight = SoldierWeapon.Flight.GUIDED
+	_sim.soldier_world.rounds.fall(w, side, to_m, _shell_way(side, to_m), 0, v)
+
+
+## Something at `at_m` blows up on its own, with card damage.
+func explode(at_m: Vector2, radius_m: float, card_damage: float, penetration: int, suppression: float) -> void:
+	if _sim.soldier_world != null:
+		_sim.soldier_world.rounds.explode(shell(card_damage, penetration, suppression, radius_m), at_m)
+
+
+## A shell with a card's numbers on the soldiers' scale.
+static func shell(card_damage: float, penetration: int, suppression: float, splash_m: float) -> SoldierWeapon:
+	var w: SoldierWeapon = SoldierWeapon.make(&"support", 1.0, card_damage * Simulation.DAMAGE_SCALE * SoldierRules.CARD_DAMAGE_SCALE,
+		1.0, 1.0, 1.0, suppression)
+	w.flight = SoldierWeapon.Flight.LOB
+	w.pierce = penetration
+	w.splash_m = splash_m
+	return w
 
 
 ## Suppresses everyone on foot within `radius_m` of `at_m` by `amount`.

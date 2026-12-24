@@ -239,7 +239,11 @@ func test_shells_land_on_soldiers() -> void:
 	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(8, 3)) as Squad
 	sim.step()
 	var at: Vector2 = sq.center / sim.map.config.meters_per_cell
-	sim.cross_fire.blast(E, func(p: Vector2) -> bool: return p.distance_to(at) <= 3.0, Support.ARTILLERY_DAMAGE, Support.ARTILLERY_PEN, 30.0)
+	sim.cross_fire.shell_circle(E, at, 3.0, Support.ARTILLERY_DAMAGE, Support.ARTILLERY_PEN, Support.ARTILLERY_SUP)
+	_step(sim, RoundFlight.FALL_SEC * 0.5)
+	for s: Soldier in sq.soldiers:
+		check_eq(s.hp, SoldierRules.SOLDIER_HP, "the first shell is still in the air")
+	_step(sim, 2.5)
 	var down: int = 0
 	for s: Soldier in sq.soldiers:
 		if not s.is_ok():
@@ -468,6 +472,8 @@ func test_precision_missile_hits_a_seen_vehicle() -> void:
 	check(Support.can_aim(sim, P, &"precision_missile", cell), "a seen tank is a target")
 	var hp: float = tank.hp
 	Support.play(sim, P, &"precision_missile", cell)
+	check_eq(tank.hp, hp, "it has to come down first")
+	_step(sim, 1.5)
 	check(tank.hp < hp, "hit: %.0f -> %.0f" % [hp, tank.hp])
 
 

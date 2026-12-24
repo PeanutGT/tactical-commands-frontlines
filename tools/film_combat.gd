@@ -2,7 +2,8 @@ extends SceneTree
 ## Films a research ground (CombatLab), for judging how the fighting looks:
 ##   godot --path . --resolution 1280x720 --fixed-fps 30 --write-movie <out>.avi --script res://tools/film_combat.gd -- <ground> [start s] [length s] [cells wide] [x] [y] [extra]
 ## The match runs unseen up to `start`; x and y (cells, as in CombatLab)
-## move the picture. `extra` "guns" adds a battery of howitzers to the west.
+## move the picture. `extra` "guns" adds a battery of howitzers to the west;
+## a support card's id (artillery, barrage) plays that card on x and y.
 
 var _main: Node
 var _frames: int = 0
@@ -55,6 +56,8 @@ func _begin() -> void:
 	_at = g.at
 	if _args.size() > 5:
 		_at = Vector2(CombatLab.X0 + _arg(4, 0.0), _arg(5, 0.0))
+	if _args.size() > 6 and _args[6] != "guns":
+		_main.sim.effects.append(Support.play(_main.sim, GameMap.Side.PLAYER, StringName(_args[6]), Vector2i(_at)))
 	_look()
 	_main._battle3d._refresh_soldiers(0.0)
 

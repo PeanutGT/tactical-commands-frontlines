@@ -77,6 +77,18 @@ const BLAST_NEAR: float = 1.5
 ## Glancing off, a shell keeps this share of its speed.
 const BOUNCE_SPEED: float = 0.55
 
+## A support card's shell comes in this long before it lands, from so far
+## back and so high.
+const FALL_SEC: float = 0.7
+const FALL_BACK_M: float = 120.0
+const FALL_HIGH_M: float = 300.0
+## A burst beside a vehicle does it this share of the damage, falling to
+## nothing at the edge of the blast (support shells and things blowing up).
+const BESIDE: float = 0.5
+## A round aimed at a card unit still hits it this far from its aim, for it
+## stops at the near wall.
+const CARD_REACH_M: float = 30.0
+
 const EVENTS_KEPT: int = 512
 const LANES_MAX: int = 20000
 
@@ -90,12 +102,19 @@ var event_count: int = 0
 var glanced: int = 0
 var pierced: int = 0
 var bursts: int = 0
+## Callable(side: int, strike: Array), set by CrossFire: a round landing on a
+## card unit.
+var on_card: Callable
 
 var _world: SoldierWorld
 var _map: GameMap
 ## Tick -> what bullets do then: [soldier or vehicle, damage, suppression,
 ## behind cover].
 var _due: Dictionary[int, Array] = {}
+## Tick -> bullets reaching card units then: [side, strike].
+var _card_due: Dictionary[int, Array] = {}
+## Tick -> support shells that come into sight then.
+var _coming: Dictionary[int, Array] = {}
 ## Cell pair -> cover objects near the line between them.
 var _lanes: Dictionary[int, PackedInt32Array] = {}
 var _near: PackedInt32Array = PackedInt32Array()
@@ -115,6 +134,8 @@ func _init(world: SoldierWorld) -> void:
 func dispose() -> void:
 	_world = null
 	_due.clear()
+	_card_due.clear()
+	_coming.clear()
 	flying.clear()
 
 
@@ -125,6 +146,9 @@ func hash_parts() -> Array:
 	for t: int in _due:
 		for hit: Array in _due[t]:
 			d.append_array([t, hit[0].id, hit[1], hit[2]])
+	for t: int in _coming:
+		for r: Round in _coming[t]:
+			d.append_array([t, r.id, r.aim.x, r.aim.y])
 	return [d]
 
 
@@ -188,6 +212,80 @@ func fire_at_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, muzzle: fl
 	_send(r, Vector3(at.x, at.y, ground(v.ground_pos()) + Gunnery.CAR_HEIGHT * 0.5 + (0.0 if r.guided else off.y)))
 
 
+## One round at a card unit's spot `at`: its hit was decided when it was
+## fired, so `strike` is what it does there, or empty for one that falls
+## `short_m` short. What stands in its way still stops it.
+func fire_at_card(w: SoldierWeapon, mods: UnitMods, from: Vector2, muzzle: float, side: int, at: Vector2, strike: Array, short_m: float, scale: float) -> void:
+	var d: float = maxf(1.0, from.distance_to(at))
+	var to: Vector2 = at if not strike.is_empty() else from.lerp(at, maxf(0.1, 1.0 - short_m / d))
+	var run: float = from.distance_to(to)
+	if w.flight == SoldierWeapon.Flight.BULLET:
+		var z: float = ground(to) + (1.5 if not strike.is_empty() else 0.0)
+		_note(ShotEvent.Kind.TRACER, side, Vector3(from.x, from.y, ground(from) + muzzle), Vector3(to.x, to.y, z), _caliber(w), _seconds(run), 1.0)
+		if not strike.is_empty():
+			var lands: int = _world.tick + _bullet_ticks(run)
+			if not _card_due.has(lands):
+				_card_due[lands] = []
+			_card_due[lands].append([side, strike])
+		return
+	var r: Round = _round(w, mods, from, muzzle, side, scale)
+	r.explosive = true
+	r.strike = strike
+	if w.flight == SoldierWeapon.Flight.LOB:
+		_lob_to(r, to)
+		return
+	r.guided = w.flight == SoldierWeapon.Flight.GUIDED
+	r.climb = minf(CLIMB_MAX_M, d * CLIMB) if r.guided else 0.0
+	r.fuse_m = maxf(1.0, run - 0.5)
+	_send(r, Vector3(to.x, to.y, ground(to) + (1.5 if not strike.is_empty() else 0.0)))
+
+
+## A shell of `side`'s support from off the map, flying along `way` (unit
+## vector), lands at `to` in `after` ticks; it hits friend and foe. With a
+## `target` it is a missile that follows that vehicle.
+func fall(w: SoldierWeapon, side: int, to: Vector2, way: Vector2, after: int, target: CombatVehicle = null) -> void:
+	if not _map.in_bounds(_map.cell_of_m(to)):
+		return
+	var r: Round = Round.new()
+	r.id = _next
+	_next += 1
+	r.weapon = w
+	r.side = side
+	r.mods = UnitMods.new()
+	r.explosive = true
+	r.everyone = true
+	r.aim = Vector3(to.x, to.y, ground(to))
+	r.from = r.aim + Vector3(-way.x * FALL_BACK_M, -way.y * FALL_BACK_M, FALL_HIGH_M)
+	r.pos = r.from
+	r.last = r.from
+	if target != null:
+		r.guided = true
+		r.target = target
+	r.vel = (r.aim - r.from) / FALL_SEC + Vector3(0.0, 0.0, GRAVITY * FALL_SEC * 0.5)
+	var at: int = _world.tick + maxi(1, after - roundi(FALL_SEC * SoldierRules.TICK_RATE))
+	if not _coming.has(at):
+		_coming[at] = []
+	_coming[at].append(r)
+
+
+## A blast whose harm is done elsewhere (a missile on a bridge), for the view.
+func show_burst(side: int, at: Vector2, radius: float) -> void:
+	var p: Vector3 = Vector3(at.x, at.y, ground(at) + 0.5)
+	_note(ShotEvent.Kind.BURST, side, p, p, radius)
+
+
+## Something at `at` blows up by itself (fuel, a car): no side's fault.
+func explode(w: SoldierWeapon, at: Vector2) -> void:
+	var r: Round = Round.new()
+	r.weapon = w
+	r.side = -1
+	r.mods = UnitMods.new()
+	r.explosive = true
+	r.everyone = true
+	r.pos = Vector3(at.x, at.y, ground(at) + 0.5)
+	burst(r)
+
+
 func _round(w: SoldierWeapon, mods: UnitMods, from: Vector2, muzzle: float, side: int, scale: float) -> Round:
 	var r: Round = Round.new()
 	r.id = _next
@@ -215,7 +313,10 @@ func _send(r: Round, aim: Vector3) -> void:
 
 func _lob(r: Round, at: Vector2, chance: float) -> void:
 	var off: Vector2 = Gunnery.scatter(_world.rng) * Gunnery.LOB_SPREAD_M / sqrt(maxf(chance, 0.02))
-	var to: Vector2 = at + off
+	_lob_to(r, at + off)
+
+
+func _lob_to(r: Round, to: Vector2) -> void:
 	r.aim = Vector3(to.x, to.y, ground(to))
 	var way: Vector3 = r.aim - r.from
 	var secs: float = LOB_SEC + Vector2(way.x, way.y).length() / LOB_MPS
@@ -241,6 +342,14 @@ func step() -> void:
 		_due.erase(_world.tick)
 		for hit: Array in now:
 			_arrive(hit)
+	if _card_due.has(_world.tick):
+		var strikes: Array = _card_due[_world.tick]
+		_card_due.erase(_world.tick)
+		for s: Array in strikes:
+			_strike_card(s[0], s[1])
+	if _coming.has(_world.tick):
+		flying.append_array(_coming[_world.tick])
+		_coming.erase(_world.tick)
 	if flying.is_empty():
 		return
 	var still: Array[Round] = []
@@ -249,6 +358,11 @@ func step() -> void:
 		if _fly(r):
 			still.append(r)
 	flying = still
+
+
+func _strike_card(side: int, strike: Array) -> void:
+	if on_card.is_valid():
+		on_card.call(side, strike)
 
 
 func _arrive(hit: Array) -> void:
@@ -570,7 +684,7 @@ func _fly(r: Round) -> bool:
 	# The first thing in its way.
 	var car: CombatVehicle = null
 	for v: CombatVehicle in _world.vehicles:
-		if not v.dead and v.side == r.side:
+		if not v.dead and v.side == r.side and not r.everyone:
 			continue
 		var f: float = _meets_car(r, next, v, run)
 		if f >= 0.0 and f < end:
@@ -611,19 +725,19 @@ func _fly(r: Round) -> bool:
 	if struck >= 0.0 or object >= 0 or fused:
 		_land(r, fused)
 		return false
-	return r.flown < LIFE_SEC * 900.0 and _map.in_bounds(_map.cell_of_m(b))
+	return r.flown < LIFE_SEC * 900.0 and (r.everyone or _map.in_bounds(_map.cell_of_m(b)))
 
 
 ## A missile's next position: towards its target at an even speed, on an arc
 ## that ends in a dive.
 func _steer(r: Round, dt: float) -> Vector3:
-	if not r.target.dead:
+	if r.target != null and not r.target.dead:
 		var at: Vector2 = r.target.ground_pos() + r.offset
 		r.aim = Vector3(at.x, at.y, ground(r.target.ground_pos()) + Gunnery.CAR_HEIGHT * 0.5)
 	var here: Vector2 = Vector2(r.pos.x, r.pos.y)
 	var to: Vector2 = Vector2(r.aim.x, r.aim.y) - here
 	var left: float = to.length()
-	var move: float = minf(SPEED[SoldierWeapon.Flight.GUIDED] * dt, left)
+	var move: float = minf((FALL_BACK_M / FALL_SEC if r.everyone else SPEED[SoldierWeapon.Flight.GUIDED]) * dt, left)
 	var f: float = clampf((r.flown + move) / maxf(0.001, r.flown + left), 0.0, 1.0)
 	var on: Vector2 = here + (to / left * move if left > 0.0 else Vector2.ZERO)
 	var z: float = lerpf(r.from.z, r.aim.z, f) + r.climb * 4.0 * f * (1.0 - f)
@@ -739,7 +853,7 @@ func _hit_car(r: Round, v: CombatVehicle) -> bool:
 	_note(ShotEvent.Kind.PIERCE if short <= 0.0 else ShotEvent.Kind.SPARK, r.side, r.pos, r.pos, _caliber(r.weapon))
 	_world.damage_vehicle(v, _vehicle_damage(r.weapon, r.mods, v, face, cosine, r.flown, r.scale))
 	if r.explosive:
-		burst(r)
+		burst(r, v)
 	return false
 
 
@@ -769,6 +883,8 @@ static func _normal(v: CombatVehicle, face: Gunnery.Face, way: Vector2) -> Vecto
 
 ## `r` is down, or its fuse went.
 func _land(r: Round, in_air: bool) -> void:
+	if not r.strike.is_empty() and Vector2(r.pos.x, r.pos.y).distance_to(Vector2(r.aim.x, r.aim.y)) <= CARD_REACH_M:
+		_strike_card(r.side, r.strike)
 	if r.explosive:
 		burst(r)
 		return
@@ -798,15 +914,16 @@ func _chew(r: Round) -> float:
 
 ## `r` goes off where it is: the blast kills beside it, fragments thin out
 ## with the square of the distance; lying down or having cover between
-## keeps most of them off.
-func burst(r: Round) -> void:
+## keeps most of them off. `struck` is the vehicle it hit, if any.
+func burst(r: Round, struck: CombatVehicle = null) -> void:
 	var w: SoldierWeapon = r.weapon
 	bursts += 1
 	var radius: float = w.splash_m if w.splash_m > 0.0 else w.damage * HE_M
 	var full: float = w.damage * r.mods.mult(UnitMods.Stat.FIREPOWER) * r.mods.mult(UnitMods.Stat.DAMAGE_VS_INFANTRY) * r.scale
 	var at: Vector2 = Vector2(r.pos.x, r.pos.y)
 	_note(ShotEvent.Kind.BURST, r.side, r.pos, r.pos, radius)
-	if _world.scenery != null:
+	# Support cards wear down everything in their area by themselves.
+	if _world.scenery != null and not r.everyone:
 		if w.splash_m > 0.0:
 			_world.scenery.blast(at, radius, SoldierWorld._on_scenery(full))
 		else:
@@ -818,7 +935,7 @@ func burst(r: Round) -> void:
 	var hurt: bool = false
 	for i: int in _near.duplicate():
 		var s: Soldier = _world.soldiers[i]
-		if s.side == r.side or not s.is_ok():
+		if (s.side == r.side and not r.everyone) or not s.is_ok() or s.mounted:
 			continue
 		var d: float = maxf(0.5, at.distance_to(s.ground_pos()))
 		var shield: float = _world.cover_against(s.ground_pos(), at, s.side)
@@ -837,6 +954,16 @@ func burst(r: Round) -> void:
 			if shield <= 0.0:
 				harm *= s.squad.mods.mult(UnitMods.Stat.DAMAGE_TAKEN_OPEN)
 			_world.damage(s, harm)
+	if r.everyone:
+		for v: CombatVehicle in _world.vehicles:
+			if v.dead or v == struck:
+				continue
+			var rel: Vector2 = at - v.ground_pos()
+			var gap: float = Vector2(maxf(0.0, absf(rel.dot(v.facing)) - v.half.x), maxf(0.0, absf(rel.cross(v.facing)) - v.half.y)).length()
+			if gap < radius:
+				# Fragments go through half of what the shell itself does.
+				var short: float = maxf(0.0, v.armor - w.pierce * 0.5)
+				_world.damage_vehicle(v, full * BESIDE * (1.0 - gap / radius) / (1.0 + short * SoldierRules.ARMOR_K) * v.mods.mult(UnitMods.Stat.DAMAGE_TAKEN))
 	if hurt:
 		_world.hits += 1
 

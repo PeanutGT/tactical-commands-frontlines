@@ -21,8 +21,8 @@ const MISSILE_DAMAGE: float = 250.0
 const MISSILE_VS_BUILDING: float = 2.5
 const MISSILE_PEN: int = 24
 const MISSILE_SUP: float = 40.0
-## A missile aimed at a squad hits those within this many cells of it.
-const MISSILE_SQUAD_CELLS: float = 0.3
+## Blast of a missile, metres.
+const MISSILE_SPLASH_M: float = 14.0
 const APS_RADIUS: float = 6.0
 const APS_SEC: float = 10.0
 ## Anti-armour hits on a protected vehicle do this share of their damage.
@@ -201,7 +201,9 @@ static func update(sim: Simulation, e: SupportEffect) -> bool:
 
 
 ## Shells arriving: 砲擊 a circle, 彈幕射擊 a line. Both hit friend and foe
-## and wear down bridges.
+## and wear down bridges. Card units, bridges, works and scenery take the
+## card's damage at once; soldiers and vehicles meet the single shells of the
+## salvo that begins now (CrossFire).
 static func _land(sim: Simulation, e: SupportEffect) -> void:
 	var at: Vector2 = _centre(e.cell)
 	var power: float = artillery_mult(sim, e.side, at if e.card == &"artillery" else e.at)
@@ -210,12 +212,11 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 		for u: SimUnit in sim.ground_units():
 			if sim.cells_to(u, at) <= r:
 				sim.support_strike(e.side, u, ARTILLERY_DAMAGE * power, ARTILLERY_PEN, ARTILLERY_SUP * power, false, Simulation.cell_center(e.cell))
-		sim.cross_fire.blast(e.side, func(p: Vector2) -> bool: return p.distance_to(at) <= r,
-			ARTILLERY_DAMAGE * power, ARTILLERY_PEN, ARTILLERY_SUP * power)
+		sim.cross_fire.shell_circle(e.side, at, r, ARTILLERY_DAMAGE * power, ARTILLERY_PEN, ARTILLERY_SUP * power)
 		sim.damage_bridges_near(at, r, ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE)
 		sim.damage_works_near(at, r, ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE)
 		sim.damage_scenery_near(at, r, ARTILLERY_DAMAGE * power * Simulation.DAMAGE_SCALE)
-		sim.add_blast(e.side, Simulation.cell_center(e.cell), r)
+		sim.add_blast(e.side, Simulation.cell_center(e.cell), r, true)
 		return
 	at = e.at
 	var half: float = e.half
@@ -230,15 +231,14 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 			sim.support_strike(e.side, u, dmg, BARRAGE_PEN, BARRAGE_SUP * power, false, Simulation.cell_center(e.cell))
 	var line_at: Vector2 = at
 	var dir: Vector2 = e.dir
-	sim.cross_fire.blast(e.side, func(p: Vector2) -> bool: return _line_distance(p, line_at, dir, half) <= w,
-		dmg, BARRAGE_PEN, BARRAGE_SUP * power)
+	sim.cross_fire.shell_line(e.side, at, dir, half, w, dmg, BARRAGE_PEN, BARRAGE_SUP * power)
 	var hit: Dictionary[int, bool] = {}
 	for k: int in range(-ceili(half), ceili(half) + 1):
 		var p: Vector2 = at + e.dir * clampf(k, -half, half)
 		for b: int in sim.bridges_near(p, w):
 			hit[b] = true
 		if k % 2 == 0:
-			sim.add_blast(e.side, Vector2i((p * Simulation.SUBCELL).round()), w)
+			sim.add_blast(e.side, Vector2i((p * Simulation.SUBCELL).round()), w, true)
 	for b: int in hit:
 		sim.damage_bridge(b, dmg * Simulation.DAMAGE_SCALE)
 	var reach: float = half + w + 1.0
@@ -412,20 +412,16 @@ static func world_missile_target(sim: Simulation, side: int, cell: Vector2i) -> 
 
 
 ## The missile on a vehicle (its armour against the missile's penetration,
-## halved by 主動防護) or into a squad (a small blast where it stands).
+## halved by 主動防護) or into a squad (a small blast where it stood). It
+## takes RoundFlight.FALL_SEC to come down.
 static func _world_missile(sim: Simulation, side: int, t: GroupUnit) -> void:
 	var at: Vector2 = sim.world_cells(t)
-	sim.add_blast(side, Vector2i((at * Simulation.SUBCELL).round()), 0.5)
+	sim.add_blast(side, Vector2i((at * Simulation.SUBCELL).round()), 0.5, true)
 	if t is CombatVehicle:
 		var v: CombatVehicle = t
-		var dmg: float = MISSILE_DAMAGE * Simulation.DAMAGE_SCALE * SoldierRules.CARD_DAMAGE_SCALE \
-			/ (1.0 + maxi(0, v.armor - MISSILE_PEN) * SoldierRules.ARMOR_K)
-		if sim.tick < v.aps_until:
-			dmg *= APS_TAKEN
-		sim.soldier_world.damage_vehicle(v, dmg)
+		sim.cross_fire.missile(side, v.ground_pos(), v, MISSILE_DAMAGE, MISSILE_PEN, MISSILE_SUP, MISSILE_SPLASH_M)
 		return
-	sim.cross_fire.blast(side, func(c: Vector2) -> bool: return c.distance_to(at) <= MISSILE_SQUAD_CELLS,
-		MISSILE_DAMAGE, MISSILE_PEN, MISSILE_SUP)
+	sim.cross_fire.missile(side, (t as Squad).center, null, MISSILE_DAMAGE, MISSILE_PEN, MISSILE_SUP, MISSILE_SPLASH_M)
 
 
 ## The section (first vehicle) of the side's own armour nearest `cell`

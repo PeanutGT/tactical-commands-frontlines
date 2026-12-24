@@ -229,3 +229,64 @@ func test_the_same_seed_gives_the_same_fight() -> void:
 		SquadsTest.run(w, 20.0)
 		hashes.append(w.state_hash())
 	check_eq(hashes[0], hashes[1], "repeatable")
+
+
+# --- Support cards and card units ------------------------------------------------
+
+func _support_sim() -> Simulation:
+	var rows: Array[String] = []
+	for y: int in 20:
+		rows.append(".".repeat(40))
+	var sim: Simulation = Simulation.new(map_from_rows(rows), 5)
+	sim.squad_world()
+	return sim
+
+
+func test_a_support_missile_follows_a_driving_tank_and_spares_nobody_near() -> void:
+	var sim: Simulation = _support_sim()
+	var w: SoldierWorld = sim.squad_world()
+	var mine: CombatVehicle = w.add_vehicle(P, Vector2(400, 200), &"tank")
+	var foe: CombatVehicle = w.add_vehicle(E, Vector2(435, 200), &"tank")
+	mine.armor = 14
+	foe.armor = 14
+	sim.cross_fire.missile(P, foe.ground_pos(), foe, 250.0, 24, 40.0, 30.0)
+	foe.pos += Vector3(30, 0, 0)
+	for i: int in 30:
+		w.tick += 1
+		w.rounds.step()
+	check(foe.dead or foe.hp < foe.max_hp * 0.5, "hit where it had got to: %.0f of %.0f" % [foe.hp, foe.max_hp])
+	check_eq(w.rounds.bursts, 1, "one bang")
+	check(w.rounds.flying.is_empty(), "nothing left in the air")
+	sim.cross_fire.missile(P, mine.ground_pos() + Vector2(25, 0), null, 250.0, 24, 40.0, 30.0)
+	var hp: float = mine.hp
+	for i: int in 30:
+		w.tick += 1
+		w.rounds.step()
+	check(mine.hp < hp, "a support shell beside a friend hurts it too")
+
+
+func test_a_shell_reaches_a_card_unit_only_when_it_gets_there() -> void:
+	var sim: Simulation = _support_sim()
+	var w: SoldierWorld = sim.squad_world()
+	var got: Array = []
+	w.rounds.on_card = func(side: int, strike: Array) -> void: got.append([side, strike])
+	var gun: SoldierWeapon = SoldierWeapon.from_card(UnitType.of(&"tank").weapon)
+	w.rounds.fire_at_card(gun, UnitMods.new(), Vector2(100, 100), 2.0, P, Vector2(400, 100), [7], 25.0, 1.0)
+	check(got.is_empty(), "not at once")
+	for i: int in 20:
+		w.tick += 1
+		w.rounds.step()
+	check_eq(got.size(), 1, "it arrives")
+	# A wreck across the line takes the next one.
+	var wreck: CombatVehicle = w.add_vehicle(E, Vector2(250, 100), &"tank")
+	wreck.dead = true
+	w.rounds.fire_at_card(gun, UnitMods.new(), Vector2(100, 100), 1.0, P, Vector2(400, 100), [7], 25.0, 1.0)
+	for i: int in 20:
+		w.tick += 1
+		w.rounds.step()
+	check_eq(got.size(), 1, "the wreck stopped the second")
+	w.rounds.fire_at_card(gun, UnitMods.new(), Vector2(100, 160), 2.0, P, Vector2(400, 160), [], 25.0, 1.0)
+	for i: int in 20:
+		w.tick += 1
+		w.rounds.step()
+	check_eq(got.size(), 1, "a miss does nothing")

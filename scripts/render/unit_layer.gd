@@ -165,10 +165,10 @@ func capture_tick() -> void:
 		if shot.side != view_side and not _in_view(shot.from) and not _in_view(shot.to):
 			continue
 		var life: float = BLAST_SEC if shot.splash > 0 else TRACER_SEC
-		_shots.append([Vector2(shot.from) * k, Vector2(shot.to) * k, float(shot.splash) * k, life, shot.side])
+		_shots.append([Vector2(shot.from) * k, Vector2(shot.to) * k, float(shot.splash) * k, life, shot.side, shot.flown])
 		if shot.splash == 0:
 			var jitter: Vector2 = Vector2(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3)) * float(_style.cell_px)
-			_sparks.append([Vector2(shot.to) * k + jitter, SPARK_SEC + TRACER_SEC, randf() * TAU])
+			_sparks.append([Vector2(shot.to) * k + jitter, SPARK_SEC + TRACER_SEC, randf() * TAU, shot.flown])
 	for u: SimUnit in sim.deaths:
 		if u.side == view_side or _in_view(u.pos):
 			if _figs.has(u.id):
