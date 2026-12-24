@@ -3,7 +3,9 @@ extends Control
 ## Points of interest in the 3D view as districts of the map: the ground of
 ## each in its holder's colour (point_regions.gdshader over the ground's own
 ## material) and a flag with its name on the point, upright however the camera
-## turns.
+## turns. Close up the flags go, as the unit marks do (WorldMarks.opacity),
+## the borders turn faint, and the name moves off the units to the top of the
+## capture area with the holder's sign before it.
 ## The minimap draws the same districts with draw_mini().
 
 const SHADER: Shader = preload("res://shaders/point_regions.gdshader")
@@ -12,6 +14,8 @@ const MOST: int = 32
 ## Above this many screen pixels per cell the names are bigger and the corner
 ## marks of the capture area show.
 const NEAR_PPC: float = 20.0
+## How solid the borders stay close up.
+const NEAR_LINES: float = 0.18
 
 var regions: PointRegions
 var _sim: Simulation
@@ -71,60 +75,66 @@ func _paint() -> void:
 	_mat.set_shader_parameter("right", ViewMath3D.screen_to_ground(Vector2.RIGHT, cam.yaw))
 	_mat.set_shader_parameter("fill", lerpf(0.11, 0.05, near))
 	_mat.set_shader_parameter("marks", near)
+	_mat.set_shader_parameter("lines", lerpf(NEAR_LINES, 1.0, WorldMarks.opacity(cam.px_per_cell)))
 
 
 func _draw() -> void:
 	if _sim == null:
 		return
 	var ppc: float = _view.camera.px_per_cell
-	var seen: Rect2 = get_viewport_rect().grow(100.0)
+	var far: float = WorldMarks.opacity(ppc)
+	var up: Vector2 = ViewMath3D.screen_to_ground(Vector2.UP, _view.camera.yaw) * _sim.points.radius_cells
+	var seen: Rect2 = get_viewport_rect().grow(100.0 + _sim.points.radius_cells * ppc)
 	for i: int in _sim.map.pois.size():
 		var foot: Vector2 = _view.world_to_screen(_sim.map.pois[i].center * float(_view.cell_px))
 		if seen.has_point(foot):
 			var s: PointState = PointState.of(_sim, i)
-			_draw_flag(foot, s, clampf(ppc * 1.9, 44.0, 78.0))
-			_draw_name(foot + Vector2(0.0, 22.0 if ppc >= NEAR_PPC else 18.0), s, ppc >= NEAR_PPC)
+			if far > 0.0:
+				_draw_flag(foot, s, 44.0, far)
+			var top: Vector2 = _view.world_to_screen((_sim.map.pois[i].center + up) * float(_view.cell_px))
+			_draw_name((top - Vector2(0.0, 30.0)).lerp(foot + Vector2(0.0, 18.0), far), s, ppc >= NEAR_PPC, 1.0 - far)
 
 
-## A pole `h` pixels high. The holder's flag comes down over the first half of
+## A pole `h` pixels high, `alpha` solid. The holder's flag comes down over the first half of
 ## the capture and the taker's goes up over the second; both fly at half-mast
 ## while the point is contested.
-func _draw_flag(foot: Vector2, s: PointState, h: float) -> void:
+func _draw_flag(foot: Vector2, s: PointState, h: float, alpha: float) -> void:
 	var flag: Vector2 = Vector2(h * 0.52, h * 0.34)
 	var top: Vector2 = foot - Vector2(0.0, h)
-	draw_circle(foot, 4.0, INK)
-	draw_line(foot, top, INK, 4.0)
-	draw_line(foot, top, UiTheme.TEXT, 1.6)
-	draw_circle(top, 2.6, INK)
+	draw_circle(foot, 4.0, Color(INK, alpha))
+	draw_line(foot, top, Color(INK, alpha), 4.0)
+	draw_line(foot, top, Color(UiTheme.TEXT, alpha), 1.6)
+	draw_circle(top, 2.6, Color(INK, alpha))
 	var low: float = h - flag.y - 6.0
 	if s.contested:
-		_cloth(top + Vector2(2.0, low * 0.3), flag, GameMap.Side.PLAYER)
-		_cloth(top + Vector2(-2.0, low * 0.3), Vector2(-flag.x, flag.y), GameMap.Side.ENEMY)
+		_cloth(top + Vector2(2.0, low * 0.3), flag, GameMap.Side.PLAYER, alpha)
+		_cloth(top + Vector2(-2.0, low * 0.3), Vector2(-flag.x, flag.y), GameMap.Side.ENEMY, alpha)
 	elif s.taker == PointState.NOBODY:
-		_cloth(top + Vector2(2.0, 2.0), flag, s.owner)
+		_cloth(top + Vector2(2.0, 2.0), flag, s.owner, alpha)
 	elif s.share < 0.5:
-		_cloth(top + Vector2(2.0, lerpf(2.0, low, s.share * 2.0)), flag, s.owner)
+		_cloth(top + Vector2(2.0, lerpf(2.0, low, s.share * 2.0)), flag, s.owner, alpha)
 	else:
-		_cloth(top + Vector2(2.0, lerpf(low, 2.0, s.share * 2.0 - 1.0)), flag, s.taker)
+		_cloth(top + Vector2(2.0, lerpf(low, 2.0, s.share * 2.0 - 1.0)), flag, s.taker, alpha)
 
 
 ## A flag flying from `at`, to the left when size.x < 0.
-func _cloth(at: Vector2, size: Vector2, side: int) -> void:
+func _cloth(at: Vector2, size: Vector2, side: int, alpha: float) -> void:
 	var edge: PackedVector2Array = PackedVector2Array()
 	var steps: int = 6
 	for k: int in steps + 1:
 		edge.append(at + Vector2(size.x * k / steps, sin(_time * 3.0 + k * 0.9) * 0.05 * size.y * k / 2.0))
 	for k: int in range(steps, -1, -1):
 		edge.append(edge[k] + Vector2(0.0, size.y))
-	draw_colored_polygon(edge, PointState.color_of(side))
+	draw_colored_polygon(edge, Color(PointState.color_of(side), alpha))
 	edge.append(edge[0])
-	draw_polyline(edge, INK, 1.8, true)
-	draw_glyph(self, at + size * 0.5, size.y * 0.24, side, INK)
+	draw_polyline(edge, Color(INK, alpha), 1.8, true)
+	draw_glyph(self, at + size * 0.5, size.y * 0.24, side, Color(INK, alpha))
 
 
 ## The district's name in spaced letters, like a town on a map; under it what
-## is going on and a bar with the count.
-func _draw_name(at: Vector2, s: PointState, near: bool) -> void:
+## is going on and a bar with the count. `sign_alpha`: how solid the holder's
+## sign before it is, while no flag shows who holds it.
+func _draw_name(at: Vector2, s: PointState, near: bool, sign_alpha: float) -> void:
 	var size: int = 18 if near else 14
 	var gap: float = size * 0.25
 	var font: Font = UiTheme.text_font()
@@ -132,6 +142,10 @@ func _draw_name(at: Vector2, s: PointState, near: bool) -> void:
 	var w: float = -gap
 	for ch: String in text:
 		w += _width(ch, size) + gap
+	if sign_alpha > 0.0:
+		var mark: Vector2 = at + Vector2(-w * 0.5 - size * 0.8, -size * 0.36)
+		draw_glyph(self, mark, size * 0.36 + 1.5, s.owner, Color(INK, sign_alpha))
+		draw_glyph(self, mark, size * 0.36, s.owner, Color(PointState.color_of(s.owner), sign_alpha))
 	# Outlines first, so none covers the letter before it.
 	for pass_: int in 2:
 		var x: float = at.x - w * 0.5

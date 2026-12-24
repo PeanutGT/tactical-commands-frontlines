@@ -2,10 +2,10 @@ extends SceneTree
 ## Screenshots of the points of interest (PointSigns; not headless), with the points near the first bridge put into set states:
 ##   godot --path . --resolution 1600x900 --script res://tools/shot_points.gd -- --map=hegu --out=<folder> [--seconds=25] [--time]
 ## --time then measures frames with and without the districts. Views: near (being taken), fight (contested,
-## camera turned), far (default zoom), all (whole map).
+## camera turned), mid (flags half gone), far (default zoom), all (whole map).
 
 const SETTLE: int = 5
-const VIEWS: Array[String] = ["near", "fight", "far", "all"]
+const VIEWS: Array[String] = ["near", "fight", "mid", "far", "all"]
 
 var _main: Node
 var _out: String = "user://shots"
@@ -159,12 +159,14 @@ func _look(view: String) -> void:
 	var east: Vector2 = map.pois[_bridge(1)].center
 	cam.set_yaw(deg_to_rad(40.0) if view == "fight" else 0.0)
 	var hud: CanvasLayer = _main._hud
-	hud.visible = view in ["far", "all"]
+	hud.visible = view in ["mid", "far", "all"]
 	match view:
 		"near":
 			cam._apply(34.0, east)
 		"fight":
 			cam._apply(34.0, west)
+		"mid":
+			cam._apply(22.5, (west + east) * 0.5)
 		"far":
 			cam._apply(14.4, (west + east) * 0.5)
 		"all":

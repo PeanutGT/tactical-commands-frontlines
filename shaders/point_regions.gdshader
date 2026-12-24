@@ -25,6 +25,8 @@ uniform vec3 side_a = vec3(0.5, 0.88, 1.0);
 uniform vec3 side_b = vec3(1.0, 0.5, 0.5);
 // Tint over the whole of a held district.
 uniform float fill : hint_range(0.0, 0.5) = 0.08;
+// How solid borders and hatching are; low close up, where they are in the way.
+uniform float lines : hint_range(0.0, 1.0) = 1.0;
 // How strongly the four corner marks of the capture area show.
 uniform float marks : hint_range(0.0, 1.0) = 1.0;
 
@@ -127,7 +129,7 @@ void fragment() {
 		col = mix(col, taker.rgb, max(cover > alpha ? 1.0 : 0.0, line * in_reach));
 		alpha = max(alpha, cover);
 	}
-	alpha = max(alpha, line * 0.9);
+	alpha = max(alpha, line * 0.9) * lines;
 	// Four short marks at the corners of the area it is taken from.
 	vec2 rel = at - place.xy;
 	float from = length(rel);
