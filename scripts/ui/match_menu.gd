@@ -10,6 +10,7 @@ extends Control
 signal resume_requested
 signal rematch_requested
 signal menu_requested
+signal start_screen_requested
 signal quit_requested
 ## Any of its buttons, for the click sound.
 signal button_pressed
@@ -34,6 +35,8 @@ var _title: Label
 var _subtitle: Label
 var _stats: GridContainer
 var _resume: Button
+var _again: Button
+var _back: Button
 var _world: Label
 var _details: VBoxContainer
 var _events: VBoxContainer
@@ -107,16 +110,23 @@ func _ready() -> void:
 	buttons.add_theme_constant_override("separation", 12)
 	box.add_child(buttons)
 	_resume = _button(buttons, "繼續（Esc）", resume_requested)
-	_button(buttons, "再來一局", rematch_requested)
-	_button(buttons, "回組牌畫面", menu_requested)
+	_again = _button(buttons, "再來一局", rematch_requested)
+	_back = _button(buttons, "回組牌畫面", menu_requested)
+	_button(buttons, "回主選單", start_screen_requested)
 	_button(buttons, "離開遊戲", quit_requested)
+
+
+## Buttons and hints for somebody watching two AIs.
+func set_watching() -> void:
+	_again.text = "再看一場"
+	_back.text = "回觀戰設定"
 
 
 ## The pause menu; `speed` is the current game speed shown under the title.
 func show_pause(speed: String) -> void:
 	_title.text = "選單"
 	_title.add_theme_color_override("font_color", UiTheme.TEXT)
-	_subtitle.text = "遊戲速度 %s｜P 暫停（可看地圖、下命令）、－／＋ 調速度" % speed
+	_subtitle.text = "遊戲速度 %s｜P 暫停（%s）、－／＋ 調速度" % [speed, "可看地圖" if SideNames.watching else "可看地圖、下命令"]
 	_panel.add_theme_stylebox_override("panel", _panel_box(UiTheme.EDGE))
 	_panel.custom_minimum_size = Vector2(WIDTH, 0)
 	_world.visible = false
@@ -144,14 +154,15 @@ func show_result(title: String, summary: ResultSummary, color: Color, stats: Arr
 	_clear(_groups)
 	for h: String in GROUP_HEADERS:
 		_label(_groups, h, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT if h == GROUP_HEADERS[0] else HORIZONTAL_ALIGNMENT_RIGHT)
-	for row: Array in summary.group_rows:
+	for k: int in summary.group_rows.size():
+		var row: Array = summary.group_rows[k]
 		for i: int in row.size():
-			_label(_groups, str(row[i]), UiTheme.FRIEND if i == 0 else UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT)
+			_label(_groups, str(row[i]), UiTheme.side_color(summary.group_sides[k]) if i == 0 else UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT)
 	_groups.visible = not summary.group_rows.is_empty()
 	_clear(_stats)
 	_cell("", UiTheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT)
-	_cell("我方", UiTheme.FRIEND, HORIZONTAL_ALIGNMENT_RIGHT)
-	_cell("敵方", UiTheme.HOSTILE, HORIZONTAL_ALIGNMENT_RIGHT)
+	_cell(SideNames.of(0), UiTheme.FRIEND, HORIZONTAL_ALIGNMENT_RIGHT)
+	_cell(SideNames.of(1), UiTheme.HOSTILE, HORIZONTAL_ALIGNMENT_RIGHT)
 	for row: Array in STAT_ROWS:
 		_cell(row[0], UiTheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT)
 		for side: int in 2:

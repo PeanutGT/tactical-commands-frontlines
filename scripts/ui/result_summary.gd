@@ -19,8 +19,10 @@ var end_tick: int = 0
 var event_ticks: PackedInt32Array = PackedInt32Array()
 ## "4:05　東橋失守−3", one per key event, oldest first.
 var event_lines: PackedStringArray = PackedStringArray()
-## The player's groups: [general, kills, losses, control time "m:ss", supply cuts].
+## The player's groups (both sides' while watching): [general, kills, losses, control time "m:ss", supply cuts].
 var group_rows: Array[Array] = []
+## GameMap.Side of each of them.
+var group_sides: PackedInt32Array = PackedInt32Array()
 
 
 static func from_sim(sim: Simulation, end: Simulation.End, winner: int) -> ResultSummary:
@@ -39,10 +41,13 @@ static func from_sim(sim: Simulation, end: Simulation.End, winner: int) -> Resul
 	for e: BattleEvent in ResultText.key_events(b.timeline, EVENTS_SHOWN):
 		r.event_ticks.append(e.tick)
 		r.event_lines.append(ResultText.event_line(e, names))
-	var a: Army = sim.armies[GameMap.Side.PLAYER]
-	if a != null:
+	for side: int in 2 if SideNames.watching else 1:
+		var a: Army = sim.armies[side]
+		if a == null:
+			continue
 		for g: int in a.group_count():
 			var rec: GroupRecord = a.records[g]
 			r.group_rows.append([a.generals[g].display_name, rec.kills, rec.losses,
 				BattleText.clock(rec.control_sec), rec.supply_cuts])
+			r.group_sides.append(side)
 	return r

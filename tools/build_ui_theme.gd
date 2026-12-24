@@ -75,6 +75,7 @@ func _initialize() -> void:
 	t.set_color("font_color", "StartButton", UiTheme.GRAPHITE_LIGHT)
 	t.set_color("font_hover_color", "StartButton", UiTheme.GRAPHITE_LIGHT)
 	t.set_color("font_pressed_color", "StartButton", UiTheme.GRAPHITE_LIGHT)
+	t.set_color("font_focus_color", "StartButton", UiTheme.GRAPHITE_LIGHT)
 	t.set_font_size("font_size", "StartButton", 17)
 
 	var err: Error = ResourceSaver.save(t, OUT)

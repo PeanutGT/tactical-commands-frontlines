@@ -71,7 +71,7 @@ func _draw() -> void:
 	var index: BattleIndex = battle.index
 	if index.leader != BattleIndex.NO_SIDE:
 		var left: float = float(BattleRules.WIN_HOLD_TICKS - index.hold_ticks) / Simulation.TICK_RATE
-		var who: String = "我方" if index.leader == GameMap.Side.PLAYER else "敵方"
+		var who: String = SideNames.of(index.leader)
 		draw_string(UiTheme.text_font(), Vector2(0.0, 45.0), "%s維持中，剩 %s" % [who, BattleText.clock(left)], HORIZONTAL_ALIGNMENT_CENTER, w, 13, UiTheme.side_color(index.leader))
 	else:
 		draw_string(UiTheme.text_font(), Vector2(0.0, 44.0), BattleText.phase_line(_sim.phase(), deploy_left), HORIZONTAL_ALIGNMENT_CENTER, w, 12, UiTheme.TEXT_DIM.lightened(0.25))
@@ -90,7 +90,7 @@ func _draw_hq(side: int) -> void:
 	var x: float = PAD if left else PANEL_SIZE.x - PAD - 150.0
 	var align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT
 	var hp: float = _sim.hq_hp(side)
-	draw_string(UiTheme.text_font(), Vector2(x, 22.0), "%s總部 %d" % ["我方" if left else "敵方", ceili(hp)], align, 150.0, 13, color)
+	draw_string(UiTheme.text_font(), Vector2(x, 22.0), "%s總部 %d" % [SideNames.of(side), ceili(hp)], align, 150.0, 13, color)
 	var track: Rect2 = Rect2(x, 28.0, 150.0, 3.0)
 	draw_rect(track, Color(color, 0.15))
 	var share: float = hp / _hq_max[side] if _hq_max[side] > 0.0 else 0.0

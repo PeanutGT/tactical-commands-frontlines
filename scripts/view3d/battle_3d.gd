@@ -139,7 +139,7 @@ func _refresh_soldiers(delta: float) -> void:
 		_soldiers = Soldiers3D.new()
 		_soldiers.name = "Soldiers"
 		add_child(_soldiers)
-		_soldiers.shown = func(id: int, side: int) -> bool: return _sim.vision.sees_id(_layer.view_side, id, side)
+		_soldiers.shown = func(id: int, side: int) -> bool: return Viewer.sees_id(_sim.vision, _layer.view_side, id, side)
 		_soldiers.selected = _layer.selected
 		_soldiers.cards = units
 		units.use_models = true
@@ -161,7 +161,7 @@ func _refresh_soldiers(delta: float) -> void:
 ## others where he sees the ground.
 func _sees_round(at_m: Vector2, side: int) -> bool:
 	var c: Vector2i = map.cell_of_m(at_m)
-	return side == _layer.view_side or (map.in_bounds(c) and _sim.vision.cell_visible(_layer.view_side, c))
+	return Viewer.owns(_layer.view_side, side) or (map.in_bounds(c) and _sim.vision.cell_visible(_layer.view_side, c))
 
 
 ## Copies the shown side's supply table into the overlay texture (only when

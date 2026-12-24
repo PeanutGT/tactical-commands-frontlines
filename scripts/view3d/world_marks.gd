@@ -51,10 +51,10 @@ static func _seen(sim: Simulation, viewer: int) -> Array[MemberStatus]:
 	if sim.soldier_world == null:
 		return []
 	for sq: Squad in sim.soldier_world.squads:
-		if sq.is_alive() and sq.riding == null and sim.vision.sees_id(viewer, sq.id, sq.side):
+		if sq.is_alive() and sq.riding == null and Viewer.sees_id(sim.vision, viewer, sq.id, sq.side):
 			units.append(sq)
 	for v: CombatVehicle in sim.soldier_world.vehicles:
-		if not v.dead and sim.vision.sees_id(viewer, v.id, v.side):
+		if not v.dead and Viewer.sees_id(sim.vision, viewer, v.id, v.side):
 			units.append(v)
 	return MemberStatus.list(units, sim.soldier_world, sim.map.config.meters_per_cell)
 
@@ -65,7 +65,8 @@ static func opacity(px_per_cell: float) -> float:
 
 
 ## `to_screen`: Callable(cells) -> screen pixels. `selected`: ids picked.
-func draw(c: CanvasItem, to_screen: Callable, px_per_cell: float, selected: Dictionary[int, bool], army: Army) -> void:
+## `armies`: per side, the one whose group numbers show, or null.
+func draw(c: CanvasItem, to_screen: Callable, px_per_cell: float, selected: Dictionary[int, bool], armies: Array[Army]) -> void:
 	_rects.clear()
 	var alpha: float = opacity(px_per_cell)
 	if alpha <= 0.0:
@@ -77,7 +78,7 @@ func draw(c: CanvasItem, to_screen: Callable, px_per_cell: float, selected: Dict
 		if not view.has_point(at):
 			continue
 		var half: Vector2 = Vector2(SYMBOL_H * UnitSymbol.RATIO, SYMBOL_H) * 0.5
-		var own: bool = army != null and m.side == army.side
+		var army: Army = armies[m.side]
 		_rects[m.ids[0]] = Rect2(at - half, half * 2.0 + Vector2(0, BAR_H + 4.0)).grow(2.0)
 		if selected.has(m.ids[0]):
 			c.draw_rect(Rect2(at - half, half * 2.0).grow(3.5), Color(UiTheme.TEXT, alpha), false, 2.0)
@@ -90,7 +91,7 @@ func draw(c: CanvasItem, to_screen: Callable, px_per_cell: float, selected: Dict
 			var dot: Vector2 = at + Vector2(half.x + 5.0, -half.y + 2.0)
 			c.draw_circle(dot, 4.0, Color(UnitSymbol.INK, alpha))
 			c.draw_circle(dot, 3.0, Color(MemberStatus.DOING_COLORS[m.doing], alpha))
-		if own:
+		if army != null:
 			var g: int = army.group(m.ids[0])
 			if g != Army.IDLE:
 				var foot: Vector2 = at + Vector2(-half.x - 10.0, 5.0)

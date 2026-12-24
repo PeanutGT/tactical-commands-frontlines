@@ -46,6 +46,8 @@ func _initialize() -> void:
 func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame < 10:
+		if _frame == 2:
+			_main.show_formation()
 		return false
 	if _time and _step == 4:
 		return _time_frames()
