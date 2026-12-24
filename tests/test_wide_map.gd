@@ -161,15 +161,16 @@ func test_hegu_is_balanced() -> void:
 		check(absf(s.gap(pair)) <= 0.1, "%s gap %.1f%% (%.0f / %.0f m)" % [key, s.gap(pair) * 100.0, pair[P], pair[E]])
 
 
-## Cover within 10 m nearly everywhere the fighting happens (villages, banks,
-## woods), but open killing ground left in front of the highland.
-func test_hegu_cover_near_most_ground_but_open_killing_zones() -> void:
+## Cover within 10 m of over a third of the ground where the fighting happens
+## (villages, banks, woods): Peanut chose clean grass over more of it. Open
+## killing ground is left in front of the highland.
+func test_hegu_has_cover_but_open_killing_zones() -> void:
 	var map: GameMap = _map()
 	var shares: PackedFloat32Array = MapBalance.cover_shares(map,
 		[Vector2i(40, 135), Vector2i(135, 165), Vector2i(260, 344), Vector2i(200, 218)], 10.0)
-	check(shares[0] >= 0.5, "west bank belt %.0f%% within 10 m" % (shares[0] * 100.0))
-	check(shares[1] >= 0.5, "river belt %.0f%% within 10 m" % (shares[1] * 100.0))
-	check(shares[2] >= 0.5, "east bank belt %.0f%% within 10 m" % (shares[2] * 100.0))
+	check(shares[0] >= 0.35, "west bank belt %.0f%% within 10 m" % (shares[0] * 100.0))
+	check(shares[1] >= 0.35, "river belt %.0f%% within 10 m" % (shares[1] * 100.0))
+	check(shares[2] >= 0.35, "east bank belt %.0f%% within 10 m" % (shares[2] * 100.0))
 	check(shares[3] <= 0.3, "field below the highland stays open (%.0f%%)" % (shares[3] * 100.0))
 
 
