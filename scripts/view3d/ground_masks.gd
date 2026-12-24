@@ -20,6 +20,9 @@ const WATER_DROP: float = 0.1
 const BANK: Vector2 = Vector2(0.3, 0.9)
 ## Fields lie this many cells clear of anything else.
 const FARM_CLEAR: int = 2
+## How worn the ground is under an HQ's facilities and on its paths (0..1).
+const WORN: float = 0.8
+const PATH: float = 0.75
 const FAR_OUT: float = 4.0
 ## Side of a square of fields that share one heading, in cells, and the
 ## headings (degrees): as tools/dress_hegu.py laid the hedges.
@@ -138,7 +141,12 @@ func road_lines() -> RoadLines:
 		road[i] = 1 if ground[i] == Terrain.Type.ROAD or ground[i] == Terrain.Type.BRIDGE else 0
 		house[i] = 1 if ground[i] == Terrain.Type.BUILDING else 0
 	var places: Array[CellGroup] = _map.pois.duplicate()
-	places.append_array(_map.hqs)
+	# A road ends at the bunker, whatever else of the HQ stands beside it.
+	for s: HqSite in _map.hq_sites:
+		var g: CellGroup = CellGroup.new()
+		g.cells = HqSite.cells_of(s.facilities[0].cells)
+		g.center = s.center
+		places.append(g)
 	return RoadLines.new(road, house, places, width, height)
 
 
@@ -179,7 +187,32 @@ func use_image() -> Image:
 	for i: int in ground.size():
 		var spawn: bool = ground[i] == Terrain.Type.ENEMY_SPAWN or ground[i] == Terrain.Type.PLAYER_SPAWN
 		out.set_pixel(i % width, i / width, Color(1.0 if _is_yard(ground[i]) else 0.0, 1.0 - taken[i], ford[i], 1.0 if spawn else 0.0))
+	for s: HqSite in _map.hq_sites:
+		_wear(s, out)
 	return out
+
+
+## Trodden earth under an HQ's facilities and on the paths to its bunker.
+func _wear(s: HqSite, out: Image) -> void:
+	for f: HqSite.Facility in s.facilities:
+		for c: Vector2i in HqSite.cells_of(f.cells):
+			_tread(out, c, WORN)
+		if f.kind >= HqSite.Kind.NEST:
+			continue
+		for c: Vector2i in HqSite.cells_of(f.cells.grow(1)):
+			_tread(out, c, PATH * 0.6)
+		var from: Vector2 = Vector2(f.cells.position) + Vector2(f.cells.size) * 0.5
+		var steps: int = ceili(from.distance_to(s.center) * 2.0)
+		for k: int in steps:
+			_tread(out, Vector2i(from.lerp(s.center, float(k) / steps).floor()), PATH)
+
+
+func _tread(out: Image, c: Vector2i, much: float) -> void:
+	if not _map.in_bounds(c):
+		return
+	var was: Color = out.get_pixelv(c)
+	was.r = maxf(was.r, much)
+	out.set_pixelv(c, was)
 
 
 static func _is_yard(t: int) -> bool:

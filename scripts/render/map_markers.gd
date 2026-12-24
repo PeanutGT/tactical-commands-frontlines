@@ -57,8 +57,9 @@ func _draw() -> void:
 			var a: float = TAU * sim.points.share(i)
 			draw_arc(c, r + 4.0, -PI / 2.0 - yaw, -PI / 2.0 - yaw + a, 48, _style.hq_colors[sim.points.taker[i]], 4.0, true)
 	for hq: CellGroup in _map.hqs if places_shown else ([] as Array[CellGroup]):
-		var b: Rect2i = hq.bounds()
-		var rect: Rect2 = Rect2(Vector2(b.position) * s, Vector2(b.size) * s)
+		for c: Vector2i in hq.cells:
+			draw_rect(Rect2(Vector2(c) * s, Vector2(s, s)), _style.hq_colors[hq.owner], true)
+		var rect: Rect2 = Rect2((hq.center - Vector2(1.0, 1.0)) * s, Vector2(2.0, 2.0) * s)
 		draw_rect(rect, _style.hq_colors[hq.owner], true)
 		draw_rect(rect, Color(0.07, 0.07, 0.07), false, 3.0)
 		draw_rect(rect.grow(-5.0), Color(1, 1, 1, 0.9), false, 2.0)

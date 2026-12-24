@@ -50,6 +50,8 @@ const BUFF: Color = Color("9cf06a")
 const WORK: Color = Color("ffd24a")
 ## Click radius of an HQ, in cells.
 const HQ_PICK: float = 1.6
+## A click this many cells beside a part of an HQ still means the HQ.
+const HQ_MARGIN: float = 0.3
 ## Everything drawn for a unit is this much bigger than the sizes above.
 const UNIT_SCALE: float = 2.0
 ## Picture box side per vehicle length, and per soldier, in cells.
@@ -126,6 +128,15 @@ func setup(p_sim: Simulation, style: StylePack) -> void:
 func world_pos(u: SimUnit) -> Vector2:
 	var p: Vector2 = Vector2(u.prev_pos).lerp(Vector2(u.pos), alpha)
 	return p / float(Simulation.SUBCELL) * float(_style.cell_px)
+
+
+## How far a click at `world` misses `u`: nothing anywhere on an HQ's site.
+func click_distance(u: SimUnit, world: Vector2) -> float:
+	if u.type.id == &"hq" and sim != null:
+		for s: HqSite in sim.map.hq_sites:
+			if s.side == u.side and s.covers(world / float(_style.cell_px), HQ_MARGIN):
+				return 0.0
+	return world_pos(u).distance_to(world)
 
 
 ## Rough radius in world pixels, used for clicking on a unit.

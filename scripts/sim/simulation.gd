@@ -263,7 +263,7 @@ var _subcells_per_tick_per_mps: float = 0.0
 ## A unit arrived since the last sight pass.
 var _vision_dirty: bool = true
 ## Cells of each side's HQ, sources of supply.
-var _hq_cells: Array = [[], []]
+var _hq_cells: Array[Array] = [[] as Array[Vector2i], [] as Array[Vector2i]]
 ## Spawn zone and HQ supply sources, built on first use (supply_sources).
 var _home_sources: Array[SupplySource] = []
 ## Point owners when the last supply pass started; a change starts another.
@@ -932,6 +932,21 @@ func height_edge(u: SimUnit, t: SimUnit) -> int:
 func in_range(u: SimUnit, t: SimUnit) -> bool:
 	var r: float = range_cells(u, t) * SUBCELL
 	return float((t.pos - u.pos).length_squared()) <= r * r
+
+
+## The cells an HQ stands on, all over its site (HqSite); none for any other
+## unit.
+func hq_cells(u: SimUnit) -> Array[Vector2i]:
+	var none: Array[Vector2i] = []
+	return _hq_cells[u.side] if u == hq[u.side] else none
+
+
+## How far `u` is from `at`, in cells: an HQ from the nearest part of its site.
+func cells_to(u: SimUnit, at: Vector2) -> float:
+	var d: float = (Vector2(u.pos) / SUBCELL).distance_to(at)
+	for c: Vector2i in hq_cells(u):
+		d = minf(d, (Vector2(c) + Vector2(0.5, 0.5)).distance_to(at))
+	return d
 
 
 ## In range with a clear line of fire.
@@ -2216,7 +2231,7 @@ func _land_shells() -> void:
 func _explode(u: SimUnit, impact: Vector2i) -> void:
 	var r: float = float(_splash_subcells(u.type.weapon))
 	for v: SimUnit in units:
-		if v.type.kind != UnitType.Kind.AIR and v.on_map() and float((v.pos - impact).length_squared()) <= r * r:
+		if v.type.kind != UnitType.Kind.AIR and v.on_map() and cells_to(v, Vector2(impact) / SUBCELL) * SUBCELL <= r:
 			_hit(u, v)
 	if BRIDGE_BREAKERS.has(u.type.id):
 		damage_bridges_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())

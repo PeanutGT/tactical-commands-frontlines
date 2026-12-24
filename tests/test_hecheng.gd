@@ -28,7 +28,7 @@ func test_one_hq_per_side() -> void:
 	var owners: Array[int] = []
 	for h: CellGroup in map.hqs:
 		owners.append(h.owner)
-		check_eq(h.cells.size(), 9, "HQ size")
+		check_eq(map.hq_sites[map.hqs.find(h)].facilities[0].cells.size, Vector2i(3, 3), "bunker size")
 		if h.owner == GameMap.Side.PLAYER:
 			check(h.center.x < 64.0, "player HQ is on the west side")
 	owners.sort()

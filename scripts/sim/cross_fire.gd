@@ -26,6 +26,8 @@ var _sim: Simulation
 ## Squad or vehicle id -> the card unit it fires at while nothing of its own
 ## world is in reach.
 var targets: Dictionary[int, int] = {}
+## Squad or vehicle id -> the spot (metres) it aims at on that card unit.
+var _aims: Dictionary[int, Vector2] = {}
 ## Card unit guns on the soldiers' scale, by card id (never run out).
 var _guns: Dictionary[StringName, SoldierWeapon] = {}
 
@@ -53,6 +55,7 @@ func update() -> void:
 
 func _scan(w: SoldierWorld) -> void:
 	targets.clear()
+	_aims.clear()
 	var enemies: Array[SimUnit] = _sim.ground_units()
 	if enemies.is_empty():
 		return
@@ -75,17 +78,43 @@ func _squad_reach(sq: Squad) -> float:
 ## Nearest enemy card unit within `reach` of `at` in a clear line.
 func _pick(w: SoldierWorld, id: int, side: int, at: Vector2, reach: float, enemies: Array[SimUnit]) -> void:
 	var best: SimUnit = null
+	var best_at: Vector2 = Vector2.ZERO
 	var best_d2: float = reach * reach
 	for u: SimUnit in enemies:
 		if u.side == side or (u.type.id == &"hq" and _sim.hq_shielded()) or not _sim.vision.sees(side, u):
 			continue
-		var p: Vector2 = _metres(u)
-		var d2: float = at.distance_squared_to(p)
-		if d2 <= best_d2 and w.line_of_sight(at, p):
+		var p: Vector2 = _aim_at(w, u, at, best_d2)
+		if p != Vector2.INF:
 			best = u
-			best_d2 = d2
+			best_at = p
+			best_d2 = at.distance_squared_to(p)
 	if best != null:
 		targets[id] = best.id
+		_aims[id] = best_at
+
+
+## Where someone at `at` can hit card unit `u` within the square root of
+## `reach2`, or INF. Of an HQ any part of the site will do: the nearest one in
+## a clear line, for one part may stand in front of another.
+func _aim_at(w: SoldierWorld, u: SimUnit, at: Vector2, reach2: float) -> Vector2:
+	var best: Vector2 = Vector2.INF
+	var best_d2: float = reach2
+	for p: Vector2 in _parts_m(u):
+		var d2: float = at.distance_squared_to(p)
+		if d2 <= best_d2 and w.line_of_sight(at, p):
+			best = p
+			best_d2 = d2
+	return best
+
+
+func _parts_m(u: SimUnit) -> PackedVector2Array:
+	var parts: PackedVector2Array = PackedVector2Array()
+	var mpc: float = _sim.map.config.meters_per_cell
+	for c: Vector2i in _sim.hq_cells(u):
+		parts.append((Vector2(c) + Vector2(0.5, 0.5)) * mpc)
+	if parts.is_empty():
+		parts.append(_metres(u))
+	return parts
 
 
 func _squad_fire(w: SoldierWorld, sq: Squad) -> void:
@@ -94,7 +123,7 @@ func _squad_fire(w: SoldierWorld, sq: Squad) -> void:
 	var t: SimUnit = _sim.unit(targets[sq.id])
 	if t == null or not t.is_alive():
 		return
-	var at: Vector2 = _metres(t)
+	var at: Vector2 = _aims[sq.id]
 	for s: Soldier in sq.soldiers:
 		if not s.is_ok() or s.shaken or s.mounted or s.role == Soldier.Role.MEDIC or s.cooldown > 0.0:
 			continue
@@ -108,7 +137,7 @@ func _vehicle_fire(v: CombatVehicle) -> void:
 	var t: SimUnit = _sim.unit(targets[v.id])
 	if t == null or not t.is_alive():
 		return
-	var at: Vector2 = _metres(t)
+	var at: Vector2 = _aims[v.id]
 	if v.weapon != null and v.cooldown <= 0.0 and _shoot_card_unit(v.weapon, v.mods, v.ground_pos(), 0.0, v.side, t, at, v.fire_scale):
 		v.cooldown = v.weapon.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
 	if v.mg != null and v.mg_cooldown <= 0.0 and _shoot_card_unit(v.mg, v.mods, v.ground_pos(), 0.0, v.side, t, at, v.fire_scale):
@@ -158,7 +187,7 @@ func card_unit_fire(u: SimUnit) -> bool:
 				if s.state != Soldier.State.OK or s.mounted:
 					continue
 				var d2: float = here.distance_squared_to(s.ground_pos())
-				if d2 <= best_d2 and w.line_of_sight(here, s.ground_pos()):
+				if d2 <= best_d2 and _aim_at(w, u, s.ground_pos(), INF) != Vector2.INF:
 					man = s
 					best_d2 = d2
 	var car: CombatVehicle = null
@@ -167,7 +196,7 @@ func card_unit_fire(u: SimUnit) -> bool:
 			if v.side == u.side or v.dead or not _sim.vision.sees_id(u.side, v.id, v.side):
 				continue
 			var d2: float = here.distance_squared_to(v.ground_pos())
-			if d2 <= best_d2 and w.line_of_sight(here, v.ground_pos()):
+			if d2 <= best_d2 and _aim_at(w, u, v.ground_pos(), INF) != Vector2.INF:
 				car = v
 				best_d2 = d2
 	if car != null:

@@ -3,18 +3,17 @@ art/models/hq.glb.
 
     blender -b --factory-startup -P tools/blender/make_hq.py [-- preview.png]
 
-Laid out like a real main command post: an earth-covered command bunker in
-the middle, staff tents and a command truck under camouflage nets, the aerials
-and the generator off to the edges, all inside a wall of earth-filled gabions
-with one guarded gate. Units, axes and vertex data as in make_scenery.py, plus
-two more parts: 4 takes the side's colour, 5 its camouflage.
+A real main command post is spread out so that one strike cannot take it all:
+an earth-covered command bunker, and round it staff tents, command trucks under
+nets, aerials, power, stores and guard posts, each on its own. So there is one
+model per kind of facility (HqSite.Kind), no bigger than the cells it blocks
+(SIZES, front on +x), and the game places them. Units, axes and vertex data as
+in make_scenery.py, plus two more parts: 4 takes the side's colour, 5 its
+camouflage.
 
-Two sizes, exactly as big as the cells an HQ blocks: "hq" 4 x 5 cells and
-"hqs" 3 x 3. The gate is on +x. Of each:
-  _base, _yard, _mast     whole
-  _base_hurt, _yard_hurt, _mast_down   shot up
-  _ruin                   destroyed
-  _mark_0, _mark_1        the player's box / the enemy's diamond on the roof
+  <kind>, <kind>_hurt           whole / shot up
+  bunker_ruin, bunker3_ruin     destroyed
+  bunker_mark_0, _1             the player's box / the enemy's diamond on the roof
 """
 import math
 import sys
@@ -31,53 +30,36 @@ WHITE = rgb("ecebe4")
 # Part 5 is multiplied by the army's camouflage: these are its brightness.
 CLOTH, CLOTH_D, NET, PLATE = rgb("f2f2f2"), rgb("c4c4c4"), rgb("d2d2d2"), rgb("dadada")
 GRASS, GRASS_D = rgb("959b62"), rgb("7f8653")
-PAD, PAD_D = rgb("b3a27c"), rgb("a99872")
 FILL, FILL_D, FILL_G = rgb("a08a64"), rgb("93805c"), rgb("8f8d60")  # earth in the gabions, dry on top
 BURNT = rgb("453d36")
 RUBBER = rgb("26262a")
 WALL_T, WALL_H = 0.22, 0.32
-SKIRT = 0.6  # the wall goes on below ground, where it slopes away
 
 
 # --- Parts ----------------------------------------------------------------
 
-def pad(m, w, d, scorched=False):
-    """Trodden ground inside the wall."""
-    n, k = round(w * 5), round(d * 5)
-    for i in range(n):
-        for j in range(k):
-            a, b = -w / 2 + w * i / n, -w / 2 + w * (i + 1) / n
-            c, e = -d / 2 + d * j / k, -d / 2 + d * (j + 1) / k
-            col = PAD if m.rng.random() < 0.7 else PAD_D
-            if scorched and m.rng.random() < 0.45:
-                col = rgb("8a7758")
-            m.face([(a, 0.02, e), (b, 0.02, e), (b, 0.02, c), (a, 0.02, c)], col, jit=0.025)
-
-
-def gabions(m, w, d, gate, gate_z=0.0, broken=0.0):
-    """The wall, its outer faces on the edge of the footprint, open for the
-    gate on +x. `broken`: share of it shot away."""
-    t = WALL_T
-
-    def run(x0, z0, x1, z1):
+def gabions(m, points, broken=0.0):
+    """Earth-filled gabions from point to point. `broken`: share shot away."""
+    for (x0, z0), (x1, z1) in zip(points, points[1:]):
         length = math.hypot(x1 - x0, z1 - z0)
         n = max(1, round(length / 0.25))
+        yaw = -math.degrees(math.atan2(z1 - z0, x1 - x0))
         for i in range(n):
             u = (i + 0.5) / n
-            x, z = x0 + (x1 - x0) * u, z0 + (z1 - z0) * u
-            sx, sz = (length / n, t) if z0 == z1 else (t, length / n)
+            put(m, x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, yaw)
             h = WALL_H + m.rng.uniform(-0.012, 0.012)
             if m.rng.random() < broken:
                 h *= m.rng.uniform(0.2, 0.6)
-            m.box(x, -SKIRT, z, sx * 0.97, SKIRT + h, sz * 0.97, SAND if i % 2 else SAND_D, top=SAND, jit=0.05)
-            m.box(x, h, z, sx * 0.7, 0.025, sz * 0.7, FILL if i % 2 else (FILL_D if i % 3 else FILL_G), jit=0.07)
+            m.box(0, 0, 0, length / n * 0.97, h, WALL_T, SAND if i % 2 else SAND_D, top=SAND, jit=0.05)
+            m.box(0, h, 0, length / n * 0.7, 0.025, WALL_T * 0.7, FILL if i % 2 else (FILL_D if i % 3 else FILL_G), jit=0.07)
+    m.at()
 
-    a, b = w / 2 - t / 2, d / 2 - t / 2
-    run(-w / 2, -b, w / 2, -b)
-    run(-w / 2, b, w / 2, b)
-    run(-a, -d / 2 + t, -a, d / 2 - t)
-    run(a, -d / 2 + t, a, gate_z - gate / 2)
-    run(a, gate_z + gate / 2, a, d / 2 - t)
+
+def hedgehog(m, x, z, yaw=0.0):
+    put(m, x, z, yaw)
+    for (p, q) in (((-0.13, 0, -0.1), (0.13, 0.22, 0.1)), ((0.13, 0, -0.1), (-0.13, 0.22, 0.1)), ((0, 0, 0.15), (0, 0.22, -0.13))):
+        m.beam(p, q, 0.03, RUST)
+    m.at()
 
 
 def bags(m, x0, z0, x1, z1, rows, y=0.0):
@@ -114,18 +96,6 @@ def nest(m, x, z, r=0.27):
     m.prism(x, 0.02, z, r * 0.9, 0.01, 9, FILL_D)
     m.box(x, 0, z, 0.06, 0.2, 0.06, METAL)
     m.beam((x - 0.08, 0.23, z), (x + 0.3, 0.24, z), 0.035, DARK)
-
-
-def gate(m, x, z, width, open_=False):
-    """Boom in the side's colour, guard hut, hedgehogs outside the lane."""
-    a, b = z - width / 2, z + width / 2
-    m.box(x, 0, a + 0.05, 0.1, 0.24, 0.1, CONCRETE)
-    m.box(x, 0, b - 0.05, 0.08, 0.2, 0.08, CONCRETE)
-    if not open_:
-        n = 7
-        for k in range(n):
-            m.box(x, 0.2, a + 0.05 + (width - 0.1) * (k + 0.5) / n, 0.05, 0.05, (width - 0.1) / n, WHITE, SIDE if k % 2 == 0 else 0.0, bottom=True)
-    hut(m, x - 0.32, a - 0.12)
 
 
 def hut(m, x, z):
@@ -320,8 +290,7 @@ def mast_head(m, y):
         m.m = put_keep
 
 
-def mast(name, x, z, h, guys):
-    m = Model(name, 5)
+def mast(m, x, z, h, guys):
     m.box(x, 0, z, 0.42, 0.06, 0.42, CONCRETE)
     put(m, x, z)
     lattice(m, 0.06, h, 0.26, 0.09, 8)
@@ -330,19 +299,16 @@ def mast(name, x, z, h, guys):
     for (gx, gz) in guys:
         m.beam((gx, 0.03, gz), (x, h * 0.8, z), 0.009, METAL)
         m.box(gx, 0, gz, 0.07, 0.05, 0.07, CONCRETE_D)
-    return m
 
 
-def mast_down(name, x, z, h, yaw):
-    """Snapped near its foot and fallen across the yard (towards `yaw`)."""
-    m = Model(name, 6)
+def mast_down(m, x, z, h, yaw):
+    """Snapped near its foot and fallen towards `yaw`, its end shot off."""
     m.box(x, 0, z, 0.42, 0.06, 0.42, CONCRETE)
     put(m, x, z)
     lattice(m, 0.06, 0.5, 0.26, 0.23, 2)
     m.at(x, 0.52, z, yaw=yaw, roll=-83)
-    lattice(m, 0.05, h - 0.6, 0.23, 0.09, 7)
+    lattice(m, 0.05, h, 0.23, 0.16, 4)
     m.at()
-    return m
 
 
 def bunker(m, x, z, lx, lz, hurt=False):
@@ -455,11 +421,9 @@ def mark(name, side, x, y, z, size):
     return m
 
 
-def ruin(name, w, d, x, z, lx, lz, gate_w):
-    """What is left: the bunker blown in, the yard burnt."""
+def ruin(name, x, z, lx, lz):
+    """What is left of the bunker: blown in."""
     m = Model(name, 9)
-    pad(m, w, d, scorched=True)
-    gabions(m, w, d, gate_w, broken=0.45)
     for (g, h, col) in ((0.3, 0.2, EARTH_D),):
         m.box(x, 0, z, lx + 2 * g, h, lz + 2 * g, col, taper=0.86, top=rgb("4d4030"))
     a, b = lx / 2, lz / 2
@@ -479,116 +443,143 @@ def ruin(name, w, d, x, z, lx, lz, gate_w):
     return m
 
 
-# --- The two layouts ----------------------------------------------------------
+# --- The facilities -----------------------------------------------------------
 
-def big():
-    """4 x 5 cells: x -2..2, z -2.5..2.5."""
-    w, d, g = 4.0, 5.0, 0.8
-    bx, bz, lx, lz = -0.62, 0.0, 1.62, 1.9
+## Cells of each, as HqSite.SIZE.
+SIZES = {"bunker": (2, 3), "bunker3": (3, 3), "staff": (3, 2), "signals": (2, 2), "command": (2, 2), "dish": (1, 1), "motor": (2, 1),
+         "power": (1, 1), "stores": (2, 1), "nest": (1, 1), "wall": (1, 2)}
+
+
+def bunkers():
     out = []
-    for hurt in (False, True):
-        m = Model("hq_base_hurt" if hurt else "hq_base", 1)
-        pad(m, w, d, hurt)
-        gabions(m, w, d, g, broken=0.2 if hurt else 0.0)
-        px, py, size = bunker(m, bx, bz, lx, lz, hurt)
-        out.append(m)
-    out += [mark("hq_mark_0", 0, px, py, bz, size), mark("hq_mark_1", 1, px, py, bz, size)]
-
-    m = Model("hq_yard", 2)
-    gate(m, 1.89, 0.0, g)
-    nest(m, 1.42, -2.0)
-    nest(m, 1.42, 0.86, 0.25)
-    truck(m, 0.36, -1.78, 0)
-    net(m, -0.42, 0.56, -2.2, -1.36, 0.72)
-    generator(m, -0.8, -2.0, 0)
-    drums(m, -0.95, -1.62)
-    tent(m, -1.0, 1.86, 1.2, 0.62)
-    tent(m, 0.12, 1.86, 0.72, 0.62)
-    net(m, -1.72, -0.55, 1.42, 2.24, 0.62, holes=0.16)
-    dish(m, 1.24, 1.84, -20)
-    jeep(m, 0.95, 0.78 - 1.5, 90)
-    crates(m, 0.55, 1.28)
-    crates(m, 0.62, -1.12, 3)
-    out.append(m)
-
-    m = Model("hq_yard_hurt", 2)
-    gate(m, 1.89, 0.0, g, open_=True)
-    nest(m, 1.42, -2.0)
-    crater(m, 1.38, 0.85, 0.3)
-    truck(m, 0.36, -1.78, 8, wreck=True)
-    generator(m, -0.8, -2.0, 25, wreck=True)
-    tent_down(m, -1.0, 1.86, 1.2, 0.62)
-    tent(m, 0.12, 1.86, 0.72, 0.62)
-    dish(m, 1.24, 1.84, -20, wreck=True)
-    jeep(m, 0.95, -0.72, 70, wreck=True)
-    crater(m, 0.75, 0.55, 0.24)
-    crater(m, -0.35, -1.45, 0.2)
-    crates(m, 0.62, -1.12, 3)
-    out.append(m)
-
-    at = (-1.45, -1.72)
-    out.append(mast("hq_mast", *at, 2.7, [(-1.7, -0.95), (-0.55, -1.42), (-1.7, -2.2)]))
-    out.append(mast_down("hq_mast_down", *at, 2.7, -28))
-    out.append(ruin("hq_ruin", w, d, bx, bz, lx, lz, g))
-    m = out[-1]
-    truck(m, 0.36, -1.78, 8, wreck=True)
-    tent_down(m, -1.0, 1.86, 1.2, 0.62)
-    tent_down(m, 0.12, 1.86, 0.72, 0.62)
-    dish(m, 1.24, 1.84, -20, wreck=True)
-    jeep(m, 0.95, -0.72, 70, wreck=True)
-    for (x, z, r) in ((1.38, 0.85, 0.3), (0.75, 0.55, 0.24), (1.3, -1.9, 0.26)):
-        crater(m, x, z, r)
+    for name, lx, lz in (("bunker", 1.32, 2.36), ("bunker3", 2.3, 2.36)):
+        for hurt in (False, True):
+            m = Model(name + ("_hurt" if hurt else ""), 1)
+            px, py, size = bunker(m, 0, 0, lx, lz, hurt)
+            out.append(m)
+        out += [mark(name + "_mark_0", 0, px, py, 0, size), mark(name + "_mark_1", 1, px, py, 0, size), ruin(name + "_ruin", 0, 0, lx, lz)]
     return out
 
 
-def small():
-    """3 x 3 cells: the same post with less round it."""
-    w, d, g = 3.0, 3.0, 0.7
-    bx, bz, lx, lz = -0.4, -0.12, 1.3, 1.25
-    out = []
-    for hurt in (False, True):
-        m = Model("hqs_base_hurt" if hurt else "hqs_base", 1)
-        pad(m, w, d, hurt)
-        gabions(m, w, d, g, broken=0.2 if hurt else 0.0)
-        px, py, size = bunker(m, bx, bz, lx, lz, hurt)
-        out.append(m)
-    out += [mark("hqs_mark_0", 0, px, py, bz, size), mark("hqs_mark_1", 1, px, py, bz, size)]
-    m = Model("hqs_yard", 2)
-    gate(m, 1.39, 0.0, g)
-    tent(m, -0.65, 1.02, 0.95, 0.42)
-    net(m, -1.2, -0.3, 0.82, 1.26, 0.6, holes=0.16)
-    dish(m, 0.9, 0.95, -20, 0.27)
-    generator(m, 0.35, -1.12, 0)
-    drums(m, 0.0, 0.93)
-    jeep(m, 0.92, -0.85, 90)
-    out.append(m)
-    m = Model("hqs_yard_hurt", 2)
-    gate(m, 1.39, 0.0, g, open_=True)
-    tent_down(m, -0.65, 1.02, 0.95, 0.42)
-    dish(m, 0.9, 0.95, -20, 0.27, wreck=True)
-    generator(m, 0.35, -1.12, 25, wreck=True)
-    jeep(m, 0.92, -0.85, 70, wreck=True)
-    crater(m, 0.85, 0.2, 0.2)
-    out.append(m)
-    at = (-1.05, -1.05)
-    out.append(mast("hqs_mast", *at, 2.3, [(-1.22, 0.65), (0.05, -1.18)]))
-    out.append(mast_down("hqs_mast_down", *at, 2.0, -22))
-    m = ruin("hqs_ruin", w, d, bx, bz, lx, lz, g)
-    tent_down(m, -0.65, 1.02, 0.95, 0.42)
-    dish(m, 0.9, 0.95, -20, 0.27, wreck=True)
-    jeep(m, 0.92, -0.85, 70, wreck=True)
-    crater(m, 0.85, 0.2, 0.2)
-    out.append(m)
+def staff(m, hurt):
+    """Two staff tents opening into a long one, a net over the rear."""
+    if hurt:
+        tent_down(m, -0.7, -0.52, 1.4, 0.7)
+        tent(m, -0.7, 0.52, 1.4, 0.7)
+        tent_down(m, 0.7, 0.0, 0.8, 1.5)
+        crater(m, 0.35, -0.55, 0.24)
+        return
+    tent(m, -0.68, -0.5, 1.35, 0.72)
+    tent(m, -0.68, 0.5, 1.35, 0.72)
+    tent(m, 0.62, 0.0, 0.8, 1.7, along="z")
+    m.box(0.12, 0, 0.5, 0.3, 0.2, 0.3, CLOTH_D, CAMO)
+    m.box(0.12, 0, -0.5, 0.3, 0.2, 0.3, CLOTH_D, CAMO)
+    net(m, -1.42, -0.5, -0.92, 0.92, 0.62, holes=0.16)
+    bags(m, 1.3, -0.75, 1.3, -0.15, 3)
+    bags(m, 1.3, 0.2, 1.3, 0.75, 3)
+
+
+def signals(m, hurt):
+    """The big mast with its equipment cabin and generator."""
+    if hurt:
+        mast_down(m, -0.4, -0.35, 1.0, -28)
+        generator(m, 0.5, -0.62, 25, wreck=True)
+        crater(m, 0.0, 0.6, 0.25)
+    else:
+        mast(m, -0.4, -0.35, 2.7, [(-0.92, 0.75), (0.75, -0.2), (-0.88, -0.9)])
+        generator(m, 0.5, -0.68)
+    c, part = (BURNT, 0.0) if hurt else (PLATE, CAMO)
+    m.box(0.42, 0.05, 0.45, 0.8, 0.36, 0.44, c, part, top=CLOTH_D if not hurt else SOOT)
+    m.box(0.42, 0.41, 0.45, 0.3, 0.05, 0.24, METAL)
+    m.box(0.826, 0.07, 0.45, 0.012, 0.26, 0.18, DARK)
+
+
+def command(m, hurt):
+    """Two command trucks backed up under one net."""
+    truck(m, 0.22, -0.48, 8 if hurt else 0, wreck=hurt)
+    truck(m, 0.1, 0.48, -4 if hurt else 0, wreck=hurt)
+    if hurt:
+        crater(m, 0.55, 0.02, 0.24)
+        return
+    net(m, -0.94, 0.1, -0.92, 0.92, 0.86)
+    crates(m, 0.72, 0.0, 3)
+
+
+def dish_post(m, hurt):
+    dish(m, 0.0, 0.0, -20, 0.38, wreck=hurt)
+    bags(m, -0.4, -0.44, 0.4, -0.44, 1 if hurt else 3)
+    bags(m, -0.44, -0.36, -0.44, 0.4, 1 if hurt else 3)
+
+
+def motor(m, hurt):
+    """Staff cars side by side."""
+    for k, x in enumerate((-0.68, -0.08, 0.6)):
+        jeep(m, x, 0.0, (90, 90, 90)[k] + (m.rng.uniform(-14, 14) if hurt else m.rng.uniform(-4, 4)), wreck=hurt and k != 1)
+    if hurt:
+        crater(m, 0.26, 0.2, 0.2)
+
+
+def power(m, hurt):
+    generator(m, -0.08, -0.14, 25 if hurt else 0, wreck=hurt)
+    drums(m, 0.2, 0.22, 2 if hurt else 4)
+    bags(m, -0.44, -0.44, 0.42, -0.44, 1 if hurt else 3)
+    bags(m, -0.44, 0.38, 0.05, 0.38, 1 if hurt else 3)
+
+
+def stores(m, hurt):
+    crates(m, -0.8, -0.28, 3 if hurt else 4)
+    drums(m, 0.55, -0.32, 3 if hurt else 6)
+    if hurt:
+        crater(m, 0.0, 0.05, 0.28)
+        crates(m, 0.5, 0.2, 2)
+        return
+    crates(m, -0.3, -0.3)
+    crates(m, -0.75, 0.15)
+    crates(m, 0.5, 0.18)
+    net(m, -0.94, 0.12, -0.44, 0.46, 0.5, holes=0.2)
+
+
+def nest_post(m, hurt):
+    if hurt:
+        crater(m, 0.02, 0.0, 0.33)
+        bags(m, -0.36, 0.3, 0.3, 0.36, 2)
+        bags(m, -0.38, -0.25, -0.36, 0.2, 1)
+    else:
+        nest(m, 0.0, 0.0, 0.36)
+        crates(m, -0.2, 0.1, 1)
+
+
+def wall(m, hurt):
+    gabions(m, [(-0.3, -0.84), (0.0, -0.45), (0.0, 0.45), (-0.3, 0.84)], broken=0.55 if hurt else 0.0)
+    hedgehog(m, 0.3, -0.35, 20)
+    if not hurt:
+        hedgehog(m, 0.3, 0.4, -35)
+
+
+def facilities():
+    out = bunkers()
+    for seed, (name, build) in enumerate((("staff", staff), ("signals", signals), ("command", command), ("dish", dish_post), ("motor", motor),
+                                          ("power", power), ("stores", stores), ("nest", nest_post), ("wall", wall))):
+        for hurt in (False, True):
+            m = Model(name + ("_hurt" if hurt else ""), 20 + seed)
+            build(m, hurt)
+            out.append(m)
     return out
 
 
 def main():
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
-    obs = [m.make() for m in big() + small()]
+    obs = [m.make() for m in facilities()]
     bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_yup=True, export_animations=False,
                               export_materials="NONE", export_vertex_color="ACTIVE", export_normals=True, export_apply=False)
     for o in obs:
+        name = o.name.replace("_hurt", "").replace("_ruin", "")
+        if name in SIZES:
+            for v in o.data.vertices:
+                if abs(v.co.x) > SIZES[name][0] / 2 + 0.04 or abs(v.co.y) > SIZES[name][1] / 2 + 0.04:
+                    print("OUTSIDE", o.name, [round(c, 2) for c in v.co])
+                    break
         print("MODEL %-16s %5d tris  %s" % (o.name, sum(len(p.vertices) - 2 for p in o.data.polygons), [round(v, 2) for v in o.dimensions]))
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if args:
