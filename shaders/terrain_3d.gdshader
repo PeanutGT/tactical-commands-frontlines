@@ -44,6 +44,7 @@ const float CROP = 8.0;
 const float LITTER = 9.0;
 const float MUD = 10.0;
 const float DECK = 11.0;
+const float SAND = 12.0;
 
 varying flat int kind;
 varying vec3 world_pos;
@@ -60,7 +61,8 @@ vec4 over(vec4 a, vec4 b, float w) {
 	return mix(a, b, smoothstep(0.3, 0.7, w + rough * 0.45));
 }
 
-// Fields: strips of grass, wheat, stubble, plough land and green crops.
+// Fields: strips of grass, stubble, plough land and low green crops. Ripe
+// grain is left to the ground that hides infantry (soil_map).
 vec4 fields(vec4 grass, vec2 p, vec2 dx, vec2 dy, float open) {
 	vec2 patch_at = floor(p / field_patch);
 	float turn = texelFetch(field_turns, ivec2(patch_at), 0).r;
@@ -70,7 +72,7 @@ vec4 fields(vec4 grass, vec2 p, vec2 dx, vec2 dy, float open) {
 	q.x += floor(hash(vec2(row, patch_at.x + 7.0 * patch_at.y)) * field_size.x / 3.0) * 3.0;
 	vec2 id = vec2(floor(q.x / field_size.x), row) + patch_at * 31.0;
 	float pick = hash(id);
-	if (pick < 0.36) {
+	if (pick < 0.4) {
 		return grass;
 	}
 	// Grass verge along the field's edges, and where fields must end.
@@ -89,13 +91,44 @@ vec4 fields(vec4 grass, vec2 p, vec2 dx, vec2 dy, float open) {
 	vec2 gy = r * dy;
 	gx = lengthways ? gx : gx.yx;
 	gy = lengthways ? gy : gy.yx;
-	float layer = pick < 0.56 ? DRY : (pick < 0.74 ? WHEAT : (pick < 0.86 ? PLOUGH : CROP));
+	float layer = pick < 0.62 ? DRY : (pick < 0.76 ? PLOUGH : CROP);
 	vec4 crop = material(layer, uv, gx, gy);
 	crop.rgb *= 0.92 + 0.16 * hash(id + 2.1);
 	return over(grass, mix(grass, crop, field_strength), w);
 }
 
-vec3 ground_at(vec2 p, vec3 n) {
+// Ground with rules of its own over `c`; `pool` becomes the share of open
+// water standing on it.
+vec4 soils(vec4 c, vec2 p, vec2 dx, vec2 dy, float fine, inout float pool) {
+	vec4 soil = smooth_cells(soil_map, p);
+	float rough = (fine - 0.5) * 0.3;
+	if (soil.g > 0.0) {
+		vec4 grain = material(WHEAT, p, dx, dy);
+		grain.rgb *= vec3(1.02, 0.92, 0.66);
+		c = over(c, grain, smoothstep(0.35, 0.55, soil.g + rough * 0.3));
+	}
+	if (soil.a > 0.0) {
+		c = over(c, material(SAND, p, dx, dy) * vec4(0.84, 0.82, 0.76, 1.0), smoothstep(0.25, 0.65, soil.a + rough));
+	}
+	if (soil.b > 0.0) {
+		float mud = smoothstep(0.25, 0.65, soil.b + rough);
+		vec4 wet = material(MUD, p, dx, dy);
+		wet.rgb *= vec3(0.80, 0.70, 0.60);
+		c = over(c, wet, mud);
+		pool = mud * smoothstep(0.66, 0.74, value_noise(p * 1.3 + 20.0)) * 0.7;
+	}
+	if (soil.r > 0.0) {
+		float marsh = smoothstep(0.25, 0.65, soil.r + rough);
+		vec4 moss = over(material(GRASS, p, dx, dy) * vec4(0.62, 0.80, 0.62, 1.0), material(MUD, p, dx, dy) * vec4(0.72, 0.80, 0.70, 1.0),
+				smoothstep(0.35, 0.6, value_noise(p * 0.8 + 11.0)));
+		c = over(c, moss, marsh);
+		pool = max(pool, marsh * smoothstep(0.52, 0.6, value_noise(p * 0.8 + 11.0) * 0.8 + fine * 0.2));
+	}
+	c.rgb = mix(c.rgb, vec3(0.11, 0.15, 0.14), pool * 0.85);
+	return c;
+}
+
+vec3 ground_at(vec2 p, vec3 n, inout float pool) {
 	vec2 dx = dFdx(p);
 	vec2 dy = dFdy(p);
 	vec4 cover = smooth_cells(cover_map, p);
@@ -118,6 +151,7 @@ vec3 ground_at(vec2 p, vec3 n) {
 	if (use.g > 0.4) {
 		c = fields(c, p, dx, dy, use.g);
 	}
+	c = soils(c, p, dx, dy, fine, pool);
 	// Woods: leaves and needles, thinning out at the edge.
 	float wood = smoothstep(0.2, 0.75, cover.a + (fine - 0.5) * 0.3);
 	if (wood > 0.0) {
@@ -185,8 +219,9 @@ void fragment() {
 	vec2 p = world_pos.xz;
 	vec3 n = normalize(world_normal);
 	vec3 col;
+	float pool = 0.0;
 	if (kind == 0) {
-		col = ground_at(p, n);
+		col = ground_at(p, n, pool);
 	} else if (kind == 3) {
 		// Trench: trodden earth, the floor in the shade of its walls.
 		vec3 earth = texture(ground, vec3((n.y > 0.7 ? p : UV) / tile_cells * 2.0, DIRT)).rgb;
@@ -196,7 +231,7 @@ void fragment() {
 		// Spoil thrown up along a trench: bare earth thinning out into grass.
 		float bare = smoothstep(0.25, 0.7, value_noise(p * 2.3) * 0.7 + value_noise(p * 6.0) * 0.35) * 0.85;
 		vec3 earth = texture(ground, vec3(p / tile_cells, DIRT)).rgb * brightness;
-		col = mix(ground_at(p, n), earth, bare);
+		col = mix(ground_at(p, n, pool), earth, bare);
 	} else if (kind == 5) {
 		col = texture(ground, vec3(UV / tile_cells * 2.0, DECK)).rgb * brightness;
 	} else if (kind == 2) {
@@ -207,6 +242,7 @@ void fragment() {
 	}
 	col = overlaid(col, p);
 	ALBEDO = col * (1.0 - fog_dark(p / map_size));
-	ROUGHNESS = 0.95;
-	SPECULAR = 0.1;
+	// Standing water shines a little.
+	ROUGHNESS = mix(0.95, 0.3, pool);
+	SPECULAR = mix(0.1, 0.5, pool);
 }

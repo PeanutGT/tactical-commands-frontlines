@@ -178,6 +178,19 @@ static func _is_yard(t: int) -> bool:
 	return t == Terrain.Type.BUILDING or t == Terrain.Type.RUBBLE
 
 
+## Picture of the ground that has rules of its own: R = marsh, G = standing
+## crops, B = mud, A = sand.
+func soil_image() -> Image:
+	var ground: PackedInt32Array = TerrainLayer.ground_types(_map)
+	var out: Image = Image.create_empty(width, height, false, Image.FORMAT_RGBA8)
+	for i: int in ground.size():
+		var c: Color = Color(0.0, 0.0, 0.0, 0.0)
+		if ground[i] >= Terrain.Type.MARSH and ground[i] <= Terrain.Type.SAND:
+			c[ground[i] - Terrain.Type.MARSH] = 1.0
+		out.set_pixel(i % width, i / width, c)
+	return out
+
+
 ## Heading in radians of the fields in each FIELD_PATCH square, one texel each.
 func field_turns() -> Image:
 	var out: Image = Image.create_empty(ceili(float(width) / FIELD_PATCH), ceili(float(height) / FIELD_PATCH), false, Image.FORMAT_RF)

@@ -10,6 +10,8 @@ uniform sampler2D cover_map : filter_linear, repeat_disable;
 // use: R = yards round houses, G = open enough for fields, B = ford,
 // A = assembly ground of the spawn zones.
 uniform sampler2D use_map : filter_linear, repeat_disable;
+// soil: R = marsh, G = standing crops, B = mud, A = sand.
+uniform sampler2D soil_map : hint_default_transparent, filter_linear, repeat_disable;
 #include "res://shaders/fog.gdshaderinc"
 // Map decals (MapMarkers, DeployOverlay, move paths) drawn over the whole
 // map, premultiplied by alpha; `has_decals` is false until it exists.

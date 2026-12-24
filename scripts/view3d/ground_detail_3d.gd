@@ -1,9 +1,10 @@
 class_name GroundDetail3D
 extends Node3D
 ## Small growth and stones that finish the ground close up: reeds in the
-## shallows, tufts of grass where no field is worked, stones on the banks and
-## at the foot of cliffs. Low and sparse on purpose: they are not cover, and
-## nothing in the simulation knows them. Left out when the camera is far away.
+## shallows and in marsh, standing grain on CROPS cells, tufts of grass where
+## no field is worked, stones on the banks and at the foot of cliffs. Only the
+## grain and the marsh stand for a rule, that of their cell; the rest is sparse
+## decoration. Left out when the camera is far away.
 ##
 ## Nodes made here:
 ## - GroundDetail3D (Node3D)
@@ -11,12 +12,15 @@ extends Node3D
 
 const SHADER: Shader = preload("res://shaders/ground_detail.gdshader")
 
-enum Kind { REED, TUFT, STONE }
+enum Kind { REED, TUFT, STONE, GRAIN }
 ## Screen pixels per cell below which a kind is not drawn.
-const MIN_PPC: Array[float] = [13.0, 20.0, 20.0]
+const MIN_PPC: Array[float] = [13.0, 20.0, 20.0, 9.0]
 ## Reeds grow where the bed lies this far below the bank, in cells.
 const REED_DEPTH: Vector2 = Vector2(0.05, 0.17)
 const REED_TRIES: int = 14
+## Reeds in a marsh cell, and clumps of grain along each side of a crop cell.
+const MARSH_REEDS: int = 5
+const GRAIN_SIDE: int = 4
 ## Share of a bank that has reeds: patches of this noise above the level.
 const REED_LEVEL: float = -0.08
 const TUFT_PCT: int = 55
@@ -26,7 +30,7 @@ static var _meshes: Array[Mesh] = []
 
 var mat: ShaderMaterial = ShaderMaterial.new()
 
-var _layers: Array[Array] = [[], [], []]
+var _layers: Array[Array] = [[], [], [], []]
 var _bufs: Dictionary[Vector3i, PackedFloat32Array] = {}
 var _patches: FastNoiseLite = FastNoiseLite.new()
 
@@ -40,7 +44,7 @@ func _init() -> void:
 func build(field: HeightField, map: GameMap) -> void:
 	for c: Node in get_children():
 		c.queue_free()
-	_layers = [[], [], []]
+	_layers = [[], [], [], []]
 	_bufs.clear()
 	mat.set_shader_parameter("map_size", Vector2(map.width, map.height))
 	for i: int in map.terrain.size():
@@ -52,9 +56,14 @@ func build(field: HeightField, map: GameMap) -> void:
 			_grow_bank(field, c, t)
 		elif t == Terrain.Type.PLAIN:
 			_grow_meadow(field, map, c)
+		elif t == Terrain.Type.CROPS:
+			_grow_grain(field, c)
+		elif t == Terrain.Type.MARSH:
+			_grow_marsh(field, c)
 	if _meshes.is_empty():
 		_meshes = [_blades(9, 0.34, 0.05, 0.12, Color(0.20, 0.24, 0.10), Color(0.52, 0.50, 0.27)),
-			_blades(6, 0.13, 0.04, 0.09, Color(0.22, 0.27, 0.12), Color(0.46, 0.48, 0.26)), _stone()]
+			_blades(6, 0.13, 0.04, 0.09, Color(0.22, 0.27, 0.12), Color(0.46, 0.48, 0.26)), _stone(),
+			_blades(10, 0.15, 0.05, 0.17, Color(0.30, 0.24, 0.10), Color(0.62, 0.51, 0.27))]
 	for key: Vector3i in _bufs:
 		var mm: MultiMesh = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -102,6 +111,21 @@ func _grow_bank(field: HeightField, c: Vector2i, t: int) -> void:
 			_put(Kind.REED, p, y, 0.75 + 0.5 * (h / 7 % 100) / 100.0, h)
 		elif h / 13 % 100 < STONE_PCT * 2:
 			_put(Kind.STONE, p, y, 0.6 + 0.9 * (h / 7 % 100) / 100.0, h)
+
+
+func _grow_grain(field: HeightField, c: Vector2i) -> void:
+	for n: int in GRAIN_SIDE * GRAIN_SIDE:
+		var h: int = Scenery.mix(c.x, c.y, 500 + n)
+		var off: Vector2 = Vector2(n % GRAIN_SIDE, n / GRAIN_SIDE) + Vector2(h % 101 / 101.0, h / 101 % 103 / 103.0)
+		var p: Vector2 = Vector2(c) + off / GRAIN_SIDE
+		_put(Kind.GRAIN, p, field.ground_at(p), 0.85 + 0.3 * (h / 7 % 100) / 100.0, h)
+
+
+func _grow_marsh(field: HeightField, c: Vector2i) -> void:
+	for n: int in MARSH_REEDS:
+		var h: int = Scenery.mix(c.x, c.y, 600 + n)
+		var p: Vector2 = Vector2(c) + Vector2(h % 101 / 101.0, h / 101 % 103 / 103.0)
+		_put(Kind.REED, p, field.ground_at(p), 0.55 + 0.5 * (h / 7 % 100) / 100.0, h)
 
 
 func _grow_meadow(field: HeightField, map: GameMap, c: Vector2i) -> void:

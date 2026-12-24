@@ -315,7 +315,8 @@ func _spots(viewer: SimUnit, t: SimUnit) -> bool:
 ## (cell `v_cell`) by a viewer seeing `v_sight` cells.
 func _spots_at(t_at: Vector2, c: Vector2i, t_infantry: bool, t_mods: UnitMods, v_at: Vector2, v_cell: Vector2i, v_sight: float) -> bool:
 	var d: float = t_at.distance_to(v_at)
-	var covered: bool = map.terrain_at(c) == Terrain.Type.FOREST or map.works_at(c) != Works.Type.NONE
+	var in_crops: bool = t_infantry and map.terrain_at(c) == Terrain.Type.CROPS
+	var covered: bool = in_crops or map.terrain_at(c) == Terrain.Type.FOREST or map.works_at(c) != Works.Type.NONE
 	var hide: float = t_mods.mult(UnitMods.Stat.SPOTTED_IN_COVER) if covered else 1.0
 	if d <= map.meters_to_cells(FOREST_REVEAL_M) * hide:
 		return true
@@ -329,6 +330,9 @@ func _spots_at(t_at: Vector2, c: Vector2i, t_infantry: bool, t_mods: UnitMods, v
 		return false
 	# Infantry down in a trench is picked out only from closer (FieldWorks).
 	if t_infantry and map.works[map.index_of(c)] == Works.Type.TRENCH and d > v_sight * FieldWorks.TRENCH_SPOT * hide:
+		return false
+	# Standing crops hide a man, not a vehicle.
+	if in_crops and d > v_sight * Terrain.CROPS_SPOT * hide:
 		return false
 	return true
 

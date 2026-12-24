@@ -198,6 +198,14 @@ def main(out: str) -> None:
     a = np.clip(np.stack(n, -1) * 0.5 + 0.5, 0, 1) * 255
     Image.fromarray(a.astype(np.uint8), "RGBA").save(f"{out}/water.png", optimize=True)
 
+    # Sand: wind ripples across the picture, a few shells of gravel. Made last,
+    # so the pictures above keep their random numbers.
+    wave = (noise(2, 9) - 0.5) * 0.05
+    r = 0.5 + 0.5 * np.cos((yy + wave) * 26 * 2 * np.pi)
+    h = np.clip(0.45 * r * noise(2, 10) + 0.55 * noise(8, 120, 0.7), 0, 1)
+    rgb = ramp(0.45 * h + 0.55 * noise(2, 24), (170, 148, 106), (194, 173, 130), (214, 196, 156))
+    save(out, "sand", *stones(700, rgb * light(blur(h, 1.0), 0.9)[..., None], h * 0.6, 0.8, 1.1, (160, 148, 126), 0.12))
+
 
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "art/ground")

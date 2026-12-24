@@ -8,7 +8,7 @@ extends RefCounted
 
 ## Whether `side` may put object card `card` down at `cell` (supply aside):
 ## open ground in its own control or spawn zone (Simulation.blueprint_cell_ok)
-## that foot units can stand on, not a bridge or ford, and at least
+## that foot units can stand on, not a bridge, ford or marsh, and at least
 ## FieldObject.GAP_M from every other object.
 static func can_place(sim: Simulation, side: int, card: StringName, cell: Vector2i) -> bool:
 	if not FieldObject.is_object(card) or not sim.blueprint_cell_ok(side, cell):
@@ -16,7 +16,7 @@ static func can_place(sim: Simulation, side: int, card: StringName, cell: Vector
 	if not Movement.passable(sim.map, cell, false):
 		return false
 	var t: int = sim.map.terrain_at(cell)
-	if t == Terrain.Type.BRIDGE or t == Terrain.Type.FORD:
+	if t == Terrain.Type.BRIDGE or t == Terrain.Type.FORD or t == Terrain.Type.MARSH:
 		return false
 	var gap: float = sim.map.meters_to_cells(FieldObject.GAP_M)
 	var at: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)

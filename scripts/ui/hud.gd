@@ -6,7 +6,7 @@ extends CanvasLayer
 ## Layout and the controls text live in hud.tscn.
 
 const TERRAIN_NAMES: Array[String] = [
-	"平地", "樹林", "道路", "水域", "建築", "據點", "敵方出兵區", "我方出兵區", "總部", "橋梁", "淺灘", "瓦礫", "倒木",
+	"平地", "樹林", "道路", "水域", "建築", "據點", "敵方出兵區", "我方出兵區", "總部", "橋梁", "淺灘", "瓦礫", "倒木", "沼澤", "高作物田", "泥地", "沙地",
 ]
 @onready var _info: Label = %Info
 @onready var _help: Label = %Help

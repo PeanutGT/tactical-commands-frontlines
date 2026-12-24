@@ -50,12 +50,12 @@ static func work_ticks(kind: int) -> int:
 
 
 ## Works can go on open ground infantry walks on: not on water, fords,
-## bridges, buildings or HQs, nor where other works already stand.
+## bridges, marsh (holes fill with water), buildings or HQs, nor where other works already stand.
 static func can_build(map: GameMap, c: Vector2i) -> bool:
 	if not Movement.passable(map, c, false) or map.works_at(c) != Works.Type.NONE:
 		return false
 	var t: int = map.terrain_at(c)
-	return t != Terrain.Type.BRIDGE and t != Terrain.Type.FORD
+	return t != Terrain.Type.BRIDGE and t != Terrain.Type.FORD and t != Terrain.Type.MARSH
 
 
 ## Whether an engineer still has something to do on `c` for `kind`
