@@ -2,12 +2,12 @@ class_name TerrainMesher
 extends RefCounted
 ## Builds the mesh arrays of one terrain chunk from a HeightField: a top face
 ## per cell on its four corners, a wall wherever the ground next door ends
-## lower (cliffs, the map edge), boxes for buildings and bridge decks, and a
-## groove for trenches (field works).
+## lower (cliffs, the map edge), boxes for bridge decks, and a
+## groove for trenches (field works). Buildings are models (Scenery3D).
 ## UV holds the cell coordinates (the shader paints by them); vertex colour R
 ## holds the surface Kind / 255. Triangles wind clockwise seen from outside.
 
-enum Kind { GROUND, CLIFF, ROOF, WALL, DECK_SIDE, TRENCH }
+enum Kind { GROUND, CLIFF, DECK_SIDE, TRENCH, SPOIL }
 
 ## Map edge walls go down to this height.
 const SKIRT_Y: float = -0.6
@@ -65,9 +65,7 @@ func _cell(field: HeightField, c: Vector2i) -> void:
 			nb = field.corner(n, NEIGHBOUR_CORNER[k].y)
 		if a.y > na + 0.001 or b.y > nb + 0.001:
 			_wall(a, b, minf(na, a.y), minf(nb, b.y), EDGE_NORMAL[k], Kind.CLIFF)
-	if field.is_building(c):
-		_box(field, c, g, field.roof_height(c), Kind.ROOF, Kind.WALL, func(n: Vector2i) -> bool: return field.is_building(n))
-	elif field.is_bridge(c):
+	if field.is_bridge(c):
 		var deck: float = maxf(maxf(g[0].y, g[1].y), maxf(g[2].y, g[3].y)) + ViewMath3D.DECK_H
 		_box(field, c, g, deck, Kind.GROUND, Kind.DECK_SIDE, func(n: Vector2i) -> bool: return field.is_bridge(n))
 
@@ -84,7 +82,7 @@ func _trench(field: HeightField, c: Vector2i, g: Array[Vector3]) -> void:
 				var v: float = TRENCH_SPLIT[j + o.y]
 				p.append(Vector3(c.x + u, _bilinear(g, u, v), c.y + v))
 			if not dug(field, c, i, j):
-				_quad(p, Kind.GROUND)
+				_quad(p, Kind.SPOIL)
 				continue
 			var low: Array[Vector3] = []
 			for q: Vector3 in p:

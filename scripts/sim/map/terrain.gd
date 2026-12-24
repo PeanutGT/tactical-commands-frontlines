@@ -2,11 +2,15 @@ class_name Terrain
 extends RefCounted
 ## Terrain types and their rules (design doc section 4.1). Pure data: no scene code.
 
-enum Type { PLAIN, FOREST, ROAD, WATER, BUILDING, POI, ENEMY_SPAWN, PLAYER_SPAWN, HQ, BRIDGE, FORD }
+## RUBBLE (a collapsed building) and FELLED (woods shot or driven down) only
+## come about during a match (Scenery); map pictures cannot hold them.
+enum Type { PLAIN, FOREST, ROAD, WATER, BUILDING, POI, ENEMY_SPAWN, PLAYER_SPAWN, HQ, BRIDGE, FORD, RUBBLE, FELLED }
 
-const COUNT: int = 11
+const COUNT: int = 13
+## Types a map picture may hold: the first PALETTE_COUNT.
+const PALETTE_COUNT: int = 11
 
-## Palette colour per Type, in enum order.
+## Palette colour per map-picture Type, in enum order.
 const RGB: Array[Vector3i] = [
 	Vector3i(0, 200, 0),
 	Vector3i(0, 100, 0),
@@ -21,11 +25,11 @@ const RGB: Array[Vector3i] = [
 	Vector3i(120, 170, 200),
 ]
 
-const INFANTRY_OK: Array[bool] = [true, true, true, false, false, true, true, true, false, true, true]
-const VEHICLE_OK: Array[bool] = [true, true, true, false, false, true, true, true, false, true, false]
-const SPEED_INFANTRY: Array[float] = [1.0, 0.8, 1.3, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.4]
-const SPEED_VEHICLE: Array[float] = [1.0, 0.5, 1.3, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0]
-const BLOCKS_SIGHT: Array[bool] = [false, true, false, false, true, false, false, false, true, false, false]
+const INFANTRY_OK: Array[bool] = [true, true, true, false, false, true, true, true, false, true, true, true, true]
+const VEHICLE_OK: Array[bool] = [true, true, true, false, false, true, true, true, false, true, false, true, true]
+const SPEED_INFANTRY: Array[float] = [1.0, 0.8, 1.3, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.4, 0.6, 0.85]
+const SPEED_VEHICLE: Array[float] = [1.0, 0.5, 1.3, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.35, 0.7]
+const BLOCKS_SIGHT: Array[bool] = [false, true, false, false, true, false, false, false, true, false, false, false, false]
 
 ## Max RGB distance still considered a match (absorbs JPEG / resampling noise).
 const COLOR_TOLERANCE: float = 60.0
@@ -41,7 +45,7 @@ const RAMP_GREYS: Array[int] = [42, 127, 212]
 static func nearest(r: int, g: int, b: int) -> int:
 	var best: int = Type.PLAIN
 	var best_d: int = 1 << 30
-	for t: int in COUNT:
+	for t: int in PALETTE_COUNT:
 		var d: int = _dist2(t, r, g, b)
 		if d < best_d:
 			best_d = d

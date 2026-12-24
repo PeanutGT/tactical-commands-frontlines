@@ -83,6 +83,9 @@ var _rings: Batch
 ## Soldier or vehicle id -> where it was drawn last, metres.
 var _drawn_at: Dictionary[int, Vector2] = {}
 var _drawn: int = 0
+## Where soldiers and vehicles were drawn this frame (cells).
+var men_at: PackedVector2Array = PackedVector2Array()
+var cars_at: PackedVector2Array = PackedVector2Array()
 
 
 func setup(world: SoldierWorld, field: HeightField) -> void:
@@ -115,6 +118,8 @@ func refresh(delta: float = 0.0) -> void:
 		b.used = 0
 	_rings.used = 0
 	_drawn = 0
+	men_at.clear()
+	cars_at.clear()
 	var follow: float = 1.0 - exp(-GLIDE * delta) if delta > 0.0 else 1.0
 	_add_men(follow)
 	_add_cars(follow)
@@ -156,6 +161,7 @@ func _add_men(follow: float) -> void:
 			var shade: Color = WOUNDED_SHADE if s.state == Soldier.State.WOUNDED else Color.WHITE
 			_batch(UnitModels.man(UnitModels.man_of(s), pose)).add(xf, shade, side)
 			_drawn += 1
+			men_at.append(at / _mpc)
 			if picked:
 				_add_ring(xf.origin, MAN_RING_M * k / _mpc, RING_FOCUS if s.id == focused else RING)
 
@@ -177,6 +183,7 @@ func _add_cars(follow: float) -> void:
 			top.origin = xf * model.mount
 			_batch(model.turret).add(top, shade, side)
 		_drawn += 1
+		cars_at.append(at / _mpc)
 		if selected.has(v.id) and not v.dead:
 			_add_ring(xf.origin, CAR_RING_M * k / _mpc, RING)
 
@@ -188,6 +195,7 @@ func _add_card_vehicles() -> void:
 		var side: Color = SIDE_COLORS[m[2]]
 		side.a = 0.0
 		var xf: Transform2D = m[1]
+		cars_at.append(xf.origin)
 		_batch(UnitModels.car(m[0]).hull).add(_xform(xf.origin * _mpc, -xf.y, CARD_CAR_SCALE * _zoom), Color.WHITE, side)
 
 

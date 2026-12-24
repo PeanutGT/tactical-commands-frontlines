@@ -1,5 +1,15 @@
 # Progress
 
+## 地圖模型與可破壞物件（2026-12-24，本機分支 claude/map-models，從 claude/deploy-crash-walk-speed 開出）
+
+- 模型：85 個 Blender 低多邊形模型（`tools/blender/make_scenery.py` → `art/models/scenery.glb`）：針葉／闊葉樹、15 種建築、廢墟、圍牆、樹籬、岩石、圓木、柵欄、木箱、油桶、乾草、汽車、工事、崖腳石、橋欄。拉遠換簡化版。
+- 以前 3D 畫面沒有畫掩體物件（士兵卻會用），現在全部看得到。
+- 可破壞（`scripts/sim/map/scenery.gd`）：建築有耐久，被砲擊、飛彈、戰車砲打垮後變瓦礫（可通行、有掩護、不再擋視線）；樹會被炸倒、被重裝甲推倒；圍牆、樹籬等會被打壞或被車壓壞；油桶和汽車會爆炸。畫面有倒塌、倒樹、揚塵。單位被建築或樹擋住時，擋住的部分變半透明。
+- 河谷 13,361 個掩體用 `tools/dress_hegu.py` 重排成 13,206 個：樹籬沿田界、矮牆對齊房屋、道路清空只留棄置車輛；掩護密度與兩邊平衡測試仍過。
+- 效能（河谷，RTX 3050，`tools/shot_match.gd --time`）：每幀平均 13.3 → 9.8 ms，p95 約 33 → 18 ms。迷霧和小地圖改由顯示卡計算，地形只更新變動的格子。
+- 模擬（`tools/measure_squads.gd`，468 兵 48 車）：平均 19.1 → 19.1 ms，沒有變慢，但也還沒到 16 ms 目標；最大宗是士兵運算。開局第一個 tick 約 0.4 秒（視野）也還在。
+- 測試 768 個全過。截圖 `docs/screenshots/map_models_*.png`；檢視工具 `tools/shot_scenery.gd`。
+
 ## 部署令崩潰與步行速度（2026-12-24，本機分支 claude/deploy-crash-walk-speed，從 claude/ui-and-models 開出）
 
 - 崩潰：拖曳部署令時，`DeployOverlay` 把它當單位卡查兵種，查不到就出錯。改成跟 `can_deploy` 一樣，只看步兵能不能站。三種部署令在 3D 和 2D 都用腳本走過拖曳、選兵種、出牌。

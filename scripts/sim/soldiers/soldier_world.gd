@@ -67,6 +67,13 @@ var hosted: bool = false
 ## The match's sight: squads and vehicles only engage enemies their side
 ## sees, and smoke blocks their fire. Null in the prototype (no fog).
 var vision: Vision
+## The match's buildings, woods and cover objects, which shells break and
+## vehicles drive over; null in the prototype (nothing breaks).
+var scenery: Scenery
+## How much of scenery.broken_log the cover table has caught up with.
+var _broken_seen: int = 0
+## A direct round's share of its damage on what the target hides behind.
+const CHEW_SHARE: float = 0.5
 ## A card vehicle whose main gun has at least this penetration is armour
 ## built to fight armour, and carries a machine gun for infantry as well.
 const MG_FROM_PIERCE: int = 8
@@ -542,6 +549,7 @@ func step() -> void:
 		_advance_vehicle(v, dt)
 	if tick % SoldierRules.VEHICLE_PUSH_TICKS == 0:
 		_spread_vehicles()
+	_update_scenery()
 	t = _lap(1, t)
 	for sq: Squad in squads:
 		if (tick + sq.id) % _think_ticks == 0:
@@ -566,6 +574,25 @@ func step() -> void:
 		_vehicle_fire(v, dt)
 	_lap(5, t)
 	tick += 1
+
+
+## Vehicles on the move flatten what they drive over (each every
+## VEHICLE_PUSH_TICKS ticks), and cover that broke stops counting.
+func _update_scenery() -> void:
+	if scenery == null:
+		return
+	for v: CombatVehicle in vehicles:
+		if v.moving and not v.dead and (tick + v.id) % SoldierRules.VEHICLE_PUSH_TICKS == 0:
+			var step_m: float = v.speed_mps * _ground_speed(map.cell_of_m(v.ground_pos()), true) * SoldierRules.VEHICLE_PUSH_TICKS * SoldierRules.TICK_SEC
+			scenery.drive_over(v.ground_pos(), v.armor, step_m)
+	while _broken_seen < scenery.broken_log.size():
+		cover.refresh_object(scenery.broken_log[_broken_seen])
+		_broken_seen += 1
+
+
+## Damage of a gun of this world on scenery, which is on the card scale.
+static func _on_scenery(amount: float) -> float:
+	return amount / SoldierRules.CARD_DAMAGE_SCALE * Simulation.DAMAGE_SCALE
 
 
 func _lap(phase: int, since: int) -> int:
@@ -1563,11 +1590,15 @@ func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 			_splash(at, w.splash_m, dmg, shooter_side, t)
 	elif w.indirect:
 		_burst(w, mods, at, shooter_side, scale)
+	if scenery != null and w.pierce >= MG_FROM_PIERCE and not w.indirect:
+		scenery.shell_hit(from, at, _on_scenery(w.damage * scale * CHEW_SHARE))
 
 
 ## Blast of `full` damage at `at` falling off to nothing at `radius`, on
 ## the enemies of `shooter_side` standing there (`skip` already took it).
 func _splash(at: Vector2, radius: float, full: float, shooter_side: int, skip: Soldier) -> void:
+	if scenery != null:
+		scenery.blast(at, radius, _on_scenery(full))
 	_near.clear()
 	_hash.query(at, radius, _near)
 	var hurt: Array[Soldier] = []

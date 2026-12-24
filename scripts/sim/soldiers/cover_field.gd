@@ -7,20 +7,16 @@ extends RefCounted
 ## is the most a point can give; cover_from what it gives against fire from
 ## one side, which is what shots and soldiers looking for cover use.
 
-const BUCKET_M: float = 25.0
 ## Tried in a map cell when its nearest point is taken (metres).
 const ELBOW_STEPS: Array[Vector2] = [Vector2.ZERO, Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2),
 	Vector2(4, 0), Vector2(-4, 0), Vector2(0, 4), Vector2(0, -4)]
-const NONE: PackedInt32Array = []
 
 var map: GameMap
 ## Per map cell, from terrain and field works.
 var values: PackedFloat32Array = PackedFloat32Array()
 ## The part of `values` that shields from every side (not buildings beside).
 var _all_round: PackedFloat32Array = PackedFloat32Array()
-## Cover objects by every BUCKET_M square they shield some of (indices into
-## map.cover_objects).
-var _buckets: Dictionary[Vector2i, PackedInt32Array] = {}
+var _index: CoverIndex
 ## Per tactical cell, from cover objects; empty when the map has none.
 var fine: PackedFloat32Array = PackedFloat32Array()
 var fine_w: int = 0
@@ -50,6 +46,21 @@ func refresh(cells: Array[Vector2i]) -> void:
 				_all_round[map.index_of(n)] = _cell_all_round(n)
 
 
+## Cover object `k` broke: re-reads the tactical cells it lies on.
+func refresh_object(k: int) -> void:
+	if _index == null:
+		return
+	for c: Vector2i in map.cover_objects[k].tactical_cells(fine_m):
+		if c.x < 0 or c.y < 0 or c.x >= fine_w or c.y >= fine_h:
+			continue
+		var most: float = 0.0
+		for j: int in _index.about((Vector2(c) + Vector2(0.5, 0.5)) * fine_m, fine_m):
+			var o: CoverObject = map.cover_objects[j]
+			if o.cover() > most and o.tactical_cells(fine_m).has(c):
+				most = o.cover()
+		fine[c.y * fine_w + c.x] = most
+
+
 func cover_at_cell(c: Vector2i) -> float:
 	return values[map.index_of(c)] if map.in_bounds(c) else 0.0
 
@@ -75,11 +86,12 @@ func cover_from(p_m: Vector2, threat_m: Vector2) -> float:
 		v = _all_round[i]
 		if values[i] > v and _building_towards(c, threat_m - p_m):
 			v = values[i]
-	if not _buckets.is_empty():
-		for k: int in _buckets.get(Vector2i((p_m / BUCKET_M).floor()), NONE):
+	if _index != null:
+		for k: int in _index.at(p_m):
 			var o: CoverObject = map.cover_objects[k]
-			if CoverObject.COVER[o.kind] > v and o.shields(p_m, threat_m):
-				v = CoverObject.COVER[o.kind]
+			var give: float = o.cover()
+			if give > v and o.shields(p_m, threat_m):
+				v = give
 	return v
 
 
@@ -108,9 +120,9 @@ func best_against(from_m: Vector2, radius_m: float, threat_m: Vector2, taken: Pa
 			for step: Vector2 in ELBOW_STEPS:
 				if _try(best, (from_m.clamp(lo + inset, hi) + step).clamp(lo + inset, hi), v, from_m, radius_m, threat_m, taken, can_see):
 					break
-	for k: int in _objects_about(from_m, radius_m):
+	for k: int in _index.about(from_m, radius_m) if _index != null else PackedInt32Array():
 		var o: CoverObject = map.cover_objects[k]
-		var v: float = CoverObject.COVER[o.kind]
+		var v: float = o.cover()
 		if v <= best[0]:
 			continue
 		for p: Vector2 in o.places(from_m, threat_m):
@@ -156,22 +168,10 @@ func _is_building(c: Vector2i) -> bool:
 	return map.in_bounds(c) and map.terrain_at(c) == Terrain.Type.BUILDING
 
 
-## Cover objects within about `radius_m` of `p_m` (some more than once).
-func _objects_about(p_m: Vector2, radius_m: float) -> PackedInt32Array:
-	var out: PackedInt32Array = PackedInt32Array()
-	if _buckets.is_empty():
-		return out
-	var lo: Vector2i = Vector2i(((p_m - Vector2.ONE * radius_m) / BUCKET_M).floor())
-	var hi: Vector2i = Vector2i(((p_m + Vector2.ONE * radius_m) / BUCKET_M).floor())
-	for y: int in range(lo.y, hi.y + 1):
-		for x: int in range(lo.x, hi.x + 1):
-			out.append_array(_buckets.get(Vector2i(x, y), NONE))
-	return out
-
-
 func _build_fine() -> void:
 	if map.cover_objects.is_empty():
 		return
+	_index = map.cover_index()
 	fine_m = map.config.tactical_m
 	var size: Vector2i = map.tactical_size()
 	fine_w = size.x
@@ -181,21 +181,7 @@ func _build_fine() -> void:
 		for c: Vector2i in o.tactical_cells(fine_m):
 			if c.x >= 0 and c.y >= 0 and c.x < fine_w and c.y < fine_h:
 				var i: int = c.y * fine_w + c.x
-				fine[i] = maxf(fine[i], CoverObject.COVER[o.kind])
-	for k: int in map.cover_objects.size():
-		var o: CoverObject = map.cover_objects[k]
-		var reach: Vector2 = o.half_extent()
-		var lo: Vector2i = Vector2i(((o.pos - reach) / BUCKET_M).floor())
-		var hi: Vector2i = Vector2i(((o.pos + reach) / BUCKET_M).floor())
-		for y: int in range(lo.y, hi.y + 1):
-			for x: int in range(lo.x, hi.x + 1):
-				_buckets[Vector2i(x, y)] = _with(_buckets.get(Vector2i(x, y), NONE), k)
-
-
-static func _with(list: PackedInt32Array, k: int) -> PackedInt32Array:
-	var out: PackedInt32Array = list.duplicate()
-	out.append(k)
-	return out
+				fine[i] = maxf(fine[i], o.cover())
 
 
 ## Cover of cell `c` from what is on it: the same against fire from anywhere.
@@ -209,8 +195,13 @@ func _cell_all_round(c: Vector2i) -> float:
 		Works.Type.OBS_POST:
 			v = SoldierRules.COVER_OBS_POST
 	var t: int = map.terrain_at(c)
-	if t == Terrain.Type.FOREST:
-		v = maxf(v, SoldierRules.COVER_FOREST)
+	match t:
+		Terrain.Type.FOREST:
+			v = maxf(v, SoldierRules.COVER_FOREST)
+		Terrain.Type.RUBBLE:
+			v = maxf(v, SoldierRules.COVER_RUBBLE)
+		Terrain.Type.FELLED:
+			v = maxf(v, SoldierRules.COVER_FELLED)
 	return v
 
 

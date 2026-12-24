@@ -6,9 +6,9 @@ extends RefCounted
 
 ## Cost of crossing one metre of each Terrain.Type (enum order: plain,
 ## forest, road, water, building, point, enemy spawn, player spawn, HQ,
-## bridge, ford). Roads and bridges are cheap, plain ground costs 1, woods
+## bridge, ford, rubble, felled woods). Roads and bridges are cheap, plain ground costs 1, woods
 ## more, rivers far more. A broken bridge turns into water.
-const TERRAIN_COST: Array[float] = [1.0, 2.0, 0.5, 8.0, 1.5, 1.0, 1.0, 1.0, 1.0, 0.5, 2.5]
+const TERRAIN_COST: Array[float] = [1.0, 2.0, 0.5, 8.0, 1.5, 1.0, 1.0, 1.0, 1.0, 0.5, 2.5, 1.5, 1.4]
 ## Extra cost per metre for each height level (hills and mountains).
 const HEIGHT_COST_PER_LEVEL: float = 0.5
 ## A coarse cell holding any road or bridge costs no more than this: the

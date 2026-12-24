@@ -219,6 +219,15 @@ func blast(side: int, caught: Callable, card_damage: float, penetration: int, su
 			w.damage_vehicle(v, full / (1.0 + maxi(0, v.armor - penetration) * SoldierRules.ARMOR_K))
 
 
+## Suppresses everyone on foot within `radius_m` of `at_m` by `amount`.
+func shock(at_m: Vector2, radius_m: float, amount: float) -> void:
+	if _sim.soldier_world == null:
+		return
+	for s: Soldier in _sim.soldier_world.soldiers:
+		if s.is_ok() and not s.mounted and s.ground_pos().distance_squared_to(at_m) <= radius_m * radius_m:
+			_sim.soldier_world.suppress(s, amount)
+
+
 # --- Ammunition ----------------------------------------------------------------
 
 ## Once a second: squads and vehicles in their side's supply take

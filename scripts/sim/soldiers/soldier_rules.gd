@@ -219,6 +219,9 @@ const PINNED_TARGET_SCORE: float = 3.0
 
 # --- Cover (hit chance × (1 − cover)) ---
 const COVER_FOREST: float = 0.35
+## In a collapsed building, and among felled trees.
+const COVER_RUBBLE: float = 0.5
+const COVER_FELLED: float = 0.2
 const COVER_BESIDE_BUILDING: float = 0.45
 const COVER_TRENCH: float = 0.6
 const COVER_MG_NEST: float = 0.6

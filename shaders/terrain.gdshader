@@ -10,8 +10,8 @@ uniform vec2 map_size;
 // Cells covered by one repeat of a ground picture.
 uniform float tile_cells = 8.0;
 // Texture layer and colour multiplier per Terrain.Type.
-uniform int layer_of[11];
-uniform vec4 tint_of[11];
+uniform int layer_of[13];
+uniform vec4 tint_of[13];
 // Brightness per height level 0..3.
 uniform float height_shade[4];
 uniform vec4 contour_color : source_color;

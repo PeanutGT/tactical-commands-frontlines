@@ -48,6 +48,8 @@ static func dev() -> StylePack:
 		Color("7fa65a"),  # HQ: drawn as a marker on top
 		Color("8a6a4a"),  # bridge
 		Color("6f9cbf"),  # ford
+		Color("6b655c"),  # rubble
+		Color("6f7d4c"),  # felled woods
 	]
 	s.height_shade = [0.86, 0.96, 1.06, 1.16]
 	s.contour = Color("1d2418")
@@ -78,11 +80,11 @@ static func nato() -> StylePack:
 	]
 	# Points of interest and the HQ are plain ground with markers on top;
 	# spawn zones are road tinted towards their side's colour.
-	s.terrain_layer = [0, 1, 2, 3, 4, 0, 2, 2, 0, 5, 6]
+	s.terrain_layer = [0, 1, 2, 3, 4, 0, 2, 2, 0, 5, 6, 2, 0]
 	var white: Color = Color.WHITE
 	s.terrain_tints = [white, white, white, white, white, white,
 		white.lerp(s.unit_colors[GameMap.Side.ENEMY], 0.3) * 1.15, white.lerp(s.unit_colors[GameMap.Side.PLAYER], 0.3) * 1.15,
-		white, white, white]
+		white, white, white, Color(0.72, 0.66, 0.58), Color(0.78, 0.74, 0.58)]
 	s.terrain_tile_cells = 8.0
 	s.height_shade = [0.88, 0.97, 1.05, 1.13]
 	s.contour = Color(0.08, 0.1, 0.06, 0.55)

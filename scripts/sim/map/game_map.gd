@@ -34,6 +34,7 @@ var play_area: PlayArea
 var playable: PackedByteArray = PackedByteArray()
 ## Cover objects (map format v3), read by CoverField.
 var cover_objects: Array[CoverObject] = []
+var _cover_index: CoverIndex
 ## Per point (pois order), from map.json "points": location value (0 = the
 ## map gives none), name and home side (MapConfig.NO_HOME when none).
 var poi_value: PackedFloat32Array = PackedFloat32Array()
@@ -245,6 +246,13 @@ func play_bounds_cells(edge_m: float) -> Rect2:
 	var r: Rect2 = play_bounds_m(edge_m)
 	var mpc: float = config.meters_per_cell
 	return Rect2(r.position / mpc, r.size / mpc)
+
+
+## Where the cover objects are (made on first use).
+func cover_index() -> CoverIndex:
+	if _cover_index == null or _cover_index.count != cover_objects.size():
+		_cover_index = CoverIndex.new(cover_objects)
+	return _cover_index
 
 
 func works_at(cell: Vector2i) -> int:

@@ -23,8 +23,8 @@ east's through the highland's south pass and woods). tools/check_balance.gd
 measures both sides' walking and supply distance to every point.
 
 Writes terrain.png, height.png, works.png, mask.png, cover.json and
-map.json. Cover objects come from a seeded random generator, so the same
-script always writes the same file.
+map.json. Cover objects come from a seeded random generator and are then
+arranged by dress_hegu.py, so the same script always writes the same file.
 
     python tools/make_hegu_rework.py
 """
@@ -410,6 +410,13 @@ def map_json() -> dict:
     }
 
 
+def write_cover(objects: list) -> None:
+    with open(DST / "cover.json", "w", encoding="utf-8") as f:
+        f.write('{"objects": [\n')
+        f.write(",\n".join(json.dumps(o, separators=(",", ":")) for o in objects))
+        f.write("\n]}\n")
+
+
 def main() -> None:
     c = Canvas()
     heights(c)
@@ -424,11 +431,10 @@ def main() -> None:
     Image.fromarray(np.dstack([c.h, c.h, c.h])).save(DST / "height.png")
     Image.fromarray(c.w).save(DST / "works.png")
     mask_image().save(DST / "mask.png")
-    objects = cover(c)
-    with open(DST / "cover.json", "w", encoding="utf-8") as f:
-        f.write('{"objects": [\n')
-        f.write(",\n".join(json.dumps(o, separators=(",", ":")) for o in objects))
-        f.write("\n]}\n")
+    from dress_hegu import dress  # it builds on this module
+
+    objects = dress(c, cover(c))
+    write_cover(objects)
     with open(DST / "map.json", "w", encoding="utf-8") as f:
         json.dump(map_json(), f, ensure_ascii=False, indent=2)
         f.write("\n")

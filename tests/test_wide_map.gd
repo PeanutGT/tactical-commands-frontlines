@@ -141,7 +141,8 @@ func test_hegu_has_cover_and_works() -> void:
 	check(buildings > 150, "villages (%d cells)" % buildings)
 	check(trench > 40, "old trench lines (%d cells)" % trench)
 	check(map.cover_objects.size() >= 300, "cover objects (%d)" % map.cover_objects.size())
-	var kinds: Array[int] = [0, 0, 0, 0, 0]
+	var kinds: Array[int] = []
+	kinds.resize(CoverObject.Kind.size())
 	for o: CoverObject in map.cover_objects:
 		kinds[o.kind] += 1
 		check(map.is_playable_m(o.pos), "cover object at %s in play" % o.pos)

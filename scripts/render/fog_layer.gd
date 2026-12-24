@@ -1,8 +1,11 @@
 class_name FogLayer
 extends Sprite2D
 ## Draws one side's fog of war over the map: black where it has never looked,
-## dimmed where it has looked before, clear where it sees now. One texel per
-## cell, stretched with linear filtering so the edges come out soft.
+## dimmed where it has looked before, clear where it sees now. The table of
+## Vision goes to the graphics card as it is, one byte per cell; shaders turn
+## it into darkness (fog.gdshaderinc), with soft edges.
+
+const SHADER: Shader = preload("res://shaders/fog_layer.gdshader")
 
 var view_side: int = GameMap.Side.PLAYER
 
@@ -10,20 +13,27 @@ var _sim: Simulation
 var _img: Image
 var _tex: ImageTexture
 var _revision: int = -1
-var _shade: PackedByteArray = PackedByteArray()
 
 
 func setup(sim: Simulation, style: StylePack) -> void:
 	_sim = sim
-	_img = Image.create_empty(sim.map.width, sim.map.height, false, Image.FORMAT_LA8)
+	_img = Image.create_empty(sim.map.width, sim.map.height, false, Image.FORMAT_L8)
 	_tex = ImageTexture.create_from_image(_img)
 	texture = _tex
 	centered = false
 	scale = Vector2(style.cell_px, style.cell_px)
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	# Alpha per Vision.Fog value, as luminance 0 + alpha pairs.
-	_shade = PackedByteArray([roundi(style.fog_unexplored * 255), roundi(style.fog_explored * 255), 0])
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = SHADER
+	material = mat
+	set_uniforms(mat, _tex, style)
 	_refresh()
+
+
+## Gives `mat` (a shader with fog.gdshaderinc) the fog in `tex`.
+static func set_uniforms(mat: ShaderMaterial, tex: Texture2D, style: StylePack) -> void:
+	mat.set_shader_parameter("fog", tex)
+	mat.set_shader_parameter("fog_unexplored", style.fog_unexplored)
+	mat.set_shader_parameter("fog_explored", style.fog_explored)
 
 
 func _process(_delta: float) -> void:
@@ -33,10 +43,5 @@ func _process(_delta: float) -> void:
 
 func _refresh() -> void:
 	_revision = _sim.vision.revision
-	var f: PackedByteArray = _sim.vision.fog[view_side]
-	var data: PackedByteArray = PackedByteArray()
-	data.resize(f.size() * 2)
-	for i: int in f.size():
-		data[i * 2 + 1] = _shade[f[i]]
-	_img.set_data(_sim.map.width, _sim.map.height, false, Image.FORMAT_LA8, data)
+	_img.set_data(_sim.map.width, _sim.map.height, false, Image.FORMAT_L8, _sim.vision.fog[view_side])
 	_tex.update(_img)

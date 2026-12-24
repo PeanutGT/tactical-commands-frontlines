@@ -318,6 +318,7 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_selection.ordered.connect(func() -> void: sfx.play(&"order"))
 	_point_owner = sim.points.owner.duplicate()
 	_battle3d.start_match(sim, _units, _fog, style, _selection)
+	_cover_2d.start_match(sim.scenery)
 	_hand.drag_changed.connect(_deploy.set_card)
 	_hand.card_dropped.connect(_on_card_dropped)
 	_build_card_rework_ui()

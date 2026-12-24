@@ -13,8 +13,10 @@ const FRAME: Color = Color(0.9, 0.92, 0.88, 0.9)
 const DOT_PX: float = 3.0
 const POI_PX: float = 5.0
 const HQ_PX: float = 6.0
-## Extra darkening per Vision.Fog value (unexplored, explored, visible).
-const FOG_DIM: Array[float] = [0.8, 0.45, 0.0]
+## Darkness of ground never seen and seen before.
+const FOG_UNEXPLORED: float = 0.8
+const FOG_EXPLORED: float = 0.45
+const SHADER: Shader = preload("res://shaders/minimap.gdshader")
 ## Darkening of ground outside the playable area.
 const OUTSIDE_DIM: float = 0.6
 
@@ -25,8 +27,11 @@ var _units: UnitLayer
 var _view: WorldView
 var _style: StylePack
 var _ground: Image
-var _img: Image
 var _tex: ImageTexture
+## The ground under its fog, drawn behind this control's own marks.
+var _picture: Control
+var _fog_img: Image
+var _fog_tex: ImageTexture
 var _fog_revision: int = -1
 var _map_revision: int = -1
 ## Terrain and heights the ground image was drawn from; works-only changes
@@ -34,6 +39,8 @@ var _map_revision: int = -1
 var _terrain_copy: PackedByteArray = PackedByteArray()
 var _elevation_copy: PackedByteArray = PackedByteArray()
 var _dragging: bool = false
+## Only a border: the ground is drawn behind it.
+var _frame_box: StyleBoxFlat
 ## Part of the map shown (cells): the playable ground and its edge.
 var _bounds: Rect2 = Rect2()
 ## Alert pings: [cell (Vector2), age (s)].
@@ -61,8 +68,10 @@ func setup(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack)
 	_units = units
 	_view = view
 	_style = style
-	_img = Image.create_empty(sim.map.width, sim.map.height, false, Image.FORMAT_RGB8)
-	_tex = ImageTexture.create_from_image(_img)
+	_build_ground()
+	_fog_img = Image.create_empty(sim.map.width, sim.map.height, false, Image.FORMAT_L8)
+	_fog_tex = ImageTexture.create_from_image(_fog_img)
+	_make_picture()
 	_bounds = sim.map.play_bounds_cells(GameMap.VIEW_EDGE_M)
 	_fit_box(_bounds.size)
 	visible = true
@@ -86,14 +95,11 @@ func _process(delta: float) -> void:
 	_pings = _pings.filter(func(p: Array) -> bool: return float(p[1]) < PING_SEC)
 	if _sim.map_revision != _map_revision:
 		_map_revision = _sim.map_revision
-		if _sim.map.terrain != _terrain_copy or _sim.map.elevation != _elevation_copy:
-			_terrain_copy = _sim.map.terrain.duplicate()
-			_elevation_copy = _sim.map.elevation.duplicate()
-			_build_ground()
-			_fog_revision = -1
+		_refresh_ground()
 	if _sim.vision.revision != _fog_revision:
 		_fog_revision = _sim.vision.revision
-		_apply_fog()
+		_fog_img.set_data(_sim.map.width, _sim.map.height, false, Image.FORMAT_L8, _sim.vision.fog[view_side])
+		_fog_tex.update(_fog_img)
 	queue_redraw()
 
 
@@ -102,28 +108,68 @@ func _build_ground() -> void:
 	_ground = Image.create_empty(m.width, m.height, false, Image.FORMAT_RGB8)
 	for y: int in m.height:
 		for x: int in m.width:
-			var c: Vector2i = Vector2i(x, y)
-			var col: Color = _style.terrain_colors[m.terrain_at(c)]
-			col = StylePack.shade(col, _style.height_shade[clampi(m.elevation_at(c), 0, _style.height_shade.size() - 1)])
-			_ground.set_pixel(x, y, col if m.is_playable(c) else col.darkened(OUTSIDE_DIM))
+			_paint(Vector2i(x, y))
+	_tex = ImageTexture.create_from_image(_ground)
+	_keep_copy()
 
 
-func _apply_fog() -> void:
+## Repaints the cells whose terrain or height changed.
+func _refresh_ground() -> void:
 	var m: GameMap = _sim.map
-	var f: PackedByteArray = _sim.vision.fog[view_side]
-	for y: int in m.height:
-		for x: int in m.width:
-			_img.set_pixel(x, y, _ground.get_pixel(x, y).darkened(FOG_DIM[f[y * m.width + x]]))
-	_tex.update(_img)
+	var changed: Array[Vector2i] = ViewMath3D.changed_cells(_terrain_copy, m.terrain, m.width)
+	changed.append_array(ViewMath3D.changed_cells(_elevation_copy, m.elevation, m.width))
+	if changed.is_empty():
+		return
+	for c: Vector2i in changed:
+		_paint(c)
+	_tex.update(_ground)
+	_keep_copy()
+
+
+func _paint(c: Vector2i) -> void:
+	var m: GameMap = _sim.map
+	var col: Color = _style.terrain_colors[m.terrain_at(c)]
+	col = StylePack.shade(col, _style.height_shade[clampi(m.elevation_at(c), 0, _style.height_shade.size() - 1)])
+	_ground.set_pixel(c.x, c.y, col if m.is_playable(c) else col.darkened(OUTSIDE_DIM))
+
+
+func _keep_copy() -> void:
+	_terrain_copy = _sim.map.terrain.duplicate()
+	_elevation_copy = _sim.map.elevation.duplicate()
+
+
+## The ground's own control: it needs a shader, the marks over it do not.
+func _make_picture() -> void:
+	if _picture == null:
+		_picture = Control.new()
+		_picture.name = "Ground"
+		_picture.show_behind_parent = true
+		_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_picture.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_picture.draw.connect(_draw_picture)
+		add_child(_picture)
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = SHADER
+	mat.set_shader_parameter("fog", _fog_tex)
+	mat.set_shader_parameter("fog_unexplored", FOG_UNEXPLORED)
+	mat.set_shader_parameter("fog_explored", FOG_EXPLORED)
+	_picture.material = mat
+	_picture.queue_redraw()
+
+
+func _draw_picture() -> void:
+	_picture.draw_texture_rect_region(_tex, _map_rect(), _bounds)
 
 
 func _draw() -> void:
 	if _sim == null:
 		return
+	if _frame_box == null:
+		_frame_box = UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1)
+		_frame_box.draw_center = false
 	var box: Rect2 = Rect2(Vector2.ZERO, size)
-	draw_style_box(UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1), box)
+	draw_style_box(_frame_box, box)
 	var area: Rect2 = _map_rect()
-	draw_texture_rect_region(_tex, area, _bounds)
 	var k: float = area.size.x / _bounds.size.x
 	var origin: Vector2 = area.position - _bounds.position * k
 	for i: int in _sim.map.pois.size():

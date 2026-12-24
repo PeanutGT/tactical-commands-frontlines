@@ -68,9 +68,15 @@ static func changed_cells(before: PackedByteArray, after: PackedByteArray, width
 	# Most refreshes change one of the grids only; equal grids compare natively.
 	if before == after:
 		return out
-	for i: int in mini(before.size(), after.size()):
-		if before[i] != after[i]:
-			out.append(Vector2i(i % width, i / width))
+	# Rows compare natively as well, so only those with a change are read.
+	var n: int = mini(before.size(), after.size())
+	for from: int in range(0, n, width):
+		var to: int = mini(from + width, n)
+		if before.slice(from, to) == after.slice(from, to):
+			continue
+		for i: int in range(from, to):
+			if before[i] != after[i]:
+				out.append(Vector2i(i - from, from / width))
 	return out
 
 

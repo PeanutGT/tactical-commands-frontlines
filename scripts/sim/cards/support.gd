@@ -17,6 +17,8 @@ const ARTILLERY_SUP: float = 60.0
 const DRONE_RADIUS: float = 10.0
 const DRONE_SEC: float = 15.0
 const MISSILE_DAMAGE: float = 250.0
+## On a building (aimed at one, with no enemy near the spot).
+const MISSILE_VS_BUILDING: float = 2.5
 const MISSILE_PEN: int = 24
 const MISSILE_SUP: float = 40.0
 ## A missile aimed at a squad hits those within this many cells of it.
@@ -66,7 +68,7 @@ static func can_aim(sim: Simulation, side: int, card: StringName, cell: Vector2i
 			return p >= 0 and not sim.points.under_attack(p, side) and Movement.passable(sim.map, cell, true)
 		Card.Aim.ENEMY:
 			return missile_target(sim, side, cell) != null or world_missile_target(sim, side, cell) != null \
-				or _standing_bridge(sim, cell) >= 0
+				or _standing_bridge(sim, cell) >= 0 or _standing_building(sim, cell)
 		Card.Aim.OWN_ARMOR:
 			return own_armor_near(sim, side, cell) != null or own_section_near(sim, side, cell) != null
 		Card.Aim.OWN_UNITS:
@@ -110,6 +112,9 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 				var b: int = _standing_bridge(sim, cell)
 				if b >= 0:
 					sim.damage_bridge(b, MISSILE_DAMAGE * Simulation.DAMAGE_SCALE)
+					sim.add_blast(side, Simulation.cell_center(cell), 0.5)
+				elif _standing_building(sim, cell):
+					sim.scenery.damage_cell(cell, MISSILE_DAMAGE * Simulation.DAMAGE_SCALE * MISSILE_VS_BUILDING)
 					sim.add_blast(side, Simulation.cell_center(cell), 0.5)
 			return null
 		&"aps":
@@ -209,6 +214,7 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 			ARTILLERY_DAMAGE * power, ARTILLERY_PEN, ARTILLERY_SUP * power)
 		sim.damage_bridges_near(at, r, ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE)
 		sim.damage_works_near(at, r, ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE)
+		sim.damage_scenery_near(at, r, ARTILLERY_DAMAGE * power * Simulation.DAMAGE_SCALE)
 		sim.add_blast(e.side, Simulation.cell_center(e.cell), r)
 		return
 	at = e.at
@@ -239,6 +245,9 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 			if _line_distance(Vector2(x, y) + Vector2(0.5, 0.5), at, e.dir, half) <= w:
 				works.append(Vector2i(x, y))
 	sim.damage_works_cells(works, dmg * Simulation.DAMAGE_SCALE)
+	var mpc: float = sim.map.config.meters_per_cell
+	sim.scenery.strike(Rect2((at - Vector2.ONE * reach) * mpc, Vector2.ONE * reach * 2.0 * mpc),
+		func(p: Vector2) -> float: return (_line_distance(p / mpc, line_at, dir, half) - w) * mpc, dmg * Simulation.DAMAGE_SCALE)
 
 
 static func _finish(sim: Simulation, e: SupportEffect) -> void:
@@ -461,6 +470,10 @@ static func mend_squad(w: SoldierWorld, sq: Squad) -> void:
 static func _standing_bridge(sim: Simulation, cell: Vector2i) -> int:
 	var b: int = sim.bridges.at(cell)
 	return b if b >= 0 and not sim.bridges.broken[b] else -1
+
+
+static func _standing_building(sim: Simulation, cell: Vector2i) -> bool:
+	return sim.map.terrain_at(cell) == Terrain.Type.BUILDING
 
 
 static func _centre(cell: Vector2i) -> Vector2:

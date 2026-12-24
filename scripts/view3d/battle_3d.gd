@@ -27,6 +27,8 @@ var map: GameMap
 ## Barbed wire on the ground (trenches are part of the terrain mesh).
 var works: Works3D
 var hq: Hq3D
+## Buildings, trees and cover objects.
+var scenery: Scenery3D
 ## Supply range overlay on the ground (L), for `supply_side`.
 var supply_shown: bool = false
 var supply_side: int = GameMap.Side.PLAYER
@@ -54,7 +56,12 @@ func setup_map(p_map: GameMap, style: StylePack) -> void:
 		works = Works3D.new()
 		works.name = "Works"
 		add_child(works)
-	works.setup(map, terrain.field)
+	if scenery == null:
+		scenery = Scenery3D.new()
+		scenery.name = "Scenery"
+		add_child(scenery)
+	scenery.setup(map, terrain.field)
+	works.setup(map, terrain.field, scenery.material_of(Scenery3D.Family.SMALL))
 	if hq == null:
 		hq = Hq3D.new()
 		hq.name = "Hq"
@@ -77,14 +84,17 @@ func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StyleP
 	units.setup(sim, layer, style, terrain.field)
 	hq.start_match(sim)
 	overlay.setup(sim, layer, units, view, style, selection)
-	terrain.set_fog(fog.texture)
+	terrain.set_fog(fog.texture, style)
+	scenery.set_fog(fog.texture, style)
+	scenery.start_match(sim.scenery)
 
 
-## The map changed under us (sim.map_revision): rebuild the ground chunks
-## and the wire that the changed cells touch. Returns the changed cells.
+## The map changed under us (sim.map_revision): rebuild the ground chunks,
+## field works and bridge rails that the changed cells touch. Returns the changed cells.
 func refresh_ground() -> Array[Vector2i]:
 	var changed: Array[Vector2i] = terrain.refresh()
 	works.refresh(changed)
+	scenery.refresh(changed)
 	return changed
 
 
@@ -102,6 +112,7 @@ func set_supply_overlay(on: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	scenery.set_zoom(camera.px_per_cell)
 	_refresh_soldiers(delta)
 	if supply_shown and _sim != null and _sim.supply.revision != _supply_revision:
 		_update_supply()
@@ -123,6 +134,7 @@ func _refresh_soldiers(delta: float) -> void:
 		_soldiers.setup(_sim.soldier_world, terrain.field)
 	_soldiers.set_zoom(camera.px_per_cell)
 	_soldiers.refresh(delta)
+	scenery.set_units(_soldiers.men_at, _soldiers.cars_at, delta)
 
 
 ## Copies the shown side's supply table into the overlay texture (only when

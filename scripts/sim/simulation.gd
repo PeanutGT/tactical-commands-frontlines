@@ -125,6 +125,13 @@ const UNSUPPLIED_FIREPOWER: float = 0.8
 ## Directions checked for a group's extra supply range.
 const SUPPLY_PROBES: int = 8
 
+## Men this close to a building coming down are suppressed this much, and
+## what an exploding fuel drum or car does on top of its damage.
+const COLLAPSE_SHOCK_M: float = 25.0
+const COLLAPSE_SHOCK: float = 60.0
+const BURST_PEN: int = 4
+const BURST_SUPPRESS: float = 50.0
+
 ## change_cells: leave this part of the cell as it is.
 const KEEP: int = -1
 ## Commands about generals and groups rather than unit orders.
@@ -215,6 +222,8 @@ var end_reason: End = End.NONE
 ## it falls, at 0 health.
 var hq: Array[SimUnit] = [null, null]
 var bridges: Bridges
+## Buildings, woods and cover objects that can be brought down.
+var scenery: Scenery
 ## Support cards in play, both sides.
 var effects: Array[SupportEffect] = []
 ## Bumped whenever cells of the map change (bridges, works, terrain), so the
@@ -268,6 +277,7 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	points = CapturePoints.new(map)
 	poi_owner = points.owner
 	bridges = Bridges.new(map)
+	scenery = Scenery.new(map)
 	supply = SupplyNet.new(map)
 	# Influence and control share supply's coarse cells (section 11).
 	influence = InfluenceMap.new(map.width, map.height, map.config.meters_per_cell, supply.costs.factor)
@@ -437,6 +447,7 @@ func step() -> void:
 	t = _lap(&"battle", t)
 	for b: int in bridges.tick_fuses():
 		_break_bridge(b)
+	_update_scenery()
 	if _vision_dirty or (tick - 1) % VISION_TICKS == 0:
 		vision.update(units, poi_owner, _world_eyes())
 		_vision_dirty = false
@@ -547,6 +558,7 @@ func squad_world() -> SoldierWorld:
 		soldier_world.set_first_id(SQUAD_FIRST_ID)
 		soldier_world.armies = armies
 		soldier_world.vision = vision
+		soldier_world.scenery = scenery
 	return soldier_world
 
 
@@ -979,7 +991,7 @@ func in_open(c: Vector2i) -> bool:
 ## side's supply or cards; for replay checks.
 func state_hash() -> int:
 	var parts: Array = [tick, rng.state, battle.hash_parts(), points.owner, points.taker, points.progress, points.presence, winner,
-		bridges.hp, bridges.broken, bridges.fuses, map.works, map.works_hp, influence.hash_parts(), supply.hash_parts(),
+		bridges.hp, bridges.broken, bridges.fuses, scenery.hash_parts(), map.works, map.works_hp, influence.hash_parts(), supply.hash_parts(),
 		squad_works.hash_parts()]
 	for s: SideState in sides:
 		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns, s.active_skill, s.skill_switch, s.skill_cooldowns])
@@ -2177,6 +2189,7 @@ func _explode(u: SimUnit, impact: Vector2i) -> void:
 		damage_bridges_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())
 	if u.type.weapon.indirect:
 		damage_works_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())
+		damage_scenery_near(Vector2(impact) / SUBCELL, r / SUBCELL, u.type.weapon.damage * DAMAGE_SCALE * u.strength())
 
 
 ## The unit `u` shoots at this tick, or null. Forced targets are kept until
@@ -2493,6 +2506,37 @@ func _break_bridge(b: int) -> void:
 			u.clear_path()
 			_unstick(u, 200)
 	_vision_dirty = true
+
+
+## Shells landing at `at` (cells) on buildings, woods and cover objects
+## within `r` cells.
+func damage_scenery_near(at: Vector2, r: float, amount: float) -> void:
+	var mpc: float = map.config.meters_per_cell
+	scenery.blast(at * mpc, r * mpc, amount)
+
+
+## What came down this tick changes the ground (RUBBLE, FELLED), men beside a
+## collapsing building are shaken, and fuel drums and cars go off, which may
+## bring down more next tick.
+func _update_scenery() -> void:
+	if not scenery.has_news():
+		return
+	var mpc: float = map.config.meters_per_cell
+	var fallen: Array = scenery.take_fallen()
+	var rubble: Array[Vector2i] = fallen[0]
+	var felled: Array[Vector2i] = fallen[1]
+	if not rubble.is_empty():
+		change_cells(rubble, Terrain.Type.RUBBLE)
+		for c: Vector2i in rubble:
+			cross_fire.shock((Vector2(c) + Vector2(0.5, 0.5)) * mpc, COLLAPSE_SHOCK_M, COLLAPSE_SHOCK)
+	if not felled.is_empty():
+		change_cells(felled, Terrain.Type.FELLED)
+	for b: Scenery.Burst in scenery.take_bursts():
+		var at: Vector2 = b.at / mpc
+		var r: float = b.radius_m / mpc
+		cross_fire.blast(NO_WINNER, func(p: Vector2) -> bool: return p.distance_to(at) <= r, b.damage, BURST_PEN, BURST_SUPPRESS)
+		scenery.blast(b.at, b.radius_m, b.damage * DAMAGE_SCALE)
+		add_blast(GameMap.Side.PLAYER, Vector2i((at * SUBCELL).round()), r)
 
 
 ## Changes the ground of `cells` while the match runs: terrain (a

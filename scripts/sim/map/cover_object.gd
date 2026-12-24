@@ -2,7 +2,9 @@ class_name CoverObject
 extends RefCounted
 ## One small piece of cover from a version 3 map's cover layer
 ## (docs/core_redesign.md section 13, docs/hegu_rework.md): a low wall, ruin,
-## hedge, trench or sandbag line. Positions are world metres (x east, y south);
+## hedge, trench, sandbag line, rock, log, fence, crates, fuel drums, hay
+## bale or car. Shells, tank guns and vehicles driving over it break it
+## (Scenery); broken it gives BROKEN_COVER. Positions are world metres (x east, y south);
 ## the object is a `length_m` × `depth_m` box turned `rot_deg` clockwise from
 ## east, centred on `pos`. Soldiers read it through CoverField on the 5 m
 ## tactical grid. Values are starting values.
@@ -11,16 +13,16 @@ extends RefCounted
 ##   "length": 10, "depth": 0.5, "rot": 0}, ...]}; length, depth and rot are
 ## optional (defaults per kind below, rot 0).
 
-enum Kind { LOW_WALL, RUIN, HEDGE, TRENCH, SANDBAG }
+enum Kind { LOW_WALL, RUIN, HEDGE, TRENCH, SANDBAG, ROCK, LOG, FENCE, CRATES, FUEL, HAY, CAR }
 
 ## cover.json name of each Kind, in enum order.
-const KEYS: Array[String] = ["low_wall", "ruin", "hedge", "trench", "sandbag"]
+const KEYS: Array[String] = ["low_wall", "ruin", "hedge", "trench", "sandbag", "rock", "log", "fence", "crates", "fuel", "hay", "car"]
 ## Share of hits it stops (hit chance × (1 − cover)), like SoldierRules.COVER_*.
-const COVER: Array[float] = [0.45, 0.5, 0.25, 0.6, 0.55]
-const DEFAULT_LENGTH_M: Array[float] = [10.0, 8.0, 15.0, 10.0, 4.0]
-const DEFAULT_DEPTH_M: Array[float] = [0.5, 6.0, 1.5, 1.5, 1.0]
-## Drawn height above the ground (metres); trenches are dug in, so 0.
-const HEIGHT_M: Array[float] = [1.0, 2.0, 1.8, 0.0, 0.8]
+const COVER: Array[float] = [0.45, 0.5, 0.25, 0.6, 0.55, 0.55, 0.4, 0.1, 0.4, 0.2, 0.3, 0.45]
+## The same once broken: a wall's stones and a burnt-out car still help.
+const BROKEN_COVER: Array[float] = [0.15, 0.3, 0.0, 0.6, 0.2, 0.55, 0.0, 0.0, 0.1, 0.0, 0.0, 0.35]
+const DEFAULT_LENGTH_M: Array[float] = [10.0, 8.0, 15.0, 10.0, 4.0, 4.0, 8.0, 10.0, 3.0, 3.0, 3.0, 4.5]
+const DEFAULT_DEPTH_M: Array[float] = [0.5, 6.0, 1.5, 1.5, 1.0, 3.0, 0.8, 0.3, 2.0, 2.0, 2.0, 2.0]
 
 ## A wall shields someone this close behind it, and this far past its ends.
 const LEE_M: float = 4.0
@@ -34,6 +36,8 @@ var pos: Vector2 = Vector2.ZERO
 var length_m: float = 0.0
 var depth_m: float = 0.0
 var rot_deg: float = 0.0
+## Knocked down, flattened or blown up (Scenery).
+var broken: bool = false
 ## Unit vector along its length, worked out on first use.
 var _along: Vector2 = Vector2.ZERO
 
@@ -86,10 +90,21 @@ static func parse_list(doc: Variant, errors: PackedStringArray) -> Array[CoverOb
 	return out
 
 
+## Share of hits it stops as it stands now.
+func cover() -> float:
+	return BROKEN_COVER[kind] if broken else COVER[kind]
+
+
 ## Whether it only shields from fire crossing it (a wall), not all round
 ## (a trench or ruin one is inside of).
 func is_directional() -> bool:
-	return kind == Kind.LOW_WALL or kind == Kind.HEDGE or kind == Kind.SANDBAG
+	return kind != Kind.TRENCH and kind != Kind.RUIN
+
+
+## Metres from `p` to the nearest point of its box (0 inside).
+func distance_to(p: Vector2) -> float:
+	var a: Vector2 = _local(p).abs() - Vector2(length_m, depth_m) * 0.5
+	return a.max(Vector2.ZERO).length()
 
 
 ## `p` along its length (x) and across it (y), metres from its middle.
