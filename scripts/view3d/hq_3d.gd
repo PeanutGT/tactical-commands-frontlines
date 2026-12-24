@@ -54,12 +54,21 @@ func setup(map: GameMap, field: HeightField, style: StylePack) -> void:
 		_box(root, Vector3(0.07, POLE_H, 0.07), pole_at + Vector3(0, POLE_H * 0.5, 0), pole_mat)
 		var flag_mat: StandardMaterial3D = _mat(style.hq_colors[hq.owner])
 		flag_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		var flag: MeshInstance3D = _box(root, Vector3(FLAG.x, FLAG.y, 0.03), pole_at + Vector3(FLAG.x * 0.5, POLE_H - FLAG.y * 0.5, 0), flag_mat)
+		var mast: Node3D = Node3D.new()
+		mast.position = pole_at
+		root.add_child(mast)
+		var flag: MeshInstance3D = _box(mast, Vector3(FLAG.x, FLAG.y, 0.03), Vector3(FLAG.x * 0.5, POLE_H - FLAG.y * 0.5, 0), flag_mat)
 		_parts[hq.owner] = [body_mat, flag]
 
 
 func start_match(sim: Simulation) -> void:
 	_sim = sim
+
+
+## Turns the flags broadside to a camera turned `yaw`.
+func face(yaw: float) -> void:
+	for p: Array in _parts.values():
+		((p[1] as MeshInstance3D).get_parent() as Node3D).rotation.y = yaw
 
 
 func _process(_delta: float) -> void:

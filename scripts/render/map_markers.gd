@@ -17,6 +17,8 @@ const FUSE: Color = Color("ff5040")
 ## Set once a match starts; until then points are drawn unheld.
 var sim: Simulation
 var view_side: int = GameMap.Side.PLAYER
+## Turn of the 3D camera (radians); bars and dials stay upright on screen.
+var yaw: float = 0.0
 
 var _map: GameMap
 var _style: StylePack
@@ -50,7 +52,7 @@ func _draw() -> void:
 		draw_arc(c, r, 0.0, TAU, 64, ring, 3.0, true)
 		if sim != null and sim.points.taker[i] != CellGroup.NO_OWNER:
 			var a: float = TAU * sim.points.share(i)
-			draw_arc(c, r + 4.0, -PI / 2.0, -PI / 2.0 + a, 48, _style.hq_colors[sim.points.taker[i]], 4.0, true)
+			draw_arc(c, r + 4.0, -PI / 2.0 - yaw, -PI / 2.0 - yaw + a, 48, _style.hq_colors[sim.points.taker[i]], 4.0, true)
 	for hq: CellGroup in _map.hqs:
 		var b: Rect2i = hq.bounds()
 		var rect: Rect2 = Rect2(Vector2(b.position) * s, Vector2(b.size) * s)
@@ -59,17 +61,22 @@ func _draw() -> void:
 		draw_rect(rect.grow(-5.0), Color(1, 1, 1, 0.9), false, 2.0)
 		if sim != null and sim.hq[hq.owner] != null:
 			var h: SimUnit = sim.hq[hq.owner]
-			_bar(Vector2(rect.position.x, rect.position.y - 10.0), rect.size.x, h.hp / h.max_hp())
+			var above: float = ViewMath3D.turned_extent(rect.size, yaw).y * 0.5 + 10.0
+			_bar(rect.get_center(), above, rect.size.x, h.hp / h.max_hp())
 	if sim == null:
 		return
 	_draw_bridges(s)
 	_draw_effects(s)
 
 
-func _bar(at: Vector2, width: float, share: float) -> void:
+## A bar `width` long, its top `above` over `centre` as seen on screen.
+func _bar(centre: Vector2, above: float, width: float, share: float) -> void:
 	var f: float = clampf(share, 0.0, 1.0)
+	var at: Vector2 = Vector2(-width * 0.5, -above)
+	draw_set_transform(centre, -yaw)
 	draw_rect(Rect2(at, Vector2(width, 6.0)), BAR_BG)
 	draw_rect(Rect2(at, Vector2(width * f, 6.0)), BAR_OK if f > 0.5 else BAR_LOW)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## A durability bar over each damaged standing bridge; a red outline while a
@@ -80,7 +87,7 @@ func _draw_bridges(s: float) -> void:
 		var r: Rect2i = _map.bridges[i].bounds()
 		var rect: Rect2 = Rect2(Vector2(r.position) * s, Vector2(r.size) * s)
 		if not b.broken[i] and b.hp[i] < b.max_hp[i]:
-			_bar(Vector2(rect.position.x, rect.get_center().y - 3.0), rect.size.x, b.hp[i] / b.max_hp[i])
+			_bar(rect.get_center(), 3.0, rect.size.x, b.hp[i] / b.max_hp[i])
 		for f: Array in b.fuses:
 			if f[0] == i:
 				draw_rect(rect, FUSE, false, 3.0)

@@ -116,6 +116,7 @@ var _by_key: Dictionary[String, Batch] = {}
 var _materials: Array[ShaderMaterial] = []
 var _clock: float = 0.0
 var _ppc: float = 0.0
+var _lean: Vector2 = Vector2.ZERO
 ## Where each building, cover object, wood cell and bridge cell is drawn:
 ## [batch index, instance] pairs.
 var _building_at: Array[PackedInt32Array] = []
@@ -182,6 +183,15 @@ func set_zoom(ppc: float) -> void:
 	_ppc = ppc
 	for b: Batch in batches:
 		_zoom_batch(b)
+
+
+## Which way what stands in front of units leans over them (CameraRig3D.lean).
+func set_lean(lean: Vector2) -> void:
+	if lean.is_equal_approx(_lean):
+		return
+	_lean = lean
+	for m: ShaderMaterial in _materials:
+		m.set_shader_parameter("lean", lean)
 
 
 func _zoom_batch(b: Batch) -> void:
@@ -493,6 +503,7 @@ func _make_materials() -> void:
 		m.set_shader_parameter("event", EVENT[f])
 		m.set_shader_parameter("map_size", Vector2(_map.width, _map.height))
 		m.set_shader_parameter("veil", _veil_tex)
+		m.set_shader_parameter("lean", _lean)
 		if area != null:
 			m.set_shader_parameter("play_area", area)
 		_materials.append(m)

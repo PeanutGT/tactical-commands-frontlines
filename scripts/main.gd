@@ -479,6 +479,7 @@ func _process(delta: float) -> void:
 	if not map.in_bounds(cell):
 		cell = Vector2i(-1, -1)
 	_deploy.set_cursor(cell)
+	_markers.yaw = _battle3d.camera.yaw if is_3d else 0.0
 	_update_cursor()
 	if cell != _cursor:
 		_cursor = cell

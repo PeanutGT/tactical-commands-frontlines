@@ -1,6 +1,6 @@
 class_name Battle3D
 extends Node3D
-## The 3D view (docs/map_3d_plan.md section 3): fixed orthographic camera,
+## The 3D view (docs/map_3d_plan.md section 3): orthographic camera,
 ## chunked terrain with fog and map decals, unit pictures on the ground and
 ## a screen-space overlay. It only reads the simulation; orders still go
 ## through SelectionController and main.gd, which convert positions with
@@ -113,6 +113,8 @@ func set_supply_overlay(on: bool) -> void:
 
 func _process(delta: float) -> void:
 	scenery.set_zoom(camera.px_per_cell)
+	scenery.set_lean(camera.lean())
+	hq.face(camera.yaw)
 	_refresh_soldiers(delta)
 	if supply_shown and _sim != null and _sim.supply.revision != _supply_revision:
 		_update_supply()

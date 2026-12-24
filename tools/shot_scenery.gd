@@ -1,14 +1,14 @@
 extends SceneTree
 ## Screenshots of the map's models for judging them (not headless), HUD and
 ## fog out of the way:
-##   godot --path . --resolution 1600x900 --script res://tools/shot_scenery.gd -- --map=hegu --out=<folder> [--at=97,69,40;140,62,24] [--shell]
-## --at lists views as x,y,pixels per cell (default: the first point of the
+##   godot --path . --resolution 1600x900 --script res://tools/shot_scenery.gd -- --map=hegu --out=<folder> [--at=97,69,40;140,62,24,90] [--shell]
+## --at lists views as x,y,pixels per cell and, if turned, degrees (default: the first point of the
 ## map near and far, and the whole map). --shell then shells the middle of the
 ## first view and saves it while things fall and once they lie.
 
 var _main: Node
 var _out: String = "user://shots"
-var _views: Array[Vector3] = []
+var _views: Array[Vector4] = []
 var _shell: bool = false
 var _frame: int = 0
 var _next: int = 0
@@ -22,7 +22,7 @@ func _initialize() -> void:
 		elif arg.begins_with("--at="):
 			for v: String in arg.trim_prefix("--at=").split(";"):
 				var n: PackedStringArray = v.split(",")
-				_views.append(Vector3(float(n[0]), float(n[1]), float(n[2])))
+				_views.append(Vector4(float(n[0]), float(n[1]), float(n[2]), float(n[3]) if n.size() > 3 else 0.0))
 		elif arg == "--shell":
 			_shell = true
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -71,7 +71,7 @@ func _begin() -> void:
 	var map: GameMap = _main.map
 	if _views.is_empty():
 		var p: Vector2 = map.pois[0].center
-		_views = [Vector3(p.x, p.y, 58.0), Vector3(p.x, p.y, 26.0), Vector3(map.width * 0.5, map.height * 0.5, 1.0)]
+		_views = [Vector4(p.x, p.y, 58.0, 0.0), Vector4(p.x, p.y, 26.0, 0.0), Vector4(map.width * 0.5, map.height * 0.5, 1.0, 0.0)]
 	_main._formation.visible = false
 	_main.start_match(Loadout.starter(map.config.deck_size, map.config.weight_cap, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
 	_main.set_process(false)
@@ -83,7 +83,8 @@ func _begin() -> void:
 	_look(_views[0])
 
 
-func _look(v: Vector3) -> void:
+func _look(v: Vector4) -> void:
+	_main._battle3d.camera.set_yaw(deg_to_rad(v.w))
 	_main._battle3d.camera.zoom_at(v.z, root.get_visible_rect().size * 0.5)
 	_main._battle3d.camera.center_on(Vector2(v.x, v.y))
 
