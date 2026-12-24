@@ -15,6 +15,10 @@ const ALL_CARRY: Array[StringName] = [&"sniper"]
 ## Hit chance multiplier of the whole squad (both ends of the range).
 const ACCURACY: Dictionary[StringName, float] = {&"conscripts": 0.7, &"sf_recon": 1.3, &"sniper": 1.0}
 
+## Weapon teams whose rounds are rockets or missiles.
+const FLIGHT: Dictionary[StringName, SoldierWeapon.Flight] = {&"javelin": SoldierWeapon.Flight.GUIDED,
+	&"loitering": SoldierWeapon.Flight.GUIDED, &"bazooka": SoldierWeapon.Flight.ROCKET, &"thermobaric": SoldierWeapon.Flight.ROCKET}
+
 
 static func is_rifle_card(card: StringName) -> bool:
 	return RIFLE_CARDS.has(card)
@@ -28,6 +32,7 @@ static func apply(sq: Squad) -> void:
 	for s: Soldier in sq.soldiers:
 		if special and (s.slot > 0 or ALL_CARRY.has(card)):
 			s.weapon = SoldierWeapon.from_card(sq.type.weapon)
+			s.weapon.flight = FLIGHT.get(card, s.weapon.flight)
 			s.role = Soldier.Role.RIFLE
 		var rounds: int = SoldierRules.CARD_AMMO.get(card, SoldierRules.CARD_AMMO_DEFAULT) if s.weapon.name == &"main" \
 			else SoldierRules.AMMO.get(s.weapon.name, SoldierRules.CARD_AMMO_DEFAULT)

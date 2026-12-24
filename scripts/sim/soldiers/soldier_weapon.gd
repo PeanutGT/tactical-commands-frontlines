@@ -2,7 +2,12 @@ class_name SoldierWeapon
 extends RefCounted
 ## A soldier's or vehicle's gun. Values come from SoldierRules.
 
+## How its rounds fly (RoundFlight): bullets, solid shot and shells on a flat
+## path, rockets, missiles that steer and dive, and shells lobbed high.
+enum Flight { BULLET, SHELL, ROCKET, GUIDED, LOB }
+
 var name: StringName = &""
+var flight: Flight = Flight.BULLET
 var range_m: float = 0.0
 var damage: float = 0.0
 var cooldown_sec: float = 1.0
@@ -64,6 +69,10 @@ static func from_card(w: Weapon) -> SoldierWeapon:
 		out.indirect = true
 		out.min_range_m = SoldierRules.INDIRECT_MIN_M
 		out.splash_m = w.splash_m
+	if w.indirect:
+		out.flight = Flight.LOB
+	elif w.penetration >= SoldierWorld.MG_FROM_PIERCE or w.splash_m > 0.0:
+		out.flight = Flight.SHELL
 	out.vs_soldiers = w.targets == Weapon.Targets.GROUND or w.targets == Weapon.Targets.INFANTRY_ONLY
 	out.vs_vehicles = w.targets == Weapon.Targets.GROUND or w.targets == Weapon.Targets.ARMOR_ONLY
 	return out

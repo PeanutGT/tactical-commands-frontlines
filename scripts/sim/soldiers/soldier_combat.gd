@@ -1,7 +1,7 @@
 class_name SoldierCombat
 extends RefCounted
-## Pure fire rules: hit chance and damage. No line of fire or penetration
-## (soldiers_supply.md: cover, suppression and sight only).
+## Pure fire rules: how good the shooter's aim is, and damage. Where the
+## round then goes and what it meets is RoundFlight's and Gunnery's.
 
 
 ## `range_mult` and `accuracy` are the shooter's group bonuses (1 for none);

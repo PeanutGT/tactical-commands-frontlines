@@ -63,6 +63,8 @@ func test_side_and_rear_shots_hurt_more() -> void:
 		v.facing = Vector2.RIGHT
 		var hp0: float = v.hp
 		w.shoot_vehicle(gun, UnitMods.new(), from, 0.0, v)
+		for i: int in 10:
+			w.rounds.step()
 		lost.append(hp0 - v.hp)
 	check(lost[0] > 0.0, "front")
 	check(absf(lost[1] / lost[0] - 1.3) < 0.01, "side ×1.3: %s" % str(lost))

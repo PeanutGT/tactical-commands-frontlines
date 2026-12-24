@@ -80,7 +80,9 @@ func test_a_missed_shell_lands_near_the_target() -> void:
 	gun.hit_far = 0.0
 	for i: int in 6:
 		w.shoot_soldier(gun, UnitMods.new(), Vector2(100.0, 200.0), 0.0, P, foe.soldiers[0])
-	check_eq(w.hits, 0, "all misses")
+	for i: int in 100:
+		w.rounds.step()
+	check_eq(w.rounds.bursts, 6, "all came down")
 	var hurt: int = 0
 	for s: Soldier in foe.soldiers:
 		hurt += 1 if s.hp < SoldierRules.SOLDIER_HP else 0

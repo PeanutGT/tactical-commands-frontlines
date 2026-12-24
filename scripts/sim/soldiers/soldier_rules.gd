@@ -206,6 +206,9 @@ const PRONE_AT: float = 40.0
 const PINNED_AT: float = 70.0
 ## Hit chance × (1 − this × suppression / 100) for a suppressed shooter.
 const SUPPRESS_ACCURACY: float = 0.6
+## Behind cover and at PRONE_AT or more a man ducks: his shots come this many
+## times further apart.
+const DUCKED_RELOAD: float = 2.0
 ## Hit chance factor per target Stance (stand, crouch, prone).
 const STANCE_HIT: Array[float] = [1.0, 0.75, 0.5]
 const MOVING_HIT: float = 0.8

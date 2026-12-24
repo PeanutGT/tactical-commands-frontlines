@@ -10,6 +10,7 @@ extends RefCounted
 ## out or wait for the medic; the rest pick a stance from suppression and
 ## orders, walk to their formation slot (or to cover near it when the squad is
 ## halted under fire) and shoot at enemies their squad is in contact with.
+## What they fire is moved and lands at the end of the tick (RoundFlight).
 ## Soldiers of squads with no enemy near update every FAR_UPDATE_TICKS ticks.
 ##
 ## Generals' groups (setup_army) hold squads and single vehicles: weight
@@ -38,9 +39,9 @@ var hits: int = 0
 ## When set, step() adds the microseconds of each phase to phase_us
 ## (paths, squads and vehicles moving, contact, hash, soldiers, vehicle fire).
 var profile: bool = false
-var phase_us: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0, 0])
-var phase_worst_us: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0, 0])
-const PHASES: Array[String] = ["paths", "move", "contact", "hash", "soldiers", "vehicle fire", "generals"]
+var phase_us: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0])
+var phase_worst_us: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0])
+const PHASES: Array[String] = ["paths", "move", "contact", "hash", "soldiers", "vehicle fire", "generals", "rounds"]
 
 var _pathfinder: Pathfinder
 ## Squads and vehicles waiting for a path, oldest first.
@@ -72,6 +73,8 @@ var vision: Vision
 ## The match's buildings, woods and cover objects, which shells break and
 ## vehicles drive over; null in the prototype (nothing breaks).
 var scenery: Scenery
+## Everything fired, from the muzzle to where it ends.
+var rounds: RoundFlight
 ## Whether each side's units fight by Tactics; off only to compare.
 var tactics: Array[bool] = [true, true]
 ## How much of scenery.broken_log the cover table has caught up with.
@@ -87,6 +90,7 @@ func _init(p_map: GameMap, seed_value: int) -> void:
 	map = p_map
 	rng = SimRng.new(seed_value)
 	cover = CoverField.new(map)
+	rounds = RoundFlight.new(self)
 	_pathfinder = Pathfinder.new(map)
 	_pathfinder.prepare()
 	Traffic.prepare()
@@ -243,6 +247,7 @@ func dispose() -> void:
 	_gone.clear()
 	vehicles.clear()
 	_path_queue.clear()
+	rounds.dispose()
 
 
 # --- Generals and groups ---
@@ -642,7 +647,9 @@ func step() -> void:
 	t = _lap(4, t)
 	for v: CombatVehicle in vehicles:
 		_vehicle_fire(v, dt)
-	_lap(5, t)
+	t = _lap(5, t)
+	rounds.step()
+	_lap(7, t)
 	tick += 1
 
 
@@ -687,6 +694,7 @@ func state_hash() -> int:
 	for sq: Squad in squads:
 		d.append_array([sq.boost_until, sq.rapid_until])
 	var parts: Array = [d]
+	parts.append_array(rounds.hash_parts())
 	for a: Army in armies:
 		if a != null:
 			parts.append_array(a.hash_parts())
@@ -1590,16 +1598,27 @@ func _soldier_fire(s: Soldier) -> void:
 	if veh == null and w.vs_soldiers:
 		var man: Soldier = pick_target(s, sq.contact_squads)
 		if man != null:
-			_shoot_soldier(w, sq.mods, here, s.suppression, s.side, man, sq.fire_scale, s.moving)
-			s.cooldown = _reload(w, sq)
+			_shoot_soldier(w, sq.mods, here, s.suppression, s.side, man, sq.fire_scale, s.moving, _muzzle(s))
+			s.cooldown = _reload(w, sq) * _pace(s)
 			return
 	if veh == null and w.vs_vehicles:
 		veh = _pick_vehicle(w, here, reach, sq.contact_vehicles, tactics[s.side])
 	if veh != null:
-		_shoot_vehicle(w, sq.mods, here, s.suppression, veh, sq.fire_scale, s.moving)
-		s.cooldown = _reload(w, sq)
+		_shoot_vehicle(w, sq.mods, here, s.suppression, veh, sq.fire_scale, s.moving, _muzzle(s))
+		s.cooldown = _reload(w, sq) * _pace(s)
 	else:
 		s.cooldown = SoldierRules.THINK_SEC
+
+
+## Height of his gun above the ground: over his cover when he has any.
+static func _muzzle(s: Soldier) -> float:
+	var up: float = Gunnery.MUZZLE[s.stance]
+	return maxf(up, Gunnery.MUZZLE[Soldier.Stance.CROUCH]) if s.cover >= Gunnery.SHIELDED else up
+
+
+## A man ducking behind cover comes up for a shot only now and then.
+static func _pace(s: Soldier) -> float:
+	return SoldierRules.DUCKED_RELOAD if s.cover >= Gunnery.SHIELDED and s.suppression >= SoldierRules.PRONE_AT else 1.0
 
 
 ## The man of `among` soldier `s` shoots at: near, still fighting, in his
@@ -1678,12 +1697,12 @@ func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> f
 		if man != null:
 			if not _laid(v, w, man.ground_pos()):
 				return SoldierRules.AIM_RETRY_SEC
-			_shoot_soldier(w, v.mods, here, 0.0, v.side, man, v.fire_scale, v.under_way())
+			_shoot_soldier(w, v.mods, here, 0.0, v.side, man, v.fire_scale, v.under_way(), Gunnery.CAR_MUZZLE)
 			return _reload(w, v)
 	if veh != null:
 		if not _laid(v, w, veh.ground_pos()):
 			return SoldierRules.AIM_RETRY_SEC
-		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale, v.under_way())
+		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale, v.under_way(), Gunnery.CAR_MUZZLE)
 		return _reload(w, v)
 	return SoldierRules.THINK_SEC
 
@@ -1732,58 +1751,20 @@ func shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_supp
 
 ## `mods`: the shooter's group bonuses (range, hit chance, firepower and
 ## damage against infantry); the target's own add its damage taken.
+## `muzzle`: how high above its ground the gun is.
 func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, shooter_side: int, t: Soldier,
-		scale: float = 1.0, on_move: bool = false) -> void:
+		scale: float = 1.0, on_move: bool = false, muzzle: float = Gunnery.MUZZLE[0]) -> void:
 	shots_fired += 1
 	w.spend()
-	var at: Vector2 = t.ground_pos()
-	var shield: float = cover_against(at, from, t.side)
-	var p: float = SoldierCombat.hit_chance(w, from.distance_to(at), shooter_suppression, t.stance, shield, t.moving,
-		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY), on_move, levels_above(from, at))
-	var suppression: float = w.suppress * mods.mult(UnitMods.Stat.FIREPOWER) * (1.0 - SoldierRules.COVER_STEADIES * shield)
 	if not t.squad.in_contact:
 		_alert(t.squad, from)
 		if tactics[t.side]:
 			t.squad.under_fire_until = tick + roundi(Tactics.UNDER_FIRE_SEC * SoldierRules.TICK_RATE)
-	suppress(t, suppression)
-	_near.clear()
-	_hash.query(at, SoldierRules.SUPPRESS_SPLASH_M, _near)
-	for i: int in _near:
-		var o: Soldier = soldiers[i]
-		if o != t and o.side != shooter_side and o.state == Soldier.State.OK:
-			suppress(o, suppression * SoldierRules.SUPPRESS_SPLASH_FACTOR)
-	if rng.next_float() < p:
-		hits += 1
-		var dmg: float = SoldierCombat.shot_damage(w, mods, t.squad.mods, shield, false) * scale
-		damage(t, dmg)
-		if w.splash_m > 0.0:
-			_splash(at, w.splash_m, dmg, shooter_side, t)
-	elif w.indirect:
-		_burst(w, mods, at, shooter_side, scale)
-	if scenery != null and w.pierce >= MG_FROM_PIERCE and not w.indirect:
-		scenery.shell_hit(from, at, _on_scenery(w.damage * scale * CHEW_SHARE))
-
-
-## Blast of `full` damage at `at` falling off to nothing at `radius`, on
-## the enemies of `shooter_side` standing there (`skip` already took it).
-func _splash(at: Vector2, radius: float, full: float, shooter_side: int, skip: Soldier) -> void:
-	if scenery != null:
-		scenery.blast(at, radius, _on_scenery(full))
-	_near.clear()
-	_hash.query(at, radius, _near)
-	var hurt: Array[Soldier] = []
-	for i: int in _near:
-		var o: Soldier = soldiers[i]
-		if o != skip and o.side != shooter_side and o.is_ok():
-			hurt.append(o)
-	for o: Soldier in hurt:
-		var d: float = at.distance_to(o.ground_pos())
-		if d < radius:
-			damage(o, full * (1.0 - d / radius) * (1.0 - o.cover))
+	rounds.fire_at_man(w, mods, from, muzzle, shooter_side, t, _aim(w, mods, from, shooter_suppression, t.ground_pos(), on_move), scale)
 
 
 func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, v: CombatVehicle,
-		scale: float = 1.0, on_move: bool = false) -> void:
+		scale: float = 1.0, on_move: bool = false, muzzle: float = Gunnery.MUZZLE[0]) -> void:
 	shots_fired += 1
 	w.spend()
 	if w.pierce >= MG_FROM_PIERCE:
@@ -1791,27 +1772,14 @@ func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 		v.face_until = tick + roundi(SoldierRules.FACE_THREAT_SEC * SoldierRules.TICK_RATE)
 		if tactics[v.side]:
 			Tactics.warn_section(self, v, from, v.face_until)
-	var p: float = SoldierCombat.hit_chance(w, from.distance_to(v.ground_pos()), shooter_suppression, Soldier.Stance.STAND, 0.0, v.under_way(),
-		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY), on_move, levels_above(from, v.ground_pos()))
-	if rng.next_float() < p:
-		hits += 1
-		var side: Vector2 = (from - v.ground_pos()).normalized()
-		var dmg: float = SoldierCombat.shot_damage(w, mods, v.mods, 0.0, true, SoldierCombat.armor_towards(v.armor, v.facing, side)) * scale
-		if v.armor >= 0:
-			dmg *= SoldierCombat.side_damage(v.facing, side)
-		if w.pierce >= MG_FROM_PIERCE and tick < v.aps_until:
-			dmg *= Support.APS_TAKEN
-		damage_vehicle(v, dmg)
-	elif w.indirect:
-		_burst(w, mods, v.ground_pos(), 1 - v.side, scale)
+	rounds.fire_at_vehicle(w, mods, from, muzzle, 1 - v.side, v, _aim(w, mods, from, shooter_suppression, v.ground_pos(), on_move), scale)
 
 
-## A lobbed shell that missed `at` goes off INDIRECT_SCATTER_* away.
-func _burst(w: SoldierWeapon, mods: UnitMods, at: Vector2, shooter_side: int, scale: float) -> void:
-	var way: Vector2 = Vector2(rng.next_float() - 0.5, rng.next_float() - 0.5)
-	way = way.normalized() if way != Vector2.ZERO else Vector2.RIGHT
-	var off: float = lerpf(SoldierRules.INDIRECT_SCATTER_MIN_M, SoldierRules.INDIRECT_SCATTER_MAX_M, rng.next_float())
-	_splash(at + way * off, w.splash_m, w.damage * mods.mult(UnitMods.Stat.FIREPOWER) * scale, shooter_side, null)
+## The shooter's chance to hit something standing still in the open at `at`;
+## stance, cover and movement of the target are for the round to meet.
+func _aim(w: SoldierWeapon, mods: UnitMods, from: Vector2, suppression: float, at: Vector2, on_move: bool) -> float:
+	return SoldierCombat.hit_chance(w, from.distance_to(at), suppression, Soldier.Stance.STAND, 0.0, false,
+		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY), on_move, levels_above(from, at))
 
 
 # --- Helpers ---
