@@ -33,6 +33,9 @@ var issued_tick: int = 0
 var path: Array[Vector2i] = []
 ## Route orders: the point of `path` the group is on its way to.
 var leg: int = 0
+## ATTACK under fire: which half of its squads goes forward, since when (Tactics).
+var turn_half: int = 0
+var turn_tick: int = 0
 
 ## Most points a stroke may have.
 const MAX_POINTS: int = 8

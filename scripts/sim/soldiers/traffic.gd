@@ -181,7 +181,9 @@ static func update(world: SoldierWorld) -> void:
 	for i: int in n:
 		var v: CombatVehicle = cars[i]
 		order[i] = Vector2(v.pos.x, i)
-		if v.moving and not v.dead:
+		if v.overwatch:
+			v.gain_tick = world.tick
+		if v.under_way() and not v.dead:
 			_follow_line(world, v)
 			if v.moving:
 				heads[i] = (v.path[v.path_index] - v.ground_pos()).normalized()
@@ -315,8 +317,8 @@ static func _part(world: SoldierWorld, a: CombatVehicle, b: CombatVehicle, head_
 				d = e
 	if best >= gap * gap:
 		return
-	var a_slips: bool = world.tick < a.slip_until and a.moving
-	var b_slips: bool = world.tick < b.slip_until and b.moving
+	var a_slips: bool = world.tick < a.slip_until and a.under_way()
+	var b_slips: bool = world.tick < b.slip_until and b.under_way()
 	if a_slips or b_slips:
 		var on: int = world.tick + SoldierRules.VEHICLE_PUSH_TICKS * 2
 		if a_slips:
@@ -330,18 +332,18 @@ static func _part(world: SoldierWorld, a: CombatVehicle, b: CombatVehicle, head_
 	if way.dot(pb - pa) < 0.0:
 		way = -way
 	var share_a: float = 0.0 if a.dead else (1.0 if b.dead else 0.5)
-	if not a.dead and not b.dead and a.moving != b.moving:
-		var head: Vector2 = head_a if a.moving else head_b
+	if not a.dead and not b.dead and a.under_way() != b.under_way():
+		var head: Vector2 = head_a if a.under_way() else head_b
 		var side: Vector2 = head.orthogonal()
 		if side.dot(way) < 0.0:
 			side = -side
 		way = (way + side).normalized()
-		share_a = 0.3 if a.moving else 0.7
+		share_a = 0.3 if a.under_way() else 0.7
 	var by: float = minf(gap - l, PUSH_MAX_M * 2.0)
 	if share_a > 0.0:
-		_push(world, a, -way * by * share_a, not b.moving)
+		_push(world, a, -way * by * share_a, not b.under_way())
 	if share_a < 1.0:
-		_push(world, b, way * by * (1.0 - share_a), not a.moving)
+		_push(world, b, way * by * (1.0 - share_a), not a.under_way())
 
 
 ## `parked`: the other one stands still, so if `v` is nearly at its spot,

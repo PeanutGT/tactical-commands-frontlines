@@ -11,7 +11,7 @@ const E: int = GameMap.Side.ENEMY
 func _tank(w: SoldierWorld, side: int, at: Vector2) -> CombatVehicle:
 	var v: CombatVehicle = w.add_vehicle(side, at, &"tank")
 	v.armor = 14
-	v.max_hp = 1000000.0
+	v.max_hp = 20000.0
 	v.hp = v.max_hp
 	return v
 

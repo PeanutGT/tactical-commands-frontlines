@@ -14,6 +14,13 @@ var aim: Vector2 = Vector2.ZERO
 ## Where the last anti-armour shot came from, faced until tick `face_until`.
 var threat: Vector2 = Vector2.ZERO
 var face_until: int = 0
+## Driving backwards, its front to the threat; hidden from its general until
+## `hide_until`, not backing off again before `back_off_next` (Tactics).
+var reversing: bool = false
+var hide_until: int = 0
+var back_off_next: int = 0
+## Since when it has had something to shoot at on its way.
+var stand_since: int = 0
 var hp: float = SoldierRules.VEHICLE_HP
 ## 附加裝甲 left: soaks damage before the hull.
 var shield: float = 0.0
@@ -62,6 +69,11 @@ var in_contact: bool = false
 var near_enemy: bool = false
 var contact_squads: Array[Squad] = []
 var contact_vehicles: Array[CombatVehicle] = []
+
+
+## Driving right now, not standing to shoot.
+func under_way() -> bool:
+	return moving and not overwatch
 
 
 func is_alive() -> bool:

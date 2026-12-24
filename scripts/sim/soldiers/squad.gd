@@ -52,6 +52,14 @@ var contact_vehicles: Array[CombatVehicle] = []
 ## and the tick until which it stays alert to it after losing contact.
 var threat: Vector2 = Vector2.ZERO
 var alert_until: int = 0
+## Shot at by someone not in contact until this tick, and whether it faces
+## only what it cannot hurt (Tactics).
+var under_fire_until: int = 0
+var outgunned: bool = false
+## Out of a tank's sight, it stays there until this tick.
+var lie_low_until: int = 0
+## Where it stood when its half's turn to go began (Tactics.lead_attack).
+var turn_from: Vector2 = Vector2.ZERO
 ## Lee of vehicles near it, as (x, y, cover), for soldiers seeking cover.
 var vehicle_cover: PackedVector3Array = PackedVector3Array()
 ## Standing vehicles near it (Traffic.note_parked), which soldiers keep out of.
@@ -98,6 +106,11 @@ func slot_world(i: int) -> Vector2:
 	var right: Vector2 = Vector2(-facing.y, facing.x)
 	var o: Vector2 = offsets[i]
 	return anchor + right * o.x - facing * o.y
+
+
+## Walking its path right now, not standing to cover others.
+func under_way() -> bool:
+	return moving and not overwatch
 
 
 ## Whether `s` stays put and shoots while the other half moves.

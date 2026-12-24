@@ -133,8 +133,11 @@ static func _lead(world: SoldierWorld, army: Army, g: int, members: Array[GroupU
 	var order: GroupOrder = army.orders[g]
 	var elems: Array[GroupUnit] = []
 	for e: GroupUnit in _controlled(army, members):
+		if e is CombatVehicle and world.tick < (e as CombatVehicle).hide_until:
+			continue
 		if not _fall_back(world, army, e):
 			elems.append(e)
+	_fight(world, army.side, order, elems)
 	if order.kind == GroupOrder.Kind.STANDBY or elems.is_empty():
 		return
 	if order.is_route():
@@ -172,6 +175,23 @@ static func _lead(world: SoldierWorld, army: Army, g: int, members: Array[GroupU
 				_send_all(world, elems, _spots(world, elems, target, order.forward, SoldierRules.GROUP_LINE_SPACING_M), Squad.Shape.WEDGE)
 			else:
 				_regroup(world, elems, spots, order.forward, Squad.Shape.COLUMN, false)
+
+
+## Fire and movement between the squads and vehicles of a group attacking;
+## on any other order nobody waits.
+static func _fight(world: SoldierWorld, side: int, order: GroupOrder, elems: Array[GroupUnit]) -> void:
+	var attacking: bool = order.kind == GroupOrder.Kind.ATTACK or (order.kind == GroupOrder.Kind.FLANK and order.turned)
+	if not world.tactics[side] or not attacking:
+		Tactics.release(elems)
+		return
+	Tactics.lead_attack(world, order, elems)
+	var squads: Array[Squad] = []
+	for e: GroupUnit in elems:
+		if e is Squad:
+			squads.append(e as Squad)
+	for e: GroupUnit in elems:
+		if e is CombatVehicle:
+			Tactics.lead_vehicle(world, e as CombatVehicle, squads)
 
 
 ## Pulls a shaken squad back towards home; true while it is falling back

@@ -285,13 +285,13 @@ func can_shoot(e: GroupUnit) -> bool:
 	if e is Squad:
 		var sq: Squad = e
 		for s: Soldier in sq.soldiers:
-			if s.is_ok() and s.role != Soldier.Role.MEDIC and _useful(s.weapon, sq.contact_squads, sq.contact_vehicles, sq.in_contact, card):
+			if s.is_ok() and s.role != Soldier.Role.MEDIC and _useful(s.weapon, sq.contact_squads, _worth(s.weapon, sq.center, sq, sq.contact_vehicles), sq.in_contact, card):
 				return true
 		return false
 	var v: CombatVehicle = e
 	var here: Vector2 = v.ground_pos()
 	for g: SoldierWeapon in [v.weapon, v.mg]:
-		if g == null or not _useful(g, v.contact_squads, v.contact_vehicles, v.in_contact, card):
+		if g == null or not _useful(g, v.contact_squads, _worth(g, here, v, v.contact_vehicles), v.in_contact, card):
 			continue
 		if not g.indirect or not v.in_contact:
 			return true
@@ -303,6 +303,14 @@ func can_shoot(e: GroupUnit) -> bool:
 			if g.vs_vehicles and here.distance_to(o.ground_pos()) >= g.min_range_m:
 				return true
 	return false
+
+
+## Those of `cars` that `g` of `e` at `here` can harm: nobody stops for a tank
+## he can only scratch.
+func _worth(g: SoldierWeapon, here: Vector2, e: GroupUnit, cars: Array[CombatVehicle]) -> Array[CombatVehicle]:
+	if not _sim.soldier_world.tactics[e.side] or not g.vs_vehicles:
+		return cars
+	return cars.filter(func(o: CombatVehicle) -> bool: return Tactics.hurts(g, here, o))
 
 
 static func _useful(g: SoldierWeapon, squads: Array[Squad], cars: Array[CombatVehicle], in_contact: bool, card: SimUnit) -> bool:

@@ -1,11 +1,12 @@
 extends SceneTree
 ## Cost of squads and vehicles in a real match (逐兵班接進正式對局, perf gate:
 ## 400 soldiers under 16 ms a tick):
-##   godot --headless --path . --script res://tools/measure_squads.gd -- res://maps/hegu 22 6 60
+##   godot --headless --path . --script res://tools/measure_squads.gd -- res://maps/hegu 22 6 60 [tactics]
 ## Fields `squads` rifle squads and `sections` tank sections per side facing
 ## each other across the map's middle, orders both sides at each other and
 ## times every tick for `seconds`, with the soldier world's own phases and
-## the cross fire with card units broken out.
+## the cross fire with card units broken out. `tactics` 0 turns Tactics off
+## for both sides, to compare.
 
 const PHASES: Array[String] = ["paths", "move", "think", "hash", "soldiers", "vehicle fire", "leaders"]
 
@@ -39,6 +40,8 @@ func _initialize() -> void:
 				n += 1
 		sim.issue(SimCommand.move(side, ids, Vector2i(mid.floor())))
 	var w: SoldierWorld = sim.soldier_world
+	if args.size() > 4 and args[4] == "0":
+		w.tactics = [false, false]
 	w.profile = true
 	sim.profile = true
 	print("soldiers %d, vehicles %d" % [w.soldiers.size(), w.vehicles.size()])

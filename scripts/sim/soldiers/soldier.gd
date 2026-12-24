@@ -55,6 +55,8 @@ var cover_think: int = -1
 ## The slot and threat cover_goal was picked for (cover_think -1: none held).
 var cover_slot: Vector2 = Vector2.ZERO
 var cover_threat: Vector2 = Vector2.ZERO
+## It was picked to be out of the threat's sight.
+var cover_hides: bool = false
 
 
 func is_ok() -> bool:

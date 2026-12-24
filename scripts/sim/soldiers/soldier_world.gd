@@ -72,6 +72,8 @@ var vision: Vision
 ## The match's buildings, woods and cover objects, which shells break and
 ## vehicles drive over; null in the prototype (nothing breaks).
 var scenery: Scenery
+## Whether each side's units fight by Tactics; off only to compare.
+var tactics: Array[bool] = [true, true]
 ## How much of scenery.broken_log the cover table has caught up with.
 var _broken_seen: int = 0
 ## A direct round's share of its damage on what the target hides behind.
@@ -321,6 +323,7 @@ func order_move(sq: Squad, target_m: Vector2, exact: bool = false) -> void:
 	if sq.riding != null:
 		return
 	sq.board_target = null
+	sq.overwatch = false
 	_request_path(sq, target_m, exact)
 
 
@@ -334,6 +337,8 @@ func order_formation(sq: Squad, f: Squad.Shape) -> void:
 
 func order_vehicle_move(v: CombatVehicle, target_m: Vector2) -> void:
 	if not v.dead:
+		v.reversing = false
+		v.overwatch = false
 		_request_path(v, target_m)
 
 
@@ -351,6 +356,7 @@ func order_unload(v: CombatVehicle) -> void:
 
 ## Stops a squad or vehicle where it stands.
 func order_halt(e: GroupUnit) -> void:
+	e.overwatch = false
 	_path_queue.erase(e)
 	_forget_search(e)
 	e.set(&"needs_path", false)
@@ -860,7 +866,7 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 			_mount(sq, v)
 			return
 	_update_bounds(sq, count, lag)
-	if not sq.moving or (sq.bounding and sq.bound_left <= 0.0):
+	if not sq.under_way() or (sq.bounding and sq.bound_left <= 0.0):
 		return
 	var speed: float = sq.pace_mps() * _ground_speed(map.cell_of_m(sq.anchor), false)
 	speed *= SoldierRules.STANCE_SPEED[_move_stance(sq)] * boost(sq)
@@ -916,7 +922,7 @@ func _way_to_slot(s: Soldier, goal: Vector2) -> Vector2:
 ## halves; the leader's position goes ahead with the moving team. `fit` men
 ## stand, the moving one furthest behind by `lag`.
 func _update_bounds(sq: Squad, fit: int, lag: float) -> void:
-	var can: bool = sq.moving and sq.posture == Squad.Posture.AUTO and sq.board_target == null and sq.leader != null and is_alert(sq) \
+	var can: bool = sq.under_way() and sq.posture == Squad.Posture.AUTO and sq.board_target == null and sq.leader != null and is_alert(sq) \
 		and fit >= SoldierRules.BOUND_MIN_MEN and sq.path_index < sq.path.size() \
 		and (sq.path[sq.path_index] - sq.anchor).dot(sq.threat - sq.anchor) > 0.0
 	if not can:
@@ -998,14 +1004,18 @@ func _move_stance(sq: Squad) -> int:
 func _advance_vehicle(v: CombatVehicle, dt: float) -> void:
 	if v.dead:
 		return
-	if v.moving and v.path_index < v.path.size():
+	if v.under_way() and v.path_index < v.path.size():
 		var way: Vector2 = v.steer if v.steer != Vector2.ZERO else v.path[v.path_index] - v.ground_pos()
+		if v.reversing:
+			way = -way
 		if way.length_squared() > 0.0001:
 			v.facing = SoldierCombat.turn(v.facing, way.normalized(), SoldierRules.HULL_TURN)
 			if not v.strayed and v.facing.dot(way.normalized()) < SoldierRules.DRIVE_DOT:
 				return
 		var step_m: float = v.pace_mps() * _ground_speed(map.cell_of_m(v.ground_pos()), true) \
 			* boost(v) * v.pace * dt
+		if v.reversing:
+			step_m *= Tactics.BACK_OFF_SPEED
 		if v.strayed:
 			step_m *= maxf(Traffic.CRAB, v.facing.dot(way.normalized()))
 		if v.steer != Vector2.ZERO:
@@ -1127,6 +1137,8 @@ func _think_squad(sq: Squad) -> void:
 	sq.in_contact = not sq.contact_squads.is_empty() or not sq.contact_vehicles.is_empty()
 	if sq.in_contact:
 		_alert(sq, _nearest_contact(sq))
+	if tactics[sq.side]:
+		Tactics.think_squad(self, sq)
 	if is_alert(sq):
 		_find_vehicle_cover(sq)
 
@@ -1234,7 +1246,9 @@ func cover_against(p: Vector2, from: Vector2, side: int) -> float:
 ## old, or his slot or the threat has moved.
 func _seek_cover(s: Soldier, goal: Vector2, radius_m: float) -> Vector2:
 	var sq: Squad = s.squad
-	if s.cover_think >= 0 and sq.think_serial - s.cover_think < SoldierRules.COVER_RETHINK \
+	var calm: bool = not is_alert(sq)
+	if s.cover_think >= 0 and sq.think_serial - s.cover_think < (Tactics.CALM_RETHINK if calm else SoldierRules.COVER_RETHINK) \
+			and s.cover_hides == sq.outgunned \
 			and s.cover_slot.distance_squared_to(goal) < SoldierRules.COVER_STALE_M * SoldierRules.COVER_STALE_M \
 			and s.cover_threat.distance_squared_to(sq.threat) < SoldierRules.THREAT_STALE_M * SoldierRules.THREAT_STALE_M:
 		return s.cover_goal
@@ -1245,8 +1259,15 @@ func _seek_cover(s: Soldier, goal: Vector2, radius_m: float) -> Vector2:
 	for o: Soldier in sq.soldiers:
 		if o != s and o.is_ok() and o.cover_think >= 0:
 			taken.append(o.cover_goal)
-	s.cover_goal = cover.best_against(goal, radius_m, sq.threat, taken, sq.vehicle_cover,
-		line_of_sight.bind(sq.threat))
+	s.cover_goal = goal
+	s.cover_hides = sq.outgunned
+	var hide: bool = sq.outgunned and map.in_bounds(map.cell_of_m(goal))
+	if hide:
+		s.cover_goal = cover.best_against(goal, Tactics.HIDE_M, sq.threat, taken, PackedVector3Array(),
+			func(p: Vector2) -> bool: return not line_of_sight(p, sq.threat))
+	if s.cover_goal == goal and not (hide and not line_of_sight(goal, sq.threat)):
+		s.cover_goal = cover.best_against(goal, radius_m, sq.threat, taken, sq.vehicle_cover,
+			line_of_sight.bind(sq.threat))
 	s.cover_think = sq.think_serial
 	s.cover_slot = goal
 	s.cover_threat = sq.threat
@@ -1263,6 +1284,8 @@ func _think_vehicle(v: CombatVehicle) -> void:
 		v.weapon != null and v.weapon.indirect)
 	v.near_enemy = _last_scan_near
 	v.in_contact = not v.contact_squads.is_empty() or not v.contact_vehicles.is_empty()
+	if tactics[v.side]:
+		Tactics.think_vehicle(self, v)
 
 
 var _last_scan_near: bool = false
@@ -1450,9 +1473,14 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		if sq.holds(s):
 			goal = _seek_cover(s, s.hold_pos, SoldierRules.BOUND_COVER_M)
 			to_cover = true
-		elif not sq.moving and is_alert(sq):
+		elif not sq.under_way() and is_alert(sq):
 			goal = _seek_cover(s, goal, SoldierRules.COVER_SEARCH_M)
 			to_cover = true
+		elif not sq.moving and tactics[s.side]:
+			goal = _seek_cover(s, goal, Tactics.MAN_COVER_M)
+			to_cover = goal != sq.slot_world(s.slot)
+			if not to_cover and not sq.parked.is_empty():
+				goal = Traffic.beside(map, sq, goal)
 		else:
 			s.cover_think = -1
 			to_slot = true
@@ -1481,7 +1509,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		s.fetching += dt
 		if s.fetching >= SoldierRules.FETCH_SEC - 0.0001:
 			_take_weapon(s)
-	elif d > 0.05 and s.suppression < SoldierRules.PINNED_AT:
+	elif d > 0.05 and (s.suppression < SoldierRules.PINNED_AT or (tactics[s.side] and (s.shaken or (to_cover and s.cover < Tactics.OPEN)))):
 		# Under fire, soldiers dash for cover crouched and drop prone there.
 		if (to_cover or (patient != null and sq.in_contact)) and d > SoldierRules.CATCH_UP_M:
 			s.stance = Soldier.Stance.CROUCH
@@ -1558,7 +1586,7 @@ func _soldier_fire(s: Soldier) -> void:
 	# Anti-armour weapons go for vehicles first.
 	var veh: CombatVehicle = null
 	if w.vs_vehicles and w.pierce >= MG_FROM_PIERCE:
-		veh = _nearest_vehicle(w, here, reach, sq.contact_vehicles)
+		veh = _pick_vehicle(w, here, reach, sq.contact_vehicles, tactics[s.side])
 	if veh == null and w.vs_soldiers:
 		var man: Soldier = pick_target(s, sq.contact_squads)
 		if man != null:
@@ -1566,7 +1594,7 @@ func _soldier_fire(s: Soldier) -> void:
 			s.cooldown = _reload(w, sq)
 			return
 	if veh == null and w.vs_vehicles:
-		veh = _nearest_vehicle(w, here, reach, sq.contact_vehicles)
+		veh = _pick_vehicle(w, here, reach, sq.contact_vehicles, tactics[s.side])
 	if veh != null:
 		_shoot_vehicle(w, sq.mods, here, s.suppression, veh, sq.fire_scale, s.moving)
 		s.cooldown = _reload(w, sq)
@@ -1640,22 +1668,22 @@ func boost(e: GroupUnit) -> float:
 ## One shot of gun `w` from `v`; returns its next cooldown. Soldiers first,
 ## unless `vehicles_first` (a main gun beside a machine gun goes for armour).
 func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> float:
-	if not w.can_fire() or (w.indirect and v.moving):
+	if not w.can_fire() or (w.indirect and v.under_way()):
 		return SoldierRules.THINK_SEC
 	var here: Vector2 = v.ground_pos()
 	var reach: float = w.range_m * v.mods.mult(UnitMods.Stat.RANGE)
-	var veh: CombatVehicle = _nearest_vehicle(w, here, reach, v.contact_vehicles) if w.vs_vehicles else null
+	var veh: CombatVehicle = _pick_vehicle(w, here, reach, v.contact_vehicles, tactics[v.side]) if w.vs_vehicles else null
 	if w.vs_soldiers and not (vehicles_first and veh != null):
 		var man: Soldier = _pick_man(w, here, reach, v.contact_squads, v.id)
 		if man != null:
 			if not _laid(v, w, man.ground_pos()):
 				return SoldierRules.AIM_RETRY_SEC
-			_shoot_soldier(w, v.mods, here, 0.0, v.side, man, v.fire_scale, v.moving)
+			_shoot_soldier(w, v.mods, here, 0.0, v.side, man, v.fire_scale, v.under_way())
 			return _reload(w, v)
 	if veh != null:
 		if not _laid(v, w, veh.ground_pos()):
 			return SoldierRules.AIM_RETRY_SEC
-		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale, v.moving)
+		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale, v.under_way())
 		return _reload(w, v)
 	return SoldierRules.THINK_SEC
 
@@ -1669,7 +1697,10 @@ func _laid(v: CombatVehicle, w: SoldierWeapon, at: Vector2) -> bool:
 	return v.turret.dot(v.aim) >= SoldierRules.AIM_DOT
 
 
-func _nearest_vehicle(w: SoldierWeapon, here: Vector2, reach: float, among: Array[CombatVehicle]) -> CombatVehicle:
+## The vehicle of `among` to shoot at with `w`: the nearest, or (`best_harm`)
+## the one the shot is likely to take the largest share of what it has left
+## from, and none that it cannot hurt.
+func _pick_vehicle(w: SoldierWeapon, here: Vector2, reach: float, among: Array[CombatVehicle], best_harm: bool) -> CombatVehicle:
 	var best: CombatVehicle = null
 	var best_d2: float = INF
 	for o: CombatVehicle in among:
@@ -1677,6 +1708,11 @@ func _nearest_vehicle(w: SoldierWeapon, here: Vector2, reach: float, among: Arra
 			continue
 		var at: Vector2 = o.ground_pos()
 		var d2: float = here.distance_squared_to(at)
+		if best_harm:
+			if not Tactics.hurts(w, here, o):
+				continue
+			var share: float = minf(1.0, Tactics.vehicle_harm(w, here, o) / (o.hp + o.shield))
+			d2 = -share * lerpf(w.hit_near, w.hit_far, clampf(sqrt(d2) / reach, 0.0, 1.0))
 		if d2 < best_d2 and _can_hit(w, here, at, reach):
 			best_d2 = d2
 			best = o
@@ -1707,6 +1743,8 @@ func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 	var suppression: float = w.suppress * mods.mult(UnitMods.Stat.FIREPOWER) * (1.0 - SoldierRules.COVER_STEADIES * shield)
 	if not t.squad.in_contact:
 		_alert(t.squad, from)
+		if tactics[t.side]:
+			t.squad.under_fire_until = tick + roundi(Tactics.UNDER_FIRE_SEC * SoldierRules.TICK_RATE)
 	suppress(t, suppression)
 	_near.clear()
 	_hash.query(at, SoldierRules.SUPPRESS_SPLASH_M, _near)
@@ -1751,7 +1789,9 @@ func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 	if w.pierce >= MG_FROM_PIERCE:
 		v.threat = from
 		v.face_until = tick + roundi(SoldierRules.FACE_THREAT_SEC * SoldierRules.TICK_RATE)
-	var p: float = SoldierCombat.hit_chance(w, from.distance_to(v.ground_pos()), shooter_suppression, Soldier.Stance.STAND, 0.0, v.moving,
+		if tactics[v.side]:
+			Tactics.warn_section(self, v, from, v.face_until)
+	var p: float = SoldierCombat.hit_chance(w, from.distance_to(v.ground_pos()), shooter_suppression, Soldier.Stance.STAND, 0.0, v.under_way(),
 		mods.mult(UnitMods.Stat.RANGE), mods.mult(UnitMods.Stat.ACCURACY), on_move, levels_above(from, v.ground_pos()))
 	if rng.next_float() < p:
 		hits += 1

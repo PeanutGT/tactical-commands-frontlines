@@ -84,6 +84,9 @@ var _terrain_2d_stale: bool = false
 ## 運補車隊 dropped and waiting for its destination: [slot, card, start cell].
 var _convoy: Array = []
 var paused: bool = false
+## Set before a match to play it without the AI commander or its army, and
+## without remembering its 編成 and map (the combat research grounds).
+var practice: bool = false
 ## The clock already stood still when the Esc menu opened.
 var _paused_before_menu: bool = false
 ## Before the battle: both sides place units for free (BattleSetup); the
@@ -295,8 +298,9 @@ func _on_map_changed(dir: String, loadout: Loadout, difficulty: AiPlayer.Difficu
 ## Starts the match with the player's 編成 against the AI and its own 編成
 ## (AiLoadout: generals, group caps, deck, skill cards).
 func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
-	DeckStore.save_loadout(loadout)
-	MapCatalog.save(map_dir, difficulty)
+	if not practice:
+		DeckStore.save_loadout(loadout)
+		MapCatalog.save(map_dir, difficulty)
 	if sim != null:
 		sim.dispose()
 	sim = Simulation.new(map, sim_seed)
@@ -306,8 +310,10 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	var ai_err: Array[String] = AiPlayer.setup(sim, GameMap.Side.ENEMY, sim_seed)
 	if not ai_err.is_empty():
 		push_warning("AI formation refused, using defaults: %s" % "; ".join(ai_err))
-	ai = AiPlayer.new(sim, GameMap.Side.ENEMY, difficulty, sim_seed)
-	BattleSetup.auto(sim, GameMap.Side.ENEMY, sim_seed)
+	ai = null
+	if not practice:
+		ai = AiPlayer.new(sim, GameMap.Side.ENEMY, difficulty, sim_seed)
+		BattleSetup.auto(sim, GameMap.Side.ENEMY, sim_seed)
 	_hud.set_difficulty(AiPlayer.NAMES[difficulty])
 	_units.setup(sim, style)
 	_fog.setup(sim, style)
@@ -480,7 +486,8 @@ func _process(delta: float) -> void:
 		var ticks: int = 0
 		while _tick_time >= Simulation.TICK_SEC and ticks < MAX_TICKS_PER_FRAME and sim.winner == Simulation.NO_WINNER:
 			sim.step()
-			ai.update()
+			if ai != null:
+				ai.update()
 			_units.capture_tick()
 			_battle3d.units.capture_tick()
 			_tick_time -= Simulation.TICK_SEC

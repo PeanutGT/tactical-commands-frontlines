@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://ctsdm5gkpqrqt"
+path="res://.godot/imported/terrain.png-60938a58728440de14ebec382dd5d226.image"
+
+[deps]
+
+source_file="res://lab/combat_lab/terrain.png"
+dest_files=["res://.godot/imported/terrain.png-60938a58728440de14ebec382dd5d226.image"]
+
+[params]
+

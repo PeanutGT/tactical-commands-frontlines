@@ -27,6 +27,8 @@ var goal: Vector2 = Vector2.INF
 var has_spot: bool = false
 ## An attack arrow's common pace on open ground, m/s; 0 for its own.
 var cap_mps: float = 0.0
+## Under way, but standing to shoot while others go on (Tactics).
+var overwatch: bool = false
 
 
 ## Its own best speed on open ground, m/s.
