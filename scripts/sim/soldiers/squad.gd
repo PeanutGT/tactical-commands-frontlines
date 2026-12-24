@@ -27,6 +27,14 @@ var moving: bool = false
 ## Ordered somewhere but the path is still queued.
 var needs_path: bool = false
 
+## Going forward by halves: even and odd slots are the two teams,
+## `bound_team` is the one moving, since tick `bound_since`, with
+## `bound_left` metres of the bound still to go.
+var bounding: bool = false
+var bound_team: int = 0
+var bound_since: int = 0
+var bound_left: float = 0.0
+
 ## Contact (refreshed every THINK_SEC): enemy squads and vehicles in range
 ## and sight.
 var in_contact: bool = false
@@ -81,6 +89,11 @@ func slot_world(i: int) -> Vector2:
 	var right: Vector2 = Vector2(-facing.y, facing.x)
 	var o: Vector2 = offsets[i]
 	return anchor + right * o.x - facing * o.y
+
+
+## Whether `s` stays put and shoots while the other half moves.
+func holds(s: Soldier) -> bool:
+	return bounding and s.slot % 2 != bound_team
 
 
 func alive_count() -> int:

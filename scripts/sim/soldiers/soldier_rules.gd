@@ -33,6 +33,16 @@ const PATHS_PER_TICK: int = 3
 const PATH_CELLS_PER_TICK: int = 600
 const PATH_WEIGHT: float = 1.4
 
+# --- Fire and movement (a squad ordered on under contact) ---
+## One half goes this far forward of the other, then they swap; a half that
+## has not made it swaps anyway after BOUND_MAX_SEC.
+const BOUND_M: float = 15.0
+const BOUND_MAX_SEC: float = 20.0
+## Fewer fit soldiers than this stay together.
+const BOUND_MIN_MEN: int = 4
+## How far the half that holds looks for cover.
+const BOUND_COVER_M: float = 10.0
+
 # --- Thinking and level of detail ---
 ## Each squad looks for enemies this often (staggered by id).
 const THINK_SEC: float = 0.5

@@ -36,6 +36,8 @@ var mounted: bool = false
 var moving: bool = false
 ## Distance from where it should be, metres (the squad waits for laggards).
 var lag: float = 0.0
+## Where it stood when its team began to hold for the other (Squad.bounding).
+var hold_pos: Vector2 = Vector2.ZERO
 ## Where it heads when its squad is halted under fire (best cover near its
 ## slot), and the squad think it was worked out on.
 var cover_goal: Vector2 = Vector2.ZERO

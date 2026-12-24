@@ -697,7 +697,7 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 		if s.is_ok() and not s.mounted:
 			sum += s.ground_pos()
 			count += 1
-			if s.role != Soldier.Role.MEDIC:
+			if s.role != Soldier.Role.MEDIC and not sq.holds(s):
 				lag = maxf(lag, s.lag)
 	sq.center = sum / count if count > 0 else sq.anchor
 	if sq.board_target != null:
@@ -707,13 +707,43 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 		elif sq.anchor.distance_to(v.ground_pos()) <= SoldierRules.BOARD_RANGE_M:
 			_mount(sq, v)
 			return
-	if not sq.moving:
+	_update_bounds(sq, count, lag)
+	if not sq.moving or (sq.bounding and sq.bound_left <= 0.0):
 		return
 	var speed: float = SoldierRules.WALK_MPS * Movement.terrain_speed(map, map.cell_of_m(sq.anchor), false)
 	speed *= SoldierRules.STANCE_SPEED[_move_stance(sq)] * sq.mods.mult(UnitMods.Stat.SPEED) * boost(sq)
-	if lag > SoldierRules.COHESION_M:
+	if sq.bounding:
+		speed *= SoldierRules.RUN_FACTOR
+		sq.bound_left -= speed * dt
+	elif lag > SoldierRules.COHESION_M:
 		speed *= SoldierRules.COHESION_SLOW
 	_walk(sq, speed * dt)
+
+
+## Under contact an advancing squad free to choose (AUTO posture) moves by
+## halves; the leader's position goes ahead with the moving team. `fit` men
+## stand, the moving one furthest behind by `lag`.
+func _update_bounds(sq: Squad, fit: int, lag: float) -> void:
+	var can: bool = sq.moving and sq.posture == Squad.Posture.AUTO and sq.board_target == null and is_alert(sq) \
+		and fit >= SoldierRules.BOUND_MIN_MEN and sq.path_index < sq.path.size() \
+		and (sq.path[sq.path_index] - sq.anchor).dot(sq.threat - sq.anchor) > 0.0
+	if not can:
+		sq.bounding = false
+	elif not sq.bounding:
+		sq.bounding = true
+		_begin_bound(sq, 0)
+	elif (sq.bound_left <= 0.0 and lag <= SoldierRules.CATCH_UP_M) \
+			or tick - sq.bound_since > SoldierRules.BOUND_MAX_SEC * SoldierRules.TICK_RATE:
+		_begin_bound(sq, 1 - sq.bound_team)
+
+
+func _begin_bound(sq: Squad, team: int) -> void:
+	sq.bound_team = team
+	sq.bound_since = tick
+	sq.bound_left = SoldierRules.BOUND_M
+	for s: Soldier in sq.soldiers:
+		s.cover_think = -1
+		s.hold_pos = s.ground_pos()
 
 
 ## Moves a squad's anchor or a vehicle `step` metres along its path.
@@ -903,9 +933,9 @@ func cover_against(p: Vector2, from: Vector2, side: int) -> float:
 	return c
 
 
-## Picks `s` a place to fight from near his slot `goal`: kept until it is
+## Picks `s` a place to fight from within `radius_m` of his spot `goal`: kept until it is
 ## old, or his slot or the threat has moved.
-func _seek_cover(s: Soldier, goal: Vector2) -> Vector2:
+func _seek_cover(s: Soldier, goal: Vector2, radius_m: float) -> Vector2:
 	var sq: Squad = s.squad
 	if s.cover_think >= 0 and sq.think_serial - s.cover_think < SoldierRules.COVER_RETHINK \
 			and s.cover_slot.distance_squared_to(goal) < SoldierRules.COVER_STALE_M * SoldierRules.COVER_STALE_M \
@@ -918,7 +948,7 @@ func _seek_cover(s: Soldier, goal: Vector2) -> Vector2:
 	for o: Soldier in sq.soldiers:
 		if o != s and o.is_ok() and o.cover_think >= 0:
 			taken.append(o.cover_goal)
-	s.cover_goal = cover.best_against(goal, SoldierRules.COVER_SEARCH_M, sq.threat, taken, sq.vehicle_cover,
+	s.cover_goal = cover.best_against(goal, radius_m, sq.threat, taken, sq.vehicle_cover,
 		line_of_sight.bind(sq.threat))
 	s.cover_think = sq.think_serial
 	s.cover_slot = goal
@@ -1083,8 +1113,11 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 	else:
 		s.treating = 0.0
 		goal = sq.slot_world(s.slot)
-		if not sq.moving and is_alert(sq):
-			goal = _seek_cover(s, goal)
+		if sq.holds(s):
+			goal = _seek_cover(s, s.hold_pos, SoldierRules.BOUND_COVER_M)
+			to_cover = true
+		elif not sq.moving and is_alert(sq):
+			goal = _seek_cover(s, goal, SoldierRules.COVER_SEARCH_M)
 			to_cover = true
 		else:
 			s.cover_think = -1
