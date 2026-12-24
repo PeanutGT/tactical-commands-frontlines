@@ -95,14 +95,14 @@ func set_supply_overlay(on: bool) -> void:
 	_update_supply()
 
 
-func _process(_delta: float) -> void:
-	_refresh_soldiers()
+func _process(delta: float) -> void:
+	_refresh_soldiers(delta)
 	if supply_shown and _sim != null and _sim.supply.revision != _supply_revision:
 		_update_supply()
 
 
 ## Individual soldiers of the match's squads (made with the first squad).
-func _refresh_soldiers() -> void:
+func _refresh_soldiers(delta: float) -> void:
 	if _sim == null or _sim.soldier_world == null:
 		return
 	if _soldiers == null:
@@ -111,9 +111,12 @@ func _refresh_soldiers() -> void:
 		add_child(_soldiers)
 		_soldiers.shown = func(id: int, side: int) -> bool: return _sim.vision.sees_id(_layer.view_side, id, side)
 		_soldiers.selected = _layer.selected
+		_soldiers.cards = units
+		units.use_models = true
 		_soldiers.focus = func() -> int: return _selection.focus_soldier
 		_soldiers.setup(_sim.soldier_world, terrain.field)
-	_soldiers.refresh()
+	_soldiers.set_zoom(camera.px_per_cell)
+	_soldiers.refresh(delta)
 
 
 ## Copies the shown side's supply table into the overlay texture (only when
