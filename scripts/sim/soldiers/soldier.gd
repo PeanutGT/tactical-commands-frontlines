@@ -41,6 +41,11 @@ var mounted: bool = false
 var moving: bool = false
 ## Distance from where it should be, metres (the squad waits for laggards).
 var lag: float = 0.0
+## Way to its slot (SoldierWorld._way_to_slot): the cell it heads for,
+## worked out for the cell it stood on and its slot's cell.
+var way_from: Vector2i = Vector2i(-1, -1)
+var way_to: Vector2i = Vector2i(-1, -1)
+var way_via: Vector2i = Vector2i(-1, -1)
 ## Where it stood when its team began to hold for the other (Squad.bounding).
 var hold_pos: Vector2 = Vector2.ZERO
 ## Where it heads when its squad is halted under fire (best cover near its

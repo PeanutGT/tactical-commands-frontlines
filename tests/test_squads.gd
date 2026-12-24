@@ -115,3 +115,23 @@ func test_soldiers_never_stand_on_water_or_buildings() -> void:
 				check(false, "soldier %d on impassable cell %s at tick %d" % [s.slot, c, w.tick])
 				return
 	check(sq.anchor.distance_to(Vector2(450.0, 70.0)) < 1.0, "got through the gap")
+
+
+## The way up is one ramp cell wide between cliffs: men whose slots are off to
+## the side used to end up under the cliff, and the squad crept on without
+## them at COHESION_SLOW for good.
+func test_nobody_is_left_behind_a_cliff() -> void:
+	var rows: Array[String] = []
+	var heights: Array[String] = []
+	for y: int in 20:
+		rows.append(".".repeat(40))
+		heights.append("0".repeat(10) + ("1" if y == 10 else "0") + "2".repeat(29))
+	var map: GameMap = map_from_rows(rows, heights)
+	for goal: Vector2 in [Vector2(600.0, 60.0), Vector2(600.0, 340.0)] as Array[Vector2]:
+		var w: SoldierWorld = SoldierWorld.new(map, 1)
+		var sq: Squad = w.add_squad(GameMap.Side.PLAYER, Vector2(60.0, goal.y), 9, true, true)
+		w.order_move(sq, goal)
+		run(w, 1100.0 / SoldierRules.WALK_MPS)
+		check(not sq.moving, "arrived at %s, now at %s" % [goal, sq.anchor])
+		for s: Soldier in sq.soldiers:
+			check(s.ground_pos().distance_to(sq.slot_world(s.slot)) < 2.0, "soldier %d came along to %s" % [s.slot, goal])

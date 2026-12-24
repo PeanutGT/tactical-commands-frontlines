@@ -710,6 +710,7 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 	if sq.riding != null:
 		sq.anchor = sq.riding.ground_pos()
 		sq.center = sq.anchor
+		sq.trail.clear()
 		return
 	var sum: Vector2 = Vector2.ZERO
 	var count: int = 0
@@ -731,14 +732,54 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 	_update_bounds(sq, count, lag)
 	if not sq.moving or (sq.bounding and sq.bound_left <= 0.0):
 		return
-	var speed: float = SoldierRules.WALK_MPS * Movement.terrain_speed(map, map.cell_of_m(sq.anchor), false)
+	var speed: float = SoldierRules.WALK_MPS * _ground_speed(map.cell_of_m(sq.anchor), false)
 	speed *= SoldierRules.STANCE_SPEED[_move_stance(sq)] * sq.mods.mult(UnitMods.Stat.SPEED) * boost(sq)
 	if sq.bounding:
 		speed *= SoldierRules.RUN_FACTOR
 		sq.bound_left -= speed * dt
 	elif lag > SoldierRules.COHESION_M:
 		speed *= SoldierRules.COHESION_SLOW
+	_mark_trail(sq)
 	_walk(sq, speed * dt)
+	_mark_trail(sq)
+
+
+## Movement.terrain_speed, but full speed on ground nobody can enter: whoever
+## clipped its edge (an HQ, a building corner) must get out, not stop for good.
+func _ground_speed(cell: Vector2i, vehicle: bool) -> float:
+	var f: float = Movement.terrain_speed(map, cell, vehicle)
+	return f if f > 0.0 else 1.0
+
+
+## Remembers the cell the squad's leader position is on, for _way_to_slot.
+func _mark_trail(sq: Squad) -> void:
+	var c: Vector2i = map.cell_of_m(sq.anchor)
+	if not sq.trail.is_empty() and sq.trail[sq.trail.size() - 1] == c:
+		return
+	sq.trail.append(c)
+	if sq.trail.size() > SoldierRules.TRAIL_CELLS:
+		sq.trail.remove_at(0)
+
+
+## Where `s` heads to reach his place `goal` in the formation: straight there,
+## or, with a cliff, wall or water between, to the latest spot of the squad's
+## trail he can walk straight to. Worked out again when either cell changes.
+func _way_to_slot(s: Soldier, goal: Vector2) -> Vector2:
+	var a: Vector2i = map.cell_of_m(s.ground_pos())
+	var b: Vector2i = map.cell_of_m(goal)
+	if a == b:
+		return goal
+	if a != s.way_from or b != s.way_to:
+		s.way_from = a
+		s.way_to = b
+		s.way_via = b
+		if not Movement.straight_leg_ok(map, a, b, false, 0.0):
+			var trail: Array[Vector2i] = s.squad.trail
+			for i: int in range(trail.size() - 1, -1, -1):
+				if trail[i] == a or Movement.straight_leg_ok(map, a, trail[i], false, 0.0):
+					s.way_via = trail[i]
+					break
+	return goal if s.way_via == b else (Vector2(s.way_via) + Vector2(0.5, 0.5)) * map.config.meters_per_cell
 
 
 ## Under contact an advancing squad free to choose (AUTO posture) moves by
@@ -821,7 +862,7 @@ func _advance_vehicle(v: CombatVehicle, dt: float) -> void:
 			v.facing = SoldierCombat.turn(v.facing, way.normalized(), SoldierRules.HULL_TURN)
 			if v.facing.dot(way.normalized()) < SoldierRules.DRIVE_DOT:
 				return
-		_walk(v, v.speed_mps * Movement.terrain_speed(map, map.cell_of_m(v.ground_pos()), true)
+		_walk(v, v.speed_mps * _ground_speed(map.cell_of_m(v.ground_pos()), true)
 			* v.mods.mult(UnitMods.Stat.SPEED) * boost(v) * dt)
 	elif tick < v.face_until and v.threat != v.ground_pos():
 		v.facing = SoldierCombat.turn(v.facing, (v.threat - v.ground_pos()).normalized(), SoldierRules.HULL_TURN)
@@ -1232,6 +1273,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		s.fetch = null
 	var goal: Vector2
 	var to_cover: bool = false
+	var to_slot: bool = false
 	if patient != null:
 		goal = patient.ground_pos()
 	elif s.shaken:
@@ -1256,6 +1298,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 			to_cover = true
 		else:
 			s.cover_think = -1
+			to_slot = true
 		if not Movement.passable(map, map.cell_of_m(goal), false):
 			goal = sq.anchor
 
@@ -1263,6 +1306,10 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 	var to: Vector2 = goal - here
 	var d: float = to.length()
 	s.lag = d if patient == null and s.fetch == null and not s.shaken else 0.0
+	var behind: bool = d > SoldierRules.CATCH_UP_M
+	if to_slot:
+		to = _way_to_slot(s, goal) - here
+		d = to.length()
 	s.moving = false
 	if patient != null and d <= SoldierRules.REVIVE_REACH_M:
 		s.stance = Soldier.Stance.CROUCH
@@ -1279,9 +1326,9 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		# Under fire, soldiers dash for cover crouched and drop prone there.
 		if (to_cover or (patient != null and sq.in_contact)) and d > SoldierRules.CATCH_UP_M:
 			s.stance = Soldier.Stance.CROUCH
-		var speed: float = SoldierRules.WALK_MPS * Movement.terrain_speed(map, map.cell_of_m(here), false)
+		var speed: float = SoldierRules.WALK_MPS * _ground_speed(map.cell_of_m(here), false)
 		speed *= SoldierRules.STANCE_SPEED[s.stance] * sq.mods.mult(UnitMods.Stat.SPEED) * boost(sq)
-		if patient != null or d > SoldierRules.CATCH_UP_M:
+		if patient != null or behind:
 			speed *= SoldierRules.RUN_FACTOR
 		_move_soldier(s, to / d, minf(speed * dt, d))
 

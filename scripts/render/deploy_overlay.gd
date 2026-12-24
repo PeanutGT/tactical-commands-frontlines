@@ -1,6 +1,6 @@
 class_name DeployOverlay
 extends Node2D
-## While a card is dragged: for a unit card, lights up where it may be played
+## While a card is dragged: for a unit card or deploy order, lights up where it may be played
 ## (own spawn zone and control zone); for a support card, shows its reach
 ## around the cursor. The cell under the cursor is marked green or red. While
 ## a 運補車隊 waits for its destination, rings the places it may drive to.
@@ -86,8 +86,14 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(c) * s, Vector2(s, s)), ZONE)
 	_draw_own_zone(s)
 	if _sim.map.in_bounds(_cursor):
-		var ok: bool = _sim.deploy_cell_ok(side, _cursor, UnitType.of(card).vehicle)
-		draw_rect(Rect2(Vector2(_cursor) * s, Vector2(s, s)), OK if ok else BAD, false, 2.0)
+		draw_rect(Rect2(Vector2(_cursor) * s, Vector2(s, s)), OK if unit_cell_ok(_cursor) else BAD, false, 2.0)
+
+
+## Whether the dragged unit card or deploy order may be dropped on `c`. A
+## deploy order has no unit type until one is picked, so as in
+## Simulation.can_deploy it only needs ground a foot unit can stand on.
+func unit_cell_ok(c: Vector2i) -> bool:
+	return _sim.deploy_cell_ok(side, c, Card.is_unit(card) and UnitType.of(card).vehicle)
 
 
 ## Where an object blueprint may go (spawn and control zone), how far its

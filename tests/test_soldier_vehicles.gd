@@ -57,3 +57,20 @@ func test_vehicle_machine_gun_hits_soldiers() -> void:
 	var b: Squad = w.add_squad(GameMap.Side.ENEMY, Vector2(400.0, 200.0), 9, false, false)
 	SquadsTest.run(w, 30.0)
 	check(b.alive_count() < 9 or b.soldiers.any(func(s: Soldier) -> bool: return s.hp < SoldierRules.SOLDIER_HP), "vehicle MG drew blood")
+
+
+func test_units_that_clip_a_blocked_cell_drive_on() -> void:
+	var map: GameMap = map_from_rows(["....................", "..#.................", "...................."])
+	var w: SoldierWorld = SoldierWorld.new(map, 1)
+	var v: CombatVehicle = w.add_vehicle(GameMap.Side.PLAYER, Vector2(30.0, 30.0))
+	var sq: Squad = w.add_squad(GameMap.Side.PLAYER, Vector2(30.0, 30.0), 1, false, false)
+	w.order_vehicle_move(v, Vector2(350.0, 30.0))
+	w.order_move(sq, Vector2(350.0, 50.0))
+	while v.needs_path or sq.needs_path:
+		w.step()
+	v.pos = Vector3(58.0, 30.0, 0.0)
+	sq.anchor = Vector2(58.0, 30.0)
+	for i: int in 100 * SoldierRules.TICK_RATE:
+		w.step()
+	check(not v.moving and v.ground_pos().x > 330.0, "the vehicle got there: %s" % v.ground_pos())
+	check(not sq.moving and sq.anchor.x > 330.0, "the squad got there: %s" % sq.anchor)

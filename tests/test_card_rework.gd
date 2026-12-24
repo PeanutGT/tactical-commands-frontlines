@@ -414,3 +414,20 @@ func test_skill_state_is_in_the_replay_hash() -> void:
 	a.step()
 	b.step()
 	check(a.state_hash() != b.state_hash(), "picking a skill changes the hash")
+
+
+# --- Dragging a card over the map ----------------------------------------------
+
+func test_dragging_a_deploy_order_marks_cells_like_can_deploy() -> void:
+	var sim: Simulation = _sim()
+	var overlay: DeployOverlay = DeployOverlay.new()
+	overlay.setup(sim, StylePack.new())
+	for order: StringName in Card.deploy_ids():
+		_hand(sim, order)
+		overlay.set_card(order)
+		for c: Vector2i in [Vector2i(1, 1), Vector2i(28, 8)] as Array[Vector2i]:
+			check_eq(overlay.unit_cell_ok(c), sim.can_deploy(P, 0, order, c) == Simulation.Deploy.OK, "%s at %s" % [order, c])
+		check(overlay.unit_cell_ok(Vector2i(1, 1)), "%s fits the own spawn zone" % order)
+	overlay.set_card(&"tank")
+	check(overlay.unit_cell_ok(Vector2i(1, 1)), "a unit card still works")
+	overlay.free()

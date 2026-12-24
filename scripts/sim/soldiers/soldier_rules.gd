@@ -14,7 +14,10 @@ const LEVEL_HEIGHT_M: float = 20.0
 const SQUAD_SIZE: int = 9
 ## Gap between neighbours in a formation.
 const SPACING_M: float = 5.0
-const WALK_MPS: float = 1.6
+## Infantry on foot. Not a real walking pace: it keeps the card speeds' ratio
+## to an APC (1.5 to 2.6 cells/s), so a squad reaches the nearest point of
+## 河谷 (about 830 m) in some 3 minutes (tools/measure_walk.gd).
+const WALK_MPS: float = 4.5
 const VEHICLE_MPS: float = 8.0
 ## Speed factor per Soldier.Stance (stand, crouch, prone).
 const STANCE_SPEED: Array[float] = [1.0, 0.6, 0.25]
@@ -24,6 +27,8 @@ const RUN_FACTOR: float = 2.0
 ## The squad leader slows down when anyone lags further than this behind.
 const COHESION_M: float = 20.0
 const COHESION_SLOW: float = 0.3
+## Cells of its way a squad remembers, for men cut off by a cliff or a wall.
+const TRAIL_CELLS: int = 64
 ## How fast a squad turns to face its way (fraction of the gap per second).
 const TURN_RATE: float = 3.0
 ## Paths searched per tick at most; other orders wait their turn.

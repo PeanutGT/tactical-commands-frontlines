@@ -26,6 +26,8 @@ var target: Vector2 = Vector2.ZERO
 var moving: bool = false
 ## Ordered somewhere but the path is still queued.
 var needs_path: bool = false
+## Cells the leader position came over, latest last (TRAIL_CELLS at most).
+var trail: Array[Vector2i] = []
 
 ## Going forward by halves: even and odd slots are the two teams,
 ## `bound_team` is the one moving, since tick `bound_since`, with
