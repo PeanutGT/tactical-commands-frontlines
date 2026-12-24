@@ -4,7 +4,7 @@ extends SceneTree
 ## `tactics`: which sides use Tactics, west then east (11 by default, 00 none).
 ## One line per ground and side, averaged over the seeds. Losses are shares of
 ## what the side began with: men (down for good or bleeding) and vehicles (by
-## health). "covered" is the share of men in contact with real cover against the threat.
+## health). "held" is the seconds until half its men were down. "covered" is the share of men in contact with real cover against the threat.
 
 const EVERY: int = 10
 
@@ -47,6 +47,7 @@ func _run(g: CombatLab.Ground, seed_value: int) -> Array[Dictionary]:
 	var cars: Array[int] = [0, 0]
 	for v: CombatVehicle in w.vehicles:
 		cars[v.side] += 1
+	var held: Array[float] = [g.seconds, g.seconds]
 	var usec: int = 0
 	for i: int in roundi(g.seconds * Simulation.TICK_RATE):
 		var t0: int = Time.get_ticks_usec()
@@ -54,11 +55,16 @@ func _run(g: CombatLab.Ground, seed_value: int) -> Array[Dictionary]:
 		usec += Time.get_ticks_usec() - t0
 		if i % EVERY != 0:
 			continue
+		var up: Array[int] = [0, 0]
 		for s: Soldier in w.soldiers:
+			up[s.side] += 1 if s.is_ok() else 0
 			if s.is_ok() and s.squad.in_contact:
 				seen[s.side] += 1
 				covered[s.side] += 1 if w.cover_against(s.ground_pos(), s.squad.threat, s.side) >= 0.25 else 0
 				pinned[s.side] += 1 if s.suppression >= SoldierRules.PRONE_AT else 0
+		for side: int in 2:
+			if up[side] * 2 <= men[side]:
+				held[side] = minf(held[side], float(i) / Simulation.TICK_RATE)
 	var out: Array[Dictionary] = [{}, {}]
 	for side: int in 2:
 		var ok: int = 0
@@ -70,6 +76,7 @@ func _run(g: CombatLab.Ground, seed_value: int) -> Array[Dictionary]:
 		out[side] = {
 			"men lost": 1.0 - float(ok) / maxi(1, men[side]) if men[side] > 0 else 0.0,
 			"vehicles lost": 1.0 - health / cars[side] if cars[side] > 0 else 0.0,
+			"held": held[side],
 			"covered": float(covered[side]) / maxi(1, seen[side]),
 			"suppressed": float(pinned[side]) / maxi(1, seen[side]),
 			"ms/tick": usec / 1000.0 / (g.seconds * Simulation.TICK_RATE),

@@ -61,6 +61,7 @@ var _think_ticks: int = 1
 var _next_id: int = 1
 ## Squads taken off the field, kept until dispose breaks their cycles.
 var _gone: Array[Squad] = []
+var _seed: int = 0
 ## Searches for a place in cover left this tick; the rest wait for the next.
 var _cover_budget: int = 0
 ## Run inside a match (Simulation.soldier_world): the match owns the armies,
@@ -85,6 +86,7 @@ const MG_FROM_PIERCE: int = 8
 
 func _init(p_map: GameMap, seed_value: int) -> void:
 	map = p_map
+	_seed = seed_value
 	rng = SimRng.new(seed_value)
 	cover = CoverField.new(map)
 	_pathfinder = Pathfinder.new(map)
@@ -621,17 +623,21 @@ func step() -> void:
 		Traffic.update(self)
 	_update_scenery()
 	t = _lap(1, t)
-	for sq: Squad in squads:
+	var back: bool = _last_first()
+	for k: int in squads.size():
+		var sq: Squad = squads[squads.size() - 1 - k if back else k]
 		if (tick + sq.id) % _think_ticks == 0:
 			_think_squad(sq)
-	for v: CombatVehicle in vehicles:
+	for k: int in vehicles.size():
+		var v: CombatVehicle = vehicles[vehicles.size() - 1 - k if back else k]
 		if (tick + v.id) % _think_ticks == 0:
 			_think_vehicle(v)
 	t = _lap(2, t)
 	_build_hash()
 	t = _lap(3, t)
 	_cover_budget = SoldierRules.COVER_SEARCHES_PER_TICK
-	for s: Soldier in soldiers:
+	for k: int in soldiers.size():
+		var s: Soldier = soldiers[soldiers.size() - 1 - k if back else k]
 		if s.state == Soldier.State.DEAD or s.mounted:
 			continue
 		var interval: int = 1
@@ -640,10 +646,17 @@ func step() -> void:
 		if (tick + s.id) % interval == 0:
 			_update_soldier(s, dt * interval)
 	t = _lap(4, t)
-	for v: CombatVehicle in vehicles:
-		_vehicle_fire(v, dt)
+	for k: int in vehicles.size():
+		_vehicle_fire(vehicles[vehicles.size() - 1 - k if back else k], dt)
 	_lap(5, t)
 	tick += 1
+
+
+## Whether this tick goes through everyone from the last made to the first:
+## by the seed and the tick, so that no side always shoots, and looks for
+## cover, before the other.
+func _last_first() -> bool:
+	return hash(Vector2i(_seed, tick)) & 1 == 1
 
 
 ## Vehicles on the move flatten what they drive over (each every
@@ -1458,7 +1471,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		goal = patient.ground_pos()
 	elif s.shaken:
 		goal = s.hold_pos
-		if is_alert(sq):
+		if is_alert(sq) and not (tactics[s.side] and Tactics.sheltered(self, s)):
 			var away: Vector2 = (s.hold_pos - sq.threat).normalized() * SoldierRules.SHAKEN_BACK_M
 			goal = _seek_cover(s, s.hold_pos + away, SoldierRules.SHAKEN_BACK_M)
 			to_cover = true

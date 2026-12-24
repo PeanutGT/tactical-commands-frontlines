@@ -148,13 +148,75 @@ func test_attacking_squads_take_turns_and_tanks_stop_to_shoot() -> void:
 
 func test_new_tactics_beat_the_old_from_either_side() -> void:
 	for side: int in 2:
-		var sim: Simulation = CombatLab.make(CombatLab.ground(&"field"), 1)
-		var w: SoldierWorld = sim.squad_world()
-		w.tactics = [side == P, side == E]
-		for i: int in 160 * Simulation.TICK_RATE:
-			sim.step()
-		var ok: Array[int] = [0, 0]
-		for s: Soldier in w.soldiers:
-			ok[s.side] += 1 if s.is_ok() else 0
-		check(ok[side] > ok[1 - side], "side %d with them: %s men left" % [side, ok])
-		sim.dispose()
+		var left: Array[float] = [0.0, 0.0]
+		for seed_value: int in [1, 2, 3]:
+			var sim: Simulation = CombatLab.make(CombatLab.ground(&"field"), seed_value)
+			var w: SoldierWorld = sim.squad_world()
+			w.tactics = [side == P, side == E]
+			for i: int in 140 * Simulation.TICK_RATE:
+				sim.step()
+			# A tank counts as much as four men.
+			for s: Soldier in w.soldiers:
+				left[s.side] += 1.0 if s.is_ok() else 0.0
+			for v: CombatVehicle in w.vehicles:
+				left[v.side] += 4.0 * v.strength()
+			sim.dispose()
+		check(left[side] > left[1 - side], "side %d with them: %s left" % [side, left])
+
+
+## A wall at (210, 200) facing east, a squad of six behind it, an enemy at
+## (400, 200) it knows of but nobody shoots.
+func _behind_a_wall() -> Array:
+	var map: GameMap = SquadsTest.open_map()
+	map.cover_objects = [CoverObject.make(CoverObject.Kind.LOW_WALL, Vector2(210.0, 200.0), 30.0, 90.0)] as Array[CoverObject]
+	var w: SoldierWorld = _world(map)
+	var sq: Squad = w.add_squad(P, Vector2(200.0, 200.0), 6, false, false)
+	sq.facing = Vector2.RIGHT
+	SquadsTest.run(w, 20.0)
+	return [w, sq]
+
+
+func test_shaken_men_behind_cover_do_not_run_into_the_open() -> void:
+	var made: Array = _behind_a_wall()
+	var w: SoldierWorld = made[0]
+	var sq: Squad = made[1]
+	for i: int in 10 * SoldierRules.TICK_RATE:
+		w._alert(sq, Vector2(400.0, 200.0))
+		for s: Soldier in sq.soldiers:
+			s.morale = 5.0
+		w.step()
+	var behind: int = 0
+	for s: Soldier in sq.soldiers:
+		behind += 1 if w.cover_against(s.ground_pos(), Vector2(400.0, 200.0), P) >= 0.25 else 0
+	check(behind >= 5, "%d of 6 still behind the wall" % behind)
+
+
+func test_defending_group_lines_up_behind_the_cover_there_is() -> void:
+	var map: GameMap = SquadsTest.open_map()
+	map.cover_objects = [CoverObject.make(CoverObject.Kind.LOW_WALL, Vector2(345.0, 200.0), 30.0, 90.0)] as Array[CoverObject]
+	var w: SoldierWorld = _world(map)
+	var sq: Squad = w.add_squad(P, Vector2(300.0, 200.0), 6, false, false)
+	var order: GroupOrder = GroupOrder.make(GroupOrder.Kind.DEFEND, Vector2i(30, 20), 0)
+	order.forward = Vector2.RIGHT
+	var spots: Dictionary[int, Vector2] = {sq.id: Vector2(300.0, 200.0)}
+	Tactics.dig_in_spots(w, order, [sq] as Array[GroupUnit], spots, {})
+	check(w.cover_against(spots[sq.id], Vector2(450.0, 200.0), P) >= 0.25, "its place is behind the wall: %s" % spots[sq.id])
+	var first: Vector2 = spots[sq.id]
+	spots[sq.id] = Vector2(300.0, 200.0)
+	Tactics.dig_in_spots(w, order, [sq] as Array[GroupUnit], spots, {})
+	check_eq(spots[sq.id], first, "and stays the same")
+
+
+## The side made first used to shoot, and look for cover, first every tick.
+func test_who_acts_first_changes_from_tick_to_tick() -> void:
+	var a: SoldierWorld = SoldierWorld.new(SquadsTest.open_map(), 1)
+	var b: SoldierWorld = SoldierWorld.new(SquadsTest.open_map(), 2)
+	var last_first: int = 0
+	var differ: int = 0
+	for t: int in 1000:
+		a.tick = t
+		b.tick = t
+		last_first += 1 if a._last_first() else 0
+		differ += 1 if a._last_first() != b._last_first() else 0
+	check(last_first > 400 and last_first < 600, "%d of 1000 ticks" % last_first)
+	check(differ > 400 and differ < 600, "by the seed too: %d of 1000" % differ)

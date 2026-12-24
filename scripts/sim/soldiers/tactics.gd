@@ -27,12 +27,18 @@ const CALM_SEC: float = 30.0
 ## (in squad thinks).
 const MAN_COVER_M: float = 30.0
 const CALM_RETHINK: int = 40
+## How far a defending squad's place moves to stand behind cover, and how far
+## from a line the player drew.
+const POST_COVER_M: float = 60.0
+const LINE_COVER_M: float = 20.0
 ## How far it goes to get out of a tank's sight.
 const HIDE_M: float = 70.0
 ## It stays out of sight this long once nobody sees the tank any more.
 const LIE_LOW_SEC: float = 20.0
 ## A man on ground with less cover than this lies in the open.
 const OPEN: float = 0.2
+## One behind this much, against the threat, is safest where he is.
+const GOOD_COVER: float = 0.35
 ## Fire from an enemy it cannot see or reach counts this long.
 const UNDER_FIRE_SEC: float = 3.0
 
@@ -108,6 +114,50 @@ static func _outgunned(world: SoldierWorld, sq: Squad) -> bool:
 				return false
 	sq.lie_low_until = world.tick + roundi(LIE_LOW_SEC * SoldierRules.TICK_RATE)
 	return true
+
+
+## Whether `s` lies behind something that stops fire from the threat: a man
+## who breaks is safer there than running from it across the open.
+static func sheltered(world: SoldierWorld, s: Soldier) -> bool:
+	return world.cover_against(s.ground_pos(), s.squad.threat, s.side) >= GOOD_COVER
+
+
+## Whether most of `sq` is sheltered from an enemy it fights or is shot by.
+## Falling back from there would take it into the open under fire.
+static func holds_on(world: SoldierWorld, sq: Squad) -> bool:
+	if not world.is_alert(sq) or sq.moving or sq.needs_path:
+		return false
+	var ok: int = 0
+	var safe: int = 0
+	for s: Soldier in sq.soldiers:
+		if s.is_ok():
+			ok += 1
+			safe += 1 if sheltered(world, s) else 0
+	return safe * 2 > ok
+
+
+# --- A general's group in defence ---
+
+## Moves each squad's place in `spots` behind cover close by that faces the
+## enemy, once per place (kept in `order`), no two behind the same.
+static func dig_in_spots(world: SoldierWorld, order: GroupOrder, elems: Array[GroupUnit], spots: Dictionary[int, Vector2],
+		faces: Dictionary[int, Vector2]) -> void:
+	var reach: float = LINE_COVER_M if order.is_drawn_line() else POST_COVER_M
+	for e: GroupUnit in elems:
+		if not (e is Squad):
+			continue
+		var spot: Vector2 = spots[e.id]
+		var had: PackedVector2Array = order.dug_in.get(e.id, PackedVector2Array())
+		if had.is_empty() or had[0].distance_to(spot) >= 1.0:
+			var taken: PackedVector2Array = PackedVector2Array()
+			for id: int in order.dug_in:
+				if id != e.id:
+					for k: int in range(-2, 3):
+						taken.append(order.dug_in[id][1] + Vector2(0.0, k * SoldierRules.SPACING_M))
+			var forward: Vector2 = faces.get(e.id, order.forward)
+			had = PackedVector2Array([spot, world.cover.best_against(spot, reach, spot + forward * EXPECT_M, taken)])
+			order.dug_in[e.id] = had
+		spots[e.id] = had[1]
 
 
 # --- A general's group on the attack ---

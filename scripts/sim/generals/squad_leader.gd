@@ -154,7 +154,10 @@ static func _lead(world: SoldierWorld, army: Army, g: int, members: Array[GroupU
 				var shares: Dictionary[int, float] = _shares(elems, order)
 				for id: int in shares:
 					faces[id] = order.normal_at(shares[id], order.forward)
-			_regroup(world, elems, _held_spots(world, elems, order, target),
+			var held: Dictionary[int, Vector2] = _held_spots(world, elems, order, target)
+			if world.tactics[army.side] and order.kind == GroupOrder.Kind.DEFEND:
+				Tactics.dig_in_spots(world, order, elems, held, faces)
+			_regroup(world, elems, held,
 				order.forward, Squad.Shape.LINE, order.kind == GroupOrder.Kind.DEFEND, faces)
 		GroupOrder.Kind.FLANK:
 			if order.turned:
@@ -208,6 +211,8 @@ static func _fall_back(world: SoldierWorld, army: Army, e: GroupUnit) -> bool:
 			return false
 		return true
 	if morale >= SoldierRules.GROUP_FALLBACK_MORALE:
+		return false
+	if world.tactics[sq.side] and Tactics.holds_on(world, sq):
 		return false
 	army.falling_back[sq.id] = true
 	var home: Vector2 = world.home_m(sq.side)
@@ -289,6 +294,8 @@ static func _regroup(world: SoldierWorld, elems: Array[GroupUnit], spots: Dictio
 		shape: Squad.Shape, dig_in: bool, faces: Dictionary[int, Vector2] = {}) -> void:
 	for e: GroupUnit in elems:
 		if not idle(e):
+			continue
+		if dig_in and world.tactics[e.side] and e is Squad and Tactics.holds_on(world, e as Squad):
 			continue
 		if not _at(e, spots[e.id]):
 			_shape(e, shape, Squad.Posture.AUTO)

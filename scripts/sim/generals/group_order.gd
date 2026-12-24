@@ -35,6 +35,8 @@ var path: Array[Vector2i] = []
 var leg: int = 0
 ## ATTACK under fire: which half of its squads goes forward, since when (Tactics).
 var turn_half: int = 0
+## Defending squad -> [its place in the line, the cover it took there].
+var dug_in: Dictionary[int, PackedVector2Array] = {}
 var turn_tick: int = 0
 
 ## Most points a stroke may have.
