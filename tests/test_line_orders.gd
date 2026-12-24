@@ -1,0 +1,114 @@
+extends TestCase
+## Moves drawn as a line (where to stand, which way to look) and the command
+## panel's buttons.
+
+const Match: GDScript = preload("res://tests/test_squads_in_match.gd")
+const P: int = GameMap.Side.PLAYER
+
+
+func _until(sim: Simulation, sec: float, done: Callable) -> bool:
+	for i: int in roundi(sec * Simulation.TICK_RATE):
+		if done.call():
+			return true
+		sim.step()
+	return done.call()
+
+
+func test_spots_fill_the_line_then_go_back_in_ranks() -> void:
+	var one: Array[Vector2] = WorldOrders.line_spots(Vector2(0, 0), Vector2(100, 0), 1)
+	check_eq(one, [Vector2(50, 0)] as Array[Vector2], "one stands in the middle")
+	check_eq(WorldOrders.line_facing(Vector2(0, 0), Vector2(100, 0)), Vector2(0, -1), "drawn left to right they look up the map")
+	var three: Array[Vector2] = WorldOrders.line_spots(Vector2(0, 0), Vector2(200, 0), 3)
+	check_eq(three, [Vector2(0, 0), Vector2(100, 0), Vector2(200, 0)] as Array[Vector2], "spread to both ends")
+	var short: Array[Vector2] = WorldOrders.line_spots(Vector2(0, 0), Vector2(60, 0), 5)
+	check_eq(short.size(), 5, "everyone gets a spot")
+	check(short.has(Vector2(0, 50)) and short.has(Vector2(60, 50)) and short.has(Vector2(0, 100)), "ranks behind the line: %s" % [short])
+
+
+func test_squads_and_vehicles_line_up_and_face_the_way_drawn() -> void:
+	var sim: Simulation = Match.new()._sim()
+	var a: Squad = sim.field_card(&"infantry", P, Vector2i(3, 1)) as Squad
+	var b: Squad = sim.field_card(&"infantry", P, Vector2i(3, 3)) as Squad
+	var t: CombatVehicle = sim.field_card(&"tank", P, Vector2i(5, 6)) as CombatVehicle
+	# Drawn upwards: they look left.
+	sim.issue(SimCommand.line_move(P, PackedInt32Array([a.id, b.id, t.id]), Vector2i(9, 7), Vector2i(9, 2)))
+	sim.step()
+	check(a.target.y < b.target.y and b.target.y < t.target.y, "they keep their order: %s %s %s" % [a.target, b.target, t.target])
+	check(_until(sim, 90.0, func() -> bool: return sim.world_orders.goal(a.id) == Vector2.INF and sim.world_orders.goal(b.id) == Vector2.INF \
+		and sim.world_orders.goal(t.id) == Vector2.INF), "all in place")
+	check(a.anchor.distance_to(Vector2(190, 50)) < 25.0, "the far end: %s" % a.anchor)
+	for face: Vector2 in [a.facing, b.facing, t.facing] as Array[Vector2]:
+		check(face.dot(Vector2.LEFT) > 0.99, "looks left: %s" % face)
+
+
+func test_a_queued_line_is_kept_for_the_last_leg() -> void:
+	var sim: Simulation = Match.new()._sim()
+	var a: Squad = sim.field_card(&"infantry", P, Vector2i(3, 2)) as Squad
+	var ids: PackedInt32Array = PackedInt32Array([a.id])
+	sim.issue(SimCommand.move(P, ids, Vector2i(6, 3)))
+	sim.issue(SimCommand.line_move(P, ids, Vector2i(8, 3), Vector2i(6, 3), true, true))
+	check_eq(PendingOrders.routes(sim, P)[a.id][1], Vector3(7.5, 3.5, 1.0), "drawn to the middle of the line")
+	sim.step()
+	check_eq(sim.world_orders.legs(a.id).size(), 1, "waits its turn")
+	check(_until(sim, 60.0, func() -> bool: return sim.world_orders.goal(a.id) == Vector2.INF), "done")
+	check(a.facing.dot(Vector2.DOWN) > 0.99, "drawn right to left: looks down, %s" % a.facing)
+
+
+func _button(index: MouseButton, down: bool, at: Vector2) -> InputEventMouseButton:
+	var b: InputEventMouseButton = InputEventMouseButton.new()
+	b.button_index = index
+	b.pressed = down
+	b.position = at
+	return b
+
+
+func test_holding_the_button_decides_between_a_move_and_a_line() -> void:
+	var sim: Simulation = Match.new()._sim()
+	var a: Squad = sim.field_card(&"infantry", P, Vector2i(3, 2)) as Squad
+	var ctl: SelectionController = Match.new()._ctl(sim)
+	var view: WorldView = preload("res://tests/test_control_feedback.gd").PlainView.new()
+	ctl.view = view
+	ctl.select_ids(PackedInt32Array([a.id]))
+	var px: float = float(ctl._style.cell_px)
+	ctl._hold_order(_button(MOUSE_BUTTON_RIGHT, true, Vector2(6.5, 4.5) * px), false)
+	check_eq(sim.pending(P).size(), 0, "nothing before the button comes up")
+	ctl._give_held_order()
+	check(not sim.pending(P)[0].line and sim.pending(P)[0].target == Vector2i(6, 4), "a click moves")
+	ctl._hold_order(_button(MOUSE_BUTTON_RIGHT, true, Vector2(6.5, 4.5) * px), true)
+	ctl._held_to = Vector2(9.5, 4.5) * px
+	ctl._lining = true
+	ctl._give_held_order()
+	var c: SimCommand = sim.pending(P)[1]
+	check(c.line and c.attack_move and c.target == Vector2i(6, 4) and c.target2 == Vector2i(9, 4), "a drag draws the line")
+	check(not ctl.busy(), "and is over")
+	ctl._layer.free()
+	ctl.free()
+
+
+func test_panel_says_why_a_button_can_do_nothing() -> void:
+	var sim: Simulation = Match.new()._sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(3, 2), 0) as Squad
+	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(5, 5), 0) as CombatVehicle
+	var ctl: SelectionController = Match.new()._ctl(sim)
+	ctl.select_ids(PackedInt32Array([tank.id]))
+	check(ctl.action_state(&"line")[0] != "" and ctl.action_state(&"stance")[0] != "", "a tank has no formation or posture")
+	check(ctl.action_state(&"trench")[0] != "" and ctl.action_state(&"engineer")[0] != "", "nor engineers")
+	check(ctl.action_state(&"unload")[0] != "", "nobody on board")
+	check(ctl.action_state(&"hand_back")[0] != "", "its general has it already")
+	check_eq(ctl.action_state(&"move")[0], "", "but it can move")
+	ctl.select_ids(PackedInt32Array([sq.id]))
+	ctl.do_action(&"line")
+	check(ctl.action_state(&"line")[1] and not ctl.action_state(&"wedge")[1], "the formation asked for is framed at once")
+	ctl.do_action(&"move")
+	sim.issue(SimCommand.move(P, PackedInt32Array([sq.id]), Vector2i(6, 3)))
+	sim.step()
+	check_eq(int(sq.formation), int(Squad.Shape.LINE), "and taken")
+	check_eq(ctl.action_state(&"hand_back")[0], "", "taken over: can go back")
+	check(ctl.action_state(&"move")[1] and ctl.busy(), "移動 waits for its click")
+	ctl.do_action(&"attack_move")
+	check(ctl.action_state(&"attack_move")[1] and not ctl.action_state(&"move")[1], "one at a time")
+	for b: Array in UnitActions.BUTTONS:
+		check(UnitActions.ICONS.has(b[0]), "%s has a picture" % b[0])
+		check_eq(ctl.action_state(b[0]).size(), 3, "%s has a state" % b[0])
+	ctl._layer.free()
+	ctl.free()

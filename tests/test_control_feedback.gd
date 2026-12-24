@@ -30,6 +30,9 @@ class PlainView:
 	func world_to_screen(world: Vector2) -> Vector2:
 		return world
 
+	func screen_to_world(screen: Vector2) -> Vector2:
+		return screen
+
 
 func test_double_click_takes_every_squad_of_that_type_on_screen() -> void:
 	var sim: Simulation = Match.new()._sim()

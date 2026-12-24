@@ -21,6 +21,9 @@ class Job:
 	var engaged_tick: int = 0
 	## Moves after this one: x, y metres, z 1 for an attack-move.
 	var legs: Array[Vector3] = []
+	## Which way to look once there, ZERO for any; and after each leg.
+	var face: Vector2 = Vector2.ZERO
+	var faces: Array[Vector2] = []
 	## Attack arrow it belongs to (0: none).
 	var arrow: int = 0
 	var retreating: bool = false
@@ -80,8 +83,50 @@ func last_stop(e: GroupUnit) -> Vector2:
 	return e.get(&"target") if not SquadLeader.idle(e) else SquadLeader.pos_of(e)
 
 
-## Sends `e` to `to`; `queued` waits for what it is doing now.
-func move(e: GroupUnit, to: Vector2, queued: bool, attack: bool) -> void:
+## Where `n` units stand on the line `from` -> `to` (metres): evenly along it,
+## in more ranks behind the first when it is too short for all. Ordered along
+## the line, front rank first.
+static func line_spots(from: Vector2, to: Vector2, n: int) -> Array[Vector2]:
+	var gap: float = SoldierRules.GROUP_LINE_SPACING_M
+	var along: Vector2 = (to - from).normalized()
+	var back: Vector2 = -line_facing(from, to)
+	var files: int = clampi(floori(from.distance_to(to) / gap) + 1, 1, maxi(n, 1))
+	var out: Array[Vector2] = []
+	for f: int in files:
+		var at: Vector2 = from.lerp(to, (f + 0.5) / files)
+		if files > 1:
+			at = from.lerp(to, float(f) / (files - 1))
+		for rank: int in ceili(float(n - f) / files):
+			out.append(at + back * gap * rank)
+	return out if along != Vector2.ZERO else [from] as Array[Vector2]
+
+
+## The way units on the line `from` -> `to` face: its left-hand side with y down.
+static func line_facing(from: Vector2, to: Vector2) -> Vector2:
+	var d: Vector2 = (to - from).normalized()
+	return Vector2(d.y, -d.x)
+
+
+## Spreads `units` on the line `from` -> `to`, facing its left-hand side.
+## They keep their order along it, so their ways do not cross.
+func move_line(units: Array[GroupUnit], from: Vector2, to: Vector2, queued: bool, attack: bool) -> void:
+	var along: Vector2 = to - from
+	var order: Array[GroupUnit] = units.duplicate()
+	var place: Dictionary[int, float] = {}
+	for e: GroupUnit in order:
+		place[e.id] = (last_stop(e) if queued else SquadLeader.pos_of(e)).dot(along)
+	order.sort_custom(func(a: GroupUnit, b: GroupUnit) -> bool:
+		return place[a.id] < place[b.id] if place[a.id] != place[b.id] else a.id < b.id)
+	var spots: Array[Vector2] = line_spots(from, to, order.size())
+	var far: Vector2 = Vector2(_sim.map.width, _sim.map.height) * _sim.map.config.meters_per_cell - Vector2.ONE
+	for i: int in order.size():
+		# Ranks behind a line near the edge would stand off the map.
+		move(order[i], spots[i].clamp(Vector2.ZERO, far), queued, attack, line_facing(from, to))
+
+
+## Sends `e` to `to`, to look along `face` there (ZERO: as it comes);
+## `queued` waits for what it is doing now.
+func move(e: GroupUnit, to: Vector2, queued: bool, attack: bool, face: Vector2 = Vector2.ZERO) -> void:
 	if e is Squad and (e as Squad).riding != null:
 		return
 	if queued and (_jobs.has(e.id) or not SquadLeader.idle(e) or _sim.squad_works.busy(e.id)):
@@ -90,13 +135,15 @@ func move(e: GroupUnit, to: Vector2, queued: bool, attack: bool) -> void:
 			now.goal = last_stop(e)
 			_jobs[e.id] = now
 		_jobs[e.id].legs.append(Vector3(to.x, to.y, 1.0 if attack else 0.0))
+		_jobs[e.id].faces.append(face)
 		_sim._take_world(e)
 		return
 	cancel(e)
-	if attack:
+	if attack or face != Vector2.ZERO:
 		var j: Job = Job.new()
 		j.goal = to
-		j.attack = true
+		j.attack = attack
+		j.face = face
 		_jobs[e.id] = j
 	_send(e, to)
 
@@ -180,14 +227,32 @@ func _go_on(e: GroupUnit, j: Job) -> void:
 	if not SquadLeader.idle(e) or _sim.squad_works.busy(e.id):
 		return
 	if j.legs.is_empty():
-		cancel(e)
+		if _turned(e, j.face):
+			cancel(e)
 		return
 	var next: Vector3 = j.legs.pop_front()
 	j.goal = Vector2(next.x, next.y)
 	j.attack = next.z > 0.0
+	j.face = j.faces.pop_front()
 	j.arrow = 0
 	e.cap_mps = 0.0
 	_send(e, j.goal)
+
+
+## Turns `e` to look along `face`; true once it does. A squad's men walk to
+## their new places by themselves, a hull turns on the spot, unless it is
+## turning its front to whoever shoots at it.
+func _turned(e: GroupUnit, face: Vector2) -> bool:
+	if face == Vector2.ZERO:
+		return true
+	if e is Squad:
+		(e as Squad).facing = face
+		return true
+	var v: CombatVehicle = e
+	if _sim.soldier_world.tick < v.face_until:
+		return true
+	v.facing = SoldierCombat.turn(v.facing, face, SoldierRules.HULL_TURN)
+	return v.facing.is_equal_approx(face)
 
 
 ## Off the field, for half the card's cost back (a vehicle gives its share of
@@ -264,5 +329,5 @@ func hash_parts() -> Array:
 	ids.sort()
 	for id: int in ids:
 		var j: Job = _jobs[id]
-		out.append([id, j.goal, j.attack, j.engaged, j.engaged_tick, j.legs, j.arrow, j.retreating])
+		out.append([id, j.goal, j.attack, j.engaged, j.engaged_tick, j.legs, j.arrow, j.retreating, j.face, j.faces])
 	return out

@@ -88,6 +88,18 @@ func _go() -> void:
 	await _wait(0.3)
 	_say("R: retreating %s" % sim.world_orders.retreating(pair[0].id))
 	await _shot("03d_retreat")
+	# A line drawn with the right button for a whole group.
+	await _key(KEY_3)
+	var group: PackedInt32Array = sel.selected_ids()
+	await _look(pair[1], 30.0)
+	await _drag(Vector2(900, 330), Vector2(1200, 250))
+	await _wait(0.5)
+	var facing: Vector2 = WorldOrders.line_facing(Vector2(900, 330), Vector2(1200, 250))
+	var kept: int = 0
+	for id: int in group:
+		kept += 1 if sim.world_orders.goal(id) != Vector2.INF else 0
+	_say("right drag: %d of %d on their way, to face %s" % [kept, group.size(), facing])
+	await _shot("03f_line_given")
 	sel.select_ids(PackedInt32Array([pair[1].id]))
 	sel.do_action(&"wedge")
 	before = pair[1].target
@@ -210,6 +222,24 @@ func _click(at: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT, shift: bool = 
 		Input.flush_buffered_events()
 		await _frames(1)
 	await _frames(2)
+
+
+## Drags with the right button and takes a picture before letting go.
+func _drag(from: Vector2, to: Vector2) -> void:
+	await _hover(from)
+	for down: bool in [true, false]:
+		var b: InputEventMouseButton = InputEventMouseButton.new()
+		b.button_index = MOUSE_BUTTON_RIGHT
+		b.pressed = down
+		b.position = from if down else to
+		b.global_position = b.position
+		Input.parse_input_event(b)
+		Input.flush_buffered_events()
+		if down:
+			await _hover(from.lerp(to, 0.5))
+			await _hover(to)
+			await _shot("03e_line_drag")
+	await _frames(3)
 
 
 func _key(code: Key) -> void:

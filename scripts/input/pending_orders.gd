@@ -19,6 +19,8 @@ static func routes(sim: Simulation, side: int) -> Dictionary[int, PackedVector3A
 		match c.kind:
 			SimCommand.Kind.MOVE:
 				at = Vector3(c.target.x + 0.5, c.target.y + 0.5, 1.0 if c.attack_move else 0.0)
+				if c.line:
+					at += Vector3(c.target2.x - c.target.x, c.target2.y - c.target.y, 0.0) * 0.5
 			SimCommand.Kind.ATTACK, SimCommand.Kind.LOAD:
 				var t: GroupUnit = sim.any_unit(c.target_unit)
 				if t == null:

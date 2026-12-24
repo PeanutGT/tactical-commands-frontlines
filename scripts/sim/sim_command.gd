@@ -46,6 +46,9 @@ var attack_move: bool = false
 var stance: int = 0
 ## MOVE as an attack arrow: attack-move together at the slowest pace.
 var arrow: bool = false
+## MOVE along the line `target` -> `target2`: the units spread out on it and
+## face its left-hand side (drawn left to right on the screen: away from the player).
+var line: bool = false
 ## ASSIGN and SET_CAP: group index (Army.IDLE for idle), and SET_CAP's cap.
 var group: int = -1
 var cap: int = 0
@@ -75,6 +78,14 @@ static func move(p_side: int, ids: PackedInt32Array, cell: Vector2i, p_queued: b
 static func arrow_move(p_side: int, ids: PackedInt32Array, cell: Vector2i) -> SimCommand:
 	var c: SimCommand = move(p_side, ids, cell, false, true)
 	c.arrow = true
+	return c
+
+
+static func line_move(p_side: int, ids: PackedInt32Array, from: Vector2i, to: Vector2i, p_queued: bool = false,
+		p_attack: bool = false) -> SimCommand:
+	var c: SimCommand = move(p_side, ids, from, p_queued, p_attack)
+	c.target2 = to
+	c.line = from != to
 	return c
 
 

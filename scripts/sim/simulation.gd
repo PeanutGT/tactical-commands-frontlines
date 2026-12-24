@@ -716,6 +716,9 @@ func _run_world(cmd: SimCommand) -> void:
 				if t == null:
 					return
 				to = world_cells(t) * mpc if not (t is SimUnit) else Vision.at_of(t as SimUnit) * mpc
+			if cmd.line:
+				world_orders.move_line(mine, to, (Vector2(cmd.target2) + Vector2(0.5, 0.5)) * mpc, queued, cmd.attack_move)
+				return
 			var from: Vector2 = Vector2.ZERO
 			for e: GroupUnit in mine:
 				from += world_orders.last_stop(e) if queued else SquadLeader.pos_of(e)

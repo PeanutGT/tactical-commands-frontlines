@@ -3,7 +3,8 @@ extends Node2D
 ## PC unit control (section 3): left-click selects the squad or vehicle
 ## section (again: the one soldier or vehicle, then its general's whole
 ## group), left-drag box-selects,
-## Shift adds, right-click moves (or attacks the enemy under the cursor),
+## Shift adds, right-click moves (dragged: the selection lines up along the
+## drag, facing its left-hand side; or attacks the enemy under the cursor),
 ## Ctrl+right-click force-attacks any unit, right-click on an own transport
 ## boards the selected infantry. Keys (section 12, listed in Hotkeys):
 ## 1–5 select a general's group and make it the current one (twice quickly
@@ -84,6 +85,16 @@ var _line_from: Vector2i = Vector2i(-1, -1)
 var _line_to: Vector2i = Vector2i(-1, -1)
 ## Q pressed: the next click attack-moves there.
 var _attack_armed: bool = false
+## The 移動 button: the next click moves there.
+var _move_armed: bool = false
+## Mouse button held down on a move order (0: none): letting go gives it,
+## dragging first draws the line to stand on.
+var _held_button: int = 0
+var _held_from: Vector2 = Vector2.ZERO
+var _held_to: Vector2 = Vector2.ZERO
+var _held_queued: bool = false
+var _held_attack: bool = false
+var _lining: bool = false
 ## The left press under way was a double-click.
 var _double: bool = false
 ## A general's order waiting for its target click: [group, GroupOrder.Kind].
@@ -118,6 +129,8 @@ func cursor_mode(screen: Vector2) -> int:
 		return Cursors.Mode.TARGET
 	if _attack_armed:
 		return Cursors.Mode.ATTACK_MOVE
+	if _move_armed or _lining:
+		return Cursors.Mode.MOVE
 	var world: Vector2 = _pick_world(screen)
 	var has_sel: bool = not _layer.selected.is_empty()
 	if has_sel and (_unit_at(world, 1 - side) != null or _world_at(world, 1 - side) != null):
@@ -131,7 +144,8 @@ func cursor_mode(screen: Vector2) -> int:
 ## In an order mode that Esc calls off (placing works, attack-move armed, a
 ## general's order waiting for its target, a skill picked).
 func busy() -> bool:
-	return _build_kind != Works.Type.NONE or _attack_armed or not _group_order.is_empty() or skill_slot >= 0 or _skill_aim
+	return _build_kind != Works.Type.NONE or _attack_armed or _move_armed or _held_button != 0 \
+		or not _group_order.is_empty() or skill_slot >= 0 or _skill_aim
 
 
 func setup(sim: Simulation, layer: UnitLayer, style: StylePack, p_view: WorldView) -> void:
@@ -362,6 +376,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _build_kind != Works.Type.NONE and _build_click(mb):
 			get_viewport().set_input_as_handled()
 			return
+		if _held_button != 0 and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT):
+			if mb.button_index == _held_button and not mb.pressed:
+				_held_to = mb.position
+				_give_held_order()
+			elif mb.pressed:
+				_drop_held_order()
+				order_note.emit("取消命令")
+			get_viewport().set_input_as_handled()
+			return
 		if _skill_aim and mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT):
 			_skill_target_click(mb)
 			get_viewport().set_input_as_handled()
@@ -371,11 +394,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_group_target_click(mb)
 			get_viewport().set_input_as_handled()
 			return
-		if _attack_armed and mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT) \
+		if (_attack_armed or _move_armed) and mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT) \
 				and not Input.is_physical_key_pressed(KEY_SPACE):
-			_order_move(_to_world(mb.position), mb.shift_pressed, true)
+			_hold_order(mb, _attack_armed)
 			if not mb.shift_pressed:
 				_attack_armed = false
+				_move_armed = false
 			get_viewport().set_input_as_handled()
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
@@ -415,12 +439,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif ride != null and ride.type.transport_capacity > 0:
 				_order_board(ride)
 			else:
-				_order_move(_to_world(mb.position), mb.shift_pressed)
+				_hold_order(mb, false)
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _build_kind != Works.Type.NONE:
 		var mm_build: InputEventMouseMotion = event
 		_line_to = _cell_at(mm_build.position)
 		queue_redraw()
+	elif event is InputEventMouseMotion and _held_button != 0:
+		_held_to = (event as InputEventMouseMotion).position
+		_lining = _lining or _held_to.distance_to(_held_from) >= DRAG_THRESHOLD * 2.0
+		if _lining:
+			queue_redraw()
 	elif event is InputEventMouseMotion and _pressing:
 		var mm: InputEventMouseMotion = event
 		if not _boxing and mm.position.distance_to(_press_screen) >= DRAG_THRESHOLD:
@@ -465,9 +494,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			order_note.emit("取消技能")
 			get_viewport().set_input_as_handled()
 			return
-		if key.physical_keycode == KEY_ESCAPE and _attack_armed:
+		if key.physical_keycode == KEY_ESCAPE and (_attack_armed or _move_armed or _held_button != 0):
 			_attack_armed = false
-			order_note.emit("取消攻擊移動")
+			_move_armed = false
+			_drop_held_order()
+			order_note.emit("取消移動命令")
 			get_viewport().set_input_as_handled()
 			return
 		if key.physical_keycode == KEY_A and key.is_command_or_control_pressed():
@@ -490,12 +521,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				do_action(&"stop")
 				get_viewport().set_input_as_handled()
 			Hotkeys.HAND_BACK_KEY:
-				var parts: Array[PackedInt32Array] = split_hand_back(_sim.armies[side], ids)
-				if not parts[0].is_empty():
-					_sim.issue(SimCommand.release(side, parts[0]))
-					order_note.emit("交還將領指揮")
-				if not parts[1].is_empty():
-					_sim.issue(SimCommand.hold(side, parts[1]))
+				do_action(&"hand_back")
 				get_viewport().set_input_as_handled()
 			Hotkeys.RETREAT_KEY:
 				do_action(&"retreat")
@@ -504,18 +530,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				do_action(&"unload")
 				get_viewport().set_input_as_handled()
 			Hotkeys.ATTACK_MOVE_KEY:
-				if not ids.is_empty():
-					_attack_armed = true
-					order_note.emit("攻擊移動：點目的地（按住 Shift 可排隊；Esc 取消）")
+				do_action(&"attack_move")
 				get_viewport().set_input_as_handled()
 			Hotkeys.FIRE_STANCE_KEY:
-				_cycle_stance(ids)
+				do_action(&"stance")
 				get_viewport().set_input_as_handled()
 
 
-## A button under the selection (UnitActions) or its key: stop, retreat,
-## unload, the engineers' bridge / wire job, a formation shape for later
-## moves (same shape again frees them) or a field work to lay out.
+## A button of the command panel (UnitActions) or its key.
 func do_action(action: StringName) -> void:
 	var ids: PackedInt32Array = selected_ids()
 	if ACTION_WORKS.has(action):
@@ -528,6 +550,8 @@ func do_action(action: StringName) -> void:
 		var squads: PackedInt32Array = _selected_squads()
 		if not squads.is_empty():
 			_sim.issue(SimCommand.squad_formation(side, squads, int(ACTION_SHAPES[action]) - 1))
+			order_note.emit("隊形：%s" % Formation.NAMES[ACTION_SHAPES[action]])
+			return
 		_set_formation(ids, ACTION_SHAPES[action])
 		return
 	if action == &"retreat":
@@ -535,6 +559,19 @@ func do_action(action: StringName) -> void:
 	elif action == &"engineer":
 		order_note.emit(engineer_note(_sim, ids))
 	match action:
+		&"move", &"attack_move":
+			_move_armed = action == &"move"
+			_attack_armed = not _move_armed
+			order_note.emit("%s：點目的地，拖一條線可決定排法與朝向（按住 Shift 可排隊；Esc 取消）" % ("移動" if _move_armed else "攻擊移動"))
+		&"stance":
+			_cycle_stance(ids)
+		&"hand_back":
+			var parts: Array[PackedInt32Array] = split_hand_back(_sim.armies[side], ids)
+			if not parts[0].is_empty():
+				_sim.issue(SimCommand.release(side, parts[0]))
+				order_note.emit("交還將領指揮")
+			if not parts[1].is_empty():
+				_sim.issue(SimCommand.hold(side, parts[1]))
 		&"stop":
 			_sim.issue(SimCommand.stop(side, ids))
 		&"retreat":
@@ -543,6 +580,76 @@ func do_action(action: StringName) -> void:
 			_sim.issue(SimCommand.unload(side, ids))
 		&"engineer":
 			_sim.issue(SimCommand.engineer(side, ids))
+
+
+## What the command panel shows for `action` with the present selection:
+## [why it can do nothing now ("" when it can), whether it is on, its label
+## ("" for the usual one)].
+func action_state(action: StringName) -> Array:
+	var ids: PackedInt32Array = selected_ids()
+	var squads: PackedInt32Array = _selected_squads()
+	var card: bool = not _any_world(ids)
+	var going_home: bool = not ids.is_empty()
+	for id: int in ids:
+		var u: SimUnit = _sim.unit(id)
+		going_home = going_home and (u.retreating if u != null else _sim.world_orders.retreating(id))
+	if going_home:
+		return ["撤退中的部隊不再接受命令", action == &"retreat", ""]
+	match action:
+		&"move":
+			return ["", _move_armed, ""]
+		&"attack_move":
+			return ["", _attack_armed, ""]
+		&"retreat":
+			return ["這張地圖沒有出兵區" if (_sim.map.player_spawn if side == GameMap.Side.PLAYER else _sim.map.enemy_spawn) == null else "", false, ""]
+		&"line", &"wedge", &"column":
+			if squads.is_empty():
+				return ["" if card else "選到的都是車輛，沒有隊形", card and _formation.get(ids[0] if not ids.is_empty() else 0, 0) == ACTION_SHAPES[action], ""]
+			var shape: int = PendingOrders.stance(_sim, side, SimCommand.Kind.SQUAD_FORMATION, squads[0], _sim.squad(squads[0]).formation)
+			return ["", shape == int(ACTION_SHAPES[action]) - 1, ""]
+		&"stance":
+			if squads.is_empty():
+				return ["" if card else "車輛沒有姿勢可以切換", false, ""]
+			var p: int = PendingOrders.stance(_sim, side, SimCommand.Kind.SQUAD_POSTURE, squads[0], _sim.squad(squads[0]).posture)
+			return ["", p != int(Squad.Posture.AUTO), "姿勢：%s" % POSTURE_NAMES[p].left(1) if p != 0 else ""]
+		&"unload":
+			for id: int in ids:
+				var v: CombatVehicle = _sim.world_unit(id) as CombatVehicle
+				if (v != null and v.passengers != null) or (_sim.unit(id) != null and not _sim.unit(id).passengers.is_empty()):
+					return ["", false, ""]
+			return ["選到的車上沒有載人", false, ""]
+		&"engineer":
+			var site: SquadWorks.Site = engineer_site(_sim, ids)
+			if site == SquadWorks.Site.NONE and not card:
+				return [engineer_note(_sim, ids), false, ""]
+			return ["", false, SITE_LABELS[site]]
+		&"trench":
+			return ["要先選工兵" if _engineer_ids().is_empty() else "", _build_kind == Works.Type.TRENCH, ""]
+		&"hand_back":
+			var army: Army = _sim.armies[side]
+			var led: bool = army != null
+			var member: bool = false
+			for id: int in ids:
+				led = led and army.under_general(id)
+				member = member or (army != null and army.group(id) != Army.IDLE)
+			return ["已經由將領指揮" if led else "", false, "" if member else "駐守"]
+	return ["", false, ""]
+
+
+## The engineers' button by what they stand at (SquadWorks.Site order).
+const SITE_LABELS: Array[String] = ["", "炸橋", "修橋", "剪鐵絲"]
+
+
+## The first job the engineers among `ids` can do where they stand.
+static func engineer_site(sim: Simulation, ids: PackedInt32Array) -> SquadWorks.Site:
+	var best: SquadWorks.Site = SquadWorks.Site.NONE
+	for id: int in ids:
+		var sq: Squad = sim.squad(id)
+		if sq != null and sq.type.id == &"engineer":
+			var site: SquadWorks.Site = sim.squad_works.site_of(sq)
+			if site != SquadWorks.Site.NONE and (best == SquadWorks.Site.NONE or site < best):
+				best = site
+	return best
 
 
 ## H: [group members, which go back to their general; everyone else, who
@@ -596,20 +703,16 @@ func _all_retreating(ids: PackedInt32Array) -> bool:
 static func engineer_note(sim: Simulation, ids: PackedInt32Array) -> String:
 	var found: bool = false
 	var own: int = GameMap.Side.PLAYER
-	var best: SquadWorks.Site = SquadWorks.Site.NONE
 	for id: int in ids:
 		var sq: Squad = sim.squad(id)
 		if sq != null and sq.type.id == &"engineer":
 			found = true
 			own = sq.side
-			var site: SquadWorks.Site = sim.squad_works.site_of(sq)
-			if site != SquadWorks.Site.NONE and (best == SquadWorks.Site.NONE or site < best):
-				best = site
 		elif sim.unit(id) != null and sim.unit(id).type.id == &"engineer":
 			return "工兵作業"
 	if not found:
 		return "要選工兵才能炸橋、修橋或剪鐵絲網"
-	match best:
+	match engineer_site(sim, ids):
 		SquadWorks.Site.DEMOLISH:
 			return "裝炸藥 %d 秒，工兵會自己離開橋，再過 %d 秒爆炸" % [Bridges.PLANT_TICKS / Simulation.TICK_RATE, Bridges.FUSE_TICKS / Simulation.TICK_RATE]
 		SquadWorks.Site.REPAIR:
@@ -823,10 +926,12 @@ func _focus_selection() -> void:
 
 
 func _process(delta: float) -> void:
+	if _held_button != 0 and not Input.is_mouse_button_pressed(_held_button as MouseButton):
+		_drop_held_order()  # let go over a panel
 	if _marker_left > 0.0:
 		_marker_left -= delta
 		queue_redraw()
-	elif _build_kind != Works.Type.NONE or show_pending:
+	elif _build_kind != Works.Type.NONE or show_pending or _lining:
 		# The camera may pan under what is drawn on the ground.
 		queue_redraw()
 
@@ -845,6 +950,8 @@ func _draw() -> void:
 		_draw_build_line(inv)
 	if show_pending and _sim != null:
 		_draw_pending(inv)
+	if _lining:
+		_draw_line_order(inv)
 	if _marker_left > 0.0:
 		var t: float = _marker_left / MARKER_SEC
 		var c: Color = UnitLayer.ATTACK_MOVE if _marker_attack else _style.order_marker
@@ -872,6 +979,33 @@ func _draw_pending(inv: Transform2D) -> void:
 			draw_dashed_line(from, to, c, 3.0, 10.0, true, true)
 			draw_arc(to, 8.0, 0.0, TAU, 20, c, 3.0, true)
 			from = to
+
+
+## The line being drawn for a move order: a ring where each squad or vehicle
+## will stand and an arrow the way they will face.
+func _draw_line_order(inv: Transform2D) -> void:
+	var a: Vector2i = _cell_at(_held_from)
+	var b: Vector2i = _cell_at(_held_to)
+	var parts: Array[PackedInt32Array] = _line_parts(selected_ids())
+	var n: int = parts[0].size()
+	if a == b or parts[0].size() + parts[1].size() == 0:
+		return
+	var mpc: float = _sim.map.config.meters_per_cell
+	var from: Vector2 = (Vector2(a) + Vector2(0.5, 0.5)) * mpc
+	var to: Vector2 = (Vector2(b) + Vector2(0.5, 0.5)) * mpc
+	var c: Color = UnitLayer.ATTACK_MOVE if _held_attack else _style.order_marker
+	var at: Callable = func(m: Vector2) -> Vector2: return inv * view.world_to_screen(_px(m / mpc))
+	draw_line(at.call(from), at.call(to), c, 3.0, true)
+	var spots: Array[Vector2] = WorldOrders.line_spots(from, to, n) if n > 0 else [] as Array[Vector2]
+	if not parts[1].is_empty():
+		spots.append((Vector2(_behind_line(a, b, n == 0)) + Vector2(0.5, 0.5)) * mpc)
+	for spot: Vector2 in spots:
+		draw_arc(at.call(spot), 8.0, 0.0, TAU, 20, c, 3.0, true)
+	var mid: Vector2 = at.call((from + to) * 0.5)
+	var ahead: Vector2 = (at.call((from + to) * 0.5 + WorldOrders.line_facing(from, to) * mpc) as Vector2 - mid).normalized()
+	var tip: Vector2 = mid + ahead * 60.0
+	draw_line(mid, tip, c, 4.0, true)
+	draw_colored_polygon(PackedVector2Array([tip + ahead * 14.0, tip + ahead.orthogonal() * 9.0, tip - ahead.orthogonal() * 9.0]), c)
 
 
 ## The cells the dragged line will cover: filled where works can go,
@@ -1235,6 +1369,80 @@ func _order_board(t: SimUnit) -> void:
 		_sim.issue(SimCommand.move(side, others, t.cell()))
 	_marker_pos = _layer.world_pos(t)
 	_marker_left = MARKER_SEC
+	queue_redraw()
+
+
+## A button went down on a move order: it is given when the button comes up.
+func _hold_order(mb: InputEventMouseButton, attack: bool) -> void:
+	_held_button = mb.button_index
+	_held_from = mb.position
+	_held_to = mb.position
+	_held_queued = mb.shift_pressed
+	_held_attack = attack
+	_lining = false
+
+
+func _drop_held_order() -> void:
+	_held_button = 0
+	_lining = false
+	queue_redraw()
+
+
+func _give_held_order() -> void:
+	var line: bool = _lining and _cell_at(_held_from) != _cell_at(_held_to)
+	_drop_held_order()
+	if line:
+		_order_line(_cell_at(_held_from), _cell_at(_held_to), _held_queued, _held_attack)
+	else:
+		_order_move(_to_world(_held_from), _held_queued, _held_attack)
+
+
+## [the squads and vehicles that line up, the trucks that wait behind them];
+## a squad on board goes with its vehicle.
+func _line_parts(ids: PackedInt32Array) -> Array[PackedInt32Array]:
+	var front: PackedInt32Array = PackedInt32Array()
+	var rear: PackedInt32Array = PackedInt32Array()
+	for id: int in ids:
+		var sq: Squad = _sim.squad(id)
+		if _sim.unit(id) != null:
+			rear.append(id)
+		elif sq == null or sq.riding == null:
+			front.append(id)
+	return [front, rear]
+
+
+const REAR_CELLS: float = 4.0
+
+
+## Where trucks go on a line order: behind its middle, or on it when `alone`.
+func _behind_line(from: Vector2i, to: Vector2i, alone: bool) -> Vector2i:
+	var at: Vector2 = (Vector2(from) + Vector2(to)) * 0.5 + Vector2(0.5, 0.5)
+	var back: Vector2i = Vector2i((at - WorldOrders.line_facing(Vector2(from), Vector2(to)) * REAR_CELLS).floor())
+	if alone or not _sim.map.in_bounds(back) or not _sim.map.is_playable(back):
+		return Vector2i(at.floor())
+	return back
+
+
+## The selection lines up from `from` to `to`, facing the line's left-hand side.
+func _order_line(from: Vector2i, to: Vector2i, queued: bool, attack: bool) -> void:
+	var ids: PackedInt32Array = selected_ids()
+	if ids.is_empty():
+		return
+	ordered.emit()
+	for c: Vector2i in [from, to] as Array[Vector2i]:
+		if not _sim.map.in_bounds(c) or not _sim.map.is_playable(c):
+			order_note.emit(OUTSIDE_NOTE)
+			return
+	if _all_retreating(ids):
+		return
+	var parts: Array[PackedInt32Array] = _line_parts(ids)
+	if not parts[0].is_empty():
+		_sim.issue(SimCommand.line_move(side, parts[0], from, to, queued, attack))
+	if not parts[1].is_empty():
+		_sim.issue(SimCommand.move(side, parts[1], _behind_line(from, to, parts[0].is_empty()), queued, attack))
+	_marker_pos = _px((Vector2(from) + Vector2(to)) * 0.5 + Vector2(0.5, 0.5))
+	_marker_left = MARKER_SEC
+	_marker_attack = attack
 	queue_redraw()
 
 

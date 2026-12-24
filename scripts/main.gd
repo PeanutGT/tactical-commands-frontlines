@@ -329,6 +329,7 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_hud.group_bar.member_pressed.connect(_selection.select_ids)
 	_selection.active_group_changed.connect(_hud.group_bar.set_active)
 	_hud.unit_actions.action_pressed.connect(_selection.do_action)
+	_hud.unit_actions.state_of = _selection.action_state
 	_hud.report_feed.report_pressed.connect(_on_report_pressed)
 	_path_decals.setup(_units, style)
 	_units.group_of = _selection.group_of
