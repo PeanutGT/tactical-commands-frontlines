@@ -361,6 +361,18 @@ func test_line_barrage_on_a_seen_cluster() -> void:
 	check(_skill_used(sim, &"line_barrage"), "it shelled the cluster")
 
 
+func test_no_barrage_on_its_own_men() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, RIGHT, E)
+	_member(sim, &"infantry", Vector2i(34, 6), _group_of(sim, AiPlayer.Role.HOLD))
+	for x: int in [33, 34, 35]:
+		sim.spawn(UnitType.infantry(), P, Vector2i(x, 5))
+	var ai: AiPlayer = _ai(sim)
+	sim.step()
+	check_eq(ai.enemy_spots().size(), 3, "it sees them")
+	check(ai.shell_spots().is_empty(), "too close to its own squad to shell")
+
+
 func test_no_barrage_on_enemies_it_cannot_see() -> void:
 	var sim: Simulation = _sim(4, widen_rows(ROWS, 26, 40))
 	for x: int in [10, 11, 12, 13]:

@@ -519,7 +519,8 @@ func test_ai_sees_squads_for_its_shells() -> void:
 	var sim: Simulation = _sim()
 	for c: Vector2i in [Vector2i(12, 4), Vector2i(13, 4), Vector2i(12, 5)]:
 		sim.field_card(&"infantry", P, c)
-	sim.field_card(&"infantry", E, Vector2i(16, 4))
+	# Its own squad spots from outside the shells' reach.
+	sim.field_card(&"infantry", E, Vector2i(18, 4))
 	_step(sim, 1.0)
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.NORMAL, 3)
 	check_eq(ai.enemy_spots().size(), 3, "three squads seen")

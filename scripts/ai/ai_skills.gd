@@ -68,7 +68,7 @@ func wanted() -> Array:
 		if g >= 0:
 			return [&"emergency_withdraw", none, g]
 	if _ready(s, &"line_barrage"):
-		var c: Vector2 = cluster_spot(enemies, ai.cluster_min())
+		var c: Vector2 = cluster_spot(ai.shell_spots(), ai.cluster_min())
 		if c.x >= 0.0:
 			return [&"line_barrage", Vector2i(c.floor()), -1]
 	if _ready(s, &"airborne_reinforce") and ai.drops_paratroopers():

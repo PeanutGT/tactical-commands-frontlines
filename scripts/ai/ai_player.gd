@@ -67,6 +67,8 @@ const ARROW_SPREAD_CELLS: float = 12.0
 const KEY_SITE_PULL: float = 0.5
 ## Longest barrage line the AI draws, cells (Support caps it too).
 const BARRAGE_SPAN_CELLS: float = 8.0
+## Own men stay at least this far from the edge of its own shells (cells).
+const SHELL_MARGIN_CELLS: float = 1.0
 ## Deploy order picks: a side with no engineer wants one this much more;
 ## with fewer than two and object cards in the deck, this much more.
 const FIRST_ENGINEER_SCORE: float = 12.0
@@ -336,6 +338,15 @@ func enemy_spots() -> Array[Vector2]:
 	return out
 
 
+## Seen enemies it may shell: shells hit friend and foe, so none with its
+## own men within the shells' reach and SHELL_MARGIN_CELLS more.
+func shell_spots() -> Array[Vector2]:
+	var own: Array[Vector2] = own_spots(false)
+	var clear: float = sim.std_cells(Support.ARTILLERY_RADIUS) + SHELL_MARGIN_CELLS
+	return enemy_spots().filter(func(p: Vector2) -> bool:
+		return not own.any(func(o: Vector2) -> bool: return o.distance_to(p) <= clear))
+
+
 ## Where its own card units, squads and vehicles stand (cells); with
 ## `armor_only` armour cards only.
 func own_spots(armor_only: bool) -> Array[Vector2]:
@@ -562,10 +573,10 @@ func _plan_support(card: StringName, enemies: Array[SimUnit]) -> Array:
 		&"supply_convoy":
 			return _plan_convoy()
 		&"artillery":
-			var c: Vector2 = densest_spot(enemy_spots(), false)
+			var c: Vector2 = densest_spot(shell_spots(), false)
 			return [] if c.x < 0.0 else [Vector2i(c.floor()), none, 20.0]
 		&"barrage":
-			var spots: Array[Vector2] = enemy_spots()
+			var spots: Array[Vector2] = shell_spots()
 			var c: Vector2 = densest_spot(spots, false)
 			if c.x < 0.0:
 				return []
