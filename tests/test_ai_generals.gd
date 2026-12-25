@@ -103,7 +103,7 @@ func test_its_decks_bring_support_and_differ_between_matches() -> void:
 		for id: StringName in d:
 			support += 1 if not Card.is_deploy(id) and not Card.is_object(id) else 0
 			objects += 1 if Card.is_object(id) else 0
-		check_eq([support, objects], [2, 2], "support and object cards, seed %d" % sd)
+		check_eq([support, objects], [2, 1], "support and object cards, seed %d" % sd)
 		check(d.has(&"artillery"), "guns to call on, seed %d" % sd)
 		decks[str(d)] = true
 	check(decks.size() >= 3, "%d different decks in 12 matches" % decks.size())

@@ -23,14 +23,14 @@ const CAP_SHARES: Array[float] = [0.3, 0.2, 0.15, 0.22, 0.13]
 ## seed, so matches show different works and support; then DECK_REST until it
 ## is full. Only cards the AI knows how to play (AiPlayer, AiObjects).
 const DECK_PICKS: Array[StringName] = [
-	&"deploy_light", &"deploy_light", &"deploy_medium", &"deploy_heavy", &"obj_camp", &"artillery",
+	&"deploy_light", &"deploy_light", &"deploy_medium", &"deploy_medium", &"deploy_heavy", &"artillery",
 ]
 const DECK_CHOICES: Array[Array] = [
-	[&"obj_mg", &"obj_at_gun", &"obj_wire"],
+	[&"obj_camp", &"obj_mg", &"obj_at_gun"],
 	[&"fire_suppression", &"field_mend"],
 ]
 const DECK_REST: Array[StringName] = [
-	&"deploy_medium", &"deploy_heavy", &"obj_mg", &"fire_suppression", &"obj_at_gun", &"forced_march", &"deploy_light",
+	&"deploy_heavy", &"obj_mg", &"fire_suppression", &"obj_at_gun", &"forced_march", &"deploy_light",
 ]
 
 
