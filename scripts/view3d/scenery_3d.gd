@@ -2,7 +2,8 @@ class_name Scenery3D
 extends Node3D
 ## Buildings, trees, cover objects and cliff rocks of the 3D
 ## view, as models (art/models/scenery.glb, made by
-## tools/blender/make_scenery.py). One MultiMesh per model and chunk of the
+## tools/blender/make_scenery.py, and most buildings of buildings.glb, by
+## make_buildings.py; BuildingKinds picks them). One MultiMesh per model and chunk of the
 ## map, so what is off screen is not drawn. When the camera is far away the
 ## plain "_lod" model takes over and small things are left out.
 ##
@@ -17,6 +18,7 @@ extends Node3D
 ##   - Dust (CPUParticles3D × DUST_NODES: one-shot, billboard puffs)
 
 const MODELS: PackedScene = preload("res://art/models/scenery.glb")
+const TOWN_MODELS: PackedScene = preload("res://art/models/buildings.glb")
 const SHADER: Shader = preload("res://shaders/scenery.gdshader")
 
 ## How things behave (the shader's `event`) and when they are left out.
@@ -43,13 +45,9 @@ const TREES_MAX: int = 4
 ## Soldiers and vehicles are drawn about 4 to 6 times life size (Soldiers3D),
 ## so what stands around them is drawn larger than its model too.
 const TREE_SCALE: float = 1.35
-## Building models by footprint, the first ones the most common: a house of
-## 2 x 2 cells is a one-cell model at twice its size, and so on (_fit).
-const BUILDINGS_1: Array[String] = ["b11_a", "b11_b", "b11_c", "b11_d", "b11_e", "b11_a", "b11_c", "b11_d"]
-const BUILDINGS_2: Array[String] = ["b21_a", "b21_c", "b21_b", "b21_c", "b21_d", "b21_e", "b21_a"]
-const BUILDINGS_4: Array[String] = ["b22_e", "b22_a", "b22_c", "b22_e", "b22_b", "b22_a", "b22_e", "b22_c", "b22_d"]
 ## Footprints of building models, and how much taller than the model a house
-## of more cells than that is drawn.
+## of more cells than that is drawn: a house of 2 x 2 cells is a one-cell model
+## at twice its size, and so on (LAID in tools/blender/make_buildings.py).
 const BASE_1: Vector2 = Vector2(1.0, 1.0)
 const BASE_2: Vector2 = Vector2(2.0, 1.0)
 const BASE_4: Vector2 = Vector2(2.0, 2.0)
@@ -175,8 +173,9 @@ func setup(map: GameMap, field: HeightField) -> void:
 	_field = field
 	_plan = Scenery.new(map)
 	_make_materials()
+	var kinds: BuildingKinds = BuildingKinds.new(map, _plan.buildings)
 	for b: int in _plan.buildings.size():
-		_add_building(b)
+		_add_building(b, kinds.models[b])
 	for i: int in map.terrain.size():
 		var c: Vector2i = Vector2i(i % map.width, i / map.width)
 		match map.terrain[i]:
@@ -333,43 +332,51 @@ func _hurt_building(k: int) -> void:
 		model = "w21_a"
 		base = BASE_2
 	var lie: Basis = b.basis(at[1]).orthonormalized() * Basis.from_scale(Vector3(s.x / base.x, 1.0 if s == base else 1.3, s.y / base.y))
-	_place(model, Family.RUBBLE, Transform3D(lie, b.place(at[1])), 0.0, _clock)
+	var lies_at: Vector3 = b.place(at[1])
+	lies_at.y = _level_under(live).x
+	_place(model, Family.RUBBLE, Transform3D(lie, lies_at), 0.0, _clock)
 	for c: Vector2i in live.cells():
 		_puff(Vector3(c.x + 0.5, b.place(at[1]).y + 0.2, c.y + 0.5), 1.0)
 
 
 # --- Placing things ---
 
-func _add_building(k: int) -> void:
+func _add_building(k: int, model: String) -> void:
 	var b: Scenery.Building = _plan.buildings[k]
 	var r: Rect2i = b.rect
 	var pick: int = Scenery.mix(r.position.x, r.position.y, 5)
-	var list: Array[String] = BUILDINGS_1
 	var base: Vector2 = BASE_1
 	var rise: float = HOUSE_RISE if r.get_area() > 1 else 1.0
 	var quarter: int = pick / 64 % 4
 	if r.size.x != r.size.y:
-		list = BUILDINGS_2
 		base = BASE_2
 		rise = HOUSE_RISE if r.get_area() > 2 else BLOCK_RISE
 		quarter = (pick / 64 % 2) * 2 + (1 if r.size.y > r.size.x else 0)
 	elif r.size.x > 2:
-		list = BUILDINGS_4
 		base = BASE_4
 		rise = BLOCK_RISE
 	# The model's own axes: its length lies along the longer side.
 	var size: Vector2 = Vector2(maxi(r.size.x, r.size.y), mini(r.size.x, r.size.y)) / base
 	var mid: Vector2 = Vector2(r.position) + Vector2(r.size) * 0.5
-	var ground: float = _field.cell_height(r.position)
-	for c: Vector2i in b.cells():
-		for n: int in 4:
-			ground = minf(ground, _field.corner(c, n))
+	var level: Vector2 = _level_under(b)
+	# On a slope it stands on its foundation, if it has one.
+	var ground: float = level.y if mesh_of(model).get_aabb().position.y < -0.1 else level.x
 	var most: float = MAX_TURN[mini(r.get_area(), MAX_TURN.size() - 1)]
 	if _has_neighbour(r):
 		most = minf(most, MAX_TURN_IN_ROW)
 	var turn: float = _towards_road(mid, quarter * PI * 0.5, most)
 	var xf: Transform3D = Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(Vector3(size.x, rise, size.y)), Vector3(mid.x, ground, mid.y))
-	_building_at.append(_place(list[pick % 61 % list.size()], Family.BUILDING, xf, float(pick / 7 % 97) / 97.0))
+	_building_at.append(_place(model, Family.BUILDING, xf, float(pick / 7 % 97) / 97.0))
+
+
+## The lowest and the highest ground under `b`.
+func _level_under(b: Scenery.Building) -> Vector2:
+	var out: Vector2 = Vector2.ONE * _field.cell_height(b.rect.position)
+	for c: Vector2i in b.cells():
+		for n: int in 4:
+			var h: float = _field.corner(c, n)
+			out = Vector2(minf(out.x, h), maxf(out.y, h))
+	return out
 
 
 ## Whether another house is built onto the one on cells `r`.
@@ -568,10 +575,11 @@ static func _has_mesh(model: String) -> bool:
 static func _load_meshes() -> void:
 	if not _meshes.is_empty():
 		return
-	var scene: Node = MODELS.instantiate()
-	for n: Node in scene.find_children("*", "MeshInstance3D", true, false):
-		_meshes[str(n.name)] = (n as MeshInstance3D).mesh
-	scene.free()
+	for file: PackedScene in [MODELS, TOWN_MODELS]:
+		var scene: Node = file.instantiate()
+		for n: Node in scene.find_children("*", "MeshInstance3D", true, false):
+			_meshes[str(n.name)] = (n as MeshInstance3D).mesh
+		scene.free()
 
 
 ## A material for one-off models outside the batches (field works).

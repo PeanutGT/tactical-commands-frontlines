@@ -11,5 +11,9 @@
   "startSupply": 5,
   "supplyCap": 15,
   "timeLimitSec": 0,
-  "startPoints": 2
+  "startPoints": 2,
+  "districts": [
+    {"x": 75, "y": 94, "r": 9, "kind": "industry"},
+    {"x": 32, "y": 123, "r": 13, "kind": "industry"}
+  ]
 }

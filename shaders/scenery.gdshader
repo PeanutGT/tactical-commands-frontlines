@@ -89,6 +89,8 @@ void vertex() {
 		VERTEX.x += shake + VERTEX.y * a * 0.18 * (own.y - 0.5);
 		VERTEX.z += shake * 0.7;
 		VERTEX.y -= a * a * 1.7 * (0.8 + 0.2 * hash(floor(local.xz * 3.0)));
+		// What is left of a tall block folds up on the way.
+		VERTEX.y = min(VERTEX.y, 3.0 * (1.0 - a * a));
 		if (a >= 1.0) {
 			VERTEX = vec3(0.0, -5.0, 0.0);
 		}

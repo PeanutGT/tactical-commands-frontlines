@@ -11,7 +11,7 @@ func _view(map: GameMap) -> Scenery3D:
 
 func test_every_model_exists() -> void:
 	var names: Array[String] = []
-	for list: Array[String] in [Scenery3D.TREES_NEEDLE, Scenery3D.TREES_LEAF, Scenery3D.BUILDINGS_1, Scenery3D.BUILDINGS_2, Scenery3D.BUILDINGS_4]:
+	for list: Array[String] in [Scenery3D.TREES_NEEDLE, Scenery3D.TREES_LEAF, BuildingKinds.every_model()]:
 		names.append_array(list)
 	check_eq(Scenery3D.OBJECTS.size(), CoverObject.Kind.size(), "a row for every kind of object")
 	check_eq(CoverObjectsLayer.FILL.size(), CoverObject.Kind.size(), "a 2D colour for every kind")

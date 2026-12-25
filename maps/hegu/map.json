@@ -114,5 +114,9 @@
       "value": 2.5,
       "home": "enemy"
     }
+  ],
+  "districts": [
+    {"x": 52, "y": 63, "r": 13, "kind": "industry"},
+    {"x": 334, "y": 66, "r": 13, "kind": "industry"}
   ]
 }

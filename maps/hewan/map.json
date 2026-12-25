@@ -121,5 +121,9 @@
       "home": "enemy"
     }
   ],
-  "credit": "Shapes (c) OpenStreetMap contributors, ODbL 1.0; heights: EU-DEM, Copernicus Land Monitoring Service"
+  "credit": "Shapes (c) OpenStreetMap contributors, ODbL 1.0; heights: EU-DEM, Copernicus Land Monitoring Service",
+  "districts": [
+    {"x": 209, "y": 27, "r": 15, "kind": "industry"},
+    {"x": 236, "y": 60, "r": 14, "kind": "industry"}
+  ]
 }

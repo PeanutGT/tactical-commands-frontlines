@@ -108,7 +108,7 @@ func _model(what: String, at: Vector3) -> void:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	if what == "house":
 		var all: Node = (load("res://art/models/scenery.glb") as PackedScene).instantiate()
-		mi.mesh = (all.find_child(Scenery3D.BUILDINGS_1[0], true, false) as MeshInstance3D).mesh
+		mi.mesh = (all.find_child("b11_a", true, false) as MeshInstance3D).mesh
 		all.free()
 		mi.scale = Vector3.ONE * 2.0
 		mi.material_override = _paint

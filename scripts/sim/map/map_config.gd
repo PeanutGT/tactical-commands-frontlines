@@ -15,6 +15,9 @@ extends RefCounted
 ## "home": "player" | "enemy" | "none"}; the value is the location value of
 ## the point's cells for control-zone scoring, spread over
 ## "pointValueRadiusM" metres round its centre (0 = the point's own cells).
+## Optional "districts" (any version): what a part of the map is built up with,
+## {"x", "y", "r" (cells), "kind": one of DISTRICT_KEYS}. Only for looks
+## (BuildingKinds); the first one that covers a building counts.
 
 const LATEST_VERSION: int = 3
 ## Tactical grid used by maps that do not say (metres).
@@ -25,6 +28,17 @@ const COARSE_MAX_M: float = 60.0
 ## PointSpec.home when the point belongs to neither side's half.
 const NO_HOME: int = -1
 const HOME_KEYS: Dictionary[String, int] = {"player": 0, "enemy": 1, "none": NO_HOME}
+
+
+## Kinds of districts, in the order of BuildingKinds.Kind.
+const DISTRICT_KEYS: Array[String] = ["rural", "low", "mid", "high", "industry", "commerce", "civic"]
+
+
+class District:
+	var at: Vector2 = Vector2.ZERO
+	var radius: float = 0.0
+	## Index in DISTRICT_KEYS.
+	var kind: int = 0
 
 
 ## What map.json says about one point of interest.
@@ -82,7 +96,8 @@ var explicit_ramps: bool = false
 ## Point values (version 3, optional).
 var points: Array[PointSpec] = []
 var point_value_radius_m: float = 0.0
-## Problems found while reading "points" (reported by errors()).
+var districts: Array[District] = []
+## Problems found while reading "points" and "districts" (reported by errors()).
 var _point_errors: PackedStringArray = PackedStringArray()
 
 
@@ -121,7 +136,28 @@ static func from_dict(d: Dictionary) -> MapConfig:
 	if c.version >= 3:
 		c.point_value_radius_m = float(d.get("pointValueRadiusM", 0.0)) * c.size_scale
 		c._read_points(d.get("points", []))
+	c._read_districts(d.get("districts", []))
 	return c
+
+
+func _read_districts(items: Variant) -> void:
+	if not items is Array:
+		_point_errors.append("districts must be a list")
+		return
+	for k: int in (items as Array).size():
+		var e: Variant = (items as Array)[k]
+		if not e is Dictionary or not (e as Dictionary).has_all(["x", "y", "r", "kind"]):
+			_point_errors.append("district %d needs x, y, r (cells) and kind" % k)
+			continue
+		var d: Dictionary = e
+		var o: District = District.new()
+		o.at = Vector2(float(d["x"]), float(d["y"]))
+		o.radius = float(d["r"])
+		o.kind = DISTRICT_KEYS.find(str(d["kind"]))
+		if o.kind < 0:
+			_point_errors.append("district %d kind \"%s\" is not one of %s" % [k, d["kind"], ", ".join(DISTRICT_KEYS)])
+			continue
+		districts.append(o)
 
 
 func _read_points(items: Variant) -> void:
