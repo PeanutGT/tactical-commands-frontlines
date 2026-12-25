@@ -57,6 +57,11 @@
      "role": "body",
      "gain_db": 0,
      "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -10,
+     "delay_ms": 0.0
     }
    ]
   },
@@ -68,6 +73,11 @@
      "role": "body",
      "gain_db": 0,
      "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -10,
+     "delay_ms": 0.0
     }
    ]
   },
@@ -78,6 +88,11 @@
     {
      "role": "body",
      "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -10,
      "delay_ms": 0.0
     }
    ]

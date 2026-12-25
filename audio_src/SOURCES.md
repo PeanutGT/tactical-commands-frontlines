@@ -35,6 +35,7 @@ an account and would sound a little cleaner.
 | fs554012.mp3 | 2lb sledge on anvil.wav | itinerantmonk108 | https://freesound.org/s/554012/ | CC0 | 2026-12-25 | `b7956afdbd1984c4e0a1d3a0cc25ceec7cb931787d3a71c46e4a473101efbcee` |
 | fs587887.mp3 | Explosion in a can | SamsterBirdies | https://freesound.org/s/587887/ | CC0 | 2026-12-25 | `70c200e0221d55f1c234310fda32312e4cb41efebb10f444d70ebea07664bd16` |
 | fs841804.mp3 | Metallic Slam (Anvil) | OOF9 | https://freesound.org/s/841804/ | CC0 | 2026-12-25 | `583e9e6ceb3a6f02ee188027057e574730d233916fd8abdae9a5771fa3db06f8` |
+| fs538302.mp3 | Authentic M60 Firing.mp3 | FranklinRook1984 | https://freesound.org/s/538302/ | CC0 | 2026-12-25 | `8d4e279c73c6f5f1afc69e738cab6da3feaae59b54acd8e7a343e7e909e57ae9` |
 | 100-CC0-wood-metal-SFX.zip (unpack into `raw/metal/`) | 100 CC0 metal and wood SFX | rubberduck | https://opengameart.org/content/100-cc0-metal-and-wood-sfx | CC0 | 2026-12-25 | `be6eba63b03409ac0c77787a956b1503a7c186403d04aef9725c52644a4b7878` |
 
 The low thumps, noise tails, bullet snap, whizz (near_miss b) and ringing plate

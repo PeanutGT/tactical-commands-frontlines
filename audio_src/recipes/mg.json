@@ -38,17 +38,37 @@
   },
   {
    "id": "b",
-   "note": "heavy .50 calibre",
+   "note": "M60, three rounds of a real burst",
    "layers": [
     {
      "role": "body",
-     "file": "fs239138.mp3",
-     "at": 0,
-     "len": 0.4,
+     "file": "fs538302.mp3",
+     "at": [
+      0.27,
+      1.09,
+      1.71
+     ],
+     "len": 0.42,
      "gain_db": 0,
-     "highpass": 70,
-     "look": 0.05,
-     "fade": 0.1
+     "highpass": 110,
+     "look": 0.06,
+     "fade": 0.09
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 140,
+     "to": 60,
+     "decay": 28,
+     "len": 0.1,
+     "drive_db": 12,
+     "lowpass": 800,
+     "gain_db": -10,
+     "repeat_ms": [
+      0,
+      130,
+      260
+     ]
     }
    ]
   },

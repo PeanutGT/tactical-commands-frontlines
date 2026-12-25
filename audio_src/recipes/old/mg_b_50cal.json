@@ -1,0 +1,25 @@
+{
+ "name": "mg",
+ "seed": 2,
+ "count": 3,
+ "level_db": -15,
+ "candidates": [
+  {
+   "id": "b",
+   "note": "heavy .50 calibre",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs239138.mp3",
+     "at": 0,
+     "len": 0.4,
+     "gain_db": 0,
+     "highpass": 70,
+     "look": 0.05,
+     "fade": 0.1
+    }
+   ]
+  }
+ ],
+ "note": "mg b, dropped by Peanut 2026-12-25"
+}
