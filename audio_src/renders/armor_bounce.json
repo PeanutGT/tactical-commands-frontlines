@@ -1,0 +1,209 @@
+{
+ "ffmpeg": "9.0.2-full_build-www.gyan.dev",
+ "files": [
+  {
+   "output": "armor_bounce_a_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -3,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_bounce_a_2.ogg",
+   "pitch": 1.0284,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -3,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_bounce_a_3.ogg",
+   "pitch": 0.9649,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -3,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_bounce_b_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -1,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -5,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "debris",
+     "gain_db": -14,
+     "delay_ms": 50
+    },
+    {
+     "role": "sub",
+     "gain_db": -7,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_bounce_b_2.ogg",
+   "pitch": 0.9807,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -1,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -5,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "debris",
+     "gain_db": -14.65,
+     "delay_ms": 54.38
+    },
+    {
+     "role": "sub",
+     "gain_db": -7,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_bounce_b_3.ogg",
+   "pitch": 1.0001,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -1,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -5,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "debris",
+     "gain_db": -12.97,
+     "delay_ms": 53.9
+    },
+    {
+     "role": "sub",
+     "gain_db": -7,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_bounce_c_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_bounce_c_2.ogg",
+   "pitch": 0.9627,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_bounce_c_3.ogg",
+   "pitch": 0.9686,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    }
+   ]
+  }
+ ]
+}

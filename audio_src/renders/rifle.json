@@ -1,0 +1,164 @@
+{
+ "ffmpeg": "9.0.2-full_build-www.gyan.dev",
+ "files": [
+  {
+   "output": "rifle_a_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -10,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "rifle_a_2.ogg",
+   "pitch": 0.9793,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -10,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "rifle_a_3.ogg",
+   "pitch": 1.0015,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -10,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "rifle_b_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -11,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -20,
+     "delay_ms": 25
+    }
+   ]
+  },
+  {
+   "output": "rifle_b_2.ogg",
+   "pitch": 0.9956,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -11,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -20.41,
+     "delay_ms": 28.8
+    }
+   ]
+  },
+  {
+   "output": "rifle_b_3.ogg",
+   "pitch": 1.0156,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -11,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -18.51,
+     "delay_ms": 26.92
+    }
+   ]
+  },
+  {
+   "output": "rifle_c_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -13,
+     "delay_ms": 25
+    }
+   ]
+  },
+  {
+   "output": "rifle_c_2.ogg",
+   "pitch": 0.9662,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -11.76,
+     "delay_ms": 27.64
+    }
+   ]
+  },
+  {
+   "output": "rifle_c_3.ogg",
+   "pitch": 0.9616,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -11.82,
+     "delay_ms": 27.98
+    }
+   ]
+  }
+ ]
+}

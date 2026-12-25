@@ -1,0 +1,100 @@
+{
+ "name": "rifle",
+ "seed": 1,
+ "count": 3,
+ "level_db": -15,
+ "candidates": [
+  {
+   "id": "a",
+   "note": "M1 Garand, close",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs385785.mp3",
+     "at": 0,
+     "len": 0.6,
+     "gain_db": 0,
+     "highpass": 110,
+     "fade": 0.35
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 170,
+     "to": 60,
+     "decay": 22,
+     "len": 0.25,
+     "drive_db": 12,
+     "lowpass": 800,
+     "gain_db": -10
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "AR-15 heard from 50 yards, more weight",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs427597.mp3",
+     "at": 0.5,
+     "len": 0.75,
+     "gain_db": 0,
+     "highpass": 110,
+     "look": 0.2,
+     "fade": 0.45
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 150,
+     "to": 50,
+     "decay": 16,
+     "len": 0.35,
+     "drive_db": 12,
+     "lowpass": 800,
+     "gain_db": -11
+    },
+    {
+     "role": "tail",
+     "synth": "noise",
+     "len": 0.6,
+     "decay": 7,
+     "highpass": 200,
+     "lowpass": 1800,
+     "delay_ms": 25,
+     "gain_db": -20,
+     "fade": 0.3
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "old film rifle at some distance, soft",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs675665.mp3",
+     "at": 0,
+     "len": 0.26,
+     "gain_db": 0,
+     "highpass": 130,
+     "lowpass": 5000,
+     "fade": 0.16,
+     "look": 0.12
+    },
+    {
+     "role": "tail",
+     "synth": "noise",
+     "len": 0.7,
+     "decay": 6,
+     "highpass": 200,
+     "lowpass": 1400,
+     "delay_ms": 25,
+     "gain_db": -13,
+     "fade": 0.35
+    }
+   ]
+  }
+ ]
+}

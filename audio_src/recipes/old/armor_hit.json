@@ -1,0 +1,111 @@
+{
+ "name": "armor_hit",
+ "seed": 6,
+ "count": 3,
+ "level_db": -15,
+ "vary": {
+  "pitch": [
+   0.94,
+   1.06
+  ]
+ },
+ "candidates": [
+  {
+   "id": "a",
+   "note": "heavy steel slam",
+   "layers": [
+    {
+     "role": "attack",
+     "file": "metal/metal_hit_01.ogg",
+     "at": 0,
+     "len": 0.2,
+     "gain_db": -3,
+     "highpass": 900,
+     "fade": 0.1
+    },
+    {
+     "role": "body",
+     "file": "metal/metal_slam_01.ogg",
+     "at": 0,
+     "len": 0.5,
+     "gain_db": 0,
+     "highpass": 90,
+     "fade": 0.3
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 160,
+     "to": 60,
+     "decay": 18,
+     "len": 0.25,
+     "drive_db": 12,
+     "lowpass": 800,
+     "gain_db": -8
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "ringing plate",
+   "layers": [
+    {
+     "role": "attack",
+     "file": "metal/hammer_04.ogg",
+     "at": 0,
+     "len": 0.2,
+     "gain_db": -2,
+     "highpass": 700,
+     "fade": 0.1
+    },
+    {
+     "role": "body",
+     "synth": "ring",
+     "hz": 410,
+     "decay": 7,
+     "len": 0.8,
+     "gain_db": -4,
+     "fade": 0.4
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 150,
+     "to": 60,
+     "decay": 20,
+     "len": 0.25,
+     "drive_db": 12,
+     "lowpass": 800,
+     "gain_db": -8
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "clang and a ricochet",
+   "layers": [
+    {
+     "role": "body",
+     "file": "metal/metal_hit_03.ogg",
+     "at": 0,
+     "len": 0.36,
+     "gain_db": 0,
+     "highpass": 200,
+     "pitch": 0.8,
+     "fade": 0.25
+    },
+    {
+     "role": "debris",
+     "file": "fs30932.mp3",
+     "at": 1.55,
+     "len": 0.7,
+     "gain_db": -11,
+     "highpass": 1200,
+     "look": 0.2,
+     "delay_ms": 40,
+     "fade": 0.4
+    }
+   ]
+  }
+ ]
+}

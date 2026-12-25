@@ -1,0 +1,146 @@
+{
+ "name": "armor_bounce",
+ "seed": 8,
+ "count": 3,
+ "level_db": -14,
+ "vary": {
+  "pitch": [
+   0.95,
+   1.05
+  ]
+ },
+ "candidates": [
+  {
+   "id": "a",
+   "note": "sledge on an anvil, heavy plate behind",
+   "layers": [
+    {
+     "role": "attack",
+     "file": "fs554012.mp3",
+     "at": [
+      0.05,
+      0.98
+     ],
+     "len": 0.12,
+     "gain_db": -3,
+     "highpass": 900,
+     "fade": 0.06
+    },
+    {
+     "role": "body",
+     "file": "fs841804.mp3",
+     "at": 0,
+     "len": 1.0,
+     "gain_db": 0,
+     "highpass": 80,
+     "pitch": 0.8,
+     "look": 0.4,
+     "fade": 0.6
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 170,
+     "to": 55,
+     "decay": 16,
+     "len": 0.3,
+     "drive_db": 10,
+     "lowpass": 700,
+     "gain_db": -6
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "clang, then the shell whines off",
+   "layers": [
+    {
+     "role": "attack",
+     "file": "fs399550.mp3",
+     "at": [
+      0.08,
+      1.7,
+      3.62
+     ],
+     "len": 0.22,
+     "gain_db": -1,
+     "highpass": 250,
+     "fade": 0.14
+    },
+    {
+     "role": "body",
+     "file": "fs270589.mp3",
+     "at": 0.2,
+     "len": 0.7,
+     "gain_db": -5,
+     "pitch": 0.6,
+     "highpass": 150,
+     "look": 0.2,
+     "fade": 0.4
+    },
+    {
+     "role": "debris",
+     "file": "fs30932.mp3",
+     "at": 1.55,
+     "len": 0.75,
+     "gain_db": -14,
+     "highpass": 900,
+     "pitch": 0.75,
+     "look": 0.2,
+     "delay_ms": 50,
+     "fade": 0.45
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 160,
+     "to": 55,
+     "decay": 18,
+     "len": 0.3,
+     "drive_db": 10,
+     "lowpass": 700,
+     "gain_db": -7
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "great steel beam struck",
+   "layers": [
+    {
+     "role": "attack",
+     "file": "metal/hammer_04.ogg",
+     "at": 0,
+     "len": 0.1,
+     "gain_db": -6,
+     "highpass": 1200,
+     "fade": 0.06
+    },
+    {
+     "role": "body",
+     "file": "fs438160.mp3",
+     "at": [
+      6.9,
+      3.5
+     ],
+     "len": 1.1,
+     "gain_db": 0,
+     "highpass": 70,
+     "look": 0.15,
+     "fade": 0.7
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 150,
+     "to": 50,
+     "decay": 15,
+     "len": 0.3,
+     "drive_db": 10,
+     "lowpass": 700,
+     "gain_db": -6
+    }
+   ]
+  }
+ ]
+}
