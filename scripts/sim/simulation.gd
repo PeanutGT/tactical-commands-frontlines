@@ -176,7 +176,9 @@ const CARD_UNITS: Array[StringName] = [&"bridge_layer", &"recovery_vehicle"]
 ## Orders that replace what a squad or vehicle was doing (FIELD_JOB only when
 ## there is something to do).
 const NEW_ORDERS: Array[SimCommand.Kind] = [SimCommand.Kind.MOVE, SimCommand.Kind.ATTACK, SimCommand.Kind.STOP, SimCommand.Kind.HOLD,
-	SimCommand.Kind.LOAD, SimCommand.Kind.BUILD, SimCommand.Kind.RETREAT]
+	SimCommand.Kind.LOAD, SimCommand.Kind.GARRISON, SimCommand.Kind.BUILD, SimCommand.Kind.RETREAT]
+## Squads a building has no room for look for another this near it.
+const GARRISON_NEAR_M: float = 120.0
 ## Squads and soldiers take ids from here on, clear of the card units'.
 const SQUAD_FIRST_ID: int = 1000000
 const SQUAD_SEED_OFFSET: int = 7919
@@ -289,6 +291,7 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	poi_owner = points.owner
 	bridges = Bridges.new(map)
 	scenery = Scenery.new(map)
+	vision.scenery = scenery
 	supply = SupplyNet.new(map)
 	# Influence and control share supply's coarse cells (section 11).
 	influence = InfluenceMap.new(map.width, map.height, map.config.meters_per_cell, supply.costs.factor)
@@ -628,7 +631,10 @@ func world_cells(e: GroupUnit) -> Vector2:
 
 ## A squad or vehicle standing in its side's supply.
 func world_supplied(e: GroupUnit) -> bool:
-	return supply.in_supply(e.side, Vector2i(world_cells(e).floor()))
+	var at: Vector2i = Vector2i(world_cells(e).floor())
+	if e is Squad and (e as Squad).housed != null:
+		at = (e as Squad).door
+	return supply.in_supply(e.side, at)
 
 
 ## Squads (not riding) and vehicles as sight sees them.
@@ -678,6 +684,34 @@ func _world_presence() -> Array[Vector3]:
 	return out
 
 
+## Squads of `mine` go into the building on `cell`, the nearest one first, and
+## the rest into the open ones closest to it within GARRISON_NEAR_M; whoever
+## finds none, and vehicles, move there.
+func _garrison(mine: Array[GroupUnit], cell: Vector2i) -> void:
+	var w: SoldierWorld = soldier_world
+	var b: Scenery.Building = Garrison.house_at(w, cell)
+	var others: PackedInt32Array = PackedInt32Array()
+	var squads: Array[Squad] = []
+	for e: GroupUnit in mine:
+		if b != null and e is Squad:
+			squads.append(e as Squad)
+			(e as Squad).house_target = null
+		else:
+			others.append(e.id)
+	if b != null:
+		var at: Vector2 = Garrison.middle(w, b)
+		squads.sort_custom(func(p: Squad, q: Squad) -> bool:
+			var dp: float = p.anchor.distance_squared_to(at)
+			var dq: float = q.anchor.distance_squared_to(at)
+			return dp < dq or (dp == dq and p.id < q.id))
+		for sq: Squad in squads:
+			var into: Scenery.Building = b if Garrison.open_to(w, sq, b) else Garrison.nearest_open(w, sq, at, GARRISON_NEAR_M)
+			if into == null or not w.command_garrison(sq.side, sq.id, into):
+				others.append(sq.id)
+	if not others.is_empty():
+		_run_world(SimCommand.move(mine[0].side, others, cell))
+
+
 ## The player's orders to squads and vehicles among `cmd.unit_ids` (each
 ## is taken over from its general); card units are left to _run. Several
 ## moving to one cell spread out across the way, GROUP_LINE_SPACING_M apart.
@@ -711,6 +745,7 @@ func _run_world(cmd: SimCommand) -> void:
 				if e is Squad:
 					squads.append(e as Squad)
 					w.order_halt(e)
+					Garrison.leave(w, e as Squad)
 					_take_world(e)
 			squad_works.order(squads, cmd.works, cells)
 		SimCommand.Kind.MOVE, SimCommand.Kind.ATTACK:
@@ -744,7 +779,12 @@ func _run_world(cmd: SimCommand) -> void:
 		SimCommand.Kind.STOP, SimCommand.Kind.HOLD:
 			for e: GroupUnit in mine:
 				w.order_halt(e)
-				w.command_move(cmd.side, e.id, SquadLeader.pos_of(e))
+				if e is Squad and (e as Squad).housed != null:
+					_take_world(e)
+				else:
+					w.command_move(cmd.side, e.id, SquadLeader.pos_of(e))
+		SimCommand.Kind.GARRISON:
+			_garrison(mine, cmd.target)
 		SimCommand.Kind.LOAD:
 			for e: GroupUnit in mine:
 				w.command_board(cmd.side, e.id, cmd.target_unit)
@@ -752,6 +792,8 @@ func _run_world(cmd: SimCommand) -> void:
 			for e: GroupUnit in mine:
 				if e is CombatVehicle:
 					w.order_unload(e as CombatVehicle)
+				elif (e as Squad).housed != null:
+					w.command_move(cmd.side, e.id, Garrison.door_m(w, e as Squad))
 		SimCommand.Kind.SQUAD_POSTURE:
 			for e: GroupUnit in mine:
 				w.command_posture(cmd.side, e.id, cmd.stance as Squad.Posture)
@@ -2611,6 +2653,8 @@ func _update_scenery() -> void:
 	var felled: Array[Vector2i] = fallen[1]
 	if not rubble.is_empty():
 		change_cells(rubble, Terrain.Type.RUBBLE)
+		if soldier_world != null:
+			Garrison.collapse(soldier_world, rubble)
 		for c: Vector2i in rubble:
 			cross_fire.shock((Vector2(c) + Vector2(0.5, 0.5)) * mpc, COLLAPSE_SHOCK_M, COLLAPSE_SHOCK)
 	if not felled.is_empty():

@@ -710,7 +710,9 @@ func action_state(action: StringName) -> Array:
 				var v: CombatVehicle = _sim.world_unit(id) as CombatVehicle
 				if (v != null and v.passengers != null) or (_sim.unit(id) != null and not _sim.unit(id).passengers.is_empty()):
 					return ["", false, ""]
-			return ["選到的車上沒有載人", false, ""]
+				if _sim.squad(id) != null and _sim.squad(id).housed != null:
+					return ["", false, "離開建築"]
+			return ["選到的車上沒有載人，也沒有步兵在建築裡", false, ""]
 		&"field_job":
 			var site: SquadWorks.Site = job_site(_sim, ids)
 			if site == SquadWorks.Site.NONE and not card:
@@ -814,6 +816,8 @@ static func job_note(sim: Simulation, ids: PackedInt32Array) -> String:
 			return "修橋：花 %d 補給，中斷會退還" % int(Bridges.REPAIR_COST)
 		SquadWorks.Site.WIRE:
 			return "剪掉身邊的鐵絲網"
+	if ids.size() == 1 and sim.squad(ids[0]) != null and sim.squad(ids[0]).housed != null:
+		return "在建築裡不能施工，要先離開建築"
 	return "這裡沒有工程可做：炸橋要站在橋上或橋頭，修橋要靠近斷橋，剪鐵絲網要在旁邊"
 
 
@@ -1490,8 +1494,27 @@ func _give_held_order() -> void:
 	_drop_held_order()
 	if line:
 		_order_line(_cell_at(_held_from), _cell_at(_held_to), _held_queued, _held_attack)
+	elif not (_held_attack or _held_queued) and _order_garrison(_cell_at(_held_from)):
+		return
 	else:
 		_order_move(_to_world(_held_from), _held_queued, _held_attack)
+
+
+## The infantry selected goes into the building on `cell`; false when there is
+## none standing there or no infantry on foot is selected.
+func _order_garrison(cell: Vector2i) -> bool:
+	var squads: PackedInt32Array = _selected_squads()
+	if squads.is_empty() or _sim.soldier_world == null or not _sim.map.is_playable(cell) or Garrison.house_at(_sim.soldier_world, cell) == null \
+			or _all_retreating(selected_ids()):
+		return false
+	ordered.emit()
+	_sim.issue(SimCommand.garrison(side, selected_ids(), cell))
+	order_note.emit("進駐建築（一棟一班）")
+	_marker_pos = (Vector2(cell) + Vector2(0.5, 0.5)) * float(_style.cell_px)
+	_marker_left = MARKER_SEC
+	_marker_attack = false
+	queue_redraw()
+	return true
 
 
 ## [the squads and vehicles that line up, the trucks that wait behind them];

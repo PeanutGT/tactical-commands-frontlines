@@ -58,6 +58,9 @@ var _lit: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
 ## Viewer serial number per cell; tells which cells the current viewer sees.
 var _stamp: PackedInt32Array = PackedInt32Array()
 var _serial: int = 0
+## The match's buildings: one looks out of a whole house, not only out of the
+## cell one stands on, and sees a whole house, not only its near side.
+var scenery: Scenery
 ## Cell indices seen from a cell: Vector3i(cell index, radius in 1/100
 ## cells, cells around the origin that do not block) -> PackedInt32Array.
 var _views: Dictionary[Vector3i, PackedInt32Array] = {}
@@ -336,6 +339,9 @@ func _spots_at(t_at: Vector2, c: Vector2i, t_infantry: bool, t_mods: UnitMods, v
 	# Infantry down in a trench is picked out only from closer (FieldWorks).
 	if t_infantry and map.works[map.index_of(c)] == Works.Type.TRENCH and d > v_sight * FieldWorks.TRENCH_SPOT * hide:
 		return false
+	# So are men at the windows of a house.
+	if t_infantry and map.terrain_at(c) == Terrain.Type.BUILDING and d > v_sight * FieldWorks.TRENCH_SPOT * hide:
+		return false
 	# Standing crops hide a man, not a vehicle.
 	if in_crops and d > v_sight * Terrain.CROPS_SPOT * hide:
 		return false
@@ -410,7 +416,14 @@ func _ray(o: Vector2i, eo: int, to: Vector2i, r2: float, inner: int) -> void:
 		if ridge <= maxi(eo, ec):
 			_mark(c)
 		if ((Terrain.BLOCKS_SIGHT[map.terrain_at(c)] and not (_over_hq and map.terrain_at(c) == Terrain.Type.HQ)) or smoke[map.index_of(c)] > 0) and maxi(absi(c.x - o.x), absi(c.y - o.y)) > inner:
-			return
+			var house: Scenery.Building = scenery.building_on(c) if scenery != null and map.terrain_at(c) == Terrain.Type.BUILDING else null
+			if house == null:
+				return
+			if smoke[map.index_of(c)] > 0 or not house.rect.has_point(o):
+				if ridge <= maxi(eo, ec):
+					for h: Vector2i in house.cells():
+						_mark(h)
+				return
 		ridge = maxi(ridge, ec)
 
 

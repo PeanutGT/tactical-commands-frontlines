@@ -72,6 +72,12 @@ var center: Vector2 = Vector2.ZERO
 ## Vehicle it rides in, or is walking to board.
 var riding: CombatVehicle
 var board_target: CombatVehicle
+## Building it is in, or on its way to (Garrison), the last one it was in, and
+## the cell beside it that it went in from.
+var housed: Scenery.Building
+var house_target: Scenery.Building
+var last_house: Scenery.Building
+var door: Vector2i = Vector2i.ZERO
 
 
 ## Slot offsets for `count` soldiers: slot 0 is the leader at the anchor.

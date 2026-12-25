@@ -517,6 +517,10 @@ func _look(t: Soldier, from: Vector2, muzzle: float, side: int) -> Rect2:
 				_shield = maxf(_shield, SoldierRules.COVER_RUBBLE)
 				_stop = RUBBLE_STOP
 				top = minf(top, Gunnery.shown(t.stance, true) * 1.6)
+			Terrain.Type.BUILDING:
+				# At a window: more of him shows than over a parapet.
+				_shield = maxf(_shield, SoldierRules.COVER_BUILDING)
+				top = minf(top, Gunnery.shown(t.stance, true) * 1.6)
 		if _world.cover._building_towards(c, from - at) and _world.cover.cover_at_cell(c) >= SoldierRules.COVER_BESIDE_BUILDING:
 			_shield = maxf(_shield, SoldierRules.COVER_BESIDE_BUILDING)
 			wall = BUILDING_M

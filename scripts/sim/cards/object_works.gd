@@ -141,7 +141,7 @@ static func _build(sim: Simulation, blueprints: Array[SimUnit]) -> void:
 	var squads: Array[Squad] = []
 	if sim.soldier_world != null:
 		for sq: Squad in sim.soldier_world.squads:
-			if sq.type.can_dig() and sq.riding == null and not sq.in_contact and not sq.moving and not sq.needs_path \
+			if sq.type.can_dig() and sq.riding == null and sq.housed == null and not sq.in_contact and not sq.moving and not sq.needs_path \
 					and not sq.is_wiped_out() and not sim.squad_works.busy(sq.id):
 				squads.append(sq)
 	var reach_cells: float = reach / Simulation.SUBCELL

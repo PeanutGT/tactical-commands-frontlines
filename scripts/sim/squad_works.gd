@@ -60,7 +60,7 @@ func cancel(id: int) -> void:
 
 ## What `sq` could do with a FIELD_JOB order right now.
 func site_of(sq: Squad) -> Site:
-	if not sq.type.can_dig() or sq.riding != null:
+	if not sq.type.can_dig() or sq.riding != null or sq.housed != null:
 		return Site.NONE
 	var c: Vector2i = _sim.map.cell_of_m(sq.anchor)
 	if _standing_near(c) >= 0:

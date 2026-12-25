@@ -156,6 +156,7 @@ static func _lead(world: SoldierWorld, army: Army, g: int, members: Array[GroupU
 					faces[id] = order.normal_at(shares[id], order.forward)
 			var held: Dictionary[int, Vector2] = _held_spots(world, elems, order, target)
 			if world.tactics[army.side] and order.kind == GroupOrder.Kind.DEFEND:
+				elems = Garrison.man_houses(world, order, elems, held)
 				Tactics.dig_in_spots(world, order, elems, held, faces)
 			_regroup(world, elems, held,
 				order.forward, Squad.Shape.LINE, order.kind == GroupOrder.Kind.DEFEND, faces)
@@ -257,7 +258,7 @@ static func _active(world: SoldierWorld, army: Army, g: int, units: Array[GroupU
 static func idle(e: GroupUnit) -> bool:
 	if e is Squad:
 		var sq: Squad = e
-		return not sq.moving and not sq.needs_path and sq.board_target == null and sq.riding == null
+		return not sq.moving and not sq.needs_path and sq.board_target == null and sq.house_target == null and sq.riding == null
 	var v: CombatVehicle = e
 	return not v.moving and not v.needs_path
 

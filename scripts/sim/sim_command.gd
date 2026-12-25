@@ -25,9 +25,11 @@ extends RefCounted
 ## in `unit_type` and the group it joins in `group` (Army.IDLE for idle).
 ## SKILL_PICK makes skill slot `slot` the active one; SKILL_USE fires the
 ## active skill at `target` (a cell) or for `group`, as SkillCard.target says.
+## GARRISON sends squads into the building on cell `target`, the ones it has
+## no room for into others close by.
 ## GENERAL_SKILL uses `group`'s general's command skill (GeneralSkills).
 enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, FIELD_JOB, BUILD, STANCE, ASSIGN, SET_CAP, GROUP_ORDER, SET_PLAN, RELEASE,
-	SKILL_PICK, SKILL_USE, GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION }
+	SKILL_PICK, SKILL_USE, GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION, GARRISON }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -178,6 +180,12 @@ static func squad_formation(p_side: int, ids: PackedInt32Array, shape: int) -> S
 static func board(p_side: int, ids: PackedInt32Array, transport_id: int) -> SimCommand:
 	var c: SimCommand = _make(Kind.LOAD, p_side, ids)
 	c.target_unit = transport_id
+	return c
+
+
+static func garrison(p_side: int, ids: PackedInt32Array, cell: Vector2i) -> SimCommand:
+	var c: SimCommand = _make(Kind.GARRISON, p_side, ids)
+	c.target = cell
 	return c
 
 
