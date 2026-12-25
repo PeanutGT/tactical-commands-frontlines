@@ -10,11 +10,11 @@ func _catalog() -> GeneralCatalog:
 	return GeneralCatalog.shared()
 
 
-## Catalog ids of generals with / without engineers.
-func _ids(engineers: bool) -> Array[StringName]:
+## Catalog ids of the guerrilla and logistics generals, or of the others.
+func _ids(rear: bool) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for g: General in _catalog().generals:
-		if g.has_engineers() == engineers:
+		if (g.specialty in [General.Specialty.GUERRILLA, General.Specialty.LOGISTICS]) == rear:
 			out.append(g.id)
 	return out
 
@@ -34,13 +34,13 @@ func test_starter_loadout_can_start_every_map_size() -> void:
 
 
 func test_five_generals_at_most_and_any_mix() -> void:
-	var no_eng: Array[StringName] = _ids(false)
-	var l: Loadout = _picked(no_eng.slice(0, 5))
+	var picks: Array[StringName] = _ids(false)
+	var l: Loadout = _picked(picks.slice(0, 5))
 	check_eq(l.generals.size(), 5, "five picked")
-	check(not l.toggle_general(no_eng[5], TOTAL), "a sixth is refused")
+	check(not l.toggle_general(picks[5], TOTAL), "a sixth is refused")
 	check_eq(l.generals.size(), 5, "still five")
-	check(l.toggle_general(no_eng[0], TOTAL), "clicking a picked one takes it out")
-	check_eq(l.generals, no_eng.slice(1, 5), "the rest keep their order")
+	check(l.toggle_general(picks[0], TOTAL), "clicking a picked one takes it out")
+	check_eq(l.generals, picks.slice(1, 5), "the rest keep their order")
 	check_eq(l.caps.size(), 4, "its cap goes with it")
 	var armour: Array[StringName] = []
 	for g: General in _catalog().generals:
@@ -48,16 +48,6 @@ func test_five_generals_at_most_and_any_mix() -> void:
 			armour.append(g.id)
 	var same: Loadout = _picked(armour + _ids(true).slice(0, 2))
 	check_eq(same.army_problem(TOTAL, _catalog()), "", "three of one specialty is fine")
-
-
-func test_needs_a_general_with_engineers() -> void:
-	var l: Loadout = _picked(_ids(false).slice(0, 5))
-	check_eq(l.army_problem(TOTAL, _catalog()), "至少要有一位將領帶工兵", "no engineers")
-	l.toggle_general(l.generals[4], TOTAL)
-	l.toggle_general(_ids(true)[0], TOTAL)
-	check_eq(l.army_problem(TOTAL, _catalog()), "", "one engineer general is enough")
-	check(l.has_engineers(_catalog()), "has engineers")
-	check_eq(_picked(_ids(true).slice(0, 3)).army_problem(TOTAL, _catalog()), "將領要 5 位，目前 3 位", "count first")
 
 
 func test_new_general_gets_an_even_share_cut_to_what_is_left() -> void:

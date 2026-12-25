@@ -56,6 +56,12 @@ func can_hold() -> bool:
 	return kind == Kind.INFANTRY
 
 
+## Infantry does the field jobs: trenches, blueprints, bridges, wire
+## (Peanut, 2026-12-25: there are no engineers any more).
+func can_dig() -> bool:
+	return kind == Kind.INFANTRY and not structure
+
+
 ## Soldiers or vehicles still standing at `hp`; a scratched formation keeps all.
 func figures_at(hp: float) -> int:
 	if hp <= 0.0:
@@ -84,7 +90,6 @@ const AA: Weapon.Targets = Weapon.Targets.AIR_ONLY
 const CARDS: Array = [
 	# 通用
 	[&"infantry", "步兵班", &"common", 2, 2, I, SQ, 9, 100, 0, 100, 1.5, 7, [10, 5, 1.0, 1, 15, G, 0, 1]],
-	[&"engineer", "工兵班", &"common", 3, 2, I, SQ, 8, 90, 0, 100, 1.5, 7, [8, 4, 1.0, 1, 12, G, 0, 1]],
 	[&"scout_car", "偵察車", &"common", 2, 2, A, PL, 4, 110, 2, 90, 3.5, 12, [8, 5, 0.5, 3, 8, G, 0, 1]],
 	[&"apc", "裝甲運兵車", &"common", 3, 3, A, PL, 4, 260, 5, 100, 2.6, 8, [15, 6, 1.0, 5, 12, G, 0, 1]],
 	[&"tank", "主戰坦克", &"common", 6, 5, A, PL, 4, 520, 14, 130, 2.0, 8, [50, 8, 3.0, 18, 30, G, 0, 1]],

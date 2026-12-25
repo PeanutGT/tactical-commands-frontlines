@@ -6,11 +6,11 @@ extends RefCounted
 ## (WorldMarks) and in the UI, so a unit looks the same everywhere.
 
 ## Signs that make up a symbol, drawn over each other.
-enum Sign { CROSS, OVAL, SLASH, DOT, ENGINEER, ARROW_UP, DOME, CHEVRON, ROCKET, WHEELS, BRIDGE, WRENCH, SUPPLY, SCOPE, HQ }
+enum Sign { CROSS, OVAL, SLASH, DOT, ARROW_UP, DOME, CHEVRON, ROCKET, WHEELS, BRIDGE, WRENCH, SUPPLY, SCOPE, HQ }
 
 const SIGNS: Dictionary[StringName, Array] = {
 	&"infantry": [Sign.CROSS], &"conscripts": [Sign.CROSS], &"mech_infantry": [Sign.CROSS, Sign.OVAL],
-	&"engineer": [Sign.ENGINEER], &"sf_recon": [Sign.SLASH], &"sniper": [Sign.SCOPE],
+	&"sf_recon": [Sign.SLASH], &"sniper": [Sign.SCOPE],
 	&"javelin": [Sign.CHEVRON], &"bazooka": [Sign.CHEVRON], &"loitering": [Sign.CHEVRON, Sign.DOT],
 	&"thermobaric": [Sign.CROSS, Sign.ROCKET],
 	&"scout_car": [Sign.SLASH, Sign.WHEELS], &"apc": [Sign.CROSS, Sign.WHEELS], &"ifv": [Sign.CROSS, Sign.OVAL],
@@ -75,10 +75,6 @@ static func _sign(c: CanvasItem, s: Sign, at: Vector2, h: Vector2, ink: Color, w
 			c.draw_polyline(pts, ink, w, true)
 		Sign.DOT:
 			c.draw_circle(at, h.y * 0.26, ink)
-		Sign.ENGINEER:
-			for x: float in [-0.55, 0.0, 0.55]:
-				c.draw_line(at + Vector2(x * h.x, -0.4 * h.y), at + Vector2(x * h.x, 0.45 * h.y), ink, w)
-			c.draw_line(at + Vector2(-0.6, -0.4) * h, at + Vector2(0.6, -0.4) * h, ink, w)
 		Sign.ARROW_UP:
 			c.draw_line(at + Vector2(0, 0.35 * h.y), at + Vector2(0, -0.7 * h.y), ink, w)
 			c.draw_polyline(PackedVector2Array([at + Vector2(-0.22 * h.x, -0.3 * h.y), at + Vector2(0, -0.7 * h.y), at + Vector2(0.22 * h.x, -0.3 * h.y)]), ink, w, true)

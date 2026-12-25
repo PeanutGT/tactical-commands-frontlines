@@ -1,6 +1,6 @@
 extends TestCase
 ## Object cards and blueprints (docs/core_redesign.md section 7, task 8):
-## a blueprint goes down in the side's own zone, engineers on the spot build
+## a blueprint goes down in the side's own zone, infantry on the spot build
 ## it, an unfinished one does nothing and breaks easily, a finished one is an
 ## influence source with its own effect, and a destroyed one sends its card
 ## to the bottom of the deck.
@@ -69,8 +69,8 @@ func _built(sim: Simulation, card: StringName, cell: Vector2i, side: int = P) ->
 	return u
 
 
-func _engineer(sim: Simulation, cell: Vector2i, side: int = P) -> SimUnit:
-	return sim.spawn(UnitType.of(&"engineer"), side, cell)
+func _infantry(sim: Simulation, cell: Vector2i, side: int = P) -> SimUnit:
+	return sim.spawn(UnitType.of(&"infantry"), side, cell)
 
 
 func _near(actual: float, expected: float, eps: float, msg: String) -> void:
@@ -130,7 +130,7 @@ func test_blueprint_needs_supply_and_room() -> void:
 	check_eq(sim.can_deploy(P, 0, &"obj_camp", Vector2i(5, 0)), Simulation.Deploy.OK, "far enough away")
 
 
-func test_blueprint_without_engineer_stays_unbuilt_and_does_nothing() -> void:
+func test_blueprint_without_infantry_stays_unbuilt_and_does_nothing() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _place(sim, &"obj_mg", Vector2i(5, 3))
 	var foe: SimUnit = sim.spawn(UnitType.infantry(), E, Vector2i(8, 3))
@@ -143,10 +143,10 @@ func test_blueprint_without_engineer_stays_unbuilt_and_does_nothing() -> void:
 		"an unfinished object pushes no influence")
 
 
-func test_engineer_on_the_spot_builds_it_in_eight_seconds() -> void:
+func test_infantry_on_the_spot_builds_it_in_eight_seconds() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _place(sim, &"obj_obs_post", Vector2i(3, 3))
-	_engineer(sim, Vector2i(4, 3))
+	_infantry(sim, Vector2i(4, 3))
 	_run(sim, _sec(FieldObject.BUILD_SEC) - 5)
 	check(u.is_blueprint(), "not done before 8 s")
 	_run(sim, 10)
@@ -154,21 +154,21 @@ func test_engineer_on_the_spot_builds_it_in_eight_seconds() -> void:
 	_near(u.hp, u.type.max_hp, 0.01, "full health once built")
 
 
-func test_two_engineers_build_twice_as_fast() -> void:
+func test_two_infantry_build_twice_as_fast() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _place(sim, &"obj_obs_post", Vector2i(3, 3))
-	_engineer(sim, Vector2i(4, 3))
-	_engineer(sim, Vector2i(2, 3))
+	_infantry(sim, Vector2i(4, 3))
+	_infantry(sim, Vector2i(2, 3))
 	_run(sim, _sec(FieldObject.BUILD_SEC * 0.5) + 2)
-	check(not u.is_blueprint(), "two engineers take half the time")
+	check(not u.is_blueprint(), "two infantry take half the time")
 
 
-func test_far_engineer_does_not_build() -> void:
+func test_far_infantry_does_not_build() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _place(sim, &"obj_obs_post", Vector2i(1, 1))
-	_engineer(sim, Vector2i(5, 3))
+	_infantry(sim, Vector2i(5, 3))
 	_run(sim, _sec(FieldObject.BUILD_SEC) + 10)
-	check(u.is_blueprint(), "an engineer 100 m off does not build")
+	check(u.is_blueprint(), "a squad 100 m off does not build")
 
 
 func test_blueprint_breaks_easily_and_its_card_goes_back() -> void:
@@ -274,7 +274,7 @@ func test_wire_lays_a_patch_of_wire_and_returns_its_card() -> void:
 	var sim: Simulation = _sim()
 	var s: SideState = sim.sides[P]
 	var u: SimUnit = _place(sim, &"obj_wire", Vector2i(3, 3))
-	_engineer(sim, Vector2i(5, 3))
+	_infantry(sim, Vector2i(5, 3))
 	_run(sim, _sec(FieldObject.BUILD_SEC) + 10)
 	check(not sim.units.has(u), "the blueprint is gone once laid")
 	var wire: int = 0
@@ -329,7 +329,7 @@ func test_same_seed_same_objects() -> void:
 	for k: int in 2:
 		var sim: Simulation = _sim()
 		_place(sim, &"obj_mg", Vector2i(4, 2))
-		_engineer(sim, Vector2i(5, 2))
+		_infantry(sim, Vector2i(5, 2))
 		sim.spawn(UnitType.infantry(), E, Vector2i(10, 3))
 		_run(sim, _sec(15.0))
 		hashes.append(sim.state_hash())

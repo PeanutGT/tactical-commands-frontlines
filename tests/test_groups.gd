@@ -1,6 +1,6 @@
 extends TestCase
 ## Generals' groups (docs/core_redesign.md sections 5 and 6): five generals,
-## at least one carrying engineers; a weight cap per group that together fit
+## at least one carrying infantry; a weight cap per group that together fit
 ## the map's cap; the idle slot; moving units for free.
 
 const P: int = GameMap.Side.PLAYER
@@ -17,8 +17,8 @@ const ROWS: Array[String] = [
 	"............................ee",
 	"............................ee",
 ]
-## 賀蘭策 (armour), 岑無咎 (guerrilla, engineers, +1 weight), 祁雲舒
-## (logistics, engineers), 嚴懷瑾 (recon), 蘇霽月 (armour).
+## 賀蘭策 (armour), 岑無咎 (guerrilla, infantry, +1 weight), 祁雲舒
+## (logistics, infantry), 嚴懷瑾 (recon), 蘇霽月 (armour).
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
 const CAPS: PackedInt32Array = [10, 8, 8, 8, 6]
 const HELAN: int = 0
@@ -60,17 +60,6 @@ func test_a_side_takes_exactly_five_different_generals() -> void:
 	var unknown: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"nobody"]
 	check_eq(Army.check(unknown, CAPS, 40, cat), Army.Setup.UNKNOWN_GENERAL, "a name not in the roster")
 	check_eq(Army.check(LINEUP, CAPS, 40, cat), Army.Setup.OK, "five different generals")
-
-
-func test_without_an_engineer_general_the_match_cannot_start() -> void:
-	var no_eng: Array[StringName] = [&"helan_ce", &"valerian_thorne", &"su_jiyue", &"yan_huaijin", &"dora_vane"]
-	check_eq(Army.check(no_eng, CAPS, 40, cat), Army.Setup.NO_ENGINEERS, "armour and recon only")
-	var sim: Simulation = _sim()
-	check_eq(sim.setup_army(P, no_eng, CAPS), Army.Setup.NO_ENGINEERS, "setup refuses it")
-	check(sim.armies[P] == null, "and sets nothing up")
-	var one_eng: Array[StringName] = [&"helan_ce", &"valerian_thorne", &"su_jiyue", &"yan_huaijin", &"augusta_black"]
-	check_eq(sim.setup_army(P, one_eng, CAPS), Army.Setup.OK, "one logistics general is enough")
-	check(sim.armies[P] != null, "set up")
 
 
 func test_group_caps_must_fit_the_map_cap() -> void:

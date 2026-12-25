@@ -1,7 +1,7 @@
 class_name ObjectWorks
 extends RefCounted
 ## Rules of object blueprints (docs/core_redesign.md section 7 物件牌, task 8):
-## where one may go down, engineers building it, and what a finished object
+## where one may go down, infantry building it, and what a finished object
 ## does each tick. Objects are SimUnits (FieldObject.type_of) in
 ## Simulation.units; static helpers keep their rules out of Simulation.
 
@@ -45,7 +45,7 @@ static func finish(sim: Simulation, u: SimUnit) -> void:
 	_on_built(sim, u)
 
 
-## Once per tick: engineers build blueprints, hospitals heal (once a second).
+## Once per tick: infantry builds blueprints, hospitals heal (once a second).
 static func update(sim: Simulation) -> void:
 	var blueprints: Array[SimUnit] = []
 	var hospitals: Array[SimUnit] = []
@@ -127,34 +127,38 @@ static func boost_commands(sim: Simulation) -> void:
 				break
 
 
-## Engineers within reach of a blueprint of their side, standing still and
-## free, each add their share of work this tick (their group's works speed
-## counts too).
+## Infantry within reach of a blueprint of its side, standing still, free and
+## not fighting, works on it: the quickest FieldObject.MAX_BUILDERS each add
+## their share this tick (their group's works speed counts too).
 static func _build(sim: Simulation, blueprints: Array[SimUnit]) -> void:
 	var reach: float = sim.map.meters_to_cells(FieldObject.BUILD_REACH_M) * Simulation.SUBCELL
 	var reach2: float = reach * reach
-	var engineers: Array[SimUnit] = []
+	var diggers: Array[SimUnit] = []
 	for u: SimUnit in sim.units:
-		if u.type.id == &"engineer" and u.on_map() and u.is_alive() and not u.routing and not u.is_moving() \
+		if u.type.can_dig() and u.on_map() and u.is_alive() and not u.routing and not u.is_moving() \
 				and u.work == SimUnit.Work.NONE:
-			engineers.append(u)
+			diggers.append(u)
 	var squads: Array[Squad] = []
 	if sim.soldier_world != null:
 		for sq: Squad in sim.soldier_world.squads:
-			if sq.type.id == &"engineer" and sq.riding == null and not sq.moving and not sq.needs_path \
+			if sq.type.can_dig() and sq.riding == null and not sq.in_contact and not sq.moving and not sq.needs_path \
 					and not sq.is_wiped_out() and not sim.squad_works.busy(sq.id):
 				squads.append(sq)
 	var reach_cells: float = reach / Simulation.SUBCELL
 	for b: SimUnit in blueprints:
-		var pace: float = 0.0
-		for e: SimUnit in engineers:
+		var paces: Array[float] = []
+		for e: SimUnit in diggers:
 			if e.side == b.side and float((e.pos - b.pos).length_squared()) <= reach2:
-				pace += maxf(UnitMods.MIN_MULT, 1.0 + e.mods.total(UnitMods.Stat.WORKS_SPEED))
+				paces.append(maxf(UnitMods.MIN_MULT, 1.0 + e.mods.total(UnitMods.Stat.WORKS_SPEED)))
 		for sq: Squad in squads:
 			if sq.side == b.side and sim.world_cells(sq).distance_to(Vector2(b.pos) / Simulation.SUBCELL) <= reach_cells:
-				pace += maxf(UnitMods.MIN_MULT, 1.0 + sq.mods.total(UnitMods.Stat.WORKS_SPEED))
-		if pace <= 0.0:
+				paces.append(maxf(UnitMods.MIN_MULT, 1.0 + sq.mods.total(UnitMods.Stat.WORKS_SPEED)))
+		if paces.is_empty():
 			continue
+		paces.sort()
+		var pace: float = 0.0
+		for p: float in paces.slice(-FieldObject.MAX_BUILDERS):
+			pace += p
 		var work: float = minf(pace, b.build_left)
 		b.build_left -= work
 		b.hp += b.type.max_hp * (1.0 - FieldObject.BLUEPRINT_HP_SHARE) * work / FieldObject.BUILD_TICKS

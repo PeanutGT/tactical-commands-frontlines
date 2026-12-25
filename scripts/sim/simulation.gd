@@ -173,7 +173,7 @@ class Shell:
 ## Every other infantry card comes in as a squad of soldiers and every other
 ## vehicle card as a section of single vehicles (Peanut, 2026-12-21: 1B 2B).
 const CARD_UNITS: Array[StringName] = [&"bridge_layer", &"recovery_vehicle"]
-## Orders that replace what a squad or vehicle was doing (ENGINEER only when
+## Orders that replace what a squad or vehicle was doing (FIELD_JOB only when
 ## there is something to do).
 const NEW_ORDERS: Array[SimCommand.Kind] = [SimCommand.Kind.MOVE, SimCommand.Kind.ATTACK, SimCommand.Kind.STOP, SimCommand.Kind.HOLD,
 	SimCommand.Kind.LOAD, SimCommand.Kind.BUILD, SimCommand.Kind.RETREAT]
@@ -193,7 +193,7 @@ var units: Array[SimUnit] = []
 var soldier_world: SoldierWorld = null
 ## Fire between it and the card units, support shells on it, its ammunition.
 var cross_fire: CrossFire
-## Engineer squads digging field works.
+## Squads digging field works.
 var squad_works: SquadWorks
 ## Attack-moves, queued moves, arrows and retreats of squads and vehicles.
 var world_orders: WorldOrders
@@ -345,8 +345,7 @@ func setup_side(side: int, deck: Array[StringName], skills: Array[StringName] = 
 
 
 ## Sets `side` up with five generals (GeneralCatalog ids) and their group
-## weight caps. Refused (and nothing set) unless Army.check passes, e.g.
-## when no general carries engineers: such a side cannot start.
+## weight caps. Refused (and nothing set) unless Army.check passes.
 func setup_army(side: int, general_ids: Array[StringName], caps: PackedInt32Array,
 		catalog: GeneralCatalog = GeneralCatalog.shared()) -> Army.Setup:
 	var err: Army.Setup = Army.check(general_ids, caps, map.config.weight_cap, catalog)
@@ -694,7 +693,7 @@ func _run_world(cmd: SimCommand) -> void:
 		return
 	var mpc: float = map.config.meters_per_cell
 	var queued: bool = cmd.kind == SimCommand.Kind.MOVE and cmd.queued
-	if cmd.kind != SimCommand.Kind.BUILD and cmd.kind != SimCommand.Kind.ENGINEER and not queued:
+	if cmd.kind != SimCommand.Kind.BUILD and cmd.kind != SimCommand.Kind.FIELD_JOB and not queued:
 		for e: GroupUnit in mine:
 			squad_works.cancel(e.id)
 	if cmd.kind in NEW_ORDERS and not queued:
@@ -737,7 +736,7 @@ func _run_world(cmd: SimCommand) -> void:
 		SimCommand.Kind.RETREAT:
 			for e: GroupUnit in mine:
 				world_orders.retreat(e)
-		SimCommand.Kind.ENGINEER:
+		SimCommand.Kind.FIELD_JOB:
 			for e: GroupUnit in mine:
 				if e is Squad and squad_works.start(e as Squad):
 					world_orders.cancel(e)
@@ -1658,16 +1657,16 @@ func _run(cmd: SimCommand) -> void:
 	if not (cmd.kind == SimCommand.Kind.MOVE and cmd.queued):
 		for u: SimUnit in own:
 			u.clear_orders()
-	# Any other order calls off boarding and unloading, and engineer work.
+	# Any other order calls off boarding and unloading, and field jobs.
 	if cmd.kind != SimCommand.Kind.LOAD and cmd.kind != SimCommand.Kind.UNLOAD:
 		for u: SimUnit in own:
 			u.board_id = 0
 			u.unload_ticks = 0
-	if cmd.kind != SimCommand.Kind.ENGINEER:
+	if cmd.kind != SimCommand.Kind.FIELD_JOB:
 		for u: SimUnit in own:
 			_stop_work(u)
 	match cmd.kind:
-		SimCommand.Kind.ENGINEER:
+		SimCommand.Kind.FIELD_JOB:
 			for u: SimUnit in own:
 				_start_work(u)
 		SimCommand.Kind.BUILD:
@@ -2699,24 +2698,24 @@ func works_line(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 	return FieldWorks.line(map, a, b)
 
 
-## Engineers in `group` share out the cells of the line, every n-th cell each,
-## and work through them in order.
+## Infantry in `group` shares out the cells of the line, every n-th cell each,
+## and works through them in order.
 func _run_build(group: Array[SimUnit], cmd: SimCommand) -> void:
 	if not FieldWorks.is_buildable_kind(cmd.works) or not map.in_bounds(cmd.target):
 		return
-	var engineers: Array[SimUnit] = []
+	var diggers: Array[SimUnit] = []
 	for u: SimUnit in group:
-		if u.type.id == &"engineer":
-			engineers.append(u)
+		if u.type.can_dig():
+			diggers.append(u)
 	var cells: Array[Vector2i] = [cmd.target]
 	if FieldWorks.is_line_kind(cmd.works) and map.in_bounds(cmd.target2):
 		cells = works_line(cmd.target, cmd.target2)
-	for k: int in engineers.size():
-		var u: SimUnit = engineers[k]
+	for k: int in diggers.size():
+		var u: SimUnit = diggers[k]
 		u.works_kind = cmd.works
 		u.works_queue = []
 		for i: int in cells.size():
-			if i % engineers.size() == k:
+			if i % diggers.size() == k:
 				u.works_queue.append(cells[i])
 		_ready_for_works(u)
 
@@ -2733,7 +2732,7 @@ func _ready_for_works(u: SimUnit) -> void:
 		u.hold_ticks = HOLD_LEAVE_TICKS
 
 
-## An engineer with field works queued walks next to the first cell still to
+## Infantry with field works queued walks next to the first cell still to
 ## do and starts on it; cells it cannot reach or that need nothing are
 ## skipped.
 func _next_works(u: SimUnit) -> void:
@@ -2771,10 +2770,10 @@ func _update_buffs(u: SimUnit) -> void:
 		u.tired_ticks -= 1
 
 
-## Engineers (section 4.4): on a standing bridge they plant a charge, next to
-## a broken one they rebuild it for 3 supply. They stop where they are.
+## Infantry (section 4.4): on a standing bridge it plants a charge, next to
+## a broken one it rebuilds it for 3 supply. It stops where it is.
 func _start_work(u: SimUnit) -> void:
-	if u.type.id != &"engineer":
+	if not u.type.can_dig():
 		return
 	if u.work == SimUnit.Work.BUILD or not u.works_queue.is_empty():
 		_stop_work(u)
@@ -2817,7 +2816,7 @@ static func work_total_ticks(u: SimUnit) -> int:
 	return 1
 
 
-## No bridge to work on: cut the wire on and around the engineer's cell.
+## No bridge to work on: cut the wire on and around its cell.
 func _start_wire_cutting(u: SimUnit) -> void:
 	var queue: Array[Vector2i] = []
 	for off: Vector2i in slot_offsets(1):
@@ -2868,7 +2867,7 @@ func _update_work(u: SimUnit) -> void:
 	u.work_bridge = -1
 
 
-## One tick on a field works cell; done, the cell changes and the engineer
+## One tick on a field works cell; done, the cell changes and the unit
 ## moves on to the next one.
 func _update_works_cell(u: SimUnit) -> void:
 	if u.last_hit_tick >= u.work_since or u.routing or u.works_queue.is_empty():

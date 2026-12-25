@@ -1,6 +1,6 @@
 extends TestCase
 ## The AI with generals (docs/core_redesign.md section 8): its own 編成,
-## group orders and plans, skill cards, engineers building objects, and
+## group orders and plans, skill cards, infantry building objects, and
 ## difficulty changing only reactions and layout.
 
 const P: int = GameMap.Side.PLAYER
@@ -84,11 +84,10 @@ func test_its_loadout_is_legal_and_replays() -> void:
 	for s: int in range(1, 9):
 		var l: Loadout = AiLoadout.make(catalog, 8, 40, s)
 		check_eq(l.problem(8, 40, catalog), "", "seed %d is a legal 編成" % s)
-		check(l.has_engineers(catalog), "a general carries engineers")
 		check_eq(l.skills.size(), SkillCard.SKILLS_PER_SIDE, "three skill cards")
 		for id: StringName in l.skills:
 			check(SkillCard.is_ready(id), "%s can be fired" % id)
-		check(l.deck.any(func(id: StringName) -> bool: return Card.is_object(id)), "object cards for its engineers")
+		check(l.deck.any(func(id: StringName) -> bool: return Card.is_object(id)), "object cards for its infantry")
 		check(l.allocated() <= 40, "caps fit the map")
 		check_eq(AiLoadout.make(catalog, 8, 40, s).generals, l.generals, "same seed, same generals")
 		seen[str(l.generals)] = true
@@ -110,7 +109,8 @@ func test_deploy_orders_join_groups_from_their_establishment() -> void:
 	var start: Array[int] = []
 	for sq: Squad in sim.squads_of(E):
 		start.append(sq.id)
-	_play(sim, ai, 90.0)
+	# Long enough for the paratroopers of 空降增援 to join a group too.
+	_play(sim, ai, 100.0)
 	var a: Army = sim.armies[E]
 	var fielded: int = 0
 	var fielded_units: Array[GroupUnit] = []
@@ -129,11 +129,11 @@ func test_deploy_orders_join_groups_from_their_establishment() -> void:
 		if g != Army.IDLE:
 			check(a.generals[g].units.has(u.type.id), "%s is in its general's establishment" % u.type.id)
 	check(fielded >= 3, "fielded units: %d" % fielded)
-	var engineers: int = 0
+	var infantry: int = 0
 	for u: GroupUnit in sim.group_units():
-		if u.side == E and u.type.id == &"engineer":
-			engineers += 1
-	check(engineers >= 1, "it fields an engineer for its object cards")
+		if u.side == E and u.type.id == &"infantry":
+			infantry += 1
+	check(infantry >= 1, "it fields infantry for its object cards")
 
 
 func test_idle_units_join_groups() -> void:
@@ -212,7 +212,7 @@ func test_plans_follow_the_generals_jobs() -> void:
 	var support: int = _group_of(sim, AiPlayer.Role.SUPPORT)
 	_member(sim, &"tank", Vector2i(48, 5), assault)
 	_member(sim, &"infantry", Vector2i(48, 6), hold)
-	_member(sim, &"engineer", Vector2i(50, 6), support)
+	_member(sim, &"infantry", Vector2i(50, 6), support)
 	var ai: AiPlayer = _ai(sim)
 	_play(sim, ai, 3.0)
 	var a: Army = sim.armies[E]
@@ -451,7 +451,7 @@ func test_paratroopers_on_hard_not_on_easy() -> void:
 	check(not dropped[1], "easy does not")
 
 
-# --- Objects and engineers ----------------------------------------------------
+# --- Objects and infantry ----------------------------------------------------
 
 func _object(sim: Simulation, card: StringName) -> SimUnit:
 	for u: SimUnit in sim.units:
@@ -460,11 +460,11 @@ func _object(sim: Simulation, card: StringName) -> SimUnit:
 	return null
 
 
-## The AI with only an MG post card in hand, an engineer in its support
+## The AI with only an MG post card in hand, a squad in its support
 ## group at home, and plenty of supply.
 func _builder_setup(d: AiPlayer.Difficulty = AiPlayer.Difficulty.HARD) -> Array:
 	var sim: Simulation = _sim()
-	var eng: SimUnit = _member(sim, &"engineer", Vector2i(50, 6), _group_of(sim, AiPlayer.Role.SUPPORT))
+	var eng: SimUnit = _member(sim, &"infantry", Vector2i(50, 6), _group_of(sim, AiPlayer.Role.SUPPORT))
 	var s: SideState = sim.sides[E]
 	s.hand = [&"obj_mg", SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
 	s.deck = []
@@ -472,7 +472,7 @@ func _builder_setup(d: AiPlayer.Difficulty = AiPlayer.Difficulty.HARD) -> Array:
 	return [sim, eng, _ai(sim, d)]
 
 
-func test_engineers_build_the_ais_blueprints() -> void:
+func test_infantry_build_the_ais_blueprints() -> void:
 	var r: Array = _builder_setup()
 	var sim: Simulation = r[0]
 	var eng: SimUnit = r[1]
@@ -484,18 +484,18 @@ func test_engineers_build_the_ais_blueprints() -> void:
 		return
 	check(sim.blueprint_cell_ok(E, mg.cell()), "in its own zone")
 	_play(sim, ai, 30.0)
-	check(not mg.is_blueprint(), "its engineer built it")
+	check(not mg.is_blueprint(), "its squad built it")
 	check(not sim.armies[E].is_manual(eng.id), "and went back to its general")
 
 
-func test_slow_orders_still_hand_the_engineer_back() -> void:
+func test_slow_orders_still_hand_the_infantry_back() -> void:
 	var r: Array = _builder_setup(AiPlayer.Difficulty.EASY)
 	var sim: Simulation = r[0]
 	var eng: SimUnit = r[1]
 	_play(sim, r[2], 45.0)
 	var mg: SimUnit = _object(sim, &"obj_mg")
 	check(mg != null and not mg.is_blueprint(), "built on easy too")
-	check(not sim.armies[E].is_manual(eng.id), "the engineer is its general's again")
+	check(not sim.armies[E].is_manual(eng.id), "the squad is its general's again")
 
 
 func test_a_destroyed_object_is_rebuilt_on_the_same_spot() -> void:
@@ -518,7 +518,7 @@ func test_a_destroyed_object_is_rebuilt_on_the_same_spot() -> void:
 		check(not again.is_blueprint(), "and rebuilt")
 
 
-func test_an_object_card_stuck_without_engineers_goes_down_after_a_while() -> void:
+func test_an_object_card_stuck_without_infantry_goes_down_after_a_while() -> void:
 	var sim: Simulation = _sim()
 	var s: SideState = sim.sides[E]
 	s.hand = [&"obj_mg", SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
@@ -526,15 +526,15 @@ func test_an_object_card_stuck_without_engineers_goes_down_after_a_while() -> vo
 	s.supply = 10.0
 	var ai: AiPlayer = _ai(sim)
 	_play(sim, ai, AiObjects.STUCK_SEC - 2.0)
-	check(_object(sim, &"obj_mg") == null, "no engineer: it waits first")
+	check(_object(sim, &"obj_mg") == null, "no infantry: it waits first")
 	_play(sim, ai, 4.0)
 	var mg: SimUnit = _object(sim, &"obj_mg")
-	check(mg != null and mg.is_blueprint(), "then the blueprint goes down for engineers still to come, freeing the hand")
+	check(mg != null and mg.is_blueprint(), "then the blueprint goes down for infantry still to come, freeing the hand")
 	check_eq(s.hand[0], SideState.EMPTY, "the card left the hand")
-	var eng: SimUnit = _member(sim, &"engineer", Vector2i(50, 6), _group_of(sim, AiPlayer.Role.SUPPORT))
+	var eng: SimUnit = _member(sim, &"infantry", Vector2i(50, 6), _group_of(sim, AiPlayer.Role.SUPPORT))
 	_play(sim, ai, 40.0)
-	check(mg != null and not mg.is_blueprint(), "an engineer that turns up builds it")
-	check(eng.is_alive(), "with the engineer")
+	check(mg != null and not mg.is_blueprint(), "a squad that turns up builds it")
+	check(eng.is_alive(), "with the squad")
 
 
 # --- Whole matches ------------------------------------------------------------

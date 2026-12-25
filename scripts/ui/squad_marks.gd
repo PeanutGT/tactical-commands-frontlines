@@ -1,12 +1,12 @@
 class_name SquadMarks
 extends RefCounted
 ## Squad and vehicle flags for the soldier world (task 5): a small NATO-style
-## box in the side's colour (a cross for infantry, a bar for engineers, an
+## box in the side's colour (a cross for infantry, an
 ## oval for vehicles) with one dot per soldier under it, coloured by how
 ## that soldier is. Presentation only; reads soldiers, changes nothing.
 
 enum Mark { OK, SUPPRESSED, WOUNDED, DEAD }
-enum Flag { INFANTRY, ENGINEER, VEHICLE }
+enum Flag { INFANTRY, VEHICLE }
 
 const MARK_COUNT: int = 4
 const MARK_NAMES: Array[String] = ["可戰", "壓制", "受傷", "陣亡"]
@@ -50,7 +50,7 @@ static func summary(sq: Squad) -> String:
 static func flag_of(e: GroupUnit) -> Flag:
 	if e is CombatVehicle:
 		return Flag.VEHICLE
-	return Flag.ENGINEER if e.type != null and e.type.id == &"engineer" else Flag.INFANTRY
+	return Flag.INFANTRY
 
 
 ## Draws `e`'s flag centred on `at` (screen pixels) on `canvas`, its soldier
@@ -67,8 +67,6 @@ static func draw(canvas: CanvasItem, at: Vector2, e: GroupUnit, selected: bool, 
 		Flag.INFANTRY:
 			canvas.draw_line(box.position, box.end, col, 1.5)
 			canvas.draw_line(Vector2(box.position.x, box.end.y), Vector2(box.end.x, box.position.y), col, 1.5)
-		Flag.ENGINEER:
-			canvas.draw_rect(Rect2(box.position + Vector2(4, 5), Vector2(FLAG_W - 8, FLAG_H - 10)), col, false, 1.5)
 		Flag.VEHICLE:
 			canvas.draw_arc(at, FLAG_H * 0.3, 0.0, TAU, 16, col, 1.5)
 	if selected:

@@ -1,7 +1,7 @@
 extends TestCase
 ## The 12 land generals (docs/generals_roster.md) in data/generals.json:
 ## specialty passive and command skill (docs/core_redesign.md section 5), two
-## fixed traits, and the establishment that decides who carries engineers.
+## fixed traits, and the establishment that decides who carries infantry.
 
 const ROSTER: Dictionary = {
 	"裝甲": ["賀蘭策", "瓦萊里安・索恩", "蘇霽月"],
@@ -90,11 +90,10 @@ func test_trait_values_follow_the_roster() -> void:
 	check_eq(_g(&"helan_ce").card_cost_delta(), 0, "others +0")
 
 
-func test_guerrilla_and_logistics_generals_carry_engineers() -> void:
+func test_every_general_has_an_establishment_of_known_units() -> void:
 	for g: General in cat.generals:
-		var expected: bool = g.specialty == General.Specialty.GUERRILLA or g.specialty == General.Specialty.LOGISTICS
-		check_eq(g.has_engineers(), expected, "%s carries engineers" % g.display_name)
 		check(not g.units.is_empty(), "%s has an establishment" % g.display_name)
+		check(g.units.any(func(id: StringName) -> bool: return UnitType.of(id).can_dig()), "%s can field somebody who builds" % g.display_name)
 
 
 func test_bad_data_is_reported_not_loaded() -> void:

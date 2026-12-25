@@ -111,18 +111,18 @@ func test_barrage_line_follows_the_enemy_spread() -> void:
 	check(absi(ends[1].x - ends[0].x) >= 6, "covers the spread: %s" % [ends])
 
 
-func test_engineers_dig_in_at_the_front_point() -> void:
+func test_infantry_dig_in_at_the_front_point() -> void:
 	var sim: Simulation = _sim()
 	sim.poi_owner[1] = E
 	sim.points.owner[1] = E
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
-	var eng: SimUnit = sim.spawn(UnitType.of(&"engineer"), E, Vector2i(33, 4))
+	var eng: SimUnit = sim.spawn(UnitType.of(&"infantry"), E, Vector2i(33, 4))
 	var start: int = AiPlayer.DIG_EVERY_TICKS - sim.tick % AiPlayer.DIG_EVERY_TICKS
 	for i: int in start + 1:
 		sim.step()
 		ai.update()
 	sim.step()
-	check(not eng.works_queue.is_empty() or eng.work != SimUnit.Work.NONE, "the engineer got works to build")
+	check(not eng.works_queue.is_empty() or eng.work != SimUnit.Work.NONE, "the squad got works to build")
 	check_eq(eng.works_kind, Works.Type.TRENCH, "a trench first")
 
 

@@ -1,7 +1,7 @@
 class_name Loadout
 extends RefCounted
 ## What the player picks on the 編成 screen (docs/core_redesign.md section
-## 2): five generals (any mix, but at least one carrying engineers), each
+## 2): five generals (any mix), each
 ## group's weight cap (adding up to no more than the map's), the deck and
 ## the skill cards. The screen edits one of these; start_match reads it.
 ## Group i is led by generals[i] with cap caps[i], in the order picked.
@@ -93,14 +93,6 @@ func allocated() -> int:
 	return sum
 
 
-func has_engineers(catalog: GeneralCatalog) -> bool:
-	for id: StringName in generals:
-		var g: General = catalog.find(id)
-		if g != null and g.has_engineers():
-			return true
-	return false
-
-
 # --- Cards --------------------------------------------------------------------
 
 ## Adds one copy of card `id` to the deck (when it holds fewer than `size`)
@@ -166,8 +158,6 @@ func army_problem(total_cap: int, catalog: GeneralCatalog) -> String:
 			return ""
 		Army.Setup.WRONG_COUNT:
 			return "將領要 %d 位，目前 %d 位" % [GeneralRules.GENERALS_PER_SIDE, generals.size()]
-		Army.Setup.NO_ENGINEERS:
-			return "至少要有一位將領帶工兵"
 		Army.Setup.CAPS_OVER_TOTAL:
 			return "編組上限加總 %d，超過地圖上限 %d" % [allocated(), total_cap]
 		Army.Setup.UNKNOWN_GENERAL:

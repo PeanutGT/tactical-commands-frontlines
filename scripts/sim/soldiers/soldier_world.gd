@@ -110,7 +110,7 @@ func set_first_id(first: int) -> void:
 
 ## A squad of `size` soldiers around `at_m`: slot 0 leads; with `mg` slot 1
 ## carries the machine gun, with `medic` the last slot is the medic.
-## `card` is the unit card it came from (infantry, engineer...).
+## `card` is the unit card it came from (infantry, sniper...).
 func add_squad(side: int, at_m: Vector2, size: int = SoldierRules.SQUAD_SIZE, medic: bool = true, mg: bool = true,
 		card: StringName = &"infantry") -> Squad:
 	var sq: Squad = Squad.new()
@@ -256,7 +256,7 @@ func dispose() -> void:
 
 ## Sets `side` up with five generals (GeneralCatalog ids) and their group
 ## weight caps under the map's weight cap. Refused (nothing set) unless
-## Army.check passes, e.g. when no general carries engineers.
+## Army.check passes.
 func setup_army(side: int, general_ids: Array[StringName], caps: PackedInt32Array,
 		catalog: GeneralCatalog = GeneralCatalog.shared()) -> Army.Setup:
 	var err: Army.Setup = Army.check(general_ids, caps, map.config.weight_cap, catalog)

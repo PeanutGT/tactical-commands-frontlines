@@ -92,7 +92,7 @@ func test_panel_says_why_a_button_can_do_nothing() -> void:
 	var ctl: SelectionController = Match.new()._ctl(sim)
 	ctl.select_ids(PackedInt32Array([tank.id]))
 	check(ctl.action_state(&"line")[0] != "" and ctl.action_state(&"stance")[0] != "", "a tank has no formation or posture")
-	check(ctl.action_state(&"trench")[0] != "" and ctl.action_state(&"engineer")[0] != "", "nor engineers")
+	check(ctl.action_state(&"trench")[0] != "" and ctl.action_state(&"field_job")[0] != "", "nor infantry")
 	check(ctl.action_state(&"unload")[0] != "", "nobody on board")
 	check(ctl.action_state(&"hand_back")[0] != "", "its general has it already")
 	check_eq(ctl.action_state(&"move")[0], "", "but it can move")

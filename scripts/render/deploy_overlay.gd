@@ -97,7 +97,7 @@ func unit_cell_ok(c: Vector2i) -> bool:
 
 
 ## Where an object blueprint may go (spawn and control zone), how far its
-## engineers must stand, and whether the cursor cell is free.
+## infantry must stand, and whether the cursor cell is free.
 func _draw_object(s: float) -> void:
 	for c: Vector2i in _spawn_cells:
 		draw_rect(Rect2(Vector2(c) * s, Vector2(s, s)), ZONE)

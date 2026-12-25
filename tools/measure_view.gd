@@ -84,7 +84,7 @@ func _start() -> void:
 	_main.set_process(false)
 	_sim = _main.sim
 	_ais = [_main.ai, AiPlayer.new(_sim, GameMap.Side.PLAYER, AiPlayer.Difficulty.HARD, 7)]
-	var types: Array[StringName] = [&"tank", &"infantry", &"ifv", &"apc", &"spg", &"scout_car", &"engineer"]
+	var types: Array[StringName] = [&"tank", &"infantry", &"ifv", &"apc", &"spg", &"scout_car", &"infantry"]
 	for side: int in 2:
 		var zone: CellGroup = map.player_spawn if side == GameMap.Side.PLAYER else map.enemy_spawn
 		for i: int in _extra:
@@ -141,7 +141,7 @@ func _run_checks() -> bool:
 	return true
 
 
-## One trench cell and one wire cell finished, as an engineer would: the sim
+## One trench cell and one wire cell finished, as an infantry would: the sim
 ## change and the 3D refresh it costs.
 func _check_works() -> void:
 	var at: Vector2i = Vector2i(_sim.map.width / 2, _sim.map.height / 2)

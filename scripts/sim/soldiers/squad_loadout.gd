@@ -9,7 +9,7 @@ extends RefCounted
 ## weapon carries SoldierRules ammunition.
 
 ## Cards whose men are riflemen (the card weapon is the rifle itself).
-const RIFLE_CARDS: Array[StringName] = [&"infantry", &"conscripts", &"mech_infantry", &"engineer", &"sf_recon"]
+const RIFLE_CARDS: Array[StringName] = [&"infantry", &"conscripts", &"mech_infantry", &"sf_recon"]
 ## Weapon teams where every man carries the card weapon, leader included.
 const ALL_CARRY: Array[StringName] = [&"sniper"]
 ## Hit chance multiplier of the whole squad (both ends of the range).

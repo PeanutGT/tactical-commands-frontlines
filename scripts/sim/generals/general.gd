@@ -20,11 +20,6 @@ var traits: Array[GeneralTrait] = []
 var units: Array[StringName] = []
 
 
-## Carries engineers (a match needs at least one such general).
-func has_engineers() -> bool:
-	return units.has(&"engineer")
-
-
 ## Passive and trait effects, in that order.
 func effects() -> Array[GeneralEffect]:
 	var out: Array[GeneralEffect] = passive.duplicate()

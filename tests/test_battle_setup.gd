@@ -36,8 +36,8 @@ func test_places_for_free_inside_supply() -> void:
 	check_eq(sim.armies[P].group(u.id), 0, "under 賀蘭策")
 	check_eq(sim.sides[P].supply, supply, "no supply spent")
 	check_eq(BattleSetup.check(sim, P, &"tank", 0, Vector2i(30, 4)), BattleSetup.Result.BAD_PLACE, "not out of supply")
-	check_eq(BattleSetup.check(sim, P, &"engineer", 0, Vector2i(4, 4)), BattleSetup.Result.BAD_UNIT, "not in 賀蘭策's establishment")
-	check_eq(BattleSetup.check(sim, P, &"engineer", Army.IDLE, Vector2i(4, 5)), BattleSetup.Result.OK, "engineers may wait idle")
+	check_eq(BattleSetup.check(sim, P, &"mrl", 0, Vector2i(4, 4)), BattleSetup.Result.BAD_UNIT, "not in 賀蘭策's establishment")
+	check_eq(BattleSetup.check(sim, P, &"infantry", Army.IDLE, Vector2i(4, 5)), BattleSetup.Result.OK, "infantry may wait idle")
 
 
 func test_half_the_weight_cap_at_most() -> void:
@@ -73,8 +73,8 @@ func test_ai_fills_its_setup() -> void:
 		if u.side == E and not u.type.structure:
 			var at: Vector2i = (u as SimUnit).cell() if u is SimUnit else Vector2i(sim.world_cells(u).floor())
 			check(sim.supply.in_supply(E, at), "in its own supply")
-			eng = eng or (u.type.id == &"engineer" and sim.armies[E].group(u.id) == Army.IDLE)
-	check(eng, "an engineer kept idle")
+			eng = eng or (u.type.id == &"infantry" and sim.armies[E].group(u.id) == Army.IDLE)
+	check(eng, "a squad kept idle to build")
 	var hashes: Array[int] = []
 	for i: int in 2:
 		var s: Simulation = _sim()

@@ -3,7 +3,7 @@ extends GroupUnit
 ## A squad: its soldiers, formation and shared order. The leader position
 ## (anchor) walks the squad's path; each soldier follows its own formation
 ## slot around it (squad-level pathfinding, soldiers_supply.md). As a
-## GroupUnit, its `type` is the card it came from (infantry, engineer...),
+## GroupUnit, its `type` is the card it came from (infantry, sniper...),
 ## which decides its role in formation bonuses and its weight.
 
 enum Shape { LINE, WEDGE, COLUMN }

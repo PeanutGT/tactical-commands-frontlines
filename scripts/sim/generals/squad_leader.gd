@@ -6,7 +6,7 @@ extends RefCounted
 ## both.
 ##
 ## The general sets every squad and vehicle it leads a spot in a line through
-## the target (armour, infantry and engineers in front, recon and artillery
+## the target (armour and infantry in front, recon and artillery
 ## GROUP_REAR_RANK_M behind), squads side by side GROUP_LINE_SPACING_M apart
 ## (掩護 wider), each ordered left to right the way they already stand so
 ## nobody crosses. Squads attack in a wedge, defend and screen in a line,

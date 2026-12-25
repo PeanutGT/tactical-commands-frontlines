@@ -32,7 +32,7 @@ func _lost(u: SimUnit) -> float:
 
 func test_every_card_has_unit_model_stats() -> void:
 	var ids: Array[StringName] = UnitType.ids()
-	check_eq(ids.size(), 26, "26 unit cards")
+	check_eq(ids.size(), 25, "25 unit cards")
 	var seen: Dictionary[StringName, bool] = {}
 	for id: StringName in ids:
 		check(not seen.has(id), "unique id %s" % id)

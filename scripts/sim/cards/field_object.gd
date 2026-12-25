@@ -2,15 +2,16 @@ class_name FieldObject
 extends RefCounted
 ## Object cards (docs/core_redesign.md section 7 物件牌, task 8): static data.
 ## Playing one puts down a blueprint, a building of the side that does nothing
-## until engineers on the spot have built it (ObjectWorks has the rules).
+## until infantry on the spot has built it (ObjectWorks has the rules).
 ## Objects are buildings like the HQ (UnitType.structure) but hidden by fog,
 ## and each names its card (UnitType.object_card). Numbers are starting values.
 
-## Work to build one, in seconds for a single engineer; more engineers on
-## the spot add up (two take half as long).
+## Work to build one, in seconds for a single squad; a second one on
+## the spot halves it, more do not help (MAX_BUILDERS).
 const BUILD_SEC: float = 8.0
+const MAX_BUILDERS: int = 2
 const BUILD_TICKS: float = BUILD_SEC * Simulation.TICK_RATE
-## An engineer builds when it stands (not moving) within this of the blueprint.
+## A squad builds when it stands (not moving) within this of the blueprint.
 const BUILD_REACH_M: float = 40.0
 ## A blueprint starts at this share of its health and fills up as it is built.
 const BLUEPRINT_HP_SHARE: float = 0.2

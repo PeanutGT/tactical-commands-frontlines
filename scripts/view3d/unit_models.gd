@@ -8,7 +8,7 @@ extends RefCounted
 ## are painted in their army's camouflage; the side's own colour is on roofs,
 ## the back ends of the track guards, helmets and arms.
 
-enum Man { RIFLE, LEADER, MG, MEDIC, LAUNCHER, SNIPER, ENGINEER }
+enum Man { RIFLE, LEADER, MG, MEDIC, LAUNCHER, SNIPER }
 enum Pose { STAND, CROUCH, PRONE }
 
 const STEEL: Color = Color(0.3, 0.31, 0.32)
@@ -56,8 +56,6 @@ static func man_of(s: Soldier) -> Man:
 	var card: StringName = s.squad.type.id
 	if s.weapon != null and s.weapon.name == &"main" and TEAM_MEN.has(card):
 		return TEAM_MEN[card]
-	if card == &"engineer":
-		return Man.ENGINEER
 	return Man.LEADER if s.squad.leader == s else Man.RIFLE
 
 
@@ -142,9 +140,6 @@ static func _pack(k: ModelKit, kind: Man, at: Vector3, lying: bool) -> void:
 		Man.LEADER:
 			k.paint(Color(0.24, 0.27, 0.2)).box(at, size)
 			k.paint(STEEL).bar(at + Vector3(-0.18, 0.1, 0), at + Vector3(-0.18, 1.15, -0.25), 0.03, 4)
-		Man.ENGINEER:
-			k.paint(YELLOW).box(at, size * 1.1)
-			k.paint(STEEL).bar(at + Vector3(0.3, -0.3, 0), at + Vector3(0.3, 0.5, 0), 0.05, 4)
 		Man.MG:
 			k.paint(CANVAS).box(at, size * 1.2)
 		_:
@@ -156,8 +151,6 @@ static func _head(k: ModelKit, kind: Man, at: Vector3) -> void:
 	match kind:
 		Man.MEDIC:
 			k.paint(WHITE)
-		Man.ENGINEER:
-			k.paint(YELLOW)
 		Man.SNIPER:
 			k.paint(Color(0.34, 0.38, 0.22))
 		_:
