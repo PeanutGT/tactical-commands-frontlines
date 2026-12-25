@@ -203,8 +203,8 @@ func _build(site: HqSite, field: HeightField, style: StylePack, paint: ShaderMat
 	add_child(p.root)
 
 	var tint: Color = style.hq_colors[p.side]
-	p.material = _painted(paint, p.side, tint)
-	p.bunker_material = _painted(paint, p.side, tint)
+	p.material = painted(paint, p.side, tint)
+	p.bunker_material = painted(paint, p.side, tint)
 	for f: HqSite.Facility in site.facilities:
 		var middle: Vector2 = Vector2(f.cells.position) + Vector2(f.cells.size) * 0.5
 		var mi: MeshInstance3D = _part(p, NAMES[f.kind].capitalize(), NAMES[f.kind], p.material if not p.parts.is_empty() else p.bunker_material)
@@ -237,7 +237,7 @@ func _build(site: HqSite, field: HeightField, style: StylePack, paint: ShaderMat
 	return p
 
 
-static func _painted(paint: ShaderMaterial, side: int, tint: Color) -> ShaderMaterial:
+static func painted(paint: ShaderMaterial, side: int, tint: Color) -> ShaderMaterial:
 	var m: ShaderMaterial = paint.duplicate()
 	m.set_shader_parameter("side_color", Vector3(tint.r, tint.g, tint.b))
 	m.set_shader_parameter("camo", Vector3(CAMO[side].r, CAMO[side].g, CAMO[side].b))

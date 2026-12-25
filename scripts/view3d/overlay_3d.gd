@@ -59,7 +59,7 @@ func _draw() -> void:
 			draw_line(_at(u), _at(t), Color(_style.unit_colors[GameMap.Side.ENEMY], 0.6), 1.0)
 	for u: SimUnit in _sim.units:
 		if u.type.is_object() and _layer.shows(u):
-			if Works3D.OBJECT_KIND.has(u.type.object_id) and not u.is_blueprint():
+			if (Works3D.OBJECT_KIND.has(u.type.object_id) or Objects3D.MODEL_OF.has(u.type.object_id)) and not u.is_blueprint():
 				ObjectArt.draw(self, u, _at(u) - Vector2(0.0, MODEL_SYMBOL_UP * s), _style.unit_colors[u.side], s * MODEL_SYMBOL)
 			else:
 				ObjectArt.draw(self, u, _at(u), _style.unit_colors[u.side], s)

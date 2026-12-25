@@ -29,6 +29,8 @@ var works: Works3D
 var hq: Hq3D
 ## Buildings, trees and cover objects.
 var scenery: Scenery3D
+## Camps, anti-tank guns, hospitals and signal stations infantry built.
+var objects: Objects3D
 ## Points of interest: their districts on the ground, and their names.
 var point_signs: PointSigns = PointSigns.new()
 ## Supply range overlay on the ground (L), for `supply_side`.
@@ -77,6 +79,11 @@ func setup_map(p_map: GameMap, style: StylePack) -> void:
 		hq.name = "Hq"
 		add_child(hq)
 	hq.setup(map, terrain.field, style, scenery.material_of(Scenery3D.Family.OBJECT))
+	if objects == null:
+		objects = Objects3D.new()
+		objects.name = "Objects"
+		add_child(objects)
+	objects.setup(terrain.field, style, scenery.material_of(Scenery3D.Family.OBJECT))
 	view = View3D.new(camera, terrain.field, style.cell_px)
 	var home: float = ViewMath3D.home_yaw_of(map)
 	camera.set_home(home)
@@ -97,11 +104,13 @@ func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StyleP
 	_supply_revision = -1
 	units.setup(sim, layer, style, terrain.field)
 	hq.start_match(sim)
+	objects.clear()
 	overlay.setup(sim, layer, units, view, style, selection)
 	point_signs.start_match(sim, view, terrain.chunks[0].material_override)
 	terrain.set_fog(fog.texture, style)
 	scenery.set_fog(fog.texture, style)
 	hq.set_fog(fog.texture, style)
+	objects.set_fog(fog.texture, style)
 	scenery.start_match(sim.scenery)
 
 
@@ -131,10 +140,12 @@ func _process(delta: float) -> void:
 	terrain.detail.set_zoom(camera.px_per_cell)
 	scenery.set_lean(camera.lean())
 	hq.set_lean(camera.lean())
+	objects.set_lean(camera.lean())
 	hq.face(camera.yaw)
 	_refresh_soldiers(delta)
 	if _sim != null:
 		works.show_objects(_sim, _layer.shows)
+		objects.refresh(_sim, _layer.shows)
 	if supply_shown and _sim != null and _sim.supply.revision != _supply_revision:
 		_update_supply()
 
