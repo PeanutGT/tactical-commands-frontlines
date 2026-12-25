@@ -18,7 +18,9 @@ const WIN_HOLD_TICKS: int = int(WIN_HOLD_SEC * Simulation.TICK_RATE)
 ## enemy within 300 m: on 河城 and 高台 that dropped the shields around
 ## minute 4 and most matches ended by HQ in 6–9 minutes).
 const DEPLOY_SEC: float = 180.0
-const DECISIVE_SEC: float = 720.0
+## 24 of a 30 minute match (was 12 of 15): AI matches end within minutes of
+## the shields dropping, so these set how long a match is.
+const DECISIVE_SEC: float = 1440.0
 const HQ_APPROACH_M: float = 150.0
 const HQ_APPROACH_HOLD_SEC: int = 30
 

@@ -101,9 +101,9 @@ func test_shielded_hq_takes_no_damage() -> void:
 	check(sim.hq_hp(P) < UnitType.HQ_HP, "now it takes damage: %f" % sim.hq_hp(P))
 
 
-func test_shields_drop_at_twelve_minutes() -> void:
+func test_shields_drop_at_twenty_four_minutes() -> void:
 	var sim: Simulation = _sim()
-	check_eq(sim.battle.decisive_ticks, 720 * SEC, "12 minutes by default")
+	check_eq(sim.battle.decisive_ticks, 1440 * SEC, "24 minutes by default")
 	sim.battle.deploy_ticks = 1 * SEC
 	sim.battle.decisive_ticks = 3 * SEC
 	_run(sim, 2 * SEC)
