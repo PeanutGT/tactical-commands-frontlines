@@ -43,6 +43,11 @@ uniform float contrast : hint_range(1.0, 2.4) = 1.55;
 
 // Roof colours: clay, dark clay, slate, brown, moss, blue-grey.
 const vec3 ROOFS[6] = {vec3(0.70, 0.45, 0.35), vec3(0.60, 0.40, 0.33), vec3(0.45, 0.47, 0.51), vec3(0.54, 0.45, 0.37), vec3(0.50, 0.50, 0.41), vec3(0.52, 0.56, 0.60)};
+// Clutter on open ground: how far its paint is drawn towards `ground_tone`, so
+// that it does not pass for units, and how much of it is there at all.
+uniform float mute : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 ground_tone = vec3(0.27, 0.31, 0.15);
+uniform float presence : hint_range(0.0, 1.0) = 1.0;
 const vec3 SOOT = vec3(0.10, 0.09, 0.08);
 
 varying vec3 at;
@@ -105,6 +110,9 @@ void fragment() {
 			discard;
 		}
 	}
+	if (presence < 1.0 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) >= presence) {
+		discard;
+	}
 	vec3 paint = pow(COLOR.rgb, vec3(contrast));
 	if (part > 0.5 && part < 1.5) {
 		// Each tile a little different.
@@ -126,6 +134,7 @@ void fragment() {
 		float blot = hash(floor(at.xz * 9.0) + floor(at.y * 9.0));
 		paint = mix(paint, SOOT, clamp(soot * (0.45 + 0.7 * blot), 0.0, 0.85));
 	}
+	paint = mix(paint, ground_tone, mute);
 	vec2 uv = at.xz / map_size;
 	float out_of_play = 1.0 - texture(play_area, uv).r;
 	paint = mix(paint, vec3(dot(paint, vec3(0.3, 0.59, 0.11))) * (1.0 - outside_dim), out_of_play);

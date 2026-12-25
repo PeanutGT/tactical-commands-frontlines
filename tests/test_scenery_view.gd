@@ -31,6 +31,19 @@ func test_every_model_exists() -> void:
 		check(lit, "model %s is painted" % n)
 
 
+func test_clutter_sinks_into_the_ground_from_afar() -> void:
+	var s: Scenery3D = _view(TestCase.map_from_rows(["....", "...."], ["0000", "0000"]))
+	var clutter: ShaderMaterial = s.material_of(Scenery3D.Family.CLUTTER)
+	s.set_zoom(60.0)
+	var near: float = clutter.get_shader_parameter("mute")
+	check_eq(clutter.get_shader_parameter("presence"), 1.0, "all there close up")
+	s.set_zoom(14.0)
+	check(clutter.get_shader_parameter("mute") > near, "closer to the ground's colour from afar")
+	check(clutter.get_shader_parameter("presence") < 1.0, "thinning out from afar")
+	check(s.material_of(Scenery3D.Family.SMALL).get_shader_parameter("mute") == null, "field works keep their colours")
+	s.free()
+
+
 func test_draws_every_building_and_tree() -> void:
 	var map: GameMap = TestCase.map_from_rows(["....##..", "..f.##..", "..f....#", "........"], ["00000000", "00000000", "00000000", "00000000"])
 	var s: Scenery3D = _view(map)

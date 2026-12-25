@@ -14,7 +14,7 @@ const SHADER: Shader = preload("res://shaders/ground_detail.gdshader")
 
 enum Kind { REED, TUFT, STONE, GRAIN }
 ## Screen pixels per cell below which a kind is not drawn.
-const MIN_PPC: Array[float] = [13.0, 20.0, 20.0, 9.0]
+const MIN_PPC: Array[float] = [13.0, 20.0, 20.0, 20.0]
 ## Reeds grow where the bed lies this far below the bank, in cells.
 const REED_DEPTH: Vector2 = Vector2(0.05, 0.17)
 const REED_TRIES: int = 14
@@ -64,7 +64,7 @@ func build(field: HeightField, map: GameMap) -> void:
 	if _meshes.is_empty():
 		_meshes = [_blades(9, 0.34, 0.05, 0.12, Color(0.20, 0.24, 0.10), Color(0.52, 0.50, 0.27)),
 			_blades(6, 0.13, 0.04, 0.09, Color(0.22, 0.27, 0.12), Color(0.46, 0.48, 0.26)), _stone(),
-			_blades(10, 0.15, 0.05, 0.17, Color(0.30, 0.24, 0.10), Color(0.62, 0.51, 0.27))]
+			_blades(10, 0.15, 0.05, 0.17, Color(0.50, 0.40, 0.20), Color(0.60, 0.49, 0.26))]
 	for key: Vector3i in _bufs:
 		var mm: MultiMesh = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D

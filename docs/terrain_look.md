@@ -67,6 +67,7 @@
 - `broad_cells`、`grain_cells`：兩張貼圖各幾格重複一次
 - `broad_strength`、`grain_strength`：兩層最多讓地面變亮或變暗多少，0 = 關掉
 - `broad_warmth`：色塊亮處偏暖、暗處偏冷的程度
+- `wheat_ppc`：每格幾個螢幕像素時麥田完全變平色（x）、幾個時紋理全出現（y）
 
 ### 共用 surface.gdshaderinc（前兩個都引用它）
 
@@ -91,6 +92,14 @@
 - `outside_dim`：範圍外變暗多少
 - `wind`：風吹彎的幅度（格）
 - `wind_pace`：風的快慢
+
+### 散落物 scenery.gdshader
+
+石頭、木頭、乾草、木箱、油桶、廢車（`Scenery3D.Family.CLUTTER`）是真的掩體，所以只改顏色，不刪也不移。沙包、圍欄和工事不受影響。
+
+- `mute`：顏色往地面色靠多少（拉近 0.35、拉遠 0.72，由 `Scenery3D` 依縮放設定）
+- `ground_tone`：要靠過去的地面色
+- `presence`：畫出多少，拉遠時漸漸消失
 
 ## 道路與河流的寬度
 

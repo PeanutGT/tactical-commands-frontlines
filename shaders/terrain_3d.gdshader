@@ -57,6 +57,9 @@ uniform float grain_strength : hint_range(0.0, 0.4) = 0.14;
 // How far the patches lean to warm (light) and cool (dark), as a share of
 // `broad_strength`.
 uniform float broad_warmth : hint_range(0.0, 1.0) = 0.2;
+// Screen pixels per cell at which ripe grain is one flat colour (x) and at
+// which it shows all its texture (y).
+uniform vec2 wheat_ppc = vec2(16.0, 60.0);
 
 // Layers of `ground`, in the order of StylePack.surface_textures.
 const float GRASS = 0.0;
@@ -140,6 +143,9 @@ vec4 soils(vec4 c, vec2 p, vec2 dx, vec2 dy, float fine, inout float pool) {
 	float ripe = texture(crop_map, p / map_size).r;
 	if (ripe > 0.0) {
 		vec4 grain = material(WHEAT, p, dx, dy);
+		// Its mean colour from afar: the ears must not hide what stands there.
+		float cells_per_px = max(length(dx), length(dy));
+		grain = mix(grain, textureLod(ground, vec3(p / tile_cells, WHEAT), 16.0), smoothstep(1.0 / wheat_ppc.y, 1.0 / wheat_ppc.x, cells_per_px));
 		grain.rgb *= vec3(1.02, 0.92, 0.66);
 		c = over(c, grain, smoothstep(0.44, 0.56, ripe + rough * 0.15));
 	}

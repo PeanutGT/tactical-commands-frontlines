@@ -20,12 +20,20 @@ const MODELS: PackedScene = preload("res://art/models/scenery.glb")
 const SHADER: Shader = preload("res://shaders/scenery.gdshader")
 
 ## How things behave (the shader's `event`) and when they are left out.
-enum Family { TREE, BUILDING, RUBBLE, OBJECT, SMALL }
-const EVENT: Array[int] = [1, 2, 3, 0, 0]
+## CLUTTER is cover lying about in the open: painted close to the ground's own
+## colour, so that it does not pass for units.
+enum Family { TREE, BUILDING, RUBBLE, OBJECT, SMALL, CLUTTER }
+const EVENT: Array[int] = [1, 2, 3, 0, 0, 0]
 ## Screen pixels per cell below which a family is not drawn, and below which
 ## the plain models are used and small things throw no shadow.
-const MIN_PPC: Array[float] = [0.0, 0.0, 0.0, 7.0, 12.0]
+const MIN_PPC: Array[float] = [0.0, 0.0, 0.0, 7.0, 12.0, 12.0]
 const FAR_PPC: float = 24.0
+## Clutter: how far it takes on the ground's colour far away and close up, at
+## which zooms (screen pixels per cell), and the zoom it is all there from.
+const MUTE_FAR: float = 0.72
+const MUTE_NEAR: float = 0.35
+const MUTE_PPC: Vector2 = Vector2(16.0, 60.0)
+const CLUTTER_FULL_PPC: float = 18.0
 
 const TREES_NEEDLE: Array[String] = ["pine_a", "pine_b", "pine_c"]
 const TREES_LEAF: Array[String] = ["broad_a", "broad_b", "broad_a", "broad_c"]
@@ -56,13 +64,13 @@ const OBJECTS: Array[Array] = [
 	[["hedge_long"], "hedge_broken", 15.0, Family.OBJECT, 1.0, 1.4],
 	[["trench_bank"], "trench_bank", 10.0, Family.SMALL, 1.0, 1.0],
 	[["sandbag"], "sandbag_broken", 4.0, Family.SMALL, 1.0, 1.6],
-	[["rock_a", "rock_b"], "rock_a", 7.0, Family.SMALL, 1.0, 1.3],
-	[["log"], "log_broken", 8.0, Family.SMALL, 1.0, 1.0],
+	[["rock_a", "rock_b"], "rock_a", 7.0, Family.CLUTTER, 1.0, 1.3],
+	[["log"], "log_broken", 8.0, Family.CLUTTER, 1.0, 1.0],
 	[["fence"], "fence_broken", 10.0, Family.SMALL, 1.0, 1.7],
-	[["crates_a", "crates_b"], "crates_broken", 5.5, Family.SMALL, 1.0, 1.6],
-	[["fuel"], "fuel_broken", 5.5, Family.SMALL, 1.0, 1.7],
-	[["hay"], "hay_broken", 4.5, Family.SMALL, 1.25, 1.4],
-	[["car_a", "car_b"], "car_wreck", 15.0, Family.SMALL, 1.85, 1.0],
+	[["crates_a", "crates_b"], "crates_broken", 5.5, Family.CLUTTER, 1.0, 1.6],
+	[["fuel"], "fuel_broken", 5.5, Family.CLUTTER, 1.0, 1.7],
+	[["hay"], "hay_broken", 4.5, Family.CLUTTER, 1.25, 1.4],
+	[["car_a", "car_b"], "car_wreck", 15.0, Family.CLUTTER, 1.85, 1.0],
 ]
 ## Houses turn to a road this near (cells), by how it runs along this much
 ## more of it; and by this much at the most (radians) for their cells, so that
@@ -203,6 +211,7 @@ func set_zoom(ppc: float) -> void:
 	if is_equal_approx(ppc, _ppc) and not batches.is_empty() and batches[-1].node.has_meta(&"zoomed"):
 		return
 	_ppc = ppc
+	_mute_clutter()
 	for b: Batch in batches:
 		_zoom_batch(b)
 
@@ -214,6 +223,12 @@ func set_lean(lean: Vector2) -> void:
 	_lean = lean
 	for m: ShaderMaterial in _materials:
 		m.set_shader_parameter("lean", lean)
+
+
+func _mute_clutter() -> void:
+	var m: ShaderMaterial = _materials[Family.CLUTTER]
+	m.set_shader_parameter("mute", lerpf(MUTE_FAR, MUTE_NEAR, smoothstep(MUTE_PPC.x, MUTE_PPC.y, _ppc)))
+	m.set_shader_parameter("presence", clampf(inverse_lerp(MIN_PPC[Family.CLUTTER] - 1.0, CLUTTER_FULL_PPC, _ppc), 0.0, 1.0))
 
 
 func _zoom_batch(b: Batch) -> void:
