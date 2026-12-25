@@ -101,6 +101,8 @@ void fragment() {
 	float froth = 0.5 + 0.5 * (fine.r * 0.7 + broad.b * 0.6);
 	float foam = (1.0 - smoothstep(0.0, lap, depth)) * smoothstep(0.38, 0.62, froth) * 0.75;
 	foam = max(foam, ford * smoothstep(0.56, 0.78, froth) * clamp(speed, 0.0, 1.0) * smoothstep(0.0, 0.04, depth) * 0.8);
+	// None on dry ground, which can lie a little lower than the water face.
+	foam *= smoothstep(-0.02, 0.0, depth);
 	col = mix(col, foam_color.rgb, foam);
 
 	float cover = mix(cover_range.x, cover_range.y, hidden) * smoothstep(-0.004, 0.012, depth);
