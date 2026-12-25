@@ -19,11 +19,18 @@ const SLOTS: Array[General.Specialty] = [
 ## Share of the map's weight cap each group gets (same order); the main
 ## assault group gets the most. Starting values.
 const CAP_SHARES: Array[float] = [0.3, 0.2, 0.15, 0.22, 0.13]
-## Deck picks in order until the deck is full: deploy orders, the field camp
-## and an MG post for the infantry to build, one buff.
+## Every deck has these; then one card of each row of DECK_CHOICES, by the
+## seed, so matches show different works and support; then DECK_REST until it
+## is full. Only cards the AI knows how to play (AiPlayer, AiObjects).
 const DECK_PICKS: Array[StringName] = [
-	&"deploy_light", &"deploy_light", &"deploy_medium", &"deploy_medium", &"deploy_heavy",
-	&"obj_camp", &"obj_mg", &"fire_suppression", &"obj_at_gun", &"deploy_heavy", &"forced_march", &"deploy_light",
+	&"deploy_light", &"deploy_light", &"deploy_medium", &"deploy_heavy", &"obj_camp", &"artillery",
+]
+const DECK_CHOICES: Array[Array] = [
+	[&"obj_mg", &"obj_at_gun", &"obj_wire"],
+	[&"fire_suppression", &"field_mend"],
+]
+const DECK_REST: Array[StringName] = [
+	&"deploy_medium", &"deploy_heavy", &"obj_mg", &"fire_suppression", &"obj_at_gun", &"forced_march", &"deploy_light",
 ]
 
 
@@ -41,7 +48,7 @@ static func make(catalog: GeneralCatalog, deck_size: int, total_cap: int, seed_v
 	if l.generals.size() != GeneralRules.GENERALS_PER_SIDE:
 		l.generals = Army.default_lineup(catalog)
 	l.caps = caps(total_cap)
-	l.deck = deck(deck_size)
+	l.deck = deck(deck_size, rng)
 	l.skills = SkillCard.ready_ids().slice(0, SkillCard.SKILLS_PER_SIDE)
 	return l
 
@@ -57,11 +64,15 @@ static func caps(total: int) -> PackedInt32Array:
 	return out
 
 
-static func deck(size: int) -> Array[StringName]:
+static func deck(size: int, rng: SimRng) -> Array[StringName]:
+	var picks: Array[StringName] = DECK_PICKS.duplicate()
+	for row: Array in DECK_CHOICES:
+		picks.append(row[rng.next_int(row.size())])
+	picks.append_array(DECK_REST)
 	var out: Array[StringName] = []
-	for id: StringName in DECK_PICKS + Card.pool():
+	for id: StringName in picks + Card.pool():
 		if out.size() >= size:
 			break
-		if out.count(id) < (Card.max_copies(id) if DECK_PICKS.has(id) else 1):
+		if out.count(id) < (Card.max_copies(id) if picks.has(id) else 1):
 			out.append(id)
 	return out if Card.validate_deck(out, size) == "" else DeckStore.ai_deck(size)
