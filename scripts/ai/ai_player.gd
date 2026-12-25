@@ -962,8 +962,10 @@ func targets() -> Array[Vector2i]:
 			out.append(Vector2i(sim.map.pois[i].center.floor()))
 	for k: int in sim.battle.sites.size():
 		var s: Battle.KeySite = sim.battle.sites[k]
-		if s.kind == Battle.SiteKind.BRIDGE and sim.battle.site_holder[k] != side:
-			out.append(Vector2i(s.center.floor()))
+		var at: Vector2i = Vector2i(s.center.floor())
+		if s.kind == Battle.SiteKind.BRIDGE and sim.battle.site_holder[k] != side \
+				and not (plans_attacks and commander.bridge_done(at)):
+			out.append(at)
 	var home: Vector2 = sim.home_centre(side)
 	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		var da: float = home.distance_squared_to(Vector2(a))
