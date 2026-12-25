@@ -169,12 +169,22 @@ const REAR_DAMAGE: float = 1.7
 ## tick), turrets 60 (3 a tick). Constants, so no trigonometry in the sim.
 const HULL_TURN: Vector2 = Vector2(0.99939083, 0.03489950)
 const TURRET_TURN: Vector2 = Vector2(0.99862953, 0.05233596)
+## A vehicle's machine gun swings on its own mount, 120 degrees a second (6 a
+## tick); a man turns 180 (9 a tick).
+const MG_TURN: Vector2 = Vector2(0.99452190, 0.10452846)
+const MAN_TURN: Vector2 = Vector2(0.98768834, 0.15643447)
 ## A vehicle drives only when it points this much (cosine) its way, and its
 ## main gun fires only when the turret points this much at the target.
 const DRIVE_DOT: float = 0.7
 const AIM_DOT: float = 0.99
 ## A gunner still laying the gun looks again this soon.
 const AIM_RETRY_SEC: float = 0.2
+## The same for a man with his rifle and for a machine gun on its mount
+## (within 15 degrees), who look again sooner.
+const HAND_AIM_DOT: float = 0.96592583
+const HAND_RETRY_SEC: float = 0.1
+## Out of contact, a gun stays on what it was laid on this long.
+const AIM_HOLD_TICKS: int = 30
 ## A halted vehicle keeps its front to the last anti-armour shot this long.
 const FACE_THREAT_SEC: float = 12.0
 ## Vehicles look out for each other (Traffic) every this many ticks.

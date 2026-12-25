@@ -15,6 +15,13 @@ var weapon: SoldierWeapon
 ## Place in the squad's formation (Squad.formation_offsets index).
 var slot: int = 0
 var pos: Vector3 = Vector3.ZERO
+## Where he looks (unit vector): he turns at SoldierRules.MAN_TURN and fires
+## only once he looks at his target.
+var facing: Vector2 = Vector2.RIGHT
+## Where his target is from him (unit vector; zero: he has none), kept out of
+## contact until tick `aim_until`.
+var aim: Vector2 = Vector2.ZERO
+var aim_until: int = 0
 var hp: float = SoldierRules.SOLDIER_HP
 var morale: float = SoldierRules.MORALE_START
 var stance: Stance = Stance.STAND

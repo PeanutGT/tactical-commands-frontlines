@@ -85,19 +85,23 @@ func test_fire_suppresses_the_target_squad() -> void:
 
 
 func test_squad_under_fire_takes_nearby_cover() -> void:
-	var map: GameMap = SquadsTest.open_map()
-	# A trench line 2 cells (40 m) south of where the squad stops.
-	for x: int in range(8, 16):
-		map.works[map.index_of(Vector2i(x, 12))] = Works.Type.TRENCH
-	var w: SoldierWorld = SoldierWorld.new(map, 5)
-	var a: Squad = w.add_squad(GameMap.Side.PLAYER, Vector2(240.0, 210.0), 9, true, true)
-	w.add_squad(GameMap.Side.ENEMY, Vector2(480.0, 210.0), 9, true, true)
-	SquadsTest.run(w, 25.0)
 	var in_cover: int = 0
-	for s: Soldier in a.soldiers:
-		if s.state == Soldier.State.OK and s.cover >= SoldierRules.COVER_TRENCH:
-			in_cover += 1
-	check(in_cover >= 4, "most of the squad in the trench (%d)" % in_cover)
+	var up: int = 0
+	# Over three fights: who falls on the way there is luck.
+	for seed_value: int in [4, 5, 6]:
+		var map: GameMap = SquadsTest.open_map()
+		# A trench line 2 cells (40 m) south of where the squad stops.
+		for x: int in range(8, 16):
+			map.works[map.index_of(Vector2i(x, 12))] = Works.Type.TRENCH
+		var w: SoldierWorld = SoldierWorld.new(map, seed_value)
+		var a: Squad = w.add_squad(GameMap.Side.PLAYER, Vector2(240.0, 210.0), 9, true, true)
+		w.add_squad(GameMap.Side.ENEMY, Vector2(480.0, 210.0), 9, true, true)
+		SquadsTest.run(w, 25.0)
+		for s: Soldier in a.soldiers:
+			if s.state == Soldier.State.OK:
+				up += 1
+				in_cover += 1 if s.cover >= SoldierRules.COVER_TRENCH else 0
+	check(up >= 12 and in_cover * 3 >= up * 2, "most of those up are in the trench (%d of %d)" % [in_cover, up])
 
 
 func test_cover_field_values_from_terrain_and_works() -> void:
