@@ -677,6 +677,25 @@ func test_the_ai_builds_nothing_without_infantry() -> void:
 	check(_object(sim, &"obj_mg") != null and not _object(sim, &"obj_mg").is_blueprint(), "a squad that turns up builds it")
 
 
+func test_each_point_it_holds_gets_a_machine_gun_nest() -> void:
+	var l: Array = _lanes()
+	var sim: Simulation = l[0]
+	_hold(sim, 0, E)
+	_hold(sim, 1, E)
+	for y: int in [5, 45]:
+		sim.spawn(UnitType.tank(), E, Vector2i(30, y))
+	for i: int in 26 * Simulation.TICK_RATE:
+		sim.step()
+	var ai: AiPlayer = _ai(sim)
+	var spots: Array[Vector2i] = []
+	for i: int in 2:
+		var at: Vector2i = ai.objects.spot(&"obj_mg")
+		spots.append(at)
+		sim.spawn(FieldObject.type_of(&"obj_mg"), E, at)
+	check(absi(spots[0].y - spots[1].y) >= 30, "one at each: %s" % [spots])
+	check_eq(ai.objects.spot(&"obj_mg"), Vector2i(-1, -1), "and no third")
+
+
 # --- Whole matches ------------------------------------------------------------
 
 func test_ai_against_ai_replays() -> void:

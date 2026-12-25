@@ -4,12 +4,17 @@ extends RefCounted
 ## sections 7 and 8): it orders blueprints at its front point and its bridges (the
 ## supply junctions), inside its own control or spawn zone like any player,
 ## then keeps the infantry on the job
-## and hands it back to its general once the work is done. It keeps one of
-## each kind it wants standing; one that is destroyed goes up again on the
+## and hands it back to its general once the work is done. It keeps one camp
+## standing, and one gun post of each kind at every point it holds; one that is destroyed goes up again on the
 ## same spot first.
 
 ## What it builds.
 const WANTED: Array[StringName] = [&"obj_camp", &"obj_mg", &"obj_at_gun"]
+## Kinds it puts at each point it holds, one within POST_CELLS of it, and how
+## much less each further one of a kind is worth to it.
+const AT_EACH_POINT: Array[StringName] = [&"obj_mg", &"obj_at_gun"]
+const POST_CELLS: float = 10.0
+const MORE_SCORE: float = 2.0
 ## Squads sent to each blueprint: one, for they are also its fighters.
 const BUILDERS: int = 1
 ## How far from the anchor a blueprint may go (cells searched around it).
@@ -51,11 +56,12 @@ func _init(p_ai: AiPlayer) -> void:
 ## build it.
 func plan(id: StringName, enemies: Array[SimUnit]) -> Array:
 	var sim: Simulation = ai.sim
-	if sim.tick <= _order_due or not _blueprints().is_empty() or not ObjectWorks.built(sim, ai.side, id).is_empty():
+	var standing: int = ObjectWorks.built(sim, ai.side, id).size()
+	if sim.tick <= _order_due or not _blueprints().is_empty() or (standing > 0 and not AT_EACH_POINT.has(id)):
 		return []
 	if _nearest_free_builders(sim.home_centre(ai.side), 1).is_empty():
 		return []
-	var score: float = SCORE.get(id, 3.0)
+	var score: float = SCORE.get(id, 3.0) - standing * MORE_SCORE
 	if id == &"obj_at_gun":
 		var seen: Array[GroupUnit] = []
 		seen.append_array(enemies)
@@ -74,8 +80,18 @@ func plan(id: StringName, enemies: Array[SimUnit]) -> Array:
 ## bridge further forward, or home), guns ahead of it and the camp behind
 ## it; the free cell nearest that spot. (-1, -1) for none.
 func spot(id: StringName) -> Vector2i:
-	var sim: Simulation = ai.sim
 	var anchor: Vector2 = _anchor()
+	if not AT_EACH_POINT.has(id) or not _has_post(id, anchor):
+		return _spot_at(id, anchor)
+	for p: Vector2 in ai.held_points_by_front():
+		var c: Vector2i = Vector2i(-1, -1) if _has_post(id, p) else _spot_at(id, p)
+		if c.x >= 0:
+			return c
+	return Vector2i(-1, -1)
+
+
+func _spot_at(id: StringName, anchor: Vector2) -> Vector2i:
+	var sim: Simulation = ai.sim
 	var enemy: Vector2 = Vector2(ai.enemy_hq_cell())
 	var home: Vector2 = sim.home_centre(ai.side)
 	var want: Vector2 = anchor
@@ -89,6 +105,11 @@ func spot(id: StringName) -> Vector2i:
 		if ObjectWorks.can_place(sim, ai.side, id, c):
 			return c
 	return Vector2i(-1, -1)
+
+
+func _has_post(id: StringName, at: Vector2) -> bool:
+	return ObjectWorks.built(ai.sim, ai.side, id).any(func(u: SimUnit) -> bool:
+		return AiPlayer.cells_of(u).distance_to(at) <= POST_CELLS)
 
 
 ## Sends the nearest free squad to build object `id` at `cell`, and remembers
