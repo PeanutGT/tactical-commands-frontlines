@@ -56,3 +56,26 @@ func test_a_district_decides() -> void:
 func test_bad_districts_are_reported() -> void:
 	check_eq(MapConfig.from_dict({}).errors().size(), 0, "none is fine")
 	check_eq(MapConfig.from_dict({"districts": [{"x": 5, "y": 1, "r": 3, "kind": "castle"}, {"x": 5}]}).errors().size(), 2, "both named")
+
+
+func test_the_buildings_a_map_names_stand_there() -> void:
+	for dir: String in ["res://maps/hegu", "res://maps/hewan"]:
+		var map: GameMap = MapLoader.load_map(dir)
+		var live: Scenery = Scenery.new(map)
+		var kinds: BuildingKinds = _kinds(map)
+		check(map.config.building_models.size() >= 6, "%s names some" % dir)
+		var found: int = 0
+		for k: int in live.buildings.size():
+			var want: String = map.config.building_models.get(live.buildings[k].rect.position, "")
+			if want != "":
+				found += 1
+				check_eq(live.buildings[k].rect.size, Vector2i(3, 3), "%s: %s has its plot" % [dir, want])
+				check_eq(kinds.models[k], want, "%s: at %s" % [dir, live.buildings[k].rect.position])
+		check_eq(found, map.config.building_models.size(), "%s: all of them" % dir)
+
+
+func test_bad_named_buildings() -> void:
+	check_eq(MapConfig.from_dict({"buildings": [{"x": 5}]}).errors().size(), 1, "no model")
+	var map: GameMap = TestCase.map_from_rows(["....##....", "....##....", "..........", ".........."])
+	map.config.building_models[Vector2i(4, 0)] = "hospital_c"
+	check(_kinds(map).models[0] != "hospital_c", "too large for its plot")

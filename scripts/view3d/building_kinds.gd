@@ -7,7 +7,8 @@ extends RefCounted
 ## A quarter's kind comes from map.json's "districts" where one covers it, and
 ## else from how much of the ground around is built on. Shops and public
 ## buildings are mixed in. The same model does not stand twice within a few
-## houses, landmarks not twice in a town.
+## houses, landmarks not twice in a town. map.json's "buildings" name the model
+## of single ones.
 ##
 ## Models: tools/blender/make_buildings.py, and the b11, b21 and b22 ones of
 ## make_scenery.py.
@@ -64,7 +65,17 @@ func _init(map: GameMap, buildings: Array[Scenery.Building]) -> void:
 		for x: int in map.width:
 			row += 1 if map.terrain[y * map.width + x] == Terrain.Type.BUILDING else 0
 			built[(y + 1) * w + x + 1] = built[y * w + x + 1] + row
+	# The named ones first, so that no like one is chosen beside them.
 	for b: Scenery.Building in buildings:
+		var named: String = _named(map.config, b.rect)
+		if named != "":
+			_note(named, Vector2(b.rect.position) + Vector2(b.rect.size) * 0.5)
+	for b: Scenery.Building in buildings:
+		var fixed: String = _named(map.config, b.rect)
+		if fixed != "":
+			models.append(fixed)
+			kinds.append(_kind_with(fixed, plot_of(b.rect.size)))
+			continue
 		var mid: Vector2 = Vector2(b.rect.position) + Vector2(b.rect.size) * 0.5
 		var c: Vector2i = Vector2i(mid)
 		var lo: Vector2i = (c - Vector2i.ONE * REACH).max(Vector2i.ZERO)
@@ -90,6 +101,20 @@ static func every_model() -> Array[String]:
 				if not out.has(m):
 					out.append(m)
 	return out
+
+
+## The model map.json names for the building on `rect`, or "" (also when the
+## model is not made for such a plot).
+static func _named(config: MapConfig, rect: Rect2i) -> String:
+	var m: String = config.building_models.get(rect.position, "")
+	return m if m != "" and _kind_with(m, plot_of(rect.size)) >= 0 else ""
+
+
+static func _kind_with(model: String, plot: Plot) -> int:
+	for k: int in MODELS.size():
+		if (MODELS[k][plot] as Array).has(model):
+			return k
+	return -1
 
 
 static func _by_density(share: float) -> Kind:
@@ -127,9 +152,13 @@ func _choose(config: MapConfig, rect: Rect2i, mid: Vector2, share: float) -> voi
 			best_room = room
 	kinds.append(kind)
 	models.append(best)
-	if not _placed.has(best):
-		_placed[best] = PackedVector2Array()
-	_placed[best].append(mid)
+	_note(best, mid)
+
+
+func _note(model: String, mid: Vector2) -> void:
+	if not _placed.has(model):
+		_placed[model] = PackedVector2Array()
+	_placed[model].append(mid)
 
 
 func _nearest(model: String, at: Vector2) -> float:

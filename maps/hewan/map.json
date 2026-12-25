@@ -125,5 +125,14 @@
   "districts": [
     {"x": 209, "y": 27, "r": 15, "kind": "industry"},
     {"x": 236, "y": 60, "r": 14, "kind": "industry"}
+  ],
+  "buildings": [
+    {"x": 142, "y": 49, "model": "hospital_c"},
+    {"x": 162, "y": 63, "model": "school_c"},
+    {"x": 199, "y": 31, "model": "power_c"},
+    {"x": 207, "y": 38, "model": "steel_c"},
+    {"x": 192, "y": 72, "model": "hall_c"},
+    {"x": 241, "y": 66, "model": "refinery_c"},
+    {"x": 239, "y": 103, "model": "school_c"}
   ]
 }

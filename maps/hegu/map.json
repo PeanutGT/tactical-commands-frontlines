@@ -118,5 +118,13 @@
   "districts": [
     {"x": 52, "y": 63, "r": 13, "kind": "industry"},
     {"x": 334, "y": 66, "r": 13, "kind": "industry"}
+  ],
+  "buildings": [
+    {"x": 49, "y": 67, "model": "power_c"},
+    {"x": 91, "y": 65, "model": "hospital_c"},
+    {"x": 161, "y": 69, "model": "school_c"},
+    {"x": 189, "y": 67, "model": "hall_c"},
+    {"x": 292, "y": 66, "model": "hospital_c"},
+    {"x": 329, "y": 66, "model": "steel_c"}
   ]
 }

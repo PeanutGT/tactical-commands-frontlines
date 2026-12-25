@@ -18,6 +18,8 @@ extends RefCounted
 ## Optional "districts" (any version): what a part of the map is built up with,
 ## {"x", "y", "r" (cells), "kind": one of DISTRICT_KEYS}. Only for looks
 ## (BuildingKinds); the first one that covers a building counts.
+## Optional "buildings": {"x", "y", "model"}, the model of the building whose top
+## left cell that is. Only for looks too; the cells are in the terrain file.
 
 const LATEST_VERSION: int = 3
 ## Tactical grid used by maps that do not say (metres).
@@ -97,7 +99,9 @@ var explicit_ramps: bool = false
 var points: Array[PointSpec] = []
 var point_value_radius_m: float = 0.0
 var districts: Array[District] = []
-## Problems found while reading "points" and "districts" (reported by errors()).
+## Top left cell of a building -> the model map.json wants there.
+var building_models: Dictionary[Vector2i, String] = {}
+## Problems found while reading "points", "districts" and "buildings" (reported by errors()).
 var _point_errors: PackedStringArray = PackedStringArray()
 
 
@@ -137,6 +141,7 @@ static func from_dict(d: Dictionary) -> MapConfig:
 		c.point_value_radius_m = float(d.get("pointValueRadiusM", 0.0)) * c.size_scale
 		c._read_points(d.get("points", []))
 	c._read_districts(d.get("districts", []))
+	c._read_buildings(d.get("buildings", []))
 	return c
 
 
@@ -158,6 +163,19 @@ func _read_districts(items: Variant) -> void:
 			_point_errors.append("district %d kind \"%s\" is not one of %s" % [k, d["kind"], ", ".join(DISTRICT_KEYS)])
 			continue
 		districts.append(o)
+
+
+func _read_buildings(items: Variant) -> void:
+	if not items is Array:
+		_point_errors.append("buildings must be a list")
+		return
+	for k: int in (items as Array).size():
+		var e: Variant = (items as Array)[k]
+		if not e is Dictionary or not (e as Dictionary).has_all(["x", "y", "model"]):
+			_point_errors.append("building %d needs x, y (cells) and model" % k)
+			continue
+		var d: Dictionary = e
+		building_models[Vector2i(int(d["x"]), int(d["y"]))] = str(d["model"])
 
 
 func _read_points(items: Variant) -> void:
