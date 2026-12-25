@@ -55,3 +55,22 @@ func test_bridge_follows_its_road_and_breaks() -> void:
 	check(not Bridges3D.is_broken(map, map.bridges[0]), "whole")
 	map.terrain[map.index_of(map.bridges[0].cells[0])] = Terrain.Type.WATER
 	check(Bridges3D.is_broken(map, map.bridges[0]), "broken once it is water")
+
+
+func test_bridge_shows_its_outside_whichever_way_it_runs() -> void:
+	for rows: Array in [["r..~~...", "rrrbb...", "...bbrrr", "...~~..r"], [".rr.", ".rr.", "~bb~", "~bb~", ".rr.", ".rr."]]:
+		var lines: Array[String] = []
+		lines.assign(rows)
+		var map: GameMap = _river(lines)
+		for wreck: bool in [false, true]:
+			var a: Array = Bridges3D._mesh(HeightField.new(map).decks[0], wreck).surface_get_arrays(0)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+			var bad: int = 0
+			var up: float = 0.0
+			for i: int in range(0, v.size(), 3):
+				var out: Vector3 = (v[i + 2] - v[i]).cross(v[i + 1] - v[i])
+				bad += 1 if out.dot(n[i]) <= 0.0 else 0
+				up += out.y if absf(v[i].y - ViewMath3D.DECK_H) < 0.004 else 0.0
+			check_eq(bad, 0, "triangles inside out")
+			check(up > 0.0, "the deck faces up")

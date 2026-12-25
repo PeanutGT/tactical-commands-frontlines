@@ -19,6 +19,9 @@ const CARD_CAR_SCALE: float = 3.4
 ## Below this many screen pixels per cell figures grow, at most by ZOOM_MAX.
 const ZOOM_REF_PPC: float = 26.0
 const ZOOM_MAX: float = 1.7
+## Below this many the simpler models of soldiers and vehicles do.
+const NEAR_MEN_PPC: float = 32.0
+const NEAR_CARS_PPC: float = 20.0
 const SIDE_COLORS: Array[Color] = [Color(0.42, 0.62, 0.92), Color(0.92, 0.4, 0.34)]
 const WOUNDED_SHADE: Color = Color(0.45, 0.45, 0.45)
 const WRECK_SHADE: Color = Color(0.42, 0.39, 0.36)
@@ -77,6 +80,8 @@ var cards: Units3D
 var _field: HeightField
 var _mpc: float = 20.0
 var _zoom: float = 1.0
+var _far_men: bool = false
+var _far_cars: bool = false
 var _material: ShaderMaterial
 var _batches: Dictionary[ArrayMesh, Batch] = {}
 var _rings: Batch
@@ -110,6 +115,8 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 ## Figures grow when the camera shows few pixels per cell.
 func set_zoom(px_per_cell: float) -> void:
 	_zoom = clampf(ZOOM_REF_PPC / maxf(px_per_cell, 0.001), 1.0, ZOOM_MAX)
+	_far_men = px_per_cell < NEAR_MEN_PPC
+	_far_cars = px_per_cell < NEAR_CARS_PPC
 
 
 ## Writes every batch again from the world (call once per frame). `delta` 0
@@ -169,7 +176,7 @@ func _add_men(follow: float) -> void:
 			var xf: Transform3D = _xform(at, way, k)
 			side.a = 0.05 + fposmod(s.id * 0.37, 0.9) if running else 0.0
 			var shade: Color = WOUNDED_SHADE if s.state == Soldier.State.WOUNDED else Color.WHITE
-			_batch(UnitModels.man(UnitModels.man_of(s), pose)).add(xf, shade, side)
+			_batch(UnitModels.man(UnitModels.man_of(s), pose, _far_men)).add(xf, shade, side)
 			_drawn += 1
 			men_at.append(at / _mpc)
 			if picked:
@@ -182,7 +189,7 @@ func _add_cars(follow: float) -> void:
 		if shown.is_valid() and not shown.call(v.id, v.side):
 			continue
 		var at: Vector2 = _glide(v.id, v.ground_pos(), follow)
-		var model: UnitModels.Car = UnitModels.car(v.type.id)
+		var model: UnitModels.Car = UnitModels.car(v.type.id, _far_cars)
 		var shade: Color = WRECK_SHADE if v.dead else Color.WHITE
 		var side: Color = WRECK_SIDE if v.dead else SIDE_COLORS[v.side]
 		side.a = 0.0
@@ -206,7 +213,7 @@ func _add_card_vehicles() -> void:
 		side.a = 0.0
 		var xf: Transform2D = m[1]
 		cars_at.append(xf.origin)
-		_batch(UnitModels.car(m[0]).hull).add(_xform(xf.origin * _mpc, -xf.y, CARD_CAR_SCALE * _zoom), Color.WHITE, side)
+		_batch(UnitModels.car(m[0], _far_cars).hull).add(_xform(xf.origin * _mpc, -xf.y, CARD_CAR_SCALE * _zoom), Color.WHITE, side)
 
 
 ## Figures drawn this frame (for the prototype's readout).

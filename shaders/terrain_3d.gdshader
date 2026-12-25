@@ -73,10 +73,10 @@ const float WHEAT = 7.0;
 const float CROP = 8.0;
 const float LITTER = 9.0;
 const float MUD = 10.0;
-const float DECK = 11.0;
 const float SAND = 12.0;
 
 varying flat int kind;
+varying vec3 paint;
 varying vec3 world_pos;
 varying vec3 world_normal;
 
@@ -276,6 +276,7 @@ vec3 ground_at(vec2 p, vec3 n, inout float pool) {
 
 void vertex() {
 	kind = int(round(COLOR.r * 255.0));
+	paint = COLOR.gba;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = NORMAL;
 }
@@ -297,10 +298,9 @@ void fragment() {
 		float bare = smoothstep(0.25, 0.7, value_noise(p * 2.3) * 0.7 + value_noise(p * 6.0) * 0.35) * 0.85;
 		vec3 earth = texture(ground, vec3(p / tile_cells, DIRT)).rgb * brightness;
 		col = mix(ground_at(p, n, pool), earth, bare);
-	} else if (kind == 5) {
-		col = texture(ground, vec3(UV / tile_cells * 2.0, DECK)).rgb * brightness;
 	} else if (kind == 2) {
-		col = texture(ground, vec3(UV / tile_cells, DECK)).rgb * 0.95;
+		// Bridges bring their own paint, weathered a little.
+		col = pow(paint, vec3(2.0)) * brightness * (0.84 + 0.2 * value_noise(p * 2.7) + 0.12 * value_noise(p * 23.0));
 	} else {
 		// The map's edge: a cut through topsoil and subsoil.
 		col = texture(ground, vec3(UV / tile_cells, DIRT)).rgb * 0.7;

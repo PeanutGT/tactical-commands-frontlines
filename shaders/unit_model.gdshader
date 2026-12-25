@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 // Soldiers and vehicles of the 3D view (Soldiers3D), one MultiMesh per
 // model. Vertex COLOR = paint, UV.x = how much of the side's colour the part
-// takes (-1: the side's camouflage instead), UV.y = which way the walk cycle swings it (both from ModelKit).
+// takes (-1: the side's camouflage instead), UV.y = which way the walk cycle swings it (tools/blender/make_units.py).
 // INSTANCE_CUSTOM.rgb = the side's colour, .a = place in the walk cycle
 // (0 = standing still). The instance colour multiplies the paint, which
 // darkens the wounded and burnt-out wrecks.
