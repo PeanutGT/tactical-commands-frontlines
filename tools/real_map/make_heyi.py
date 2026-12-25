@@ -123,8 +123,10 @@ def fort() -> list:
 # ground that is free when the map is made.
 LANDMARKS = [
     ("lock_a", 146, 143, 2, 2, 0), ("belfry_c", 171, 196, 3, 3, 0), ("council_c", 116, 196, 3, 3, 0),
-    ("gearworks_c", 259, 80, 3, 3, 0), ("terminus_c", 86, 229, 3, 3, 0), ("observatory_c", 119, 82, 3, 3, 0),
+    ("gearhall_c", 258, 80, 6, 3, 0), ("terminus_c", 86, 229, 3, 3, 0), ("observatory_c", 119, 82, 3, 3, 0),
 ]
+# The gear works is two buildings, wall to wall.
+EAST_HALF = {"gearhall_c": "gearpower_c"}
 # Scenery over the water: (model, middle, how far it reaches onto the
 # banks, both ends together, in cells).
 PROPS = [("weir_p", (156, 144), 2.0), ("bridge_p", (207, 89), 4.0)]
@@ -200,7 +202,10 @@ def settle_landmarks(c) -> list:
         spots = sorted(((dx * dx + dy * dy, x + dx, y + dy) for dx in range(-14, 15) for dy in range(-14, 15)))
         for _d, a, b in spots:
             if kept_free(c, a, b, w, h, 1) and len(np.unique(c.h[b - 1:b + h + 1, a - 1:a + w + 1])) == 1:
-                out.append((model, a, b, w, h, q))
+                if model in EAST_HALF:
+                    out += [(model, a, b, w // 2, h, q), (EAST_HALF[model], a + w // 2, b, w // 2, h, q)]
+                else:
+                    out.append((model, a, b, w, h, q))
                 break
         else:
             sys.exit(f"no room for {model}")
@@ -341,7 +346,8 @@ def landmarks() -> None:
     """Stands the fort and the landmarks map.json names on their ground."""
     d = json.loads((DST / "map.json").read_text(encoding="utf-8"))
     t = np.array(Image.open(DST / "terrain.png").convert("RGB"))
-    size = {m: (w, h) for m, _x, _y, w, h, _q in LANDMARKS}
+    size = {m: (w // 2 if m in EAST_HALF else w, h) for m, _x, _y, w, h, _q in LANDMARKS}
+    size.update({east: size[west] for west, east in EAST_HALF.items()})
     pieces = fort() + [(b["model"], b["x"], b["y"], *size[b["model"]], b["turn"]) for b in d["buildings"] if b["model"] in size]
     taken = np.zeros((H, W), bool)
     for model, x, y, w, h, _q in pieces:

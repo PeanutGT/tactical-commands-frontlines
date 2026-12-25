@@ -42,7 +42,8 @@ const UNIQUE: Dictionary[String, Vector2i] = {
 	"lock_a": Vector2i(Kind.INDUSTRY, Plot.HOUSE),
 	"belfry_c": Vector2i(Kind.CIVIC, Plot.BLOCK),
 	"council_c": Vector2i(Kind.CIVIC, Plot.BLOCK),
-	"gearworks_c": Vector2i(Kind.INDUSTRY, Plot.BLOCK),
+	"gearhall_c": Vector2i(Kind.INDUSTRY, Plot.BLOCK),
+	"gearpower_c": Vector2i(Kind.INDUSTRY, Plot.BLOCK),
 	"terminus_c": Vector2i(Kind.CIVIC, Plot.BLOCK),
 	"observatory_c": Vector2i(Kind.CIVIC, Plot.BLOCK),
 }

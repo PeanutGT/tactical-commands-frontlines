@@ -1,7 +1,8 @@
 """Builds the landmarks of 合議城 (maps/heyi) in Blender and writes
 art/models/landmarks.glb: the old command fort (keep, bastion, rampart, gate),
-the lock's tower and broken weir, the bell tower church, the council hall, the
-blown bridge, the gear works, the grand station and the observatory.
+the lock's tower and broken weir, the great clock tower, the council hall, the
+blown bridge, the gear works
+(two halves), the grand station and the observatory.
 
     blender -b --factory-startup -P tools/blender/make_landmarks.py [-- <folder for pictures> [names]]
 
@@ -68,25 +69,55 @@ def arch(m, x, y, z, w, h, side=0, col=DARK, frame=STONE_L):
         m.face([f(u, v) for u, v in pts], c, jit=0.02)
 
 
-def gear(m, x, y, z, r, t, col, teeth=12, side=0, hub=DARK):
-    """Upright cog wheel facing south or north."""
-    s = 1 if side == 0 else -1
+def on_wall(x, z, side):
+    """(along the wall, up, out from it) -> a point, for a wall facing `side`."""
+    return {0: lambda u, v, o: (x + u, v, z + o), 1: lambda u, v, o: (x + o, v, z - u), 2: lambda u, v, o: (x - u, v, z - o), 3: lambda u, v, o: (x - o, v, z + u)}[side]
+
+
+def clock(m, x, y, z, r, side, hands=(300, 60), glass=WHITE):
+    """Round clock face, its middle at y; hands in degrees from the top."""
+    at = on_wall(x, z, side)
+    n = 12 if ms.FAR else 28
+    for q, o, c in ((r, 0.02, STONE_L), (r * 0.9, 0.028, GOLD), (r * 0.84, 0.036, glass)):
+        m.face([at(q * math.cos(math.tau * k / n), y + q * math.sin(math.tau * k / n), o) for k in range(n)], c, jit=0.0)
+    if ms.FAR:
+        return
+
+    def bar(deg, a, b, w):
+        t = math.radians(90 - deg)
+        dx, dy = math.cos(t), math.sin(t)
+        m.face([at(q * dx + e * dy, y + q * dy - e * dx, 0.046) for q, e in ((a, w), (b, w), (b, -w), (a, -w))], DARK, jit=0.0)
+
+    for k in range(12):
+        bar(k * 30, r * 0.64, r * 0.78, r * (0.05 if k % 3 == 0 else 0.025))
+    bar(hands[0], -r * 0.12, r * 0.42, r * 0.05)
+    bar(hands[1], -r * 0.15, r * 0.68, r * 0.035)
+
+
+def cog(m, x, y, z, r, side, col, teeth=16, t=0.1, hole=0.7, inside=None, spokes=6):
+    """Cog wheel standing off a wall: a ring of teeth, open in the middle but
+    for its spokes, `inside` behind them."""
+    at = on_wall(x, z, side)
+    teeth = teeth // 2 if ms.FAR else teeth
     n = teeth * 4
-    edge = []
-    for k in range(n):
-        q = r if k % 4 in (0, 1) else r * 0.82
-        a = math.tau * k / n
-        edge.append((x + q * math.cos(a), y + q * math.sin(a)))
-    front = [(u, v, z + s * t) for u, v in edge]
-    # In wedges: the outline is not convex.
+    rim = [(r if k % 4 in (0, 1) else r * 0.86) for k in range(n)]
+    way = [(math.cos(math.tau * k / n), math.sin(math.tau * k / n)) for k in range(n)]
+    dark = blend(col, DARK, 0.4)
+    if inside:
+        m.face([at(r * (hole + 0.02) * a, y + r * (hole + 0.02) * b, 0.012) for a, b in way], inside, jit=0.02)
     for k in range(n):
         w = (k + 1) % n
-        m.face([(x, y, z + s * t), front[k], front[w]] if s > 0 else [(x, y, z + s * t), front[w], front[k]], col, jit=0.01)
-        a, b = (edge[k], edge[w]) if s > 0 else (edge[w], edge[k])
-        m.face([(b[0], b[1], z + s * t), (a[0], a[1], z + s * t), (a[0], a[1], z), (b[0], b[1], z)], blend(col, DARK, 0.3), jit=0.02)
-    for q, d, c in ((0.5, 0.012, hub), (0.2, 0.024, col)):
-        ring = [(x + r * q * math.cos(math.tau * k / 14), y + r * q * math.sin(math.tau * k / 14), z + s * (t + d)) for k in range(14)]
-        m.face(ring if s > 0 else ring[::-1], c)
+        (a, b), (c, d) = way[k], way[w]
+        q0, q1, h = rim[k], rim[w], r * hole
+        m.face([at(h * a, y + h * b, t), at(q0 * a, y + q0 * b, t), at(q1 * c, y + q1 * d, t), at(h * c, y + h * d, t)], col, jit=0.02)
+        m.face([at(q0 * a, y + q0 * b, t), at(q0 * a, y + q0 * b, 0.0), at(q1 * c, y + q1 * d, 0.0), at(q1 * c, y + q1 * d, t)], dark, jit=0.02)
+        m.face([at(h * c, y + h * d, t), at(h * c, y + h * d, 0.0), at(h * a, y + h * b, 0.0), at(h * a, y + h * b, t)], dark, jit=0.02)
+    for k in range(spokes):
+        a = math.tau * (k + 0.5) / spokes
+        dx, dy = math.cos(a), math.sin(a)
+        e = r * 0.055
+        m.face([at(q * dx + f * dy, y + q * dy - f * dx, t * 0.7) for q, f in ((0, e), (h, e), (h, -e), (0, -e))], col, jit=0.02)
+    m.face([at(r * 0.2 * math.cos(math.tau * k / 12), y + r * 0.2 * math.sin(math.tau * k / 12), t * 1.1) for k in range(12)], dark, jit=0.0)
 
 
 def banner(m, x, y, z, w, h, col, sign=GOLD, side=0):
@@ -199,7 +230,7 @@ def keep_c(m):
             q = (a + b) / 2
             m.box(1.2 * math.cos(q), 1.22, 1.2 * math.sin(q), 0.13, 0.17, 0.13, DARK)
     for side, (x, z) in enumerate(((0, 1.33), (1.33, 0), (0, -1.33), (-1.33, 0))):
-        arch(m, x, 0.02, z, 0.36 if side == 0 else 0.22, 0.5 if side == 0 else 0.4, side, WOOD_D if side == 0 else DARK)
+        arch(m, x, 0.02, z, 0.34 if side == 0 else 0.2, 0.44 if side == 0 else 0.34, side, WOOD_D if side == 0 else DARK)
     # Signal tower of the High Command Hall, with its lantern and torn flag.
     m.block(-0.32, -0.3, 0.72, 0.72, 2.25, FORT)
     m.box(-0.32, 2.18, -0.3, 0.84, 0.09, 0.84, STONE_L, bottom=True)
@@ -227,10 +258,11 @@ def lock_a(m):
     m.block(0, -0.05, 1.0, 1.0, 1.75, c)
     m.box(0, 0, -0.05, 1.06, 0.44, 1.06, WET)
     m.box(0, 0.8, -0.05, 1.06, 0.06, 1.06, STONE_L)
-    m.hip(0, 1.75, -0.05, 1.0, 1.0, 0.42, over=0.1, courses=5, col=COPPER)
+    m.hip(0, 1.75, -0.05, 1.0, 1.0, 0.42, over=0.1, courses=5, col=COPPER, part=PLAIN)
     m.windows(0, -0.05, 1.0, 1.0, 1, y=1.0, w=0.2, h=0.42, every=0.34, wall=c, frame=STONE_L)
-    arch(m, 0, 0.02, 0.48, 0.32, 0.6, 0, WOOD_D)
-    m.pane(0, 1.5, 0.45, 0.2, 0.2, 0, WHITE, DARK)
+    arch(m, 0, 0.44, 0.48, 0.2, 0.34, 0, WOOD_D)
+    for k in range(4):
+        m.box(0, 0, 0.56 + k * 0.08, 0.34, 0.44 - k * 0.11, 0.08, STONE_L)
     # Winding gear.
     m.box(0.72, 0, 0.55, 0.3, 0.3, 0.36, STEEL)
     m.lying(0.72, 0.38, 0.55, 0.13, 0.34, 6 if ms.FAR else 10, RUST)
@@ -246,7 +278,7 @@ def weir_p(m):
         m.box(x, 0.0, -0.05, 0.56, 0.16, 1.5, WET)
     for x in (-3.5, 3.5):
         m.box(x, 1.25, -0.1, 0.72, 0.9, 0.95, c, WALL)
-        m.hip(x, 2.15, -0.1, 0.72, 0.95, 0.36, over=0.08, courses=4, col=COPPER)
+        m.hip(x, 2.15, -0.1, 0.72, 0.95, 0.36, over=0.08, courses=4, col=COPPER, part=PLAIN)
         for side in range(4):
             cx, cz, _l, _a, _b = m.wall_of(x, -0.1, 0.72, 0.95, side)
             arch(m, cx, 1.45, cz, 0.22, 0.42, side)
@@ -309,50 +341,67 @@ def bridge_p(m):
 # --- Town ----------------------------------------------------------------------------
 
 def belfry_c(m):
-    c = rgb("b7a689")
+    """The great clock tower, 41 m: arcades, shaft, clocks, an open bell stage."""
+    c, d = rgb("b7a689"), rgb("a08e70")
     m.yard(0, 0, 2.9, 2.9)
-    m.block(0, -0.45, 1.25, 1.75, 1.35, c)
-    m.pitched(0, 1.35, -0.45, 1.25, 1.75, 0.8, c, along="z", courses=8, col=COPPER)
-    for s in (-1, 1):
-        m.block(s * 0.86, -0.4, 0.5, 1.6, 0.72, c)
-        m.box(s * 0.86, 0.72, -0.4, 0.54, 0.05, 1.64, COPPER_D)
-        for k in range(4):
-            z = -1.0 + k * 0.4
-            arch(m, s * 1.11, 0.16, z, 0.15, 0.42, 1 if s > 0 else 3, GLASS_L)
-            arch(m, s * 0.625, 0.86, z, 0.15, 0.36, 1 if s > 0 else 3, GLASS_L)
-            if not ms.FAR:
-                m.box(s * 1.15, 0, z + 0.2, 0.09, 0.62, 0.08, STONE)
-    # Two towers, the northern spire lost its tip.
-    for s, tall in ((-1, 1.45), (1, 0.62)):
-        x, z = s * 0.52, 0.78
-        m.block(x, z, 0.72, 0.72, 2.95, c)
-        for y in (0.95, 1.85, 2.9):
-            m.box(x, y, z, 0.79, 0.06, 0.79, STONE_L, bottom=True)
-        for side in range(4):
-            cx, cz, _l, _a, _b = m.wall_of(x, z, 0.72, 0.72, side)
-            for off in (-0.15, 0.15):
-                u, v = (off, 0) if side in (0, 2) else (0, off)
-                arch(m, cx + u, 2.12, cz + v, 0.17, 0.6, side)
-            if side != (1 if s < 0 else 3):
-                m.pane(cx, 1.2, cz, 0.36, 0.36, side, WHITE, GOLD)
-        if not ms.FAR:
-            m.beam((x, 1.38, z + 0.385), (x, 1.53, z + 0.385), 0.022, DARK)
-            m.beam((x, 1.38, z + 0.385), (x + 0.1, 1.33, z + 0.385), 0.022, DARK)
-            for a in (-1, 1):
-                for b in (-1, 1):
-                    m.prism(x + a * 0.33, 2.96, z + b * 0.33, 0.08, 0.36, 4, STONE_L, top=0.0, turn=math.pi / 4)
-        k = tall / 1.45
-        m.prism(x, 2.96, z, 0.42, tall, 8, COPPER, top=1 - k, lid_col=DARK)
-        if k > 0.9:
-            m.box(x, 4.35, z, 0.03, 0.3, 0.03, GOLD)
-            m.blob(x, 4.62, z, 0.07, 0.07, 0.07, [GOLD], rough=0.0)
-        elif not ms.FAR:
-            for a in range(4):
-                t = math.tau * a / 4 + 0.4
-                m.beam((x + 0.22 * math.cos(t), 3.55, z + 0.22 * math.sin(t)), (x + 0.12 * math.cos(t), 3.9 - a * 0.06, z + 0.12 * math.sin(t)), 0.035, WOOD_D)
-    m.block(0, 0.95, 0.36, 0.3, 1.5, c)
-    arch(m, 0, 0.02, 1.1, 0.27, 0.6, 0, WOOD_D)
-    m.pane(0, 0.95, 1.1, 0.24, 0.24, 0, rgb("7d5a86"), STONE_L)
+    # Arcaded foot with a copper skirt.
+    m.block(0, 0, 2.1, 2.1, 0.92, c)
+    m.box(0, 0.88, 0, 2.22, 0.08, 2.22, STONE_L, bottom=True)
+    m.prism(0, 0.96, 0, 1.08 * math.sqrt(2), 0.34, 4, COPPER, top=0.5, turn=math.pi / 4, lid=False)
+    for side in range(4):
+        cx, cz, _l, _a, _b = m.wall_of(0, 0, 2.1, 2.1, side)
+        at = on_wall(cx, cz, side)
+        for u in (-0.62, 0.0, 0.62):
+            x, _y, z = at(u, 0, 0)
+            arch(m, x, 0.02, z, 0.34, 0.62 if u else 0.7, side, WOOD_D if side == 0 and u == 0 else DARK)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.box(sx * 1.03, 0, sz * 1.03, 0.26, 1.08, 0.26, d, WALL, top=STONE_L)
+            m.prism(sx * 1.03, 1.08, sz * 1.03, 0.17, 0.42, 4, COPPER, top=0.0, turn=math.pi / 4)
+    # Shaft: pilasters at the corners, tall slits between them.
+    m.block(0, 0, 1.1, 1.1, 1.85, c, y=1.05)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.box(sx * 0.5, 1.05, sz * 0.5, 0.2, 1.85, 0.2, d, WALL)
+    for side in range(4):
+        cx, cz, _l, _a, _b = m.wall_of(0, 0, 1.1, 1.1, side)
+        at = on_wall(cx, cz, side)
+        for u in (-0.17, 0.17):
+            x, _y, z = at(u, 0, 0)
+            arch(m, x, 1.5, z, 0.13, 1.1, side, GLASS_L)
+    m.box(0, 2.0, 0, 1.24, 0.05, 1.24, STONE_L, bottom=True)
+    # Clocks to the four winds, stopped at the hour of the Riverbreak; the
+    # eastern one has lost its glass.
+    m.box(0, 2.88, 0, 1.36, 0.1, 1.36, STONE_L, bottom=True)
+    m.block(0, 0, 1.26, 1.26, 1.04, c, y=2.98)
+    for side in range(4):
+        cx, cz, _l, _a, _b = m.wall_of(0, 0, 1.26, 1.26, side)
+        clock(m, cx, 3.5, cz, 0.47, side, glass=rgb("4d4a44") if side == 1 else WHITE)
+    m.box(0, 4.0, 0, 1.42, 0.09, 1.42, STONE_L, bottom=True)
+    # Bell stage: four piers, the great bell between them.
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.box(sx * 0.46, 4.09, sz * 0.46, 0.22, 0.62, 0.22, c, WALL)
+            m.prism(sx * 0.62, 4.09, sz * 0.62, 0.09, 0.4, 4, STONE_L, top=0.0, turn=math.pi / 4)
+    m.box(0, 4.09, 0, 0.95, 0.02, 0.95, DARK)
+    m.prism(0, 4.2, 0, 0.3, 0.3, 8 if ms.FAR else 14, GOLD, top=0.6, lid_col=GOLD)
+    m.prism(0, 4.5, 0, 0.18, 0.12, 8 if ms.FAR else 14, GOLD, top=0.5, lid_col=GOLD)
+    m.box(0, 4.6, 0, 0.9, 0.07, 0.08, WOOD_D)
+    # Roof in two flights with a lantern between.
+    m.box(0, 4.71, 0, 1.24, 0.07, 1.24, STONE_L, bottom=True)
+    m.prism(0, 4.78, 0, 0.64 * math.sqrt(2), 0.48, 4, COPPER, top=0.42, turn=math.pi / 4)
+    m.prism(0, 5.26, 0, 0.24, 0.2, 8, GLASS_L)
+    m.prism(0, 5.46, 0, 0.32, 0.62, 8, COPPER, top=0.06)
+    m.box(0, 6.05, 0, 0.03, 0.22, 0.03, GOLD)
+    m.blob(0, 6.3, 0, 0.07, 0.07, 0.07, [GOLD], rough=0.0)
+    # Scaffold where the masons left off.
+    if not ms.FAR:
+        for y in (1.75, 2.45):
+            m.box(0.78, y, 0, 0.3, 0.03, 1.1, WOOD, bottom=True)
+        for z in (-0.52, 0.0, 0.52):
+            m.pipe((0.9, 1.0, z), (0.9, 2.85, z), 0.035, WOOD_D)
+        m.pipe((0.9, 1.78, -0.52), (0.9, 2.45, 0.0), 0.028, WOOD_D)
+        m.pipe((0.9, 1.78, 0.52), (0.9, 2.45, 0.0), 0.028, WOOD_D)
 
 
 def council_c(m):
@@ -375,7 +424,7 @@ def council_c(m):
         if not ms.FAR:
             m.prism(x, 0.1, 1.12, 0.063, 0.2, 10, SILT, lid=False)
     m.box(0, 1.02, 1.05, 1.8, 0.12, 0.4, STONE_L, bottom=True)
-    m.pitched(0, 1.14, 0.95, 1.75, 0.6, 0.0 + 0.26, STONE_L, along="z", courses=3, col=COPPER)
+    m.pitched(0, 1.14, 0.95, 1.75, 0.6, 0.0 + 0.26, STONE_L, along="z", courses=3, col=COPPER, part=PLAIN)
     for x, col, sign in ((-0.45, LEAGUE, WHITE), (0.0, FEDERATION, GOLD), (0.45, LEGION, SHEET)):
         banner(m, x, 0.3, 0.86, 0.2, 0.62, col, sign)
     # Drum and dome, one panel fallen in.
@@ -393,28 +442,56 @@ def council_c(m):
         m.prism(x, 0.26, 1.2, 0.07, 0.34, 6, COPPER_D, top=0.6)
 
 
-def gearworks_c(m):
-    c = rgb("95604a")
-    m.yard(0.1, 1.1, 2.7, 0.7, YARD)
-    m.block(0.25, -0.35, 2.3, 2.1, 0.95, c)
-    m.saw(0.25, 0.95, -0.35, 2.3, 2.1, 5, 0.32, c)
-    m.windows(0.25, -0.35, 2.3, 2.1, 1, y=0.3, w=0.3, h=0.42, every=0.42, col=GLASS_L, frame=STEEL, wall=c, sides=(1, 2, 3))
-    # Front with the emblem of the works: a cog as high as the hall.
-    m.block(0.25, 0.78, 1.5, 0.24, 1.35, c)
-    m.box(0.25, 1.35, 0.78, 1.58, 0.07, 0.32, STONE_L, bottom=True)
-    gear(m, 0.25, 0.98, 0.9, 0.52, 0.09, GOLD, teeth=8 if ms.FAR else 12)
-    m.shutter(-0.2, 0.9, 0.36, 0.42)
-    m.shutter(0.7, 0.9, 0.36, 0.42)
-    for z in (-1.1, -0.55, 0.0):
-        m.stack(-1.18, z, 0.17, 3.0, BRICK, STONE_L)
-    m.block(-1.18, 0.62, 0.52, 0.6, 0.6, c)
-    m.flat(-1.18, 0.6, 0.62, 0.52, 0.6)
-    m.pipe((-1.1, 0.5, 0.4), (-1.18, 0.5, 0.1), 0.12, SHEET_D)
+IRON = rgb("55534e")
+BRONZE = rgb("94733f")
+WORKS = rgb("8c5a46")
+
+
+def gearhall_c(m):
+    """The gear works, west half: the assembly hall. A cog is the window of its
+    gable; east of it stands gearpower_c, wall to wall."""
+    m.yard(0, 1.3, 2.95, 0.35, YARD)
+    w, z0, z1, eave, rise = 2.3, -1.33, 1.1, 1.05, 0.95
+    x0, zm, long = -0.2, (z0 + z1) / 2, z1 - z0
+    m.block(x0, zm, w, long, eave, WORKS)
+    m.gable(x0, eave, zm, w, long, rise, over=0.07, courses=3, wall=WORKS, along="z", part=PLAIN, col=SHEET_D)
+    # Ridge light over the whole hall.
+    m.box(x0, eave + rise - 0.1, zm, 0.5, 0.3, long - 0.4, GLASS_L, top=SHEET_D)
+    m.windows(x0, zm, w, long, 1, y=0.3, w=0.3, h=0.52, every=0.46, col=GLASS_L, frame=STEEL, wall=WORKS, sides=(2, 3))
+    for k in range(5):
+        m.box(x0 - w / 2 - 0.04, 0, z0 + 0.15 + k * 0.55, 0.1, 0.98, 0.13, BRICK_D, WALL)
+    # The front: piers, the cog, the great door with a crane rail through it.
+    for x in (-1.1, 1.1):
+        m.box(x0 + x, 0, z1 + 0.02, 0.24, 1.3, 0.16, BRICK_D, WALL, top=STONE_L)
+    m.box(x0, 0.68, z1 + 0.03, 1.95, 0.06, 0.08, STONE_L)
+    cog(m, x0, 1.2, z1, 0.47, 0, BRONZE, teeth=16, t=0.11, hole=0.72, inside=GLASS_L)
+    m.shutter(x0, z1, 0.95, 0.6)
     if not ms.FAR:
-        for x, r in ((-0.55, 0.15), (-0.2, 0.12), (1.0, 0.16)):
-            m.lying(x, r + 0.03, 1.2, r, 0.08, 12, RUST, SHEET_D)
-        for k in range(4):
-            m.box(0.45, 0.02 + k * 0.05, 1.22, 0.6 - k * 0.1, 0.045, 0.12, SHEET_D)
+        # Finished wheels waiting for a train that does not run.
+        for x, r in ((-1.2, 0.17), (0.62, 0.2), (0.95, 0.15)):
+            m.lying(x, r + 0.02, 1.34, r, 0.08, 14, RUST, IRON)
+
+
+def gearpower_c(m):
+    """East half: the power house, its engine's wheels on the front, two stacks."""
+    m.yard(0, 1.3, 2.95, 0.35, YARD)
+    m.block(-0.35, -0.1, 2.2, 2.2, 1.0, WORKS)
+    m.saw(-0.35, 1.0, -0.1, 2.2, 2.2, 4, 0.36, WORKS)
+    m.windows(-0.35, -0.1, 2.2, 2.2, 1, y=0.3, w=0.3, h=0.52, every=0.46, col=GLASS_L, frame=STEEL, wall=WORKS, sides=(1, 2))
+    # Front wall up to hide the roof, two wheels in mesh on it.
+    m.block(-0.35, 1.02, 2.2, 0.16, 1.42, WORKS)
+    m.box(-0.35, 1.42, 1.02, 2.28, 0.07, 0.24, STONE_L, bottom=True)
+    cog(m, -0.72, 0.8, 1.1, 0.5, 0, IRON, teeth=16, t=0.12, hole=0.7, inside=DARK)
+    cog(m, 0.1, 1.02, 1.1, 0.33, 0, BRONZE, teeth=11, t=0.12, hole=0.62, inside=DARK, spokes=5)
+    m.door(0.45, 1.1, 0.17, 0.32, 0)
+    # Stacks on one plinth, flue from the boilers, coal bunker.
+    m.box(1.12, 0, -0.75, 0.56, 0.42, 1.25, BRICK_D, WALL, top=STONE_L)
+    for z, h in ((-1.08, 3.7), (-0.45, 3.35)):
+        m.stack(1.12, z, 0.2, h, BRICK, STONE_L, y=0.42)
+    m.pipe((0.7, 0.75, -0.1), (1.12, 0.6, -0.4), 0.16, SHEET_D)
+    m.tank(1.12, 0.55, 0.24, 0.95, SHEET, dome=0.1)
+    if not ms.FAR:
+        m.rubble(1.1, 1.2, 0.3, 0.22, 0.2, 6, [DARK, IRON], (0.04, 0.08), heap=(DARK, DARK, IRON))
 
 
 def terminus_c(m):
@@ -425,10 +502,10 @@ def terminus_c(m):
     m.flat(0, 1.0, -1.12, 2.85, 0.6, ROOFING, STONE_L)
     m.windows(0, -1.12, 2.85, 0.6, 2, y=0.2, w=0.17, h=0.26, every=0.32, storey=0.44, wall=c, frame=STONE_L, sides=(1, 2, 3))
     m.block(1.12, -1.1, 0.5, 0.64, 1.95, c)
-    m.hip(1.12, 1.95, -1.1, 0.5, 0.64, 0.42, over=0.07, courses=4, col=COPPER)
+    m.hip(1.12, 1.95, -1.1, 0.5, 0.64, 0.42, over=0.07, courses=4, col=COPPER, part=PLAIN)
     for side in range(4):
         cx, cz, _l, _a, _b = m.wall_of(1.12, -1.1, 0.5, 0.64, side)
-        m.pane(cx, 1.52, cz, 0.28, 0.28, side, WHITE, DARK)
+        clock(m, cx, 1.68, cz, 0.19, side)
     # Train shed: a barrel of glass over three tracks, some panes gone.
     m.yard(0, 0.33, 2.9, 2.25, YARD)
     r, z0, z1 = 1.2, -0.8, 1.05
@@ -453,22 +530,25 @@ def terminus_c(m):
             m.beam((pts[k][0], pts[k][1], z0), (pts[k][0], pts[k][1], z1), 0.035, rib)
     for s in (-1, 1):
         m.box(s * r, 0, (z0 + z1) / 2, 0.09, 0.36, z1 - z0, c, WALL)
-    for x in (-0.42, 0.42):
-        m.box(x, 0, 0.3, 0.24, 0.08, 2.0, CONCRETE)
+    # Two tracks, a platform between them and one on either side.
+    for x, w in ((-1.0, 0.24), (0.0, 0.34), (1.0, 0.24)):
+        m.box(x, 0, 0.2, w, 0.12, 1.9, CONCRETE)
     if not ms.FAR:
-        for x in (-0.8, 0.0, 0.8):
-            for s in (-0.07, 0.07):
-                m.box(x + s, 0.02, 0.4, 0.02, 0.03, 2.1, RUST)
+        for x in (-0.5, 0.5):
+            for e in (-0.11, 0.11):
+                m.box(x + e, 0.02, 0.35, 0.025, 0.03, 2.2, RUST)
     # The train that never left: engine out in the open, carriages behind.
+    black, green = rgb("3b4440"), rgb("5d6b52")
     keep = m.m.copy()
-    m.at(0, 0, 0, yaw=90)
-    m.lying(-1.13, 0.27, 0.0, 0.11, 0.5, 7 if ms.FAR else 12, rgb("3b4440"))
+    m.at(0.5, 0, 0, yaw=90)
+    m.lying(-1.0, 0.4, 0.0, 0.165, 0.8, 8 if ms.FAR else 14, black)
     m.m = keep
-    m.box(0, 0.06, 1.12, 0.2, 0.09, 0.66, RUST)
-    m.box(0, 0.12, 0.78, 0.25, 0.34, 0.2, rgb("3b4440"), top=SHEET_D)
-    m.prism(0, 0.36, 1.3, 0.04, 0.16, 8, DARK, top=1.3)
-    for z in (0.35, -0.2):
-        m.box(0, 0.08, z, 0.25, 0.32, 0.5, rgb("5d6b52"), top=SHEET_D)
+    m.box(0.5, 0.07, 0.95, 0.36, 0.14, 0.98, RUST)
+    m.box(0.5, 0.14, 0.52, 0.42, 0.5, 0.26, black, top=SHEET_D)
+    m.prism(0.5, 0.54, 1.28, 0.055, 0.14, 8, DARK, top=1.3)
+    m.prism(0.5, 0.54, 0.95, 0.07, 0.07, 8, BRONZE, top=0.6)
+    for z in (0.0, -0.62):
+        m.box(0.5, 0.1, z - 0.02 if z else z, 0.42, 0.46, 0.58, green, top=SHEET_D)
 
 
 def observatory_c(m):
@@ -499,7 +579,7 @@ def observatory_c(m):
     m.prism(1.0, 0, 0.55, 0.36, 0.6, n, c, WALL)
     dome(m, 1.0, 0.6, 0.55, 0.36, 0.34, COPPER, n=16, rings=4)
     m.block(-0.3, 0.55, 0.42, 0.24, 0.62, c)
-    arch(m, -0.3, 0.02, 0.67, 0.22, 0.46, 0, WOOD_D)
+    arch(m, -0.3, 0.02, 0.67, 0.2, 0.36, 0, WOOD_D)
     # Armillary sphere: the star ring of the Polaris League.
     m.prism(-0.75, 0, 1.0, 0.16, 0.2, 8, STONE)
     if not ms.FAR:
@@ -511,7 +591,7 @@ def observatory_c(m):
         m.tree(x, z, 0.16, 0.52)
 
 
-MODELS = (keep_c, bastion_c, rampart_b, gate_b, lock_a, weir_p, belfry_c, council_c, bridge_p, gearworks_c, terminus_c, observatory_c)
+MODELS = (keep_c, bastion_c, rampart_b, gate_b, lock_a, weir_p, belfry_c, council_c, bridge_p, gearhall_c, gearpower_c, terminus_c, observatory_c)
 
 
 def build(make, seed, far):
@@ -603,8 +683,8 @@ def pictures(obs, folder, only):
     sc.view_settings.view_transform = "Standard"
     scenes = [("a_fort", fort(), 30, land, 0.5), ("a_keep", [("keep_c", 0, 0, 0)], 4.6, land, 1.0),
               ("b_lock", [("weir_p", 0, 0, 0)], 9.6, water, 0.5), ("b_tower", [("lock_a", 0, 0, 0)], 3.6, land, 0.9),
-              ("c_belfry", [("belfry_c", 0, 0, 0)], 6.2, land, 1.7), ("d_council", [("council_c", 0, 0, 0)], 4.6, land, 0.8),
-              ("e_bridge", [("bridge_p", 0, 0, 0)], 12.4, water, 0.0), ("f_gearworks", [("gearworks_c", 0, 0, 0)], 5.2, land, 1.0),
+              ("c_belfry", [("belfry_c", 0, 0, 0)], 8.2, land, 2.6), ("d_council", [("council_c", 0, 0, 0)], 4.6, land, 0.8),
+              ("e_bridge", [("bridge_p", 0, 0, 0)], 12.4, water, 0.0), ("f_gearworks", [("gearhall_c", -1.5, 0, 0), ("gearpower_c", 1.5, 0, 0)], 8.2, land, 1.1),
               ("g_station", [("terminus_c", 0, 0, 0)], 4.6, land, 0.6), ("h_observatory", [("observatory_c", 0, 0, 0)], 4.6, land, 0.7)]
     for name, things, wide, base, up in scenes:
         if only and name not in only:

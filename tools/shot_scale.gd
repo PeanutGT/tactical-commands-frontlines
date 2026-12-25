@@ -3,6 +3,7 @@ extends SceneTree
 ## house as the match draws them, each with the size of the real thing (not
 ## headless):
 ##   godot --path . --resolution 1920x1080 --script res://tools/shot_scale.gd -- --out=<file.png>
+## With --landmarks: the unique buildings of 合議城 instead.
 ## The posts are 5 real metres apart at the scale of the vehicles.
 
 ## Cells to a real metre: Soldiers3D.CAR_SCALE / 20 m to a cell.
@@ -16,6 +17,14 @@ const ROWS: Array[Array] = [
 		["衛星天線", "dish", 0.95, "碟面 2.4 m"], ["補給堆", "stores", 1.8, "油桶高 0.9 m"], ["天線塔與通訊車廂", "signals", 1.9, "塔高 15 m"], ["掩體", "bunker", 2.0, "9 × 13 × 4 m"]],
 ]
 
+const LANDMARKS: Array[Array] = [
+	[["士兵", "man", 0.6, ""], ["主力戰車", "car:tank", 1.7, ""], ["民房", "house", 2.0, ""], ["大鐘樓", "mark:belfry_c", 3.0, "高 43 m"],
+		["齒輪廠", "mark:gearhall_c", 3.0, ""], ["動力間", "mark:gearpower_c", 3.0, "煙囪高 28 m"]],
+	[["主力戰車", "car:tank", 1.7, ""], ["主堡", "mark:keep_c", 3.0, "直徑 18 m"], ["城牆", "mark:rampart_b", 3.0, "高 5.6 m"], ["水閘塔", "mark:lock_a", 2.0, "高 15 m"],
+		["車站", "mark:terminus_c", 3.0, "車廂寬 3 m"], ["觀星臺", "mark:observatory_c", 3.0, ""]],
+]
+
+var _rows: Array[Array] = ROWS
 var _out: String = "user://scale.png"
 var _frame: int = 0
 var _font: SystemFont = SystemFont.new()
@@ -27,6 +36,8 @@ func _initialize() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			_out = arg.trim_prefix("--out=")
+		elif arg == "--landmarks":
+			_rows = LANDMARKS
 	_font.font_names = PackedStringArray(["Microsoft JhengHei", "Noto Sans CJK TC", "PingFang TC"])
 	_font.font_weight = 600
 	_paint.shader = Scenery3D.SHADER
@@ -34,8 +45,8 @@ func _initialize() -> void:
 	_paint.set_shader_parameter("map_size", Vector2(100.0, 100.0))
 	_army.shader = preload("res://shaders/unit_model.gdshader")
 	_stage()
-	for r: int in ROWS.size():
-		_row(ROWS[r], r)
+	for r: int in _rows.size():
+		_row(_rows[r], r)
 	_caption()
 
 
@@ -64,9 +75,9 @@ func _stage() -> void:
 	root.add_child(sun)
 	var cam: Camera3D = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 11.6
+	cam.size = 11.6 if _rows == ROWS else 15.5
 	cam.rotation_degrees = Vector3(-28.0, 0.0, 0.0)
-	cam.position = cam.basis.z * 40.0 + Vector3(0.0, 0.0, 2.4)
+	cam.position = cam.basis.z * 40.0 + Vector3(0.0, 0.0 if _rows == ROWS else 2.0, 2.4)
 	cam.far = 100.0
 	root.add_child(cam)
 	cam.make_current()
@@ -106,7 +117,15 @@ func _model(what: String, at: Vector3) -> void:
 			_unit(car.turret, at + Vector3(car.mount.z, car.mount.y, -car.mount.x) * K, K)
 		return
 	var mi: MeshInstance3D = MeshInstance3D.new()
-	if what == "house":
+	if what.begins_with("mark:"):
+		var name: String = what.trim_prefix("mark:")
+		var marks: Node = Scenery3D.LANDMARK_MODELS.instantiate()
+		mi.mesh = (marks.find_child(name, true, false) as MeshInstance3D).mesh
+		marks.free()
+		# As Scenery3D stretches them to their plots of 2x2, 3x2 and 3x3 cells.
+		mi.scale = {"a": Vector3(2.0, Scenery3D.HOUSE_RISE, 2.0), "b": Vector3(1.5, Scenery3D.HOUSE_RISE, 2.0), "c": Vector3(1.5, Scenery3D.BLOCK_RISE, 1.5)}[name.right(1)]
+		mi.material_override = _paint
+	elif what == "house":
 		var all: Node = (load("res://art/models/scenery.glb") as PackedScene).instantiate()
 		mi.mesh = (all.find_child("b11_a", true, false) as MeshInstance3D).mesh
 		all.free()
