@@ -173,7 +173,7 @@ func _nearest_free_builders(b: SimUnit, n: int) -> Array[GroupUnit]:
 	if n <= 0:
 		return free
 	for e: GroupUnit in builders_on_field():
-		if not builders.has(e.id) and not (e is Squad and ((e as Squad).in_contact or ai.sim.world_orders.retreating(e.id))) and not (e is SimUnit and ((e as SimUnit).routing or (e as SimUnit).board_id != 0)):
+		if not builders.has(e.id) and not ai.posts.sent.has(e.id) and not (e is Squad and ((e as Squad).in_contact or ai.sim.world_orders.retreating(e.id))) and not (e is SimUnit and ((e as SimUnit).routing or (e as SimUnit).board_id != 0)):
 			free.append(e)
 	var at: Vector2 = AiPlayer.cells_of(b)
 	free.sort_custom(func(x: GroupUnit, y: GroupUnit) -> bool:

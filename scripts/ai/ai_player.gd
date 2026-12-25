@@ -85,6 +85,7 @@ var commander: AiCommander
 var plans_attacks: bool = true
 var skills: AiSkills
 var objects: AiObjects
+var posts: AiPosts
 
 ## Orders decided but not yet sent: [tick due, SimCommand].
 var _queue: Array = []
@@ -102,6 +103,7 @@ func _init(p_sim: Simulation, p_side: int, p_difficulty: Difficulty, _seed_value
 	commander = AiCommander.new(self)
 	skills = AiSkills.new(self)
 	objects = AiObjects.new(self)
+	posts = AiPosts.new(self)
 
 
 ## Sets `side` of `s` up with the AI's own 編成 (AiLoadout): deck, skill
@@ -135,6 +137,7 @@ func update() -> void:
 	if sim.winner != Simulation.NO_WINNER or sim.tick % THINK_TICKS != 0:
 		return
 	_reserved = objects.update_builders()
+	posts.update(_reserved)
 	_play_card(skills.think())
 	if sim.armies[side] != null:
 		_assign_idle()
