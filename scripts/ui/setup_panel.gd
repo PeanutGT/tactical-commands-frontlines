@@ -19,8 +19,8 @@ const REFUSED: Dictionary[BattleSetup.Result, String] = {
 	BattleSetup.Result.BAD_PLACE: "只能放在自己的補給範圍內",
 }
 const IDLE_UNITS: Array[StringName] = [&"infantry"]
-## Height of the scrolling unit list.
-const ROWS_H: float = 520.0
+## Height of the scrolling unit list; leaves the selection readout free below.
+const ROWS_H: float = 440.0
 ## Room for the longest note, so the list does not shift under the mouse.
 const NOTE_H: float = 100.0
 const DIMMED: Color = Color(1, 1, 1, 0.4)

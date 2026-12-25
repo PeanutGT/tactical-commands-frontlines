@@ -120,6 +120,11 @@ func set_selection(count: int) -> void:
 	_refresh()
 
 
+## The deployment panel is up: a shorter selection readout fits below it.
+func set_setting_up(on: bool) -> void:
+	_selection_panel.max_rows = SelectionPanel.SETUP_ROWS if on else SelectionPanel.MAX_ROWS
+
+
 func set_difficulty(name: String) -> void:
 	_difficulty = name
 	_battle_panel.visible = true

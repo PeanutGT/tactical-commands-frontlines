@@ -580,6 +580,7 @@ func _begin_setup() -> void:
 		_setup.clear_pressed.connect(_setup_control.clear_all)
 		_setup.start_pressed.connect(_end_setup)
 	setting_up = true
+	_hud.set_setting_up(true)
 	_setup.setup(sim)
 	_setup.visible = true
 	_setup.set_can_undo(false)
@@ -593,6 +594,7 @@ func _begin_setup() -> void:
 
 func _end_setup() -> void:
 	setting_up = false
+	_hud.set_setting_up(false)
 	_setup.clear_pick()
 	_setup.visible = false
 	_setup_control.finish()
