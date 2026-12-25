@@ -559,6 +559,7 @@ func _crosses(e: GroupUnit, cells: Dictionary[Vector2i, bool]) -> bool:
 func damage(s: Soldier, amount: float) -> void:
 	if not s.is_ok():
 		return
+	s.squad.last_hurt_tick = tick
 	s.hp -= amount
 	if s.hp <= 0.0:
 		if rng.next_float() < SoldierRules.WOUND_CHANCE:

@@ -26,6 +26,8 @@ const CAMP_DEPLOY_M: float = 80.0
 const HOSPITAL_RADIUS_M: float = 150.0
 const HOSPITAL_HEAL_PER_SEC: float = 0.02
 const HOSPITAL_CALM_SEC: float = 5.0
+## One wounded man of a squad there gets back up this often.
+const HOSPITAL_RAISE_SEC: float = 5.0
 ## 通訊站: own units within this get their group's bonuses (general, plan,
 ## formation) this much stronger (命令效果 +10%).
 const COMM_RADIUS_M: float = 300.0

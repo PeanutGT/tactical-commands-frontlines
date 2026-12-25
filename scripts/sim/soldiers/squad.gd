@@ -55,6 +55,8 @@ var alert_until: int = 0
 ## Shot at by someone not in contact until this tick, and whether it faces
 ## only what it cannot hurt (Tactics).
 var under_fire_until: int = 0
+## The tick one of its men was last hurt, -1 for never.
+var last_hurt_tick: int = -1
 var outgunned: bool = false
 ## Out of a tank's sight, it stays there until this tick.
 var lie_low_until: int = 0

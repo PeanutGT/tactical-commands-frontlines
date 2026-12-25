@@ -270,6 +270,96 @@ func test_field_hospital_heals_infantry_nearby() -> void:
 	check_eq(hurt.hp, 50.0, "an unfinished hospital heals nobody")
 
 
+func _mean_hp(sq: Squad) -> float:
+	var sum: float = 0.0
+	for s: Soldier in sq.soldiers:
+		sum += s.hp
+	return sum / sq.soldiers.size()
+
+
+func test_field_hospital_heals_the_men_of_a_squad() -> void:
+	var sim: Simulation = _sim()
+	_built(sim, &"obj_hospital", Vector2i(3, 3))
+	var near: Squad = sim.field_card(&"infantry", P, Vector2i(5, 3)) as Squad
+	var far: Squad = sim.field_card(&"infantry", P, Vector2i(20, 3)) as Squad
+	var enemy: Squad = sim.field_card(&"infantry", E, Vector2i(3, 5)) as Squad
+	enemy.soldiers[0].hp = 40.0
+	for sq: Squad in [near, far]:
+		for s: Soldier in sq.soldiers:
+			s.hp = 40.0
+	near.soldiers[0].hp = SoldierRules.SOLDIER_HP - 0.5
+	ObjectWorks.heal_squads(sim, ObjectWorks.built(sim, P, &"obj_hospital"))
+	_near(near.soldiers[1].hp, 42.0, 0.001, "2% of full health a second")
+	_near(near.soldiers[0].hp, SoldierRules.SOLDIER_HP, 0.001, "never past full")
+	_near(_mean_hp(far), 40.0, 0.001, "not far away")
+	_near(enemy.soldiers[0].hp, 40.0, 0.001, "not the enemy")
+
+
+func test_field_hospital_heals_squads_as_the_match_runs() -> void:
+	var sim: Simulation = _sim()
+	var u: SimUnit = ObjectWorks.place(sim, P, &"obj_hospital", Vector2i(3, 3))
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(8, 3)) as Squad
+	for s: Soldier in sq.soldiers:
+		s.hp = 40.0
+	u.build_left = 1000000.0
+	_run(sim, _sec(3.0))
+	_near(_mean_hp(sq), 40.0, 0.001, "an unfinished hospital heals nobody")
+	ObjectWorks.finish(sim, u)
+	_run(sim, _sec(10.0))
+	_near(_mean_hp(sq), 60.0, 2.1, "ten seconds, a fifth of full health")
+
+
+func test_field_hospital_gets_the_wounded_up_but_not_the_dead() -> void:
+	var sim: Simulation = _sim()
+	_built(sim, &"obj_hospital", Vector2i(3, 3))
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(5, 3)) as Squad
+	for s: Soldier in sq.soldiers:
+		if s.role == Soldier.Role.MEDIC:
+			sim.soldier_world.kill(s)
+	var men: Array[Soldier] = []
+	for s: Soldier in sq.soldiers:
+		if s.is_ok():
+			men.append(s)
+	sim.soldier_world.kill(men[0])
+	for i: int in range(1, 4):
+		sim.soldier_world.wound(men[i])
+	_run(sim, _sec(FieldObject.HOSPITAL_RAISE_SEC * 3.0) + 1)
+	for i: int in range(1, 4):
+		check(men[i].is_ok(), "wounded man %d is up" % i)
+	check_eq(men[0].state, Soldier.State.DEAD, "the dead stay dead")
+
+
+func test_field_hospital_waits_until_the_squad_is_left_alone() -> void:
+	var sim: Simulation = _sim()
+	_built(sim, &"obj_hospital", Vector2i(3, 3))
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(5, 3)) as Squad
+	sim.soldier_world.damage(sq.soldiers[0], 50.0)
+	_run(sim, _sec(FieldObject.HOSPITAL_CALM_SEC) - 1)
+	_near(sq.soldiers[0].hp, SoldierRules.SOLDIER_HP - 50.0, 0.001, "just hit")
+	_run(sim, _sec(3.0))
+	check(sq.soldiers[0].hp > SoldierRules.SOLDIER_HP - 50.0, "heals once left alone")
+
+
+func test_comm_station_strengthens_squads_and_vehicles() -> void:
+	var sim: Simulation = _sim()
+	check_eq(sim.setup_army(P, LINEUP, CAPS), Army.Setup.OK, "line-up")
+	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(4, 3), 0) as CombatVehicle
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(5, 1), 1) as Squad
+	_run(sim, _sec(6.0))
+	var speed: float = tank.mods.total(UnitMods.Stat.SPEED)
+	check(speed > 0.0, "armour general speeds tanks up")
+	var before: PackedFloat32Array = PackedFloat32Array()
+	for i: int in UnitMods.STAT_COUNT:
+		before.append(sq.mods.total(i as UnitMods.Stat))
+	check(not sq.mods.is_empty(), "the squad has a bonus too")
+	_built(sim, &"obj_comm", Vector2i(3, 3))
+	_run(sim, 3)
+	_near(tank.mods.total(UnitMods.Stat.SPEED), speed * (1.0 + FieldObject.COMM_BOOST), 0.0001, "tank +10%, not stacking")
+	for i: int in UnitMods.STAT_COUNT:
+		var f: float = 1.0 if UnitMods.FLAT.has(i) else 1.0 + FieldObject.COMM_BOOST
+		_near(sq.mods.total(i as UnitMods.Stat), before[i] * f, 0.0001, "squad bonus %d" % i)
+
+
 func test_wire_lays_a_patch_of_wire_and_returns_its_card() -> void:
 	var sim: Simulation = _sim()
 	var s: SideState = sim.sides[P]

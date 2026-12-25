@@ -60,6 +60,7 @@ static func update(sim: Simulation) -> void:
 		_build(sim, blueprints)
 	if not hospitals.is_empty() and sim.tick % Simulation.TICK_RATE == 0:
 		_heal(sim, hospitals)
+		heal_squads(sim, hospitals)
 
 
 ## Built objects of `side` from card `card` (alive).
@@ -121,10 +122,28 @@ static func boost_commands(sim: Simulation) -> void:
 			continue
 		for s: SimUnit in stations:
 			if s.side == u.side and float((u.pos - s.pos).length_squared()) <= r2:
-				if not boosted.has(u.mods):
-					boosted[u.mods] = u.mods.scaled(1.0 + FieldObject.COMM_BOOST)
-				u.mods = boosted[u.mods]
+				_boost(u, boosted)
 				break
+	if sim.soldier_world == null:
+		return
+	var men: Array[GroupUnit] = []
+	men.assign(sim.soldier_world.squads)
+	men.append_array(sim.soldier_world.vehicles)
+	var reach: float = sim.map.meters_to_cells(FieldObject.COMM_RADIUS_M)
+	for u: GroupUnit in men:
+		if u.mods.is_empty() or not u.is_alive():
+			continue
+		var at: Vector2 = sim.world_cells(u)
+		for s: SimUnit in stations:
+			if s.side == u.side and at.distance_to(Vector2(s.pos) / Simulation.SUBCELL) <= reach:
+				_boost(u, boosted)
+				break
+
+
+static func _boost(u: GroupUnit, boosted: Dictionary[UnitMods, UnitMods]) -> void:
+	if not boosted.has(u.mods):
+		boosted[u.mods] = u.mods.scaled(1.0 + FieldObject.COMM_BOOST)
+	u.mods = boosted[u.mods]
 
 
 ## Infantry within reach of a blueprint of its side, standing still, free and
@@ -202,3 +221,30 @@ static func _heal(sim: Simulation, hospitals: Array[SimUnit]) -> void:
 			if h.side == u.side and float((u.pos - h.pos).length_squared()) <= r2:
 				u.hp = minf(u.type.max_hp, u.hp + u.type.max_hp * FieldObject.HOSPITAL_HEAL_PER_SEC)
 				break
+
+
+## 野戰醫院 for squads: every man on his feet near one heals, and one of the
+## squad's wounded gets back up every HOSPITAL_RAISE_SEC. The dead stay dead.
+static func heal_squads(sim: Simulation, hospitals: Array[SimUnit]) -> void:
+	var w: SoldierWorld = sim.soldier_world
+	if w == null:
+		return
+	var reach: float = sim.map.meters_to_cells(FieldObject.HOSPITAL_RADIUS_M)
+	var calm: int = roundi(FieldObject.HOSPITAL_CALM_SEC * Simulation.TICK_RATE)
+	var raising: bool = sim.tick % roundi(FieldObject.HOSPITAL_RAISE_SEC * Simulation.TICK_RATE) == 0
+	var healed: float = SoldierRules.SOLDIER_HP * FieldObject.HOSPITAL_HEAL_PER_SEC
+	for sq: Squad in w.squads:
+		if sq.riding != null or sq.is_wiped_out() or sq.in_contact \
+				or (sq.last_hurt_tick >= 0 and w.tick - sq.last_hurt_tick < calm):
+			continue
+		var at: Vector2 = sim.world_cells(sq)
+		if not hospitals.any(func(h: SimUnit) -> bool:
+				return h.side == sq.side and at.distance_to(Vector2(h.pos) / Simulation.SUBCELL) <= reach):
+			continue
+		var up: bool = raising
+		for s: Soldier in sq.soldiers:
+			if s.is_ok():
+				s.hp = minf(SoldierRules.SOLDIER_HP, s.hp + healed)
+			elif up and s.state == Soldier.State.WOUNDED:
+				w.revive(s, SoldierRules.REVIVED_HP)
+				up = false
