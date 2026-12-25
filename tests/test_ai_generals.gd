@@ -395,6 +395,25 @@ func test_assault_groups_go_for_different_parts_of_the_front() -> void:
 	check(apart >= 25.0, "%.0f cells between their targets" % apart)
 
 
+func test_an_assault_leaves_the_part_of_the_front_already_held_to_those_there() -> void:
+	var l: Array = _lanes()
+	var sim: Simulation = l[0]
+	_hold(sim, 1, E)
+	var ai: AiPlayer = _ai(sim)
+	# One target just past the held point, one a little further off to the side.
+	var two: Array[Vector2i] = [Vector2i(14, 45), Vector2i(28, 12)]
+	var t: Vector2i = ai.commander.attack_orders([l[1][0]] as Array[int], l[2], two)[l[1][0]][1]
+	check_eq(t, two[1], "round the side, not into the same place again")
+
+
+func test_recon_looks_where_nobody_else_is() -> void:
+	var ai: AiPlayer = _ai(_lanes()[0])
+	var centre: Vector2i = Vector2i(20, 45)
+	var side: Vector2i = Vector2i(28, 5)
+	check_eq(ai.commander.uncovered(Vector2(28, 45), [centre, side] as Array[Vector2i]), [side] as Array[Vector2i], "not ahead of the group holding the front point")
+	check_eq(ai.commander.uncovered(Vector2(28, 45), [centre] as Array[Vector2i]), [centre] as Array[Vector2i], "unless there is nothing else")
+
+
 func test_an_attack_that_gets_nowhere_goes_elsewhere() -> void:
 	var l: Array = _lanes()
 	var sim: Simulation = l[0]

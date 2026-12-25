@@ -23,10 +23,13 @@ const MEMORY_SEC: float = 60.0
 ## Enemies this near a target, the attackers or the way between them are in
 ## the way of the attack (cells).
 const AROUND_CELLS: float = 18.0
-## Targets this near each other are the same part of the front (cells); each
-## assault group already sent there makes them count as this much further.
-const LANE_CELLS: float = 25.0
+## Targets this near each other across the way from HQ to HQ are the same part
+## of the front (cells); each assault group already sent there makes them
+## count as this much further.
+const LANE_CELLS: float = 20.0
 const LANE_CROWD: float = 60.0
+## Its own front point there, with the group holding it: this much further.
+const LANE_HELD: float = 30.0
 ## An attack no nearer its target for this long, with enemies in its way, is
 ## stuck; the target counts as this much further for a while after.
 const STALL_SEC: float = 60.0
@@ -198,6 +201,21 @@ func point_for_recon(from: Vector2) -> Vector2i:
 	return best
 
 
+## Whether two places (cells) are in the same part of the front.
+func same_lane(a: Vector2, b: Vector2) -> bool:
+	var across: Vector2 = (ai.sim.home_centre(1) - ai.sim.home_centre(0)).normalized().orthogonal()
+	return absf((a - b).dot(across)) < LANE_CELLS
+
+
+## The targets away from the front point `front` and from every attack under
+## way; all of them when there is no such.
+func uncovered(front: Vector2, targets: Array[Vector2i]) -> Array[Vector2i]:
+	var out: Array[Vector2i] = targets.filter(func(t: Vector2i) -> bool:
+		return not same_lane(front, Vector2(t)) and waves.keys().all(func(o: Vector2i) -> bool:
+			return not same_lane(Vector2(o), Vector2(t))))
+	return out if not out.is_empty() else targets
+
+
 func _point_at(t: Vector2i) -> int:
 	for i: int in ai.sim.map.pois.size():
 		if Vector2i(ai.sim.map.pois[i].center.floor()) == t:
@@ -268,13 +286,16 @@ func _is_stuck(w: Wave, t: Vector2i, centres: Dictionary[int, Vector2]) -> bool:
 func _pick(free: Array[int], centres: Dictionary[int, Vector2], targets: Array[Vector2i]) -> Array:
 	var best: Array = []
 	var best_d: float = INF
+	var held: Array[Vector2] = ai.held_points_by_front()
 	for t: Vector2i in targets:
-		var crowd: int = 0
+		var crowd: float = 0.0
+		if not held.is_empty() and same_lane(held[0], Vector2(t)):
+			crowd = LANE_HELD
 		for o: Vector2i in waves:
-			if Vector2(o).distance_to(Vector2(t)) < LANE_CELLS:
-				crowd += waves[o].groups.size()
+			if same_lane(Vector2(o), Vector2(t)):
+				crowd += LANE_CROWD * waves[o].groups.size()
 		for g: int in free:
-			var d: float = ai.target_distance(centres[g], t) * _pull(t) + danger(t) + foe_on_way(centres[g], Vector2(t)) * FOE_PULL + LANE_CROWD * crowd
+			var d: float = ai.target_distance(centres[g], t) * _pull(t) + danger(t) + foe_on_way(centres[g], Vector2(t)) * FOE_PULL + crowd
 			if d < best_d:
 				best_d = d
 				best = [g, t]

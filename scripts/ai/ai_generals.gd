@@ -143,7 +143,7 @@ func desired_orders() -> Dictionary[int, Array]:
 				elif held.is_empty():
 					out[g] = [GroupOrder.Kind.SCREEN, targets[0], false]
 				else:
-					out[g] = [GroupOrder.Kind.SCREEN, ai.screen_cell(held[0], targets), false]
+					out[g] = [GroupOrder.Kind.SCREEN, ai.screen_cell(held[0], ai.commander.uncovered(held[0], targets) if ai.plans_attacks else targets), false]
 			_:
 				out[g] = [GroupOrder.Kind.DEFEND, _rear_cell(held), false]
 	if ai.plans_attacks:
@@ -196,7 +196,7 @@ func _role(g: int) -> AiPlayer.Role:
 ## or home.
 func _rear_cell(held: Array[Vector2]) -> Vector2i:
 	for p: Vector2 in held:
-		if p.distance_to(held[0]) >= AiCommander.LANE_CELLS:
+		if not ai.commander.same_lane(p, held[0]):
 			return Vector2i(p.floor())
 	if held.size() >= 2:
 		return Vector2i(held[1].floor())
