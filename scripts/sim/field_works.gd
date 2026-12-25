@@ -68,9 +68,10 @@ static func needs_work(map: GameMap, c: Vector2i, kind: int) -> bool:
 	return can_build(map, c)
 
 
-## What infantry builds on a plain order, for free: trenches only
-## (Peanut, 2026-12-17, 6A). Wire, MG nests, observation posts and the
-## rest come from object cards.
+## What infantry builds cell by cell, for free: trenches only (Peanut,
+## 2026-12-17, 6A). Wire, MG posts, observation posts and the rest cost
+## supply and go down as a blueprint (FieldObject); the MG nests and
+## observation posts among the works stand only where a map has them.
 static func is_buildable_kind(kind: int) -> bool:
 	return kind == Works.Type.TRENCH
 

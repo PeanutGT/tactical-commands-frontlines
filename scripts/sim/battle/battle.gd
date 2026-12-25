@@ -114,7 +114,7 @@ func note_gone(u: SimUnit, dead: bool, tick: int) -> void:
 		if _counting:
 			var d: float = BattleRules.CAPS[BattleIndex.Part.WAR] * v / BattleRules.WAR_FULL_VALUE
 			var ev: BattleEvent = BattleEvent.make(tick, BattleEvent.Kind.OBJECT_LOST, u.side, d if u.side == GameMap.Side.ENEMY else -d)
-			ev.card = u.type.object_card
+			ev.card = u.type.object_id
 			_add(ev)
 		return
 	if u.type.structure:

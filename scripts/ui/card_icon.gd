@@ -39,7 +39,3 @@ func _draw() -> void:
 				var d: Vector2 = Vector2.from_angle(TAU * i / 8.0)
 				draw_line(c + d * 4.0, c + d * (11.0 if i % 2 == 0 else 8.0), Color("ffb04a"), 2.0, true)
 			draw_circle(c, 3.0, Color("ffb04a"))
-		Card.Kind.OBJECT:
-			for row: int in 2:
-				for i: int in 3 - row:
-					draw_rect(Rect2(c + Vector2((i - (2 - row) * 0.5) * 11.0 - 5.0, 1.0 - row * 7.0), Vector2(10, 6)), Color("d8b078"))

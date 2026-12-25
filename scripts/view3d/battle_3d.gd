@@ -133,6 +133,8 @@ func _process(delta: float) -> void:
 	hq.set_lean(camera.lean())
 	hq.face(camera.yaw)
 	_refresh_soldiers(delta)
+	if _sim != null:
+		works.show_objects(_sim, _layer.shows)
 	if supply_shown and _sim != null and _sim.supply.revision != _supply_revision:
 		_update_supply()
 

@@ -107,8 +107,62 @@ func test_panel_says_why_a_button_can_do_nothing() -> void:
 	check(ctl.action_state(&"move")[1] and ctl.busy(), "移動 waits for its click")
 	ctl.do_action(&"attack_move")
 	check(ctl.action_state(&"attack_move")[1] and not ctl.action_state(&"move")[1], "one at a time")
-	for b: Array in UnitActions.BUTTONS:
+	for b: Array in UnitActions.BUTTONS + UnitActions.build_buttons():
 		check(UnitActions.ICONS.has(b[0]), "%s has a picture" % b[0])
 		check_eq(ctl.action_state(b[0]).size(), 3, "%s has a state" % b[0])
 	ctl._layer.free()
 	ctl.free()
+
+
+func test_an_object_button_waits_for_its_place_and_sends_the_squad() -> void:
+	var sim: Simulation = Match.new()._sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(3, 2), 0) as Squad
+	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(5, 5), 0) as CombatVehicle
+	var ctl: SelectionController = Match.new()._ctl(sim)
+	ctl.view = preload("res://tests/test_control_feedback.gd").PlainView.new()
+	var armed: Array[StringName] = []
+	ctl.object_armed.connect(func(id: StringName) -> void: armed.append(id))
+	sim.sides[P].supply = 5.0
+	ctl.select_ids(PackedInt32Array([tank.id]))
+	check(ctl.action_state(&"build")[0] != "" and ctl.action_state(&"obj_mg")[0] != "", "a tank builds nothing")
+	ctl.select_ids(PackedInt32Array([sq.id]))
+	check_eq(ctl.action_state(&"obj_mg"), ["", false, ""], "a squad can")
+	ctl.do_action(&"obj_mg")
+	check(ctl.busy() and ctl.action_state(&"obj_mg")[1], "waits for its place")
+	var spot: Vector2i = Vector2i(-1, -1)
+	for c: Vector2i in sim.map.player_spawn.cells:
+		if ObjectWorks.can_place(sim, P, &"obj_mg", c):
+			spot = c
+			break
+	var px: float = float(ctl._style.cell_px)
+	ctl._build_click(_button(MOUSE_BUTTON_LEFT, true, Vector2(-5.0, -5.0) * px))
+	check(sim.pending(P).is_empty() and ctl.busy(), "a bad place is refused and it still waits")
+	ctl._build_click(_button(MOUSE_BUTTON_LEFT, true, (Vector2(spot) + Vector2(0.5, 0.5)) * px))
+	check_eq(sim.pending(P).size(), 1, "one order")
+	var cmd: SimCommand = sim.pending(P)[0]
+	check(cmd.kind == SimCommand.Kind.BUILD_OBJECT and cmd.object_id == &"obj_mg" and cmd.target == spot, "to build it there")
+	check(not ctl.busy(), "and is over")
+	check_eq(armed, [&"obj_mg", SideState.EMPTY] as Array[StringName], "the zone shows meanwhile")
+	check_eq(PendingOrders.supply(sim, P), float(FieldObject.cost(&"obj_mg")), "its cost counts while the clock stands")
+	check(ctl.action_state(&"obj_at_gun")[0] != "", "so a second one is too dear")
+	ctl._layer.free()
+	ctl.free()
+
+
+func test_the_build_page_and_back() -> void:
+	var panel: UnitActions = UnitActions.new()
+	panel._ready()
+	var shown: Callable = func() -> Array:
+		return panel._cells.filter(func(c: UnitActions.Cell) -> bool: return c.visible).map(func(c: UnitActions.Cell) -> StringName: return c.action)
+	panel.set_selection(1)
+	check(shown.call().has(&"build") and not shown.call().has(&"obj_mg"), "orders first")
+	panel._on_pressed(&"build")
+	for id: StringName in FieldObject.ids() + ([&"trench", &"back"] as Array[StringName]):
+		check(shown.call().has(id), "%s on the page" % id)
+	check(not shown.call().has(&"move"), "orders put away")
+	panel._on_pressed(&"back")
+	check(shown.call().has(&"move"), "and back")
+	panel._on_pressed(&"build")
+	panel.set_selection(2)
+	check(shown.call().has(&"move"), "a new selection starts with the orders")
+	panel.free()

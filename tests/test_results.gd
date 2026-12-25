@@ -81,7 +81,7 @@ func test_a_destroyed_object_counts_its_card_value() -> void:
 	ObjectWorks.finish(sim, o)
 	o.hp = 0.0
 	Orders.run(sim, 0.1)
-	check_eq(sim.battle.lost_value(sim, P), float(Card.cost(&"obj_mg")), "a built object is worth its card")
+	check_eq(sim.battle.lost_value(sim, P), float(FieldObject.cost(&"obj_mg")), "a built object is worth its cost")
 	var seen: bool = false
 	for e: BattleEvent in sim.battle.timeline.events:
 		seen = seen or (e.kind == BattleEvent.Kind.OBJECT_LOST and e.side == P)
@@ -95,7 +95,7 @@ func test_a_destroyed_blueprint_counts_half() -> void:
 	var o: SimUnit = ObjectWorks.place(sim, P, &"obj_mg", Vector2i(10, 10))
 	o.hp = 0.0
 	Orders.run(sim, 0.1)
-	check_eq(sim.battle.lost_value(sim, P), Card.cost(&"obj_mg") * BattleRules.BLUEPRINT_VALUE_SHARE, "half for a blueprint")
+	check_eq(sim.battle.lost_value(sim, P), FieldObject.cost(&"obj_mg") * BattleRules.BLUEPRINT_VALUE_SHARE, "half for a blueprint")
 
 
 # --- Group records ----------------------------------------------------------
