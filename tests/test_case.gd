@@ -66,3 +66,11 @@ static func passable_near(map: GameMap, cell: Vector2i, vehicle: bool) -> Vector
 		if Movement.passable(map, cell + off, vehicle):
 			return cell + off
 	return cell
+
+
+## Steps `sim` until nobody is in training (Training).
+static func finish_training(sim: Simulation) -> void:
+	for i: int in 60 * Simulation.TICK_RATE:
+		if sim.trainings.is_empty():
+			return
+		sim.step()

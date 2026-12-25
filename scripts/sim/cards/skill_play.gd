@@ -73,7 +73,7 @@ static func can_use(sim: Simulation, side: int, cell: Vector2i, group: int) -> U
 		if airborne_cells(sim, cell).size() < AIRBORNE_SQUADS:
 			return Use.BAD_TARGET
 		var w: int = UnitType.of(AIRBORNE_UNIT).weight * AIRBORNE_SQUADS
-		if sim.field_weight(side) + w > sim.map.config.weight_cap:
+		if sim.committed_weight(side) + w > sim.map.config.weight_cap:
 			return Use.OVER_WEIGHT
 	return Use.OK
 

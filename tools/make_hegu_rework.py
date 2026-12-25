@@ -401,7 +401,7 @@ def map_json() -> dict:
         "deckSize": 8,
         "handSize": 4,
         "startSupply": 5,
-        "supplyCap": 10,
+        "supplyCap": 15,
         "timeLimitSec": 0,
         "startPoints": 2,
         "pointValueRadiusM": POINT_VALUE_RADIUS_M,

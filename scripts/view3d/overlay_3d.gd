@@ -102,6 +102,7 @@ func _draw() -> void:
 	_draw_flashes(s)
 	var to_screen: Callable = func(cells: Vector2) -> Vector2: return _view.world_to_screen(cells * float(_style.cell_px))
 	HqSigns.draw(self, _sim, to_screen, ppc, _view.camera.yaw)
+	TrainingMarks.draw_all(self, _sim, _layer.view_side, to_screen)
 	marks.draw(self, to_screen, ppc * _sim.std_cells(1.0), _layer.selected, armies)
 
 

@@ -132,6 +132,10 @@ func test_deploy_order_fields_the_unit_into_the_group() -> void:
 	sim.issue(SimCommand.deploy_order(P, 0, &"deploy_heavy", Vector2i(1, 1), &"tank", HELAN))
 	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "played")
+	check(absf(s.supply - (10.0 - 7.0)) < 0.1, "paid the heavy order's 7")
+	check_eq(s.hand[0], SideState.EMPTY, "card left the hand")
+	check_eq(s.cooldowns.size(), 1, "the order cools down")
+	finish_training(sim)
 	var tanks: Array[CombatVehicle] = sim.vehicles_of(P)
 	check_eq(tanks.size(), UnitType.of(&"tank").figures, "a section of tanks is on the field")
 	if tanks.is_empty():
@@ -139,9 +143,6 @@ func test_deploy_order_fields_the_unit_into_the_group() -> void:
 	for u: CombatVehicle in tanks:
 		check_eq(sim.armies[P].group(u.id), HELAN, "in 賀蘭策's group")
 		check_eq(u.type.id, &"tank", "worth a tank card")
-	check(absf(s.supply - (10.0 - 7.0)) < 0.1, "paid the heavy order's 7")
-	check_eq(s.hand[0], SideState.EMPTY, "card left the hand")
-	check_eq(s.cooldowns.size(), 1, "the order cools down")
 	_run(sim, _sec(Card.cooldown_sec(&"deploy_heavy")) + 1)
 	check(s.hand.has(&"deploy_heavy") or s.deck.has(&"deploy_heavy"), "and comes back")
 
@@ -152,6 +153,7 @@ func test_deploy_order_with_no_group_goes_idle() -> void:
 	sim.issue(SimCommand.deploy_order(P, 0, &"deploy_light", Vector2i(1, 1), &"sniper", Army.IDLE))
 	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "嚴懷瑾 brings snipers")
+	finish_training(sim)
 	check_eq(sim.squads_of(P).size(), 1, "a squad came in")
 	if sim.squads_of(P).is_empty():
 		return
@@ -167,7 +169,7 @@ func test_deploy_order_refusals() -> void:
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"infantry", HELAN), Simulation.Deploy.BAD_UNIT, "infantry is not heavy")
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"mrl", HELAN), Simulation.Deploy.BAD_UNIT, "MRL not in 賀蘭策's establishment")
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"tank", SU), Simulation.Deploy.GROUP_FULL, "蘇霽月's cap 4 cannot take a tank (8)")
-	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", Vector2i(15, 5), Vector2i(-1, -1), &"tank", HELAN), Simulation.Deploy.BAD_PLACE, "outside the spawn and control zone")
+	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", Vector2i(15, 5), Vector2i(-1, -1), &"tank", HELAN), Simulation.Deploy.BAD_PLACE, "not near the HQ")
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"tank", 9), Simulation.Deploy.BAD_UNIT, "no such group")
 	sim.issue(SimCommand.deploy(P, 0, &"deploy_heavy", c))
 	sim.step()

@@ -42,7 +42,7 @@ const WIRE_REACH_CELLS: int = 1
 ## suppression, targets; empty for none), map letter, what it does.
 const OBJECTS: Array = [
 	[&"obj_camp", "野戰營地", 4, 400, 1, 6, [], "營",
-		"補給節點（補給 50），周圍 80 m 可部署單位"],
+		"補給節點（補給 50），擴大補給範圍"],
 	[&"obj_mg", "機槍陣地", 3, 300, 1, 8, [14, 8, 0.5, 2, 30, Weapon.Targets.GROUND], "機",
 		"固定機槍，射程 8 格，壓制步兵"],
 	[&"obj_at_gun", "反坦克炮陣地", 3, 250, 1, 8, [60, 10, 4.0, 22, 20, Weapon.Targets.ARMOR_ONLY], "反",

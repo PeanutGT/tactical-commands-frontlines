@@ -128,7 +128,7 @@ static func cluster_spot(spots: Array[Vector2], n: int) -> Vector2:
 func _drop_cell() -> Vector2i:
 	var sim: Simulation = ai.sim
 	var w: int = UnitType.of(SkillPlay.AIRBORNE_UNIT).weight * SkillPlay.AIRBORNE_SQUADS
-	if sim.field_weight(ai.side) + w > sim.map.config.weight_cap:
+	if sim.committed_weight(ai.side) + w > sim.map.config.weight_cap:
 		return Vector2i(-1, -1)
 	var held: Array[Vector2] = ai.held_points_by_front()
 	if held.is_empty():

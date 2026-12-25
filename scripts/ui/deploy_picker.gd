@@ -3,7 +3,7 @@ extends PanelContainer
 ## Pops up when a deploy order (docs/core_redesign.md section 7) is dropped
 ## on the map: a row of groups (the five generals and 閒置) and the unit
 ## types the chosen group's establishment allows for that order, with weight.
-## Picking a type plays the order (`chosen`); right-click, Esc or 取消 calls
+## Picking a type plays the order (`chosen`), which trains it at the point; right-click, Esc or 取消 calls
 ## it off (`cancelled`). Reads the simulation, never changes it.
 
 signal chosen(unit_type: StringName, group: int)
@@ -68,7 +68,8 @@ func _rebuild() -> void:
 		c.queue_free()
 	var a: Army = _sim.armies[side]
 	var title: Label = Label.new()
-	title.text = "%s：選兵種" % Card.display_name(_card)
+	title.text = "%s：在%s訓練 %d 秒" % [Card.display_name(_card),
+		TrainingList.place_name(_sim, Training.place_at(_sim, side, _cell)), roundi(Training.seconds(_card))]
 	_groups.add_child(title)
 	if a != null:
 		for g: int in a.group_count():
@@ -101,6 +102,7 @@ const REFUSED: Dictionary = {
 	Simulation.Deploy.OVER_WEIGHT: "超過權重上限",
 	Simulation.Deploy.GROUP_FULL: "編組已滿",
 	Simulation.Deploy.BAD_PLACE: "這裡不能出",
+	Simulation.Deploy.POINT_FULL: "這裡訓練已滿",
 }
 
 

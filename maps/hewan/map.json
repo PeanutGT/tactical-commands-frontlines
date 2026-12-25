@@ -17,7 +17,7 @@
   "deckSize": 8,
   "handSize": 4,
   "startSupply": 5,
-  "supplyCap": 10,
+  "supplyCap": 15,
   "timeLimitSec": 0,
   "startPoints": 4,
   "pointValueRadiusM": 100,

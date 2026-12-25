@@ -30,8 +30,9 @@ extends RefCounted
 ## GENERAL_SKILL uses `group`'s general's command skill (GeneralSkills).
 ## BUILD_OBJECT puts a blueprint of field object `object_id` on cell `target`
 ## for its supply cost and sends the infantry given there to build it.
+## CANCEL_TRAINING calls off the unit in training with id `training`.
 enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, FIELD_JOB, BUILD, STANCE, ASSIGN, SET_CAP, GROUP_ORDER, SET_PLAN, RELEASE,
-	SKILL_PICK, SKILL_USE, GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION, GARRISON, BUILD_OBJECT }
+	SKILL_PICK, SKILL_USE, GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION, GARRISON, BUILD_OBJECT, CANCEL_TRAINING }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -47,6 +48,8 @@ var unit_type: StringName = &""
 var works: int = 0
 ## BUILD_OBJECT: FieldObject id to build.
 var object_id: StringName = &""
+## CANCEL_TRAINING: Training.id.
+var training: int = 0
 var queued: bool = false
 var attack_move: bool = false
 var stance: int = 0
@@ -126,13 +129,19 @@ static func deploy(p_side: int, p_slot: int, p_card: StringName, cell: Vector2i,
 	return c
 
 
-## Plays deploy order `p_card` from hand slot `p_slot`: a `p_unit_type` at
-## `cell`, joining group `p_group` (Army.IDLE for the idle slot).
+## Plays deploy order `p_card` from hand slot `p_slot`: trains a `p_unit_type`
+## at the point `cell` lies near, joining group `p_group` (Army.IDLE for the idle slot).
 static func deploy_order(p_side: int, p_slot: int, p_card: StringName, cell: Vector2i, p_unit_type: StringName,
 		p_group: int = -1) -> SimCommand:
 	var c: SimCommand = deploy(p_side, p_slot, p_card, cell)
 	c.unit_type = p_unit_type
 	c.group = p_group
+	return c
+
+
+static func cancel_training(p_side: int, p_training: int) -> SimCommand:
+	var c: SimCommand = _make(Kind.CANCEL_TRAINING, p_side, PackedInt32Array())
+	c.training = p_training
 	return c
 
 

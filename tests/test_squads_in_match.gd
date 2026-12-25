@@ -41,6 +41,7 @@ func _deploy(sim: Simulation, unit_type: StringName, g: int, cell: Vector2i = Ve
 	s.supply = 20.0
 	sim.issue(SimCommand.deploy_order(P, 0, &"deploy_light", cell, unit_type, g))
 	sim.step()
+	finish_training(sim)
 
 
 func test_infantry_order_brings_in_a_squad_of_soldiers() -> void:
@@ -85,6 +86,7 @@ func test_tank_order_brings_in_one_vehicle_per_figure() -> void:
 	s.supply = 20.0
 	sim.issue(SimCommand.deploy_order(P, 0, &"deploy_heavy", Vector2i(2, 1), &"tank", 0))
 	sim.step()
+	finish_training(sim)
 	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "played")
 	var tanks: Array[CombatVehicle] = sim.vehicles_of(P)
 	var t: UnitType = UnitType.of(&"tank")

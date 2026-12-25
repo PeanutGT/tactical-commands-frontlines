@@ -141,7 +141,8 @@ const ARMY_COMMANDS: Array[SimCommand.Kind] = [SimCommand.Kind.ASSIGN, SimComman
 ## Why a DEPLOY was refused. BAD_UNIT: a deploy order naming a unit type its
 ## class or the group's establishment does not allow. GROUP_FULL: no room
 ## under the group's weight cap, or already GeneralRules.MAX_UNITS units.
-enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE, BAD_UNIT, GROUP_FULL }
+## POINT_FULL: the point already trains as many units as it can (Training).
+enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE, BAD_UNIT, GROUP_FULL, POINT_FULL }
 ## How the match was decided (docs/core_redesign.md section 2).
 enum End { NONE, HQ_DESTROYED, INDEX, TIME }
 
@@ -221,6 +222,9 @@ var points: CapturePoints
 ## GameMap.Side holding each point of interest (map.pois order), or
 ## CellGroup.NO_OWNER; the same array as points.owner.
 var poi_owner: Array[int] = []
+## Units both sides have in training, in the order they were ordered.
+var trainings: Array[Training] = []
+var last_training_id: int = 0
 ## Result of each side's last DEPLOY command.
 var last_deploy: Array[Deploy] = [Deploy.OK, Deploy.OK]
 ## Result of each side's last SKILL_PICK or SKILL_USE.
@@ -406,6 +410,7 @@ func step() -> void:
 	for s: int in sides.size():
 		_update_cards(s)
 	_update_effects()
+	Training.update(self)
 	# Hold timers tick before new orders, so a hold takes exactly 4 s from the order.
 	for u: SimUnit in units:
 		_update_hold(u)
@@ -1115,6 +1120,8 @@ func state_hash() -> int:
 	for a: Army in armies:
 		if a != null:
 			parts.append_array(a.hash_parts())
+	for t: Training in trainings:
+		parts.append_array(t.hash_parts())
 	for sh: Shell in shells:
 		parts.append_array([sh.src.id, sh.impact, sh.land_tick])
 	for u: SimUnit in units:
@@ -1144,6 +1151,12 @@ func field_weight(side: int) -> int:
 	return w
 
 
+## Weight `side` has on the field and in training: what the map's cap limits.
+## Income only slows with what is on the field (supply_rate).
+func committed_weight(side: int) -> int:
+	return field_weight(side) + Training.weight_of(self, side)
+
+
 ## A unit's weight against the cap: its card's, plus what its general adds.
 func unit_weight(u: SimUnit) -> int:
 	return armies[u.side].unit_weight(u) if armies[u.side] != null else u.type.weight
@@ -1165,7 +1178,7 @@ func supply_rate(side: int) -> float:
 ## another point the side holds or its HQ, unless it is left at (-1, -1) to
 ## check the start only. A deploy order is checked for `unit_type` joining
 ## `group` (DeployOrder); with no type yet, only its supply and that a foot
-## unit could stand at `cell`.
+## unit could be trained at `cell` (Training.check_place).
 func can_deploy(side: int, slot: int, card: StringName, cell: Vector2i, cell2: Vector2i = Vector2i(-1, -1),
 		unit_type: StringName = &"", group: int = Army.IDLE) -> Deploy:
 	var s: SideState = sides[side]
@@ -1181,7 +1194,7 @@ func can_deploy(side: int, slot: int, card: StringName, cell: Vector2i, cell2: V
 		if card == &"supply_convoy" and cell2 != Vector2i(-1, -1) and convoy_goal_at(side, cell, cell2) == SimUnit.NOT_CONVOY:
 			return Deploy.BAD_PLACE
 		return Deploy.OK
-	if field_weight(side) + Card.weight(card) > map.config.weight_cap:
+	if committed_weight(side) + Card.weight(card) > map.config.weight_cap:
 		return Deploy.OVER_WEIGHT
 	if not deploy_cell_ok(side, cell, UnitType.of(card).vehicle):
 		return Deploy.BAD_PLACE
@@ -1196,20 +1209,25 @@ func _can_deploy_order(side: int, card: StringName, cell: Vector2i, unit_type: S
 	if sides[side].supply < DeployOrder.cost(card, a, g):
 		return Deploy.NO_SUPPLY
 	if unit_type == &"":
-		return Deploy.OK if deploy_cell_ok(side, cell, false) else Deploy.BAD_PLACE
+		return Training.check_place(self, side, cell, false)
 	if not DeployOrder.choices(card, a, g).has(unit_type):
 		return Deploy.BAD_UNIT
 	var t: UnitType = UnitType.of(unit_type)
-	var w: int = t.weight
+	var w: int = _order_weight(side, t, g)
 	if a != null and g != Army.IDLE:
-		w += roundi(a.generals[g].bonus(UnitMods.Stat.WEIGHT, t))
-		if a.group_weight(g, group_units()) + w > a.caps[g] or a.is_full(g, group_units()):
+		var list: Array[GroupUnit] = group_units()
+		if a.group_weight(g, list) + Training.weight_of(self, side, g) + w > a.caps[g] \
+				or a.card_count(g, list) + Training.count_for(self, side, g) >= GeneralRules.MAX_UNITS:
 			return Deploy.GROUP_FULL
-	if field_weight(side) + w > map.config.weight_cap:
+	if committed_weight(side) + w > map.config.weight_cap:
 		return Deploy.OVER_WEIGHT
-	if not deploy_cell_ok(side, cell, t.vehicle):
-		return Deploy.BAD_PLACE
-	return Deploy.OK
+	return Training.check_place(self, side, cell, t.vehicle)
+
+
+## Weight a unit of type `t` will have in group `g`.
+func _order_weight(side: int, t: UnitType, g: int) -> int:
+	var a: Army = armies[side]
+	return t.weight + (roundi(a.generals[g].bonus(UnitMods.Stat.WEIGHT, t)) if a != null and g != Army.IDLE else 0)
 
 
 ## Supply support card `card` costs dropped at `cell`: a buff card also pays
@@ -1227,7 +1245,8 @@ func support_cost(side: int, card: StringName, cell: Vector2i) -> int:
 	return maxi(1, c + extra) if extra != 0 else c
 
 
-## Section 7: inside the side's own spawn zone or control zone, or next to
+## Unit cards (tests and scripts; decks have deploy orders, which follow
+## Training): inside the side's own spawn zone or control zone, or next to
 ## one of its built field camps (野戰營地), on ground the unit can stand on.
 func deploy_cell_ok(side: int, cell: Vector2i, vehicle: bool) -> bool:
 	if not Movement.passable(map, cell, vehicle):
@@ -1346,8 +1365,9 @@ func _run_deploy(cmd: SimCommand) -> void:
 
 
 ## A deploy order (already checked): pays, cools down like a unit card, and
-## fields the unit, which joins the named group. The unit carries its type's
-## card id, so it is worth (and refunds) what that unit card costs.
+## starts training the unit (Training), which joins the named group when it
+## comes in. The unit carries its type's card id, so it is worth (and
+## refunds) what that unit card costs.
 func _run_deploy_order(cmd: SimCommand) -> void:
 	var s: SideState = sides[cmd.side]
 	var a: Army = armies[cmd.side]
@@ -1357,8 +1377,7 @@ func _run_deploy_order(cmd: SimCommand) -> void:
 	s.supply -= paid
 	stats[cmd.side].cards_played += 1
 	stats[cmd.side].supply_spent += paid
-	stats[cmd.side].deployed += 1
-	field_card(cmd.unit_type, cmd.side, cmd.target, g if a != null else Army.IDLE)
+	Training.start(self, cmd, g, paid, _order_weight(cmd.side, UnitType.of(cmd.unit_type), g))
 	s.start_cooldown(cmd.card, roundi(Card.cooldown_sec(cmd.card) * TICK_RATE))
 
 
@@ -1694,6 +1713,9 @@ func _run(cmd: SimCommand) -> void:
 		return
 	if cmd.kind == SimCommand.Kind.BUILD_OBJECT:
 		_run_build_object(cmd)
+		return
+	if cmd.kind == SimCommand.Kind.CANCEL_TRAINING:
+		Training.cancel(self, cmd.side, cmd.training)
 		return
 	if soldier_world != null:
 		_run_world(cmd)

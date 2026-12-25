@@ -11,9 +11,15 @@ extends Control
 signal card_dropped(slot: int, card: StringName, screen_pos: Vector2)
 ## `card` is SideState.EMPTY when the drag ends.
 signal drag_changed(card: StringName)
+## A unit in training called off, or its place clicked (cells).
+signal training_cancelled(training_id: int)
+signal training_place_pressed(at: Vector2)
 
 const CARD_SCENE: PackedScene = preload("res://scenes/ui/hand_card.tscn")
 const MESSAGE_SEC: float = 2.0
+## Top left corner of the list of units in training: beside the hand, under
+## the battle panel.
+const TRAINING_AT: Vector2 = Vector2(304, 122)
 ## Keys that pick up hand slots 1-4 (number keys belong to the generals).
 const SLOT_KEYS: Array[Key] = [KEY_F1, KEY_F2, KEY_F3, KEY_F4]
 
@@ -40,6 +46,14 @@ var _shown: Array[StringName] = []
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
+	var training: TrainingList = TrainingList.new()
+	training.side = side
+	training.position = TRAINING_AT
+	add_child(training)
+	move_child(training, 0)
+	training.setup(sim)
+	training.cancel_pressed.connect(training_cancelled.emit)
+	training.place_pressed.connect(training_place_pressed.emit)
 	for i: int in sim.sides[side].hand.size():
 		var card: HandCard = CARD_SCENE.instantiate() as HandCard
 		_bar.add_child(card)
@@ -68,7 +82,7 @@ func _process(delta: float) -> void:
 	_message_left = maxf(0.0, _message_left - delta)
 	var s: SideState = _sim.sides[side]
 	var cap: int = _sim.map.config.weight_cap
-	var weight: int = _sim.field_weight(side)
+	var weight: int = _sim.committed_weight(side)
 	_gauge.supply = s.supply
 	_gauge.cap = _sim.map.config.supply_cap
 	_gauge.rate = _sim.supply_rate(side)

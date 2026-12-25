@@ -55,9 +55,9 @@ const SUPPORT_TEXT: Dictionary[StringName, String] = {
 	&"forced_march": "半徑 200 m 內己方單位速度 +40%，10 秒；之後 5 秒組織度不回復",
 	&"fire_suppression": "半徑 200 m 內己方單位射速 +25%，12 秒",
 	&"field_mend": "半徑 200 m 內己方單位回復 15% 兵力",
-	&"deploy_light": "從編組編制選一種輕型單位（費用 3 以下）部署",
-	&"deploy_medium": "從編組編制選一種中型單位（費用 4～5）部署",
-	&"deploy_heavy": "從編組編制選一種重型單位（費用 6 以上）部署",
+	&"deploy_light": "在選定的己方據點訓練一種輕型單位（費用 3 以下），{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
+	&"deploy_medium": "在選定的己方據點訓練一種中型單位（費用 4～5），{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
+	&"deploy_heavy": "在選定的己方據點訓練一種重型單位（費用 6 以上），{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
 	&"artillery": "3 秒後落彈，半徑 3 格、120 傷害；要落在己方視野內",
 	&"drone_recon": "指定區域開視野 15 秒，半徑 10 格",
 	&"precision_missile": "視野內單一目標 250 傷害（也能打橋）",
@@ -160,7 +160,7 @@ static func faction(id: StringName) -> StringName:
 
 ## One-line effect for tooltips (support, buff and deploy cards).
 static func text(id: StringName) -> String:
-	return SUPPORT_TEXT.get(id, "")
+	return SUPPORT_TEXT.get(id, "").replace("{sec}", str(roundi(Training.seconds(id))))
 
 
 ## A played unit card or deploy order waits cost × 3 s before going back to

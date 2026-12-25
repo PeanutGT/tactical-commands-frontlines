@@ -3,7 +3,8 @@ extends RefCounted
 ## Deploy orders (docs/core_redesign.md section 7 部署令): a light, medium or
 ## heavy order is not tied to a unit type. When it is played the player picks
 ## a type from the establishment (編制) of the group it is played for, within
-## the order's weight class; the unit then joins that group, or the idle slot.
+## the order's weight class; the unit is trained at a capture point (Training)
+## and then joins that group, or the idle slot.
 ## Static rules only; Simulation plays them.
 
 ## Unit card cost bounds of each order (starting values): light up to

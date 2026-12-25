@@ -79,5 +79,5 @@ img.save(OUT / "terrain.png")
 (OUT / "map.json").write_text(json.dumps({
     "version": 3, "id": "combat_lab", "name": "戰鬥試驗場", "files": {"terrain": "terrain.png", "cover": "cover.json"},
     "tileM": CELL_M, "tacticalM": 5, "coarseM": 40, "weightCap": 500, "deckSize": 8, "handSize": 4,
-    "startSupply": 5, "supplyCap": 10, "timeLimitSec": 3600, "startPoints": 0}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    "startSupply": 5, "supplyCap": 15, "timeLimitSec": 3600, "startPoints": 0}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("wrote", OUT)

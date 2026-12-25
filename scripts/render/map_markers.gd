@@ -73,6 +73,18 @@ func _draw() -> void:
 		return
 	_draw_bridges(s)
 	_draw_effects(s)
+	if places_shown:
+		_draw_training(s)
+
+
+## Units in training at their points, upright and as big on screen at any zoom.
+func _draw_training(s: float) -> void:
+	var k: float = 1.0 / maxf(get_canvas_transform().get_scale().x, 0.01)
+	var place: Transform2D = Transform2D(-yaw, Vector2.ONE * k, 0.0, Vector2.ZERO)
+	draw_set_transform_matrix(place)
+	var back: Transform2D = place.affine_inverse()
+	TrainingMarks.draw_all(self, sim, view_side, func(cells: Vector2) -> Vector2: return back * (cells * s), TrainingMarks.BELOW_2D)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## A bar `width` long, its top `above` over `centre` as seen on screen.

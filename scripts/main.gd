@@ -44,7 +44,8 @@ const DEPLOY_REFUSED: Dictionary[Simulation.Deploy, String] = {
 	Simulation.Deploy.NOT_IN_HAND: "這張卡已不在手上",
 	Simulation.Deploy.NO_SUPPLY: "補給不足",
 	Simulation.Deploy.OVER_WEIGHT: "超過權重上限",
-	Simulation.Deploy.BAD_PLACE: "只能出在己方出兵區或己方控制區域",
+	Simulation.Deploy.BAD_PLACE: "要拖到己方據點附近（沒有據點時用總部）",
+	Simulation.Deploy.POINT_FULL: "這個據點已經在訓練 %d 支部隊" % Training.MAX_PER_PLACE,
 	Simulation.Deploy.BAD_UNIT: "這個編組的編制不能出這個兵種",
 	Simulation.Deploy.GROUP_FULL: "編組已滿（權重上限或最多 10 支）",
 }
@@ -143,6 +144,8 @@ var _drag_ok: bool = false
 ## Deploy order dropped and waiting for its unit type: [slot, card, cell].
 var _picking: Array = []
 var _deploy_picker: DeployPicker
+## The player's units in training at the last look (_check_training).
+var _in_training: Array[Training] = []
 var _skill_bar: SkillBar
 
 ## Gap between under-attack alerts, and how far from the last one a new one
@@ -471,6 +474,8 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 		_deploy.set_card(id))
 	_selection.object_armed.connect(_deploy.set_card)
 	_hand.card_dropped.connect(_on_card_dropped)
+	_hand.training_cancelled.connect(func(id: int) -> void: sim.issue(SimCommand.cancel_training(GameMap.Side.PLAYER, id)))
+	_hand.training_place_pressed.connect(func(at: Vector2) -> void: view.center_on(at * float(style.cell_px)))
 	_build_card_rework_ui()
 	_begin_setup()
 	_frame_start()
@@ -822,6 +827,8 @@ func _tick_feedback() -> void:
 	if sim.stats[me].cards_played > _cards_played:
 		sfx.play(&"deploy")
 	_cards_played = sim.stats[me].cards_played
+	if not is_watching():
+		_check_training()
 	for i: int in sim.points.owner.size():
 		var own: int = sim.points.owner[i]
 		if i < _point_owner.size() and own != _point_owner[i]:
@@ -829,6 +836,22 @@ func _tick_feedback() -> void:
 	_point_owner = sim.points.owner.duplicate()
 	if not is_watching():
 		_check_under_attack()
+
+
+## Says what became of the player's units in training since the last look.
+func _check_training() -> void:
+	for t: Training in _in_training:
+		var where: String = TrainingList.place_name(sim, t.place)
+		var what: String = UnitType.of(t.unit_type).display_name
+		match t.state:
+			Training.State.DONE:
+				_hand.flash("%s在%s完成訓練" % [what, where])
+				sfx.play(&"deploy")
+			Training.State.LOST:
+				_hand.flash("%s失守，%s訓練取消，退回 %d 補給" % [where, what, t.paid], true)
+			Training.State.CANCELLED:
+				_hand.flash("取消%s訓練，退回 %d 補給" % [what, t.paid])
+	_in_training = sim.trainings.filter(func(t: Training) -> bool: return t.side == GameMap.Side.PLAYER)
 
 
 ## The sound `id` of a card unit at sub-cell position `pos`.

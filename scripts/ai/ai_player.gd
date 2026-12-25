@@ -459,7 +459,7 @@ func _play_card(keep: float = 0.0) -> void:
 ## the best-scoring type it may field (as a unit card, _plan_unit) into the
 ## group that suits it best (AiGenerals.type_fit, room left, builders
 ## wanted); with no generals, into the idle slot. [] when none fits now.
-## Scores come first; a deploy cell is only looked for, best first, until
+## Scores come first; a place to train is only looked for, best first, until
 ## one candidate can be played.
 func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array:
 	var a: Army = sim.armies[side]
@@ -469,17 +469,18 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 		for g: int in a.group_count():
 			if a.caps[g] > 0:
 				groups.append(g)
-	var no_builders: bool = objects.builders_on_field().is_empty()
+	var no_builders: bool = objects.builders_on_field().is_empty() and not sim.trainings.any(func(o: Training) -> bool:
+		return o.side == side and UnitType.of(o.unit_type).can_dig())
 	var units: Array[GroupUnit] = []
 	if a != null:
 		units = sim.group_units()
-	var weight: int = sim.field_weight(side)
+	var weight: int = sim.committed_weight(side)
 	var candidates: Array[Array] = []  # [score, unit type, group]
 	for g: int in groups:
 		var room: float = 0.0
 		var left: int = 1 << 20
 		if g != Army.IDLE:
-			var used: int = a.group_weight(g, units)
+			var used: int = a.group_weight(g, units) + Training.weight_of(sim, side, g)
 			room = ROOM_SCORE * (1.0 - float(used) / float(a.caps[g]))
 			left = a.caps[g] - used
 		for id: StringName in DeployOrder.choices(card, a, g):
@@ -499,7 +500,7 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 		var t: UnitType = UnitType.of(c[1])
 		var key: String = "%s/%d" % [t.vehicle, c[2]]
 		if not cells.has(key):
-			cells[key] = _deploy_cell(t.vehicle, c[2])
+			cells[key] = _training_cell(t.vehicle, c[2])
 		var cell: Vector2i = cells[key]
 		if cell.x < 0:
 			continue
@@ -513,7 +514,7 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 ## personnel carriers, otherwise the dearest unit goes first.
 func _plan_unit(card: StringName, enemies: Array[SimUnit], group: int = Army.IDLE) -> Array:
 	var t: UnitType = UnitType.of(card)
-	if sim.field_weight(side) + t.weight > sim.map.config.weight_cap:
+	if sim.committed_weight(side) + t.weight > sim.map.config.weight_cap:
 		return []
 	var cell: Vector2i = _deploy_cell(t.vehicle, group)
 	if cell == Vector2i(-1, -1):
@@ -548,14 +549,42 @@ static func unit_score(t: UnitType, enemies: Array[SimUnit], world: Array[GroupU
 	return score
 
 
+## Where group `group` is headed (its general's order), or else the next
+## point to take (or the enemy HQ).
+func _goal_of(group: int) -> Vector2:
+	var army: Army = sim.armies[side]
+	if army != null and army.valid_group(group) and army.orders[group].target != GroupOrder.NO_CELL:
+		return Vector2(army.orders[group].target) + Vector2(0.5, 0.5)
+	return Vector2(targets_or_hq()[0]) + Vector2(0.5, 0.5)
+
+
+## Where a deploy order for `group` trains its unit: at the held point
+## nearest where the group is headed that has room and no enemy on it, else at
+## one under attack; (-1, -1) for none.
+func _training_cell(vehicle: bool, group: int) -> Vector2i:
+	var goal: Vector2 = _goal_of(group)
+	var best: Vector2i = Training.NO_CELL
+	var best_d: float = INF
+	var attacked_extra: float = Vector2(sim.map.width, sim.map.height).length()
+	for p: int in Training.places(sim, side):
+		if Training.count_at(sim, side, p) >= Training.MAX_PER_PLACE:
+			continue
+		var at: Vector2 = Training.centre(sim, side, p)
+		var d: float = at.distance_to(goal) + (attacked_extra if p >= 0 and sim.points.under_attack(p, side) else 0.0)
+		if d >= best_d:
+			continue
+		var c: Vector2i = Training.muster_cell(sim, side, p, Vector2i(at.floor()), vehicle)
+		if c != Training.NO_CELL:
+			best = c
+			best_d = d
+	return best
+
+
 ## Where new units go: the spawn cell or held-point cell nearest where the
 ## group joined is headed (its general's order), or else the next point to
 ## take (or the enemy HQ).
 func _deploy_cell(vehicle: bool, group: int = Army.IDLE) -> Vector2i:
-	var goal: Vector2 = Vector2(targets_or_hq()[0]) + Vector2(0.5, 0.5)
-	var army: Army = sim.armies[side]
-	if army != null and army.valid_group(group) and army.orders[group].target != GroupOrder.NO_CELL:
-		goal = Vector2(army.orders[group].target) + Vector2(0.5, 0.5)
+	var goal: Vector2 = _goal_of(group)
 	var anchors: Array[Vector2] = [sim.home_centre(side)]
 	for i: int in sim.map.pois.size():
 		if sim.poi_owner[i] == side:

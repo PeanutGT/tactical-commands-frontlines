@@ -1,7 +1,8 @@
 class_name DeployOverlay
 extends Node2D
-## While a card is dragged (or a field object waits for its click): for a unit card or deploy order, lights up where it may be played
-## (own spawn zone and control zone); for a support card, shows its reach
+## While a card is dragged (or a field object waits for its click): for a
+## deploy order, rings the points (or the HQ) it may train at, the one under
+## the cursor brighter; for a unit card, lights up own spawn and control zone; for a support card, shows its reach
 ## around the cursor. The cell under the cursor is marked green or red. While
 ## a 運補車隊 waits for its destination, rings the places it may drive to.
 
@@ -79,6 +80,9 @@ func _draw() -> void:
 	if Card.is_support(card):
 		_draw_support(s)
 		return
+	if Card.is_deploy(card):
+		_draw_training_places(s)
+		return
 	if FieldObject.is_object(card):
 		_draw_object(s)
 		return
@@ -89,10 +93,26 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(_cursor) * s, Vector2(s, s)), OK if unit_cell_ok(_cursor) else BAD, false, 2.0)
 
 
+## Every place a deploy order may go: red when it already trains as many
+## units as it can.
+func _draw_training_places(s: float) -> void:
+	var on: int = Training.place_at(_sim, side, _cursor)
+	for p: int in Training.places(_sim, side):
+		var full: bool = Training.count_at(_sim, side, p) >= Training.MAX_PER_PLACE
+		var at: Vector2 = Training.centre(_sim, side, p) * s
+		var r: float = Training.reach_cells(_sim, p) * s
+		draw_circle(at, r, Color(BAD if full else OK, 0.34 if p == on else 0.16))
+		draw_arc(at, r, 0.0, TAU, 64, BAD if full else OK, 5.0 if p == on else 2.5, true)
+	if _sim.map.in_bounds(_cursor):
+		draw_rect(Rect2(Vector2(_cursor) * s, Vector2(s, s)), OK if unit_cell_ok(_cursor) else BAD, false, 2.0)
+
+
 ## Whether the dragged unit card or deploy order may be dropped on `c`. A
 ## deploy order has no unit type until one is picked, so as in
 ## Simulation.can_deploy it only needs ground a foot unit can stand on.
 func unit_cell_ok(c: Vector2i) -> bool:
+	if Card.is_deploy(card):
+		return Training.check_place(_sim, side, c, false) == Simulation.Deploy.OK
 	return _sim.deploy_cell_ok(side, c, Card.is_unit(card) and UnitType.of(card).vehicle)
 
 
