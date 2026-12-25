@@ -422,6 +422,50 @@ func test_armour_charges_the_last_stretch_and_not_before() -> void:
 	check(a.skill_active(g, sim.tick), "charging")
 
 
+func _with_skill(sim: Simulation, id: StringName) -> int:
+	for g: int in sim.armies[E].group_count():
+		if sim.armies[E].generals[g].skill.id == id:
+			return g
+	return -1
+
+
+func test_supplies_are_dropped_on_a_worn_group_only() -> void:
+	var sim: Simulation = _sim()
+	var g: int = _with_skill(sim, GeneralSkills.AIRDROP)
+	check(g >= 0, "a logistics general")
+	var u: SimUnit = _member(sim, &"infantry", Vector2i(48, 5), g)
+	var ai: AiPlayer = _ai(sim)
+	sim.step()
+	ai.generals.use_skill(g)
+	for i: int in 25:
+		sim.step()
+	check(_commands(sim, SimCommand.Kind.GENERAL_SKILL).is_empty(), "nothing to mend yet")
+	u.hp = u.max_hp() * 0.6
+	ai.generals.use_skill(g)
+	for i: int in 25:
+		sim.step()
+	check_eq(_commands(sim, SimCommand.Kind.GENERAL_SKILL).size(), 1, "dropped")
+	check(u.hp > u.max_hp() * 0.75, "and mended")
+
+
+func test_an_ambush_is_laid_when_the_enemy_comes_near() -> void:
+	var sim: Simulation = _sim()
+	var g: int = _with_skill(sim, GeneralSkills.AMBUSH)
+	check(g >= 0, "a guerrilla general")
+	_member(sim, &"infantry", Vector2i(48, 5), g)
+	var ai: AiPlayer = _ai(sim)
+	sim.step()
+	ai.generals.use_skill(g)
+	check(_commands(sim, SimCommand.Kind.GENERAL_SKILL).is_empty(), "nobody near")
+	sim.spawn(UnitType.tank(), P, Vector2i(40, 5))
+	for i: int in 2:
+		sim.step()
+	ai.generals.use_skill(g)
+	for i: int in 25:
+		sim.step()
+	check_eq(_commands(sim, SimCommand.Kind.GENERAL_SKILL).size(), 1, "laid")
+
+
 func test_assault_groups_go_for_different_parts_of_the_front() -> void:
 	var l: Array = _lanes()
 	var sim: Simulation = l[0]

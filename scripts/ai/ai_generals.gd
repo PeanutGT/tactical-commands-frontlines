@@ -39,6 +39,10 @@ const BEHIND_CELLS: float = 6.0
 
 ## An armour group this near its target (cells) charges it.
 const CHARGE_CELLS: float = 14.0
+## Share of its strength left below which a group gets supplies dropped.
+const MEND_BELOW: float = 0.75
+## A guerrilla group with a seen enemy this near (cells) lays its ambush.
+const AMBUSH_CELLS: float = 16.0
 
 var ai: AiPlayer
 ## Group -> [GroupOrder.Kind, target cell, tick sent].
@@ -63,7 +67,7 @@ func think() -> void:
 		_give(g, wants[g])
 	for g: int in a.group_count():
 		_plan(g)
-		charge(g)
+		use_skill(g)
 
 
 ## How well unit type `t` suits group `g`'s job, as a bonus to its score.
@@ -82,9 +86,32 @@ func type_fit(g: int, t: UnitType) -> float:
 	return 0.0
 
 
+## The command skill of group `g`'s general when it is worth it: 突破
+## (charge), 空投補給 once the group is worn down to MEND_BELOW, 伏擊 with an
+## enemy seen within AMBUSH_CELLS. 破譯 shows what the AI makes no use of.
+func use_skill(g: int) -> void:
+	var a: Army = ai.sim.armies[ai.side]
+	if a.skill_cooldown_left(g, ai.sim.tick) > 0.0:
+		return
+	match a.generals[g].skill.id:
+		GeneralSkills.BREAKTHROUGH:
+			charge(g)
+		GeneralSkills.AIRDROP:
+			var sum: float = 0.0
+			var full: float = 0.0
+			for e: GroupUnit in a.members(g, ai.sim.group_units()):
+				sum += e.base_weight() * e.strength()
+				full += e.base_weight()
+			if full > 0.0 and sum <= full * MEND_BELOW:
+				ai.send(SimCommand.general_skill(ai.side, g))
+		GeneralSkills.AMBUSH:
+			var at: Vector2 = centre(g)
+			if at.x >= 0.0 and ai.enemy_spots().any(func(p: Vector2) -> bool: return p.distance_to(at) <= AMBUSH_CELLS):
+				ai.send(SimCommand.general_skill(ai.side, g))
+
+
 ## 突破 for group `g`: on an assault, within CHARGE_CELLS of its target and
-## with the enemy seen there. Its other skills are not used: they do nothing
-## for squads and vehicles, or show what the AI makes no use of.
+## with the enemy seen there.
 func charge(g: int) -> void:
 	var a: Army = ai.sim.armies[ai.side]
 	var o: GroupOrder = a.orders[g]
