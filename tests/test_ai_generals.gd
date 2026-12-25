@@ -383,6 +383,33 @@ func _lanes() -> Array:
 	return [sim, assault, {assault[0]: Vector2(44, 47), assault[1]: Vector2(44, 49)} as Dictionary[int, Vector2]]
 
 
+func test_armour_charges_the_last_stretch_and_not_before() -> void:
+	var l: Array = _lanes()
+	var sim: Simulation = l[0]
+	var a: Army = sim.armies[E]
+	var g: int = -1
+	for i: int in l[1]:
+		if a.generals[i].skill.id == GeneralSkills.BREAKTHROUGH:
+			g = i
+	check(g >= 0, "an armour general with 突破")
+	var ai: AiPlayer = _ai(sim)
+	sim.issue(SimCommand.group_order(E, g, GroupOrder.Kind.ATTACK, Vector2i(28, 45)))
+	sim.step()
+	ai.generals.charge(g)
+	check(_commands(sim, SimCommand.Kind.GENERAL_SKILL).is_empty(), "still 16 cells off and nobody met")
+	sim.issue(SimCommand.group_order(E, g, GroupOrder.Kind.ATTACK, Vector2i(38, 48)))
+	sim.step()
+	ai.generals.charge(g)
+	check(_commands(sim, SimCommand.Kind.GENERAL_SKILL).is_empty(), "close, but nobody there to charge")
+	sim.spawn(UnitType.tank(), P, Vector2i(38, 48))
+	for i: int in 25:
+		sim.step()
+	ai.generals.charge(g)
+	for i: int in 25:
+		sim.step()
+	check(a.skill_active(g, sim.tick), "charging")
+
+
 func test_assault_groups_go_for_different_parts_of_the_front() -> void:
 	var l: Array = _lanes()
 	var sim: Simulation = l[0]

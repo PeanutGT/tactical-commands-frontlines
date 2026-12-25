@@ -37,6 +37,9 @@ const CROWD_CELLS: float = 20.0
 ## (cells), when the side holds only one point.
 const BEHIND_CELLS: float = 6.0
 
+## An armour group this near its target (cells) charges it.
+const CHARGE_CELLS: float = 14.0
+
 var ai: AiPlayer
 ## Group -> [GroupOrder.Kind, target cell, tick sent].
 var _given: Dictionary[int, Array] = {}
@@ -60,6 +63,7 @@ func think() -> void:
 		_give(g, wants[g])
 	for g: int in a.group_count():
 		_plan(g)
+		charge(g)
 
 
 ## How well unit type `t` suits group `g`'s job, as a bonus to its score.
@@ -76,6 +80,23 @@ func type_fit(g: int, t: UnitType) -> float:
 		AiPlayer.Role.SUPPORT:
 			return 3.0 if role == FormationBonus.Role.INFANTRY else 0.0
 	return 0.0
+
+
+## 突破 for group `g`: on an assault, within CHARGE_CELLS of its target and
+## with the enemy seen there. Its other skills are not used: they do nothing
+## for squads and vehicles, or show what the AI makes no use of.
+func charge(g: int) -> void:
+	var a: Army = ai.sim.armies[ai.side]
+	var o: GroupOrder = a.orders[g]
+	if a.generals[g].skill.id != GeneralSkills.BREAKTHROUGH or a.skill_cooldown_left(g, ai.sim.tick) > 0.0 \
+			or (o.kind != GroupOrder.Kind.ATTACK and o.kind != GroupOrder.Kind.FLANK):
+		return
+	var at: Vector2 = centre(g)
+	var goal: Vector2 = Vector2(o.target)
+	if at.x < 0.0 or at.distance_to(goal) > CHARGE_CELLS:
+		return
+	if ai.enemy_spots().any(func(p: Vector2) -> bool: return p.distance_to(goal) <= AiPlayer.THREAT_CELLS):
+		ai.send(SimCommand.general_skill(ai.side, g))
 
 
 # --- Orders -------------------------------------------------------------------
