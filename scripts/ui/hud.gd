@@ -8,6 +8,13 @@ extends CanvasLayer
 const TERRAIN_NAMES: Array[String] = [
 	"平地", "樹林", "道路", "水域", "建築", "據點", "敵方出兵區", "我方出兵區", "總部", "橋梁", "淺灘", "瓦礫", "倒木", "沼澤", "高作物田", "泥地", "沙地",
 ]
+const WATCH_TOP: float = SideStatus.PANEL_SIZE.y + 8.0
+const WATCH_HELP: String = """視野　1 全部　2 藍軍　3 紅軍（單看一方時，顯示它的迷霧、將領命令與戰報）
+時間　P 暫停　－／＋ 遊戲速度（0.5～3 倍）
+鏡頭　滾輪縮放；中鍵或空白鍵＋左鍵拖曳；WASD／方向鍵／邊緣捲動；點小地圖跳過去
+　　　旋轉（3D）：按住逗號「,」或句號「.」；Alt＋中鍵拖曳；Alt＋滾輪；斜線「/」轉回正北
+J 跳到下一處交火　F 全圖　L 補給範圍（看全部時顯示藍軍的）
+G 格線　F9 2D／3D　F10 收起說明　Esc 選單"""
 @onready var _info: Label = %Info
 @onready var _help: Label = %Help
 @onready var _hint: Label = %Hint
@@ -43,12 +50,28 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+## Before a match the screens over the map have no use for the hints.
+func set_in_match(on: bool) -> void:
+	_info.get_parent_control().visible = on
+	_hint.visible = on and not _details
+
+
 ## Shows or hides map info and the controls list.
 func set_details(on: bool) -> void:
 	_details = on
 	_help.visible = on
 	_hint.visible = not on
 	_refresh()
+
+
+## Two AIs are being watched: nothing that gives orders, the controls list
+## for a viewer, and room at the top corners for both sides' status.
+func setup_watch(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack) -> void:
+	minimap.setup(sim, units, view, style)
+	report_feed.setup(sim)
+	_help.text = WATCH_HELP
+	_info.get_parent_control().position.y += WATCH_TOP
+	report_feed.position.y += WATCH_TOP
 
 
 ## The match has started: the minimap, the selection readout, the group bar
@@ -120,6 +143,6 @@ func _refresh() -> void:
 		if _map.in_bounds(_cell):
 			lines.append("(%d, %d)  %s｜高度 %d" % [_cell.x, _cell.y, TERRAIN_NAMES[_map.terrain_at(_cell)], _map.elevation_at(_cell)])
 		if _difficulty != "":
-			lines.append("總部 我方 %d｜敵方 %d" % [ceili(_hq_hp[0]), ceili(_hq_hp[1])])
+			lines.append("總部 %s %d｜%s %d" % [SideNames.of(0), ceili(_hq_hp[0]), SideNames.of(1), ceili(_hq_hp[1])])
 	_info.text = "\n".join(lines)
 	_info.visible = not lines.is_empty()

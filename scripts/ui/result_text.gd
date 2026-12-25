@@ -83,11 +83,7 @@ static func _lead_parts(idx: BattleIndex, winner: int) -> String:
 
 
 static func _side_word(side: int) -> String:
-	if side == GameMap.Side.PLAYER:
-		return "我方"
-	if side == GameMap.Side.ENEMY:
-		return "敵方"
-	return "雙方"
+	return SideNames.of(side) if side == GameMap.Side.PLAYER or side == GameMap.Side.ENEMY else "雙方"
 
 
 static func _last(timeline: BattleTimeline, kind: BattleEvent.Kind, side: int) -> BattleEvent:

@@ -7,7 +7,11 @@ extends Sprite2D
 
 const SHADER: Shader = preload("res://shaders/fog_layer.gdshader")
 
-var view_side: int = GameMap.Side.PLAYER
+## GameMap.Side, or Viewer.ALL for no fog at all.
+var view_side: int = GameMap.Side.PLAYER:
+	set(side):
+		view_side = side
+		_revision = -1
 
 var _sim: Simulation
 var _img: Image
@@ -43,5 +47,5 @@ func _process(_delta: float) -> void:
 
 func _refresh() -> void:
 	_revision = _sim.vision.revision
-	_img.set_data(_sim.map.width, _sim.map.height, false, Image.FORMAT_L8, _sim.vision.fog[view_side])
+	_img.set_data(_sim.map.width, _sim.map.height, false, Image.FORMAT_L8, Viewer.fog(_sim.vision, view_side))
 	_tex.update(_img)

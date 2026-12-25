@@ -37,6 +37,13 @@ theme_override_constants/separation = 12
 layout_mode = 2
 theme_override_constants/separation = 24
 
+[node name="Back" type="Button" parent="Root/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 40)
+layout_mode = 2
+size_flags_vertical = 4
+text = "返回（Esc）"
+
 [node name="Title" type="Label" parent="Root/Header"]
 layout_mode = 2
 theme_type_variation = &"DeckCount"

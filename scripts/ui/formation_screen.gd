@@ -8,6 +8,8 @@ extends Control
 ## top. Also picks the AI's difficulty and the map. Edits a Loadout; the
 ## layout lives in formation_screen.tscn, the lists are built from the data.
 
+## 返回 was pressed; the picks stay on the screen.
+signal back_requested
 signal formation_confirmed(loadout: Loadout, difficulty: AiPlayer.Difficulty)
 ## Another map was picked; the screen reloads on it, keeping the picks and
 ## the difficulty.
@@ -87,6 +89,7 @@ func setup(initial: Loadout, deck_size: int, total_cap: int, difficulty: int = A
 		_map.select(maxi(0, _map_dirs.find(map_dir)))
 	_map.item_selected.connect(_on_map_selected)
 	_start.pressed.connect(_on_start)
+	(%Back as Button).pressed.connect(back_requested.emit)
 	_rebuild_cap_rows()
 	show_page(Page.GENERALS)
 

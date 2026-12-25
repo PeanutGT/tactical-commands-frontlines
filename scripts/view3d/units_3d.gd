@@ -71,7 +71,7 @@ func capture_tick() -> void:
 	if _sim == null:
 		return
 	for u: SimUnit in _sim.deaths:
-		if _figs.has(u.id) and (u.side == _layer.view_side or _sim.vision.cell_visible(_layer.view_side, u.cell())):
+		if _figs.has(u.id) and (Viewer.owns(_layer.view_side, u.side) or Viewer.cell_visible(_sim.vision, _layer.view_side, u.cell())):
 			_leave_wrecks(_figs[u.id], 0)
 		_forget(u.id)
 	for u: SimUnit in _sim.retreated:

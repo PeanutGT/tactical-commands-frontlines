@@ -22,7 +22,11 @@ const SHADER: Shader = preload("res://shaders/minimap.gdshader")
 ## Darkening of ground outside the playable area.
 const OUTSIDE_DIM: float = 0.6
 
-var view_side: int = GameMap.Side.PLAYER
+## GameMap.Side, or Viewer.ALL for no fog at all.
+var view_side: int = GameMap.Side.PLAYER:
+	set(side):
+		view_side = side
+		_fog_revision = -1
 
 ## Draws the points' districts, here as on the ground.
 var point_signs: PointSigns
@@ -103,19 +107,30 @@ func _process(delta: float) -> void:
 		_refresh_ground()
 	if _sim.vision.revision != _fog_revision:
 		_fog_revision = _sim.vision.revision
-		_fog_img.set_data(_sim.map.width, _sim.map.height, false, Image.FORMAT_L8, _sim.vision.fog[view_side])
+		_fog_img.set_data(_sim.map.width, _sim.map.height, false, Image.FORMAT_L8, Viewer.fog(_sim.vision, view_side))
 		_fog_tex.update(_fog_img)
 	queue_redraw()
 
 
 func _build_ground() -> void:
-	var m: GameMap = _sim.map
-	_ground = Image.create_empty(m.width, m.height, false, Image.FORMAT_RGB8)
-	for y: int in m.height:
-		for x: int in m.width:
-			_paint(Vector2i(x, y))
+	_ground = ground_image(_sim.map, _style)
 	_tex = ImageTexture.create_from_image(_ground)
 	_keep_copy()
+
+
+## `map` from above, one pixel per cell, ground out of play darkened.
+static func ground_image(map: GameMap, style: StylePack) -> Image:
+	var img: Image = Image.create_empty(map.width, map.height, false, Image.FORMAT_RGB8)
+	for y: int in map.height:
+		for x: int in map.width:
+			img.set_pixel(x, y, _ground_color(map, style, Vector2i(x, y)))
+	return img
+
+
+static func _ground_color(map: GameMap, style: StylePack, c: Vector2i) -> Color:
+	var col: Color = style.terrain_colors[map.terrain_at(c)]
+	col = StylePack.shade(col, style.height_shade[clampi(map.elevation_at(c), 0, style.height_shade.size() - 1)])
+	return col if map.is_playable(c) else col.darkened(OUTSIDE_DIM)
 
 
 ## Repaints the cells whose terrain or height changed.
@@ -126,16 +141,9 @@ func _refresh_ground() -> void:
 	if changed.is_empty():
 		return
 	for c: Vector2i in changed:
-		_paint(c)
+		_ground.set_pixel(c.x, c.y, _ground_color(m, _style, c))
 	_tex.update(_ground)
 	_keep_copy()
-
-
-func _paint(c: Vector2i) -> void:
-	var m: GameMap = _sim.map
-	var col: Color = _style.terrain_colors[m.terrain_at(c)]
-	col = StylePack.shade(col, _style.height_shade[clampi(m.elevation_at(c), 0, _style.height_shade.size() - 1)])
-	_ground.set_pixel(c.x, c.y, col if m.is_playable(c) else col.darkened(OUTSIDE_DIM))
 
 
 func _keep_copy() -> void:
@@ -227,10 +235,10 @@ static func world_dots(sim: Simulation, viewer: int) -> Array[Array]:
 		return out
 	var mpc: float = sim.map.config.meters_per_cell
 	for sq: Squad in sim.soldier_world.squads:
-		if sq.is_alive() and sq.riding == null and sim.vision.sees_id(viewer, sq.id, sq.side):
+		if sq.is_alive() and sq.riding == null and Viewer.sees_id(sim.vision, viewer, sq.id, sq.side):
 			out.append([sq.id, sq.center / mpc, sq.side])
 	for v: CombatVehicle in sim.soldier_world.vehicles:
-		if not v.dead and sim.vision.sees_id(viewer, v.id, v.side):
+		if not v.dead and Viewer.sees_id(sim.vision, viewer, v.id, v.side):
 			out.append([v.id, v.ground_pos() / mpc, v.side])
 	return out
 

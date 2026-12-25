@@ -86,7 +86,7 @@ const FLAG: Color = Color("f4f4ee")
 const PICTURE_TINT_LIGHTEN: float = 0.3
 
 var sim: Simulation
-## Side whose eyes the view uses: other sides' units show only while seen.
+## Side whose eyes the view uses (or Viewer.ALL): other sides' units show only while seen.
 var view_side: int = GameMap.Side.PLAYER
 ## Fraction of the way from the last tick to the next one, 0..1.
 var alpha: float = 0.0
@@ -222,11 +222,11 @@ func _leave_wrecks(rec: Array, from: int) -> void:
 
 ## Whether a point in sub-cells lies in a cell the view side sees now.
 func _in_view(pos: Vector2i) -> bool:
-	return sim.vision.cell_visible(view_side, Vector2i(pos.x / Simulation.SUBCELL, pos.y / Simulation.SUBCELL))
+	return Viewer.cell_visible(sim.vision, view_side, Vector2i(pos.x / Simulation.SUBCELL, pos.y / Simulation.SUBCELL))
 
 
 func shows(u: SimUnit) -> bool:
-	return u.on_map() and sim.vision.sees(view_side, u)
+	return u.on_map() and Viewer.sees(sim.vision, view_side, u)
 
 
 func _process(delta: float) -> void:

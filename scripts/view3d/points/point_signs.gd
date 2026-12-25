@@ -197,11 +197,18 @@ static func draw_glyph(c: CanvasItem, at: Vector2, r: float, side: int, col: Col
 			c.draw_circle(at, r, col)
 
 
+## Who is taking a point, in front of 佔領中: a player's own men go unnamed.
+static func taker_name(side: int) -> String:
+	if SideNames.watching:
+		return SideNames.of(side)
+	return "" if side == GameMap.Side.PLAYER else "敵軍"
+
+
 static func _doing(s: PointState) -> String:
 	if s.contested:
 		return "爭奪中"
 	if s.taker != PointState.NOBODY:
-		return "%s %d 秒" % ["佔領中" if s.taker == GameMap.Side.PLAYER else "敵軍佔領中", s.seconds_left()]
+		return "%s佔領中 %d 秒" % [taker_name(s.taker), s.seconds_left()]
 	return ""
 
 

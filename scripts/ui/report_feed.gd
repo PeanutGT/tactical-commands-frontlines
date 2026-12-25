@@ -27,6 +27,14 @@ func setup(sim: Simulation) -> void:
 	visible = sim.armies[side] != null
 
 
+## Shows `p_side`'s reports instead; nobody's for Viewer.ALL.
+func show_side(p_side: int) -> void:
+	if p_side != Viewer.ALL:
+		side = p_side
+		_shown = []
+	visible = p_side != Viewer.ALL and _sim.armies[side] != null
+
+
 func setup_world(world: SoldierWorld) -> void:
 	_world = world
 	_list = %List

@@ -100,10 +100,10 @@ func _draw_bridges(s: float) -> void:
 func _draw_effects(s: float) -> void:
 	for z: Vector3 in sim.vision.smoke_zones:
 		draw_circle(Vector2(z.x, z.y) * s, z.z * s, SMOKE)
-	for d: Vector3 in sim.vision.drones[view_side]:
+	for d: Vector3 in Viewer.drones(sim.vision, view_side):
 		draw_arc(Vector2(d.x, d.y) * s, d.z * s, 0.0, TAU, 64, DRONE, 2.0, true)
 	for e: SupportEffect in sim.effects:
-		if e.side != view_side or e.delay <= 0:
+		if not Viewer.owns(view_side, e.side) or e.delay <= 0:
 			continue
 		var at: Vector2 = (Vector2(e.cell) + Vector2(0.5, 0.5)) * s
 		if e.card == &"artillery":

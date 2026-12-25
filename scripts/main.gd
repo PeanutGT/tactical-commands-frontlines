@@ -1,6 +1,7 @@
 extends Node2D
-## Map view: loads a map, lets the player pick a 編成 (generals, caps, deck,
-## skill cards) and the AI's difficulty, then runs the simulation and the AI at a fixed tick rate,
+## Map view: loads a map, opens on the start screen (StartMenu) over it, lets
+## the player pick a 編成 (generals, caps, deck, skill cards) and the AI's
+## difficulty, or two AIs to watch fight each other (WatchSetup), then runs the simulation and the AI at a fixed tick rate,
 ## builds the render layers and wires input, the hand and the HUD.
 ##
 ## Two views of the same match: the 3D view (Battle3D, the default) and the
@@ -94,9 +95,18 @@ var _paused_before_menu: bool = false
 var setting_up: bool = false
 var _setup: SetupPanel
 var speed_index: int = DEFAULT_SPEED
-## "再來一局": the reloaded scene starts the next match straight away with
-## the saved 編成 and difficulty, skipping the 編成 screen.
-static var _rematch: bool = false
+## What the scene opens with after it is loaded (again). REMATCH and WATCH
+## start the match straight away with what was saved.
+enum Opening { START, FORMATION, REMATCH, WATCH_SETUP, WATCH }
+static var _opening: Opening = Opening.START
+var _start_menu: StartMenu
+var _watch_setup: WatchSetup
+var _drift_area: Rect2
+## Set while two AIs are being watched: blue's AI (`ai` is red's), the
+## controls, and the last fight J went to.
+var blue_ai: AiPlayer
+var _watch_hud: WatchHud
+var _fight: int = -1
 var _menu: MatchMenu
 ## Top-centre tag: 暫停 or the game speed when it is not 1×.
 var _speed_tag: Label
@@ -130,6 +140,12 @@ var _skill_bar: SkillBar
 const ALERT_GAP_MS: int = 8000
 const ALERT_NEW_PLACE_CELLS: float = 20.0
 const ALERT_KEY: Key = KEY_J
+## Behind the start screen the camera goes slowly round the middle of the
+## map: this many cells across the screen, a round this long.
+const DRIFT_VIEW_CELLS: float = 70.0
+const DRIFT_ROUND_SEC: float = 150.0
+## How close J goes to a fight (cells across the screen).
+const FIGHT_VIEW_CELLS: float = 60.0
 
 
 func _ready() -> void:
@@ -169,13 +185,106 @@ func _ready() -> void:
 	_formation.map_changed.connect(_on_map_changed)
 	_formation.setup(_saved_loadout(), map.config.deck_size, map.config.weight_cap,
 		MapCatalog.saved_difficulty(), MapCatalog.list(), map_dir)
+	_formation.back_requested.connect(_leave_formation)
 	_build_menu()
-	if _rematch:
-		_rematch = false
+	_build_start_screens()
+	var opening: Opening = _opening
+	_opening = Opening.START
+	if opening == Opening.REMATCH or opening == Opening.WATCH:
 		# A new seed, so the AI does not open the same way again.
 		sim_seed = randi_range(1, 1 << 30)
-		_formation.visible = false
-		start_match(_saved_loadout(), MapCatalog.saved_difficulty())
+	match opening:
+		Opening.START:
+			show_start()
+		Opening.FORMATION:
+			show_formation()
+		Opening.WATCH_SETUP:
+			show_watch_setup()
+		Opening.REMATCH:
+			start_match(_saved_loadout(), MapCatalog.saved_difficulty())
+		Opening.WATCH:
+			start_watch(WatchPlan.load_saved())
+
+
+func _build_start_screens() -> void:
+	var click: Callable = func() -> void: sfx.play(&"click")
+	_start_menu = StartMenu.new()
+	_start_menu.name = "StartMenu"
+	_hud.add_child(_start_menu)
+	_start_menu.setup(map, view, style.cell_px)
+	_start_menu.play_requested.connect(show_formation)
+	_start_menu.watch_requested.connect(show_watch_setup)
+	_start_menu.quit_requested.connect(func() -> void: get_tree().quit())
+	_start_menu.button_pressed.connect(click)
+	_watch_setup = WatchSetup.new()
+	_watch_setup.name = "WatchSetup"
+	_hud.add_child(_watch_setup)
+	_watch_setup.setup(WatchPlan.load_saved(), MapCatalog.list(), map_dir, map, style)
+	_watch_setup.back_requested.connect(_leave_watch_setup)
+	_watch_setup.watch_requested.connect(_on_watch_requested)
+	_watch_setup.button_pressed.connect(click)
+
+
+func show_start() -> void:
+	# Looks at every cell, so it is not asked for each frame.
+	_drift_area = map.play_bounds_cells(GameMap.VIEW_EDGE_M)
+	_show_screen(_start_menu)
+	_start_menu.open()
+
+
+## The 編成 screen.
+func show_formation() -> void:
+	_show_screen(_formation)
+
+
+func show_watch_setup() -> void:
+	_show_screen(_watch_setup)
+	_watch_setup.open()
+
+
+## Shows one of the screens before a match, or none (null) once it begins.
+## The camera is the player's only in a match.
+func _show_screen(screen: Control) -> void:
+	for c: Control in [_start_menu, _formation, _watch_setup] as Array[Control]:
+		c.visible = c == screen
+	_hud.set_in_match(screen == null)
+	_battle3d.camera.set_process(screen == null)
+	_camera.set_process(screen == null)
+
+
+## Back to the start screen, keeping what was picked.
+func _leave_formation() -> void:
+	sfx.play(&"click")
+	DeckStore.save_loadout(_formation.loadout)
+	show_start()
+
+
+func _leave_watch_setup() -> void:
+	_watch_setup.plan.save()
+	show_start()
+
+
+func _on_watch_requested(dir: String, plan: WatchPlan) -> void:
+	plan.save()
+	if dir == map_dir:
+		sim_seed = randi_range(1, 1 << 30)
+		start_watch(plan)
+		return
+	MapCatalog.save(dir, MapCatalog.saved_difficulty())
+	_reload(Opening.WATCH)
+
+
+## Starts the scene over, opening with `opening`.
+func _reload(opening: Opening) -> void:
+	_opening = opening
+	get_tree().reload_current_scene()
+
+
+## The start screen's slow trip round the middle of the map.
+func _drift() -> void:
+	var turn: float = Time.get_ticks_msec() / 1000.0 * TAU / DRIFT_ROUND_SEC
+	var at: Vector2 = _drift_area.get_center() + Vector2(cos(turn), sin(turn)) * _drift_area.size * 0.22
+	view.frame(at * float(style.cell_px), DRIFT_VIEW_CELLS * float(style.cell_px))
 
 
 ## The last 編成, fitted to this map.
@@ -217,6 +326,7 @@ func _build_menu() -> void:
 	_menu.resume_requested.connect(func() -> void: set_menu(false))
 	_menu.rematch_requested.connect(rematch)
 	_menu.menu_requested.connect(back_to_menu)
+	_menu.start_screen_requested.connect(func() -> void: _reload(Opening.START))
 	_menu.quit_requested.connect(func() -> void: get_tree().quit())
 	_menu.button_pressed.connect(func() -> void: sfx.play(&"click"))
 	_speed_tag = Label.new()
@@ -232,15 +342,19 @@ func _build_menu() -> void:
 	_hud.add_child(_speed_tag)
 
 
-## Same map, 編成 and difficulty again.
+## Same map, 編成 and difficulty again (or the same two AIs).
 func rematch() -> void:
-	_rematch = true
-	get_tree().reload_current_scene()
+	_reload(Opening.WATCH if is_watching() else Opening.REMATCH)
 
 
-## Back to the 編成 screen.
+## Back to the 編成 screen, or to picking the two AIs.
 func back_to_menu() -> void:
-	get_tree().reload_current_scene()
+	_reload(Opening.WATCH_SETUP if is_watching() else Opening.FORMATION)
+
+
+## Two AIs are playing and nobody gives orders.
+func is_watching() -> bool:
+	return blue_ai != null
 
 
 ## Stops or restarts the clock (P). The map, the selection and orders go on
@@ -272,7 +386,11 @@ func set_menu(on: bool) -> void:
 func change_speed(step: int) -> void:
 	if sim == null:
 		return
-	speed_index = clampi(speed_index + step, 0, SPEEDS.size() - 1)
+	set_speed(clampi(speed_index + step, 0, SPEEDS.size() - 1))
+
+
+func set_speed(index: int) -> void:
+	speed_index = index
 	_hand.flash("遊戲速度 %s" % _speed_text())
 	_update_speed_tag()
 
@@ -282,6 +400,12 @@ func _speed_text() -> String:
 
 
 func _update_speed_tag() -> void:
+	if is_watching():
+		# The speed shows on the bar.
+		_watch_hud.show_clock(paused, speed_index)
+		_speed_tag.visible = paused
+		_speed_tag.text = "暫停　P 繼續"
+		return
 	_speed_tag.visible = paused or speed_index != DEFAULT_SPEED
 	var waiting: int = PendingOrders.count(sim, GameMap.Side.PLAYER) if paused and sim != null else 0
 	var more: String = "可以看地圖、下命令" if waiting == 0 else "已下 %d 道命令，繼續後執行" % waiting
@@ -292,7 +416,7 @@ func _update_speed_tag() -> void:
 func _on_map_changed(dir: String, loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	DeckStore.save_loadout(loadout)
 	MapCatalog.save(dir, difficulty)
-	get_tree().reload_current_scene()
+	_reload(Opening.FORMATION)
 
 
 ## Starts the match with the player's 編成 against the AI and its own 編成
@@ -301,9 +425,8 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	if not practice:
 		DeckStore.save_loadout(loadout)
 		MapCatalog.save(map_dir, difficulty)
-	if sim != null:
-		sim.dispose()
-	sim = Simulation.new(map, sim_seed)
+	SideNames.watching = false
+	_new_sim()
 	var err: Array[String] = loadout.start_side(sim, GameMap.Side.PLAYER)
 	if not err.is_empty():
 		push_warning("formation refused, using defaults: %s" % "; ".join(err))
@@ -315,20 +438,12 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 		ai = AiPlayer.new(sim, GameMap.Side.ENEMY, difficulty, sim_seed)
 		BattleSetup.auto(sim, GameMap.Side.ENEMY, sim_seed)
 	_hud.set_difficulty(AiPlayer.NAMES[difficulty])
-	_units.setup(sim, style)
-	_fog.setup(sim, style)
-	_markers.sim = sim
-	_map_revision = sim.map_revision
-	_deploy.setup(sim, style)
-	_selection.setup(sim, _units, style, view)
-	_selection.marks = _order_marks
-	_order_marks.setup(sim, view, style, _selection)
+	_start_view()
 	_selection.order_note.connect(_hand.flash)
 	_selection.focus_requested.connect(view.center_on)
 	_selection.mark_under = _battle3d.mark_under
 	_hand.setup(sim)
 	_hud.setup_match(sim, _units, view, style)
-	_hud.minimap.focus_requested.connect(view.center_on)
 	_hud.group_bar.group_pressed.connect(_selection.select_group)
 	_hud.group_bar.order_pressed.connect(_selection.arm_group_order)
 	_hud.group_bar.plan_pressed.connect(_selection.set_group_plan)
@@ -339,21 +454,101 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_selection.active_group_changed.connect(_hud.group_bar.set_active)
 	_hud.unit_actions.action_pressed.connect(_selection.do_action)
 	_hud.unit_actions.state_of = _selection.action_state
-	_hud.report_feed.report_pressed.connect(_on_report_pressed)
-	_path_decals.setup(_units, style)
-	_units.group_of = _selection.group_of
-	_supply_2d.setup(sim, style)
-	_track_marks.setup(_battle3d.units, style)
 	_selection.ordered.connect(func() -> void: sfx.play(&"order"))
-	_point_owner = sim.points.owner.duplicate()
-	_battle3d.start_match(sim, _units, _fog, style, _selection)
-	_hud.minimap.point_signs = _battle3d.point_signs
-	_cover_2d.start_match(sim.scenery)
 	_hand.drag_changed.connect(_deploy.set_card)
 	_hand.card_dropped.connect(_on_card_dropped)
 	_build_card_rework_ui()
 	_begin_setup()
 	_frame_start()
+
+
+## Starts a match between the two AIs of `plan` for the player to watch:
+## both sides are placed and the clock runs at once, the whole map shows
+## without fog, and nothing on the screen gives orders.
+func start_watch(plan: WatchPlan) -> void:
+	SideNames.watching = true
+	_new_sim()
+	var ais: Array[AiPlayer] = plan.start(sim)
+	blue_ai = ais[GameMap.Side.PLAYER]
+	ai = ais[GameMap.Side.ENEMY]
+	_start_view()
+	_hud.set_difficulty("")
+	_hud.setup_watch(sim, _units, view, style)
+	_menu.set_watching()
+	for n: Node in [_hand, _selection, _hud.group_bar] as Array[Node]:
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+	_hand.visible = false
+	_watch_hud = WatchHud.new()
+	_watch_hud.name = "WatchHud"
+	_hud.add_child(_watch_hud)
+	_hud.move_child(_menu, -1)
+	var levels: Array[String] = []
+	for side: int in 2:
+		levels.append(AiPlayer.NAMES[plan.difficulty[side]])
+	_watch_hud.setup(sim, levels, SPEEDS)
+	_watch_hud.view_picked.connect(watch_as)
+	_watch_hud.pause_pressed.connect(func() -> void: set_paused(not paused))
+	_watch_hud.speed_picked.connect(set_speed)
+	_watch_hud.next_fight_pressed.connect(next_fight)
+	_hud.set_battle(sim)
+	watch_as(Viewer.ALL)
+	_update_speed_tag()
+	view.fit()
+
+
+## Whose eyes a viewer sees the match with: a GameMap.Side (its fog, its
+## generals' orders and reports) or Viewer.ALL.
+func watch_as(side: int) -> void:
+	_units.view_side = side
+	_fog.view_side = side
+	_markers.view_side = side
+	_hud.minimap.view_side = side
+	_hud.report_feed.show_side(side)
+	_order_marks.visible = side != Viewer.ALL
+	var own: int = GameMap.Side.PLAYER if side == Viewer.ALL else side
+	_order_marks.side = own
+	_battle3d.supply_side = own
+	_supply_2d.side = own
+	_show_supply()
+	_watch_hud.show_view(side)
+
+
+## Goes to the biggest fight on the map; again, to the next one.
+func next_fight() -> void:
+	var fights: Array[Vector2] = WatchHud.fights(sim)
+	if fights.is_empty():
+		return
+	_fight = (_fight + 1) % fights.size()
+	view.frame(fights[_fight] * float(style.cell_px), FIGHT_VIEW_CELLS * float(style.cell_px))
+
+
+func _new_sim() -> void:
+	_show_screen(null)
+	if sim != null:
+		sim.dispose()
+	sim = Simulation.new(map, sim_seed)
+
+
+## Points every layer of the picture at the new match.
+func _start_view() -> void:
+	_units.setup(sim, style)
+	_fog.setup(sim, style)
+	_markers.sim = sim
+	_map_revision = sim.map_revision
+	_deploy.setup(sim, style)
+	_selection.setup(sim, _units, style, view)
+	_selection.marks = _order_marks
+	_order_marks.setup(sim, view, style, _selection)
+	_hud.minimap.focus_requested.connect(view.center_on)
+	_hud.report_feed.report_pressed.connect(_on_report_pressed)
+	_path_decals.setup(_units, style)
+	_units.group_of = _selection.group_of
+	_supply_2d.setup(sim, style)
+	_track_marks.setup(_battle3d.units, style)
+	_point_owner = sim.points.owner.duplicate()
+	_battle3d.start_match(sim, _units, _fog, style, _selection)
+	_hud.minimap.point_signs = _battle3d.point_signs
+	_cover_2d.start_match(sim.scenery)
 
 
 ## Opens the pre-battle deployment: the hand waits, the setup panel shows.
@@ -466,7 +661,7 @@ func _cancel_deploy_pick() -> void:
 ## A report clicked: select that group and jump to it (to where it reported
 ## if nobody is left in it).
 func _on_report_pressed(r: GroupReport) -> void:
-	if not _selection.select_group(r.group, true):
+	if is_watching() or not _selection.select_group(r.group, true):
 		view.center_on(r.at * float(style.cell_px))
 
 
@@ -481,12 +676,16 @@ func _frame_start() -> void:
 func _process(delta: float) -> void:
 	if map == null:
 		return
+	if _start_menu.visible:
+		_drift()
 	_battle3d.match_speed = SPEEDS[speed_index] if not paused else 0.0
 	if sim != null and not paused and not setting_up:
 		_tick_time += delta * SPEEDS[speed_index]
 		var ticks: int = 0
 		while _tick_time >= Simulation.TICK_SEC and ticks < MAX_TICKS_PER_FRAME and sim.winner == Simulation.NO_WINNER:
 			sim.step()
+			if blue_ai != null:
+				blue_ai.update()
 			if ai != null:
 				ai.update()
 			_units.capture_tick()
@@ -528,10 +727,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
+	if key.physical_keycode == KEY_ESCAPE:
+		_on_escape()
+		return
+	if sim == null:
+		return
+	if is_watching() and WatchHud.VIEW_KEYS.has(key.physical_keycode):
+		watch_as(WatchHud.VIEWS[WatchHud.VIEW_KEYS.find(key.physical_keycode)])
+		return
 	match key.physical_keycode:
-		KEY_ESCAPE:
-			_on_escape()
-			return
 		KEY_P:
 			set_paused(not paused)
 		KEY_EQUAL, KEY_KP_ADD:
@@ -543,12 +747,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_F, KEY_HOME:
 			view.fit()
 		SUPPLY_KEY:
-			if sim != null:
-				supply_shown = not supply_shown
-				_show_supply()
-				_hand.flash("補給範圍：%s（藍＝補給內，紅＝補給外：組織度不恢復、火力 -20%%）" % ("顯示" if supply_shown else "隱藏"))
+			supply_shown = not supply_shown
+			_show_supply()
+			_hand.flash("補給範圍：%s（藍＝補給內，紅＝補給外：組織度不恢復、火力 -20%%）" % ("顯示" if supply_shown else "隱藏"))
 		ALERT_KEY:
-			if _alert_cell.x >= 0.0:
+			if is_watching():
+				next_fight()
+			elif _alert_cell.x >= 0.0:
 				view.center_on(_alert_cell * float(style.cell_px))
 		TOGGLE_VIEW_KEY:
 			set_view_3d(not is_3d)
@@ -558,6 +763,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 ## or barrage waiting for its second click, an order mode); otherwise it
 ## opens or closes the menu.
 func _on_escape() -> void:
+	if _formation.visible:
+		_leave_formation()
+	elif _watch_setup.visible:
+		_leave_watch_setup()
 	if sim == null or sim.winner != Simulation.NO_WINNER:
 		return
 	if _menu.visible:
@@ -601,7 +810,7 @@ func _tick_feedback() -> void:
 			sfx.play(&"shot_big")
 	_heard_shells = flying
 	for u: SimUnit in sim.deaths:
-		if u.type.vehicle and _on_screen(u.pos) and (u.side == me or sim.vision.cell_visible(me, u.cell())):
+		if u.type.vehicle and _on_screen(u.pos) and (Viewer.owns(_units.view_side, u.side) or Viewer.cell_visible(sim.vision, _units.view_side, u.cell())):
 			sfx.play(&"vehicle_lost")
 	if sim.stats[me].cards_played > _cards_played:
 		sfx.play(&"deploy")
@@ -609,9 +818,10 @@ func _tick_feedback() -> void:
 	for i: int in sim.points.owner.size():
 		var own: int = sim.points.owner[i]
 		if i < _point_owner.size() and own != _point_owner[i]:
-			sfx.play(&"capture" if own == me else (&"lost_point" if _point_owner[i] == me else &"capture"))
+			sfx.play(&"capture" if own == me or is_watching() else (&"lost_point" if _point_owner[i] == me else &"capture"))
 	_point_owner = sim.points.owner.duplicate()
-	_check_under_attack()
+	if not is_watching():
+		_check_under_attack()
 
 
 ## A player unit (or the HQ) hit this tick out of sight: say so, ping the
@@ -646,7 +856,7 @@ func _update_cursor() -> void:
 	var mode: int = Cursors.Mode.NORMAL
 	var mouse: Vector2 = get_viewport().get_mouse_position()
 	var over_ui: Control = get_viewport().gui_get_hovered_control()
-	if sim == null or _menu.visible or sim.winner != Simulation.NO_WINNER:
+	if sim == null or is_watching() or _menu.visible or sim.winner != Simulation.NO_WINNER:
 		mode = Cursors.Mode.NORMAL
 	elif _hand.dragging_slot >= 0:
 		var c: Vector2i = _screen_cell(mouse)
@@ -672,10 +882,12 @@ func _rebuild_terrain_2d() -> void:
 func _show_result() -> void:
 	var r: String = RESULT_TEXT[sim.winner] if sim.winner != Simulation.DRAW else RESULT_TEXT[2]
 	var col: Color = UiTheme.side_color(sim.winner) if sim.winner != Simulation.DRAW else UiTheme.UNKNOWN
+	if is_watching() and sim.winner != Simulation.DRAW:
+		r = SideNames.of(sim.winner) + "勝利"
 	paused = false
 	_selection.show_pending = false
 	_update_speed_tag()
-	sfx.play(&"victory" if sim.winner == GameMap.Side.PLAYER else &"defeat")
+	sfx.play(&"victory" if sim.winner == GameMap.Side.PLAYER or is_watching() else &"defeat")
 	_menu.show_result(r, ResultSummary.from_sim(sim, sim.end_reason, sim.winner), col, sim.stats)
 
 
