@@ -35,7 +35,7 @@ DRY_KINDS = {"car", "fuel", "crates", "hay", "ruin", "sandbag"}
 # Share of each half of the map (its plain ground) that becomes crops.
 CROP_SHARE = 0.09
 # How much of the ground by the rivers is marsh: lower is more.
-MARSH_LEVEL = {"hegu": -0.35, "hewan": 0.2}
+MARSH_LEVEL = {"hegu": -0.35, "hewan": 0.2, "heyi": 0.2}
 # Soft patches away from the rivers, on each half of the map.
 HOLLOWS = 9
 

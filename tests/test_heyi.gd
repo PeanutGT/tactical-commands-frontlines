@@ -1,0 +1,83 @@
+extends TestCase
+## 合議城 (maps/heyi): real country (tools/real_map) with a battle zone drawn
+## across it. Checked is that it plays, and that the fort can only be entered
+## by its three gates.
+
+const P: int = GameMap.Side.PLAYER
+const E: int = GameMap.Side.ENEMY
+const FORT: Vector2i = Vector2i(133, 121)
+## From the middle of the fort to the outside of its walls, in cells.
+const HALF: int = 10
+
+static var _heyi: GameMap
+
+
+static func _map() -> GameMap:
+	if _heyi == null:
+		_heyi = MapLoader.load_map("res://maps/heyi")
+	return _heyi
+
+
+func test_layout() -> void:
+	var map: GameMap = _map()
+	check_eq(map.config.errors().size(), 0, "map.json")
+	check_eq(Vector2i(map.width, map.height), Vector2i(288, 288), "size")
+	check_eq(map.pois.size(), 15, "15 points")
+	check_eq(map.hqs.size(), 2, "two HQs")
+	check(map.bridges.size() >= 6, "bridges (%d)" % map.bridges.size())
+	var fords: int = 0
+	for t: int in map.terrain:
+		fords += 1 if t == Terrain.Type.FORD else 0
+	check(fords > 60, "fords (%d cells)" % fords)
+
+
+func test_all_that_matters_lies_in_the_zone() -> void:
+	var map: GameMap = _map()
+	var out: int = 0
+	for group: Array[CellGroup] in [map.pois, map.hqs]:
+		for g: CellGroup in group:
+			for c: Vector2i in g.cells:
+				out += 0 if map.is_playable(c) else 1
+	check_eq(out, 0, "cells of points and HQs out of play")
+	check(not map.is_playable(Vector2i(10, 10)) and not map.is_playable(Vector2i(280, 200)), "both far corners are out of play")
+
+
+func test_every_named_building_stands() -> void:
+	var map: GameMap = _map()
+	var live: Scenery = Scenery.new(map)
+	var kinds: BuildingKinds = BuildingKinds.new(map, live.buildings)
+	var found: int = 0
+	for k: int in live.buildings.size():
+		var at: Vector2i = live.buildings[k].rect.position
+		if map.config.building_models.has(at):
+			found += 1
+			check_eq(kinds.models[k], map.config.building_models[at], "at %s" % at)
+	check_eq(found, map.config.building_models.size(), "each on its own plot")
+	check_eq(map.config.props.size(), 2, "weir and blown bridge")
+
+
+func test_the_fort_has_three_ways_in() -> void:
+	var map: GameMap = _map()
+	var ways: Dictionary[String, int] = {"north": 0, "east": 0, "south": 0, "west": 0}
+	for u: int in range(-HALF, HALF + 1):
+		for side: Array in [["north", Vector2i(u, -HALF)], ["east", Vector2i(HALF, u)], ["south", Vector2i(u, HALF)], ["west", Vector2i(-HALF, u)]]:
+			if map.terrain_at(FORT + side[1]) != Terrain.Type.BUILDING:
+				ways[side[0]] += 1
+	check_eq(ways, {"north": 3, "east": 0, "south": 3, "west": 3} as Dictionary[String, int], "open cells in each wall")
+
+
+func test_is_balanced() -> void:
+	var s: MapBalance.Summary = MapBalance.summarize(MapBalance.rows(_map()))
+	check_eq(s.unreached, 0, "every point reachable on foot")
+	check(absf(s.own_value[P] - s.own_value[E]) <= 1.0, "value of each half (%.1f / %.1f)" % [s.own_value[P], s.own_value[E]])
+	for key: String in ["own_walk", "enemy_walk", "neutral_walk", "own_supply", "enemy_supply", "neutral_supply"]:
+		var pair: Array[float] = s.get(key)
+		check(absf(s.gap(pair)) <= 0.1, "%s gap %.1f%% (%.0f / %.0f m)" % [key, s.gap(pair) * 100.0, pair[P], pair[E]])
+
+
+func test_turns_and_props_are_read() -> void:
+	var c: MapConfig = MapConfig.from_dict({"buildings": [{"x": 3, "y": 4, "model": "gate_b", "turn": 5}, {"x": 9, "y": 9, "model": "b11_a"}],
+		"props": [{"x": 2.5, "y": 6, "model": "weir_p", "rot": 30, "length": 5}, {"x": 1, "y": 1, "model": "weir_p", "length": 0}]})
+	check_eq(c.building_turns, {Vector2i(3, 4): 1} as Dictionary[Vector2i, int], "turns")
+	check_eq(c.props.size(), 1, "good props")
+	check_eq(c.errors().size(), 1, "the bad one is named")

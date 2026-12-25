@@ -2,7 +2,7 @@
 make_*.py scripts next to this one. Needs the network; the makers only need
 the file this writes.
 
-    python tools/real_map/fetch.py
+    python tools/real_map/fetch.py [sedan poznan]
 
 Shapes: OpenStreetMap contributors, Open Database License (ODbL) 1.0, through
 the Overpass API. Heights: EU-DEM 25 m (Copernicus), through Open Topo Data.
@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json
 import math
+import sys
 import time
 import urllib.parse
 import urllib.request
@@ -25,7 +26,8 @@ CREDIT = ("Shapes (c) OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/co
 
 # name: centre of the strip, direction of the map's +x (degrees clockwise
 # from north), cells and metres per cell.
-STRIPS = {"sedan": {"lat": 49.7007, "lon": 4.9351, "bearing": 208.3, "w": 384, "h": 128, "cell_m": 20.0}}
+STRIPS = {"sedan": {"lat": 49.7007, "lon": 4.9351, "bearing": 208.3, "w": 384, "h": 128, "cell_m": 20.0},
+          "poznan": {"lat": 52.4180, "lon": 16.9390, "bearing": 90, "w": 288, "h": 288, "cell_m": 20.0}}
 MARGIN = 6   # cells fetched beyond the edges
 DEM_STEP = 6  # cells between height samples
 
@@ -109,7 +111,8 @@ def heights(strip: Strip) -> dict:
 
 
 def main() -> None:
-    for name, s in STRIPS.items():
+    for name in sys.argv[1:] or STRIPS:
+        s = STRIPS[name]
         strip = Strip(s)
         with ThreadPoolExecutor(2) as ex:
             a, b = ex.submit(shapes, strip), ex.submit(heights, strip)

@@ -21,7 +21,7 @@ import paint_ground as ground
 
 MAPS = ground.MAPS
 # Most cells a river gains on each bank.
-GROW = {"hegu": 1.9, "hewan": 1.9}
+GROW = {"hegu": 1.9, "hewan": 1.9, "heyi": 1.2}
 # Ponds smaller than this many cells stay as they are.
 POND = 60
 

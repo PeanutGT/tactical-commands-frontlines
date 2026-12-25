@@ -3,7 +3,8 @@ extends Node3D
 ## Buildings, trees, cover objects and cliff rocks of the 3D
 ## view, as models (art/models/scenery.glb, made by
 ## tools/blender/make_scenery.py, and most buildings of buildings.glb, by
-## make_buildings.py; BuildingKinds picks them). One MultiMesh per model and chunk of the
+## make_buildings.py; BuildingKinds picks them; landmarks.glb holds the unique
+## ones of a map, make_landmarks.py). One MultiMesh per model and chunk of the
 ## map, so what is off screen is not drawn. When the camera is far away the
 ## plain "_lod" model takes over and small things are left out.
 ##
@@ -19,6 +20,7 @@ extends Node3D
 
 const MODELS: PackedScene = preload("res://art/models/scenery.glb")
 const TOWN_MODELS: PackedScene = preload("res://art/models/buildings.glb")
+const LANDMARK_MODELS: PackedScene = preload("res://art/models/landmarks.glb")
 const SHADER: Shader = preload("res://shaders/scenery.gdshader")
 
 ## How things behave (the shader's `event`) and when they are left out.
@@ -52,6 +54,8 @@ const BASE_1: Vector2 = Vector2(1.0, 1.0)
 const BASE_2: Vector2 = Vector2(2.0, 1.0)
 const BASE_4: Vector2 = Vector2(2.0, 2.0)
 const HOUSE_RISE: float = 1.7
+## Height and depth of a map's prop for each part of its length that is drawn.
+const PROP_ROUND: float = 1.35
 const BLOCK_RISE: float = 1.45
 ## Models of each CoverObject.Kind, standing and broken ("" = no model), the
 ## length in metres the model stands for, its family, how much larger it is
@@ -176,6 +180,8 @@ func setup(map: GameMap, field: HeightField) -> void:
 	var kinds: BuildingKinds = BuildingKinds.new(map, _plan.buildings)
 	for b: int in _plan.buildings.size():
 		_add_building(b, kinds.models[b])
+	for p: MapConfig.Prop in map.config.props:
+		_add_prop(p)
 	for i: int in map.terrain.size():
 		var c: Vector2i = Vector2i(i % map.width, i / map.width)
 		match map.terrain[i]:
@@ -364,9 +370,27 @@ func _add_building(k: int, model: String) -> void:
 	var most: float = MAX_TURN[mini(r.get_area(), MAX_TURN.size() - 1)]
 	if _has_neighbour(r):
 		most = minf(most, MAX_TURN_IN_ROW)
-	var turn: float = _towards_road(mid, quarter * PI * 0.5, most)
+	var turn: float
+	if _map.config.building_turns.has(r.position):
+		turn = _map.config.building_turns[r.position] * PI * 0.5
+	else:
+		turn = _towards_road(mid, quarter * PI * 0.5, most)
 	var xf: Transform3D = Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(Vector3(size.x, rise, size.y)), Vector3(mid.x, ground, mid.y))
 	_building_at.append(_place(model, Family.BUILDING, xf, float(pick / 7 % 97) / 97.0))
+
+
+## Scenery out of map.json that no rule knows of, standing in the water (its
+## model's y = 0 is the surface), as long as it says there;
+## its other sides shrink less, so that it stays as large as what drives by.
+func _add_prop(p: MapConfig.Prop) -> void:
+	if not _has_mesh(p.model):
+		push_warning("no model \"%s\" for a prop of %s" % [p.model, _map.config.id])
+		return
+	var along: float = p.length / mesh_of(p.model).get_aabb().size.x
+	var round_: float = clampf(along * PROP_ROUND, 0.5, 1.0)
+	var xf: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(p.rot_deg)) * Basis.from_scale(Vector3(along, round_, round_)),
+		Vector3(p.at.x, _field.cell_height(Vector2i(p.at.floor())) - GroundMasks.WATER_DROP, p.at.y))
+	_place(p.model, Family.BUILDING, xf, 0.5)
 
 
 ## The lowest and the highest ground under `b`.
@@ -575,7 +599,7 @@ static func _has_mesh(model: String) -> bool:
 static func _load_meshes() -> void:
 	if not _meshes.is_empty():
 		return
-	for file: PackedScene in [MODELS, TOWN_MODELS]:
+	for file: PackedScene in [MODELS, TOWN_MODELS, LANDMARK_MODELS]:
 		var scene: Node = file.instantiate()
 		for n: Node in scene.find_children("*", "MeshInstance3D", true, false):
 			_meshes[str(n.name)] = (n as MeshInstance3D).mesh

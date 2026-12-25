@@ -135,7 +135,7 @@ def canvas(country: Country, steps, cliff_slope: float, cell_m: float, house_sha
     c.t[water] = WATER
     road = np.zeros_like(water)
     deck = np.zeros_like(water)
-    for s in sorted(country.shapes["road"], key=lambda s: ROAD_WIDTH[s["tag"]]):
+    for s in sorted((s for s in country.shapes["road"] if s["tag"] in ROAD_WIDTH), key=lambda s: ROAD_WIDTH[s["tag"]]):
         for line in s["outer"]:
             for x, y in trace(line, ROAD_WIDTH[s["tag"]]):
                 if c.inside(x, y):

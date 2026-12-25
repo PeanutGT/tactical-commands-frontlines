@@ -15,6 +15,7 @@
 - 總部、據點和無人機的固定視野不受作物田影響，跟壕溝一樣。
 - 金黃、有立起來的麥稈的才是高作物田；淡黃殘株、犁田、綠色菜田是裝飾。
 - `tools/paint_ground.py` 把新地形畫到河谷和河灣的 `terrain.png`，只動平地，避開道路、房屋、據點、出兵區、橋和淺灘。順序：地圖產生器 → `paint_ground.py` → `shape_ways.py` → `mend_roads.py` → Godot 匯入 → `save_roads.gd` → `place_houses.py` → `lay_hedges.py` → Godot 匯入。前三個和 `place_houses.py` 每張地圖只跑一次。
+- 合議城整張由 `tools/real_map/make_heyi.py` 重做，步驟寫在檔頭；要改就改它再照步驟跑一次，不要手改圖檔。獨特模型在 `tools/blender/make_landmarks.py`，`map.json` 的 `buildings` 可加 `turn`（0 南、1 東、2 北、3 西）固定朝向，`props` 是水上的純裝飾（壞水閘、斷橋），不影響通行。
 
 ## 畫法
 

@@ -20,6 +20,11 @@ extends RefCounted
 ## (BuildingKinds); the first one that covers a building counts.
 ## Optional "buildings": {"x", "y", "model"}, the model of the building whose top
 ## left cell that is. Only for looks too; the cells are in the terrain file.
+## "turn" (optional) is where its front looks: 0 south, 1 east, 2 north, 3 west;
+## without it the house turns to its road.
+## Optional "props": {"x", "y" (cells), "model", "rot" (degrees clockwise),
+## "length" (cells)}: scenery in the water that blocks nothing (a
+## blown bridge).
 
 const LATEST_VERSION: int = 3
 ## Tactical grid used by maps that do not say (metres).
@@ -41,6 +46,14 @@ class District:
 	var radius: float = 0.0
 	## Index in DISTRICT_KEYS.
 	var kind: int = 0
+
+
+class Prop:
+	var at: Vector2 = Vector2.ZERO
+	var model: String = ""
+	var rot_deg: float = 0.0
+	## Cells from end to end.
+	var length: float = 1.0
 
 
 ## What map.json says about one point of interest.
@@ -101,7 +114,10 @@ var point_value_radius_m: float = 0.0
 var districts: Array[District] = []
 ## Top left cell of a building -> the model map.json wants there.
 var building_models: Dictionary[Vector2i, String] = {}
-## Problems found while reading "points", "districts" and "buildings" (reported by errors()).
+## Top left cell -> quarter turn, for the ones that say.
+var building_turns: Dictionary[Vector2i, int] = {}
+var props: Array[Prop] = []
+## Problems found while reading "points", "districts", "buildings" and "props" (reported by errors()).
 var _point_errors: PackedStringArray = PackedStringArray()
 
 
@@ -142,6 +158,7 @@ static func from_dict(d: Dictionary) -> MapConfig:
 		c._read_points(d.get("points", []))
 	c._read_districts(d.get("districts", []))
 	c._read_buildings(d.get("buildings", []))
+	c._read_props(d.get("props", []))
 	return c
 
 
@@ -175,7 +192,28 @@ func _read_buildings(items: Variant) -> void:
 			_point_errors.append("building %d needs x, y (cells) and model" % k)
 			continue
 		var d: Dictionary = e
-		building_models[Vector2i(int(d["x"]), int(d["y"]))] = str(d["model"])
+		var at: Vector2i = Vector2i(int(d["x"]), int(d["y"]))
+		building_models[at] = str(d["model"])
+		if d.has("turn"):
+			building_turns[at] = posmod(int(d["turn"]), 4)
+
+
+func _read_props(items: Variant) -> void:
+	if not items is Array:
+		_point_errors.append("props must be a list")
+		return
+	for k: int in (items as Array).size():
+		var e: Variant = (items as Array)[k]
+		if not e is Dictionary or not (e as Dictionary).has_all(["x", "y", "model", "length"]) or float((e as Dictionary)["length"]) <= 0.0:
+			_point_errors.append("prop %d needs x, y (cells), model and a length above 0" % k)
+			continue
+		var d: Dictionary = e
+		var o: Prop = Prop.new()
+		o.at = Vector2(float(d["x"]), float(d["y"]))
+		o.model = str(d["model"])
+		o.rot_deg = float(d.get("rot", 0.0))
+		o.length = float(d["length"])
+		props.append(o)
 
 
 func _read_points(items: Variant) -> void:

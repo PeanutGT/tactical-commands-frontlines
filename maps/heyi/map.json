@@ -1,0 +1,333 @@
+{
+  "version": 3,
+  "id": "heyi",
+  "name": "合議城",
+  "files": {
+    "terrain": "terrain.png",
+    "height": "height.png",
+    "works": "works.png",
+    "cover": "cover.json",
+    "mask": "mask.png"
+  },
+  "cliffs": "ramps",
+  "tileM": 20,
+  "sizeScale": 1.5,
+  "tacticalM": 5,
+  "coarseM": 40,
+  "weightCap": 100,
+  "deckSize": 8,
+  "handSize": 4,
+  "startSupply": 5,
+  "supplyCap": 15,
+  "timeLimitSec": 0,
+  "startPoints": 4,
+  "pointValueRadiusM": 100,
+  "points": [
+    {
+      "x": 75,
+      "y": 168,
+      "name": "西驛街",
+      "value": 2.5,
+      "home": "player"
+    },
+    {
+      "x": 129,
+      "y": 201,
+      "name": "舊議會街",
+      "value": 4.0,
+      "home": "player"
+    },
+    {
+      "x": 169,
+      "y": 252,
+      "name": "柳岸",
+      "value": 2.5,
+      "home": "player"
+    },
+    {
+      "x": 98,
+      "y": 236,
+      "name": "南驛",
+      "value": 1.5,
+      "home": "player"
+    },
+    {
+      "x": 133,
+      "y": 121,
+      "name": "指揮院舊堡",
+      "value": 4.0,
+      "home": "none"
+    },
+    {
+      "x": 183,
+      "y": 151,
+      "name": "河心洲",
+      "value": 2.5,
+      "home": "none"
+    },
+    {
+      "x": 180,
+      "y": 190,
+      "name": "鐘樓島",
+      "value": 4.0,
+      "home": "none"
+    },
+    {
+      "x": 112,
+      "y": 91,
+      "name": "觀星坡",
+      "value": 2.5,
+      "home": "none"
+    },
+    {
+      "x": 144,
+      "y": 152,
+      "name": "斷河水閘",
+      "value": 2.5,
+      "home": "none"
+    },
+    {
+      "x": 207,
+      "y": 188,
+      "name": "湖口",
+      "value": 2.5,
+      "home": "none"
+    },
+    {
+      "x": 107,
+      "y": 147,
+      "name": "堡下口",
+      "value": 2.5,
+      "home": "none"
+    },
+    {
+      "x": 156,
+      "y": 69,
+      "name": "北岡里",
+      "value": 2.0,
+      "home": "enemy"
+    },
+    {
+      "x": 223,
+      "y": 117,
+      "name": "葦灘",
+      "value": 2.5,
+      "home": "enemy"
+    },
+    {
+      "x": 228,
+      "y": 164,
+      "name": "東橋市",
+      "value": 4.0,
+      "home": "enemy"
+    },
+    {
+      "x": 250,
+      "y": 86,
+      "name": "齒輪廠區",
+      "value": 2.0,
+      "home": "enemy"
+    }
+  ],
+  "credit": "Shapes (c) OpenStreetMap contributors, ODbL 1.0; heights: EU-DEM, Copernicus Land Monitoring Service",
+  "districts": [
+    {
+      "x": 253,
+      "y": 82,
+      "r": 22,
+      "kind": "industry"
+    },
+    {
+      "x": 129,
+      "y": 201,
+      "r": 14,
+      "kind": "mid"
+    }
+  ],
+  "buildings": [
+    {
+      "x": 141,
+      "y": 129,
+      "model": "bastion_c",
+      "turn": 0
+    },
+    {
+      "x": 141,
+      "y": 111,
+      "model": "bastion_c",
+      "turn": 1
+    },
+    {
+      "x": 123,
+      "y": 111,
+      "model": "bastion_c",
+      "turn": 2
+    },
+    {
+      "x": 123,
+      "y": 129,
+      "model": "bastion_c",
+      "turn": 3
+    },
+    {
+      "x": 136,
+      "y": 115,
+      "model": "keep_c",
+      "turn": 0
+    },
+    {
+      "x": 126,
+      "y": 130,
+      "model": "rampart_b",
+      "turn": 0
+    },
+    {
+      "x": 126,
+      "y": 111,
+      "model": "rampart_b",
+      "turn": 2
+    },
+    {
+      "x": 123,
+      "y": 114,
+      "model": "rampart_b",
+      "turn": 3
+    },
+    {
+      "x": 142,
+      "y": 114,
+      "model": "rampart_b",
+      "turn": 1
+    },
+    {
+      "x": 129,
+      "y": 130,
+      "model": "gate_b",
+      "turn": 0
+    },
+    {
+      "x": 129,
+      "y": 111,
+      "model": "gate_b",
+      "turn": 2
+    },
+    {
+      "x": 123,
+      "y": 117,
+      "model": "gate_b",
+      "turn": 3
+    },
+    {
+      "x": 142,
+      "y": 117,
+      "model": "rampart_b",
+      "turn": 1
+    },
+    {
+      "x": 135,
+      "y": 130,
+      "model": "gate_b",
+      "turn": 0
+    },
+    {
+      "x": 135,
+      "y": 111,
+      "model": "gate_b",
+      "turn": 2
+    },
+    {
+      "x": 123,
+      "y": 123,
+      "model": "gate_b",
+      "turn": 3
+    },
+    {
+      "x": 142,
+      "y": 123,
+      "model": "rampart_b",
+      "turn": 1
+    },
+    {
+      "x": 138,
+      "y": 130,
+      "model": "rampart_b",
+      "turn": 0
+    },
+    {
+      "x": 138,
+      "y": 111,
+      "model": "rampart_b",
+      "turn": 2
+    },
+    {
+      "x": 123,
+      "y": 126,
+      "model": "rampart_b",
+      "turn": 3
+    },
+    {
+      "x": 142,
+      "y": 126,
+      "model": "rampart_b",
+      "turn": 1
+    },
+    {
+      "x": 142,
+      "y": 120,
+      "model": "rampart_b",
+      "turn": 1
+    },
+    {
+      "x": 145,
+      "y": 141,
+      "model": "lock_a",
+      "turn": 0
+    },
+    {
+      "x": 171,
+      "y": 196,
+      "model": "belfry_c",
+      "turn": 0
+    },
+    {
+      "x": 116,
+      "y": 196,
+      "model": "council_c",
+      "turn": 0
+    },
+    {
+      "x": 259,
+      "y": 80,
+      "model": "gearworks_c",
+      "turn": 0
+    },
+    {
+      "x": 89,
+      "y": 231,
+      "model": "terminus_c",
+      "turn": 0
+    },
+    {
+      "x": 119,
+      "y": 82,
+      "model": "observatory_c",
+      "turn": 0
+    }
+  ],
+  "props": [
+    {
+      "x": 160.5,
+      "y": 140.5,
+      "model": "weir_p",
+      "rot": 30,
+      "length": 5.5
+    },
+    {
+      "x": 207.5,
+      "y": 91.5,
+      "model": "bridge_p",
+      "rot": 60,
+      "length": 7.5
+    }
+  ]
+}

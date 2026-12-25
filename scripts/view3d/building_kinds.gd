@@ -10,8 +10,8 @@ extends RefCounted
 ## houses, landmarks not twice in a town. map.json's "buildings" name the model
 ## of single ones.
 ##
-## Models: tools/blender/make_buildings.py, and the b11, b21 and b22 ones of
-## make_scenery.py.
+## Models: tools/blender/make_buildings.py, the b11, b21 and b22 ones of
+## make_scenery.py, and the unique ones of make_landmarks.py.
 
 enum Kind { RURAL, LOW, MID, HIGH, INDUSTRY, COMMERCE, CIVIC }
 ## Ground covered in cells: 1 x 1, 2 x 1, 2 x 2, 3 x 2 and 3 x 3.
@@ -32,6 +32,20 @@ const MODELS: Array[Array] = [
 	[["b11_e"], ["b21_e"], ["shop_a", "petrol_a", "office_a"], ["market_b", "hotel_b"], ["hall_c", "offices_c"]],
 	[["b11_d"], ["b21_e"], ["chapel_a", "fire_a", "water_tower_a"], ["town_hall_b", "station_b", "b21_e"], ["school_c", "hospital_c", "b22_d"]],
 ]
+## Models that stand only where a map names them: the Kind they count as and
+## their Plot.
+const UNIQUE: Dictionary[String, Vector2i] = {
+	"keep_c": Vector2i(Kind.CIVIC, Plot.BLOCK),
+	"bastion_c": Vector2i(Kind.CIVIC, Plot.BLOCK),
+	"rampart_b": Vector2i(Kind.CIVIC, Plot.LONG),
+	"gate_b": Vector2i(Kind.CIVIC, Plot.LONG),
+	"lock_a": Vector2i(Kind.INDUSTRY, Plot.HOUSE),
+	"belfry_c": Vector2i(Kind.CIVIC, Plot.BLOCK),
+	"council_c": Vector2i(Kind.CIVIC, Plot.BLOCK),
+	"gearworks_c": Vector2i(Kind.INDUSTRY, Plot.BLOCK),
+	"terminus_c": Vector2i(Kind.CIVIC, Plot.BLOCK),
+	"observatory_c": Vector2i(Kind.CIVIC, Plot.BLOCK),
+}
 ## Only in towns of MID density and more.
 const TOWN_ONLY: Array[String] = ["office_a", "hotel_b", "offices_c"]
 ## One of these is enough for a town.
@@ -100,6 +114,7 @@ static func every_model() -> Array[String]:
 			for m: String in list:
 				if not out.has(m):
 					out.append(m)
+	out.append_array(UNIQUE.keys())
 	return out
 
 
@@ -111,6 +126,8 @@ static func _named(config: MapConfig, rect: Rect2i) -> String:
 
 
 static func _kind_with(model: String, plot: Plot) -> int:
+	if UNIQUE.has(model):
+		return UNIQUE[model].x if UNIQUE[model].y == plot else -1
 	for k: int in MODELS.size():
 		if (MODELS[k][plot] as Array).has(model):
 			return k

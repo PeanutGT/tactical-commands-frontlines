@@ -1,7 +1,7 @@
 extends TestCase
 ## Which model each building is drawn with (BuildingKinds).
 
-const DIRS: Array[String] = ["res://maps/hegu", "res://maps/hewan", "res://maps/hecheng192"]
+const DIRS: Array[String] = ["res://maps/hegu", "res://maps/hewan", "res://maps/hecheng192", "res://maps/heyi"]
 
 
 func _kinds(map: GameMap) -> BuildingKinds:
@@ -26,7 +26,7 @@ func test_the_same_every_time_and_the_kind_it_says() -> void:
 		check_eq(a.models, _kinds(map).models, "%s: twice the same" % dir)
 		for k: int in a.models.size():
 			var list: Array = BuildingKinds.MODELS[a.kinds[k]][BuildingKinds.plot_of(live.buildings[k].rect.size)]
-			if not list.has(a.models[k]):
+			if not list.has(a.models[k]) and not BuildingKinds.UNIQUE.has(a.models[k]):
 				check(false, "%s: %s on plot %s" % [dir, a.models[k], live.buildings[k].rect])
 
 

@@ -68,6 +68,8 @@ TRACKS = [
     [(346, 66), (318, 60), (290, 58), (262, 66)],
 ]
 FORDS = [(157, 114)]
+# Dug-outs behind the field works: x, from y, to y.
+TRENCHES = [(257, 58, 70), (153, 54, 66)]
 
 
 def clear(c, x0: int, y0: int, w: int, h: int) -> None:
@@ -160,7 +162,7 @@ def cover(c, country) -> list:
                 for dx, dy in ((-2, 1), (2, -1)):
                     if rework.free(c, x + dx + 0.5, y + dy + 0.5) and tuple(c.t[y + dy, x + dx]) != ROAD:
                         out.append(rework.obj("sandbag", x + dx + 0.5, y + dy + 0.5, 90))
-    for x0, y0, y1 in ((257, 58, 70), (153, 54, 66)):
+    for x0, y0, y1 in TRENCHES:
         for y in range(y0, y1, 3):
             if rework.free(c, x0 + 0.5, y + 0.5):
                 out.append(rework.obj("trench", x0 + 0.5, y + 0.5, 90))

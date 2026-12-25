@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cf4b8uxkx3vfd"
+path="res://.godot/imported/mask.png-c64f77db7a4eb0bb9d929f39a3ad9688.image"
+
+[deps]
+
+source_file="res://maps/heyi/mask.png"
+dest_files=["res://.godot/imported/mask.png-c64f77db7a4eb0bb9d929f39a3ad9688.image"]
+
+[params]
+
