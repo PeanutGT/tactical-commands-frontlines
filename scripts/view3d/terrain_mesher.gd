@@ -7,8 +7,9 @@ extends RefCounted
 ## coordinates; vertex colour R holds the surface Kind / 255. Triangles wind
 ## clockwise seen from outside.
 
-## CLIFF: cut earth at the map's edge. DECK and DECK_SIDE: bridges.
-enum Kind { GROUND, CLIFF, DECK_SIDE, TRENCH, SPOIL, DECK }
+## CLIFF: cut earth at the map's edge. PAINTED: bridges, whose
+## vertices bring their own paint in COLOR.gba.
+enum Kind { GROUND, CLIFF, PAINTED, TRENCH, SPOIL }
 
 ## Map edge walls go down to this height.
 const SKIRT_Y: float = -0.6

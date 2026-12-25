@@ -38,12 +38,36 @@ func test_soldiers_look_like_what_they_carry() -> void:
 func test_models_stay_light_and_face_outwards() -> void:
 	for kind: int in UnitModels.Man.size():
 		for pose: int in UnitModels.Pose.size():
-			_check_mesh(UnitModels.man(kind, pose), 400, "man %d pose %d" % [kind, pose])
+			_check_mesh(UnitModels.man(kind, pose), 1600, "man %d pose %d" % [kind, pose])
+			_check_mesh(UnitModels.man(kind, pose, true), 600, "man %d pose %d far" % [kind, pose])
 	for id: StringName in UnitModels.CARS:
-		var c: UnitModels.Car = UnitModels.car(id)
-		_check_mesh(c.hull, 700, "%s hull" % id)
-		if c.turret != null:
-			_check_mesh(c.turret, 700, "%s turret" % id)
+		for far: bool in [false, true]:
+			var c: UnitModels.Car = UnitModels.car(id, far)
+			_check_mesh(c.hull, 700 if far else 3600, "%s hull" % id)
+			if c.turret != null:
+				_check_mesh(c.turret, 700 if far else 2400, "%s turret" % id)
+
+
+func test_far_models_match_the_near_ones() -> void:
+	for id: StringName in UnitModels.CARS:
+		var near: UnitModels.Car = UnitModels.car(id)
+		var far: UnitModels.Car = UnitModels.car(id, true)
+		check((near.turret == null) == (far.turret == null), "%s has the same parts" % id)
+		check(near.mount.is_equal_approx(far.mount), "%s turret sits in the same place" % id)
+		var a: Vector3 = near.hull.get_aabb().size
+		var b: Vector3 = far.hull.get_aabb().size
+		check(Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z)) < 0.12, "%s keeps its size: %s, %s" % [id, a, b])
+
+
+func test_walk_cycle_and_side_colour_survive_the_export() -> void:
+	var arrays: Array = UnitModels.man(UnitModels.Man.RIFLE, UnitModels.Pose.STAND).surface_get_arrays(0)
+	var lo: Vector2 = Vector2(INF, INF)
+	var hi: Vector2 = Vector2(-INF, -INF)
+	for uv: Vector2 in arrays[Mesh.ARRAY_TEX_UV] as PackedVector2Array:
+		lo = lo.min(uv)
+		hi = hi.max(uv)
+	check(lo.distance_to(Vector2(-1.0, -1.0)) < 0.01, "camouflage and one leg: %s" % lo)
+	check(hi.distance_to(Vector2(1.0, 1.0)) < 0.01, "side's colour and the other leg: %s" % hi)
 
 
 ## Triangles within `most`, and wound (clockwise) the way their normal points.
@@ -51,9 +75,12 @@ func _check_mesh(mesh: ArrayMesh, most: int, what: String) -> void:
 	var a: Array = mesh.surface_get_arrays(0)
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
-	check(v.size() / 3 <= most, "%s: %d triangles" % [what, v.size() / 3])
+	var at: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	check(at.size() / 3 <= most, "%s: %d triangles" % [what, at.size() / 3])
 	var bad: int = 0
-	for i: int in range(0, v.size(), 3):
-		if (v[i + 2] - v[i]).cross(v[i + 1] - v[i]).dot(n[i]) <= 0.0:
+	for i: int in range(0, at.size(), 3):
+		var out: Vector3 = (v[at[i + 2]] - v[at[i]]).cross(v[at[i + 1]] - v[at[i]])
+		# Slivers turn over when the import rounds their corners.
+		if out.length() > 1e-4 and out.normalized().dot(n[at[i]]) <= 0.0:
 			bad += 1
 	check_eq(bad, 0, "%s: triangles inside out" % what)

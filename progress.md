@@ -1,5 +1,14 @@
 # Progress
 
+## 士兵、載具、橋改用 Blender 模型（2026-12-25，本機分支 `claude/blender-models`，從 afb7638 開出，未推送）
+- Peanut：模型都改用 Blender 製作；地形、草叢、麥子不用。只改畫面層
+- `tools/blender/make_units.py` 產生 `art/models/units.glb`：每種士兵三種姿勢、15 種載具，各有近看與遠看兩版；`UnitModels` 只負責查表，`ModelKit` 已刪除
+- 載具長寬不變（`Traffic.HALF_SIZE` 靠它），改尺寸要兩邊一起改
+- `tools/blender/make_bridge.py` 產生 `art/models/bridge.glb` 的零件，`Bridges3D` 依橋的長寬拼起來；仍用地面材質（Kind PAINTED，顏色放在 COLOR.gba），迷霧與標記照舊
+- 每格低於 32 像素士兵換遠看版，低於 20 像素載具換遠看版
+- 畫面時間（405 人＋165 輛，1920x1080，RTX 3050 筆電，中位數）：最近 9.61 → 9.82 ms，中距 9.96 → 10.19，拉遠 10.45 → 10.61
+- 看模型：`tools/shot_units.gd`；總覽圖 `docs/screenshots/blender_units_all.png`
+
 ## 預設視角：我方在畫面底部（2026-12-25，本機分支 `claude/view-side`，從 ed6d4a7 開出，未推送）
 - Peanut：視角轉 90 度，我方在底部。地圖與模擬不變，只改畫面層
 - 方向由雙方總部位置算出（`ViewMath3D.home_yaw_of`），不是寫死角度：河城、河城（大）、河谷、河灣轉 90 度；高台是對角，我方本來就在左下，所以不轉
