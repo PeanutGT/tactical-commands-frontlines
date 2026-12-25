@@ -185,6 +185,25 @@ func test_orders_and_plans_are_not_repeated() -> void:
 			check(t[i] - t[i - 1] >= roundi(AiGenerals.PLAN_MIN_SEC * Simulation.TICK_RATE), "group %d switched plans %s" % [g, t])
 
 
+func test_a_group_whose_order_was_cleared_gets_it_again() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, MIDDLE, E)
+	_hold(sim, RIGHT, E)
+	var g: int = _group_of(sim, AiPlayer.Role.ASSAULT)
+	_member(sim, &"tank", Vector2i(48, 5), g)
+	var ai: AiPlayer = _ai(sim)
+	_play(sim, ai, 3.0)
+	var a: Army = sim.armies[E]
+	var target: Vector2i = a.orders[g].target
+	check_eq(a.orders[g].kind, GroupOrder.Kind.ATTACK, "it attacks")
+	a.set_order(g, GroupOrder.Kind.STANDBY, GroupOrder.NO_CELL, sim.tick)
+	_play(sim, ai, 5.0)
+	check_eq(a.orders[g].kind, GroupOrder.Kind.STANDBY, "a withdrawal gets time to happen")
+	_play(sim, ai, AiGenerals.STANDBY_SEC)
+	check_eq(a.orders[g].kind, GroupOrder.Kind.ATTACK, "then it attacks again")
+	check_eq(a.orders[g].target, target, "the same target")
+
+
 func test_plans_follow_the_generals_jobs() -> void:
 	var sim: Simulation = _sim()
 	_hold(sim, RIGHT, E)

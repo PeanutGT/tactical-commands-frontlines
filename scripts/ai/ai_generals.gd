@@ -19,6 +19,9 @@ extends RefCounted
 const ORDER_MIN_SEC: float = 8.0
 ## Targets closer than this to the last one count as the same (cells).
 const SAME_TARGET_CELLS: float = 4.0
+## A group on standby (an emergency withdrawal clears its order) gets its
+## order again after this long, even if it is the same one.
+const STANDBY_SEC: float = 20.0
 ## A plan is kept at least this long once chosen (section 8: not often).
 const PLAN_MIN_SEC: float = 60.0
 ## A group with this share of its members out of supply is cut off.
@@ -220,7 +223,10 @@ func _give(g: int, want: Array) -> void:
 	var last: Array = _given.get(g, [])
 	if not last.is_empty():
 		var same: bool = last[0] == kind and Vector2(last[1]).distance_to(Vector2(cell)) <= SAME_TARGET_CELLS
-		if same:
+		var now: GroupOrder = ai.sim.armies[ai.side].orders[g]
+		var cleared: bool = now.kind == GroupOrder.Kind.STANDBY \
+			and ai.sim.tick - now.issued_tick >= roundi(STANDBY_SEC * Simulation.TICK_RATE)
+		if same and not cleared:
 			return
 		if not urgent and ai.sim.tick - last[2] < roundi(ORDER_MIN_SEC * Simulation.TICK_RATE):
 			return
