@@ -17,8 +17,8 @@ const TRENCH_DAMAGE_TAKEN: float = 0.6
 ## Infantry in a trench is only picked out within this share of a viewer's
 ## sight (−30%).
 const TRENCH_SPOT: float = 0.7
-## Infantry crosses wire at this share of its speed (−60%).
-const WIRE_INFANTRY_SPEED: float = 0.4
+## Infantry crosses wire at this share of its speed (−80%).
+const WIRE_INFANTRY_SPEED: float = 0.2
 ## Vehicles with at least this much armour (light tanks and up) flatten wire
 ## they drive over.
 const CRUSH_ARMOR: int = 8

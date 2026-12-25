@@ -86,7 +86,7 @@ func test_wire_slows_infantry_and_paths_go_round_it() -> void:
 	for y: int in range(3, 8):
 		cells.append(Vector2i(10, y))
 	sim.change_cells(cells, Simulation.KEEP, Works.Type.WIRE)
-	check(is_equal_approx(Movement.terrain_speed(sim.map, Vector2i(10, 5), false), FieldWorks.WIRE_INFANTRY_SPEED), "infantry at 40% on wire")
+	check(is_equal_approx(Movement.terrain_speed(sim.map, Vector2i(10, 5), false), 0.2), "infantry at a fifth of its speed on wire")
 	check(is_equal_approx(Movement.terrain_speed(sim.map, Vector2i(10, 5), true), 1.0), "vehicles not slowed")
 	var path: Array[Vector2i] = sim.find_path(Vector2i(7, 5), Vector2i(13, 5), false)
 	check_eq(path.back(), Vector2i(13, 5), "a long wire line is crossed, slowly")

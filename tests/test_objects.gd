@@ -93,7 +93,7 @@ func test_pool_holds_seven_object_cards() -> void:
 	for id: StringName in ids:
 		check(Card.pool().has(id), "pool has %s" % id)
 		check_eq(Card.kind(id), Card.Kind.OBJECT, "%s is an object card" % id)
-		check(Card.cost(id) >= 2 and Card.cost(id) <= 4, "%s costs 2-4" % id)
+		check(Card.cost(id) >= 1 and Card.cost(id) <= 4, "%s costs 1-4" % id)
 		check_eq(Card.faction(id), &"common", "%s is common" % id)
 		check_eq(Card.max_copies(id), 1, "one copy of %s" % id)
 		check(Card.display_name(id) != "", "%s has a name" % id)
@@ -374,6 +374,34 @@ func test_wire_lays_a_patch_of_wire_and_returns_its_card() -> void:
 				wire += 1
 	check(wire >= 8, "wire on the 3×3 patch (%d)" % wire)
 	check(s.deck.has(&"obj_wire") or s.hand.has(&"obj_wire"), "card back in the cycle")
+
+
+## Seconds a squad takes from x 7 to x 15 along a map with wire on x 9 to 11
+## over its whole height (`wire`), or none.
+func _crossing_sec(wire: bool) -> float:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(7, 5)) as Squad
+	var cells: Array[Vector2i] = []
+	for y: int in 10:
+		for x: int in range(9, 12):
+			cells.append(Vector2i(x, y))
+	if wire:
+		sim.change_cells(cells, Simulation.KEEP, Works.Type.WIRE)
+	sim.step()
+	sim.issue(SimCommand.move(P, PackedInt32Array([sq.id]), Vector2i(17, 5)))
+	for i: int in _sec(200.0):
+		sim.step()
+		if sim.world_cells(sq).x >= 15.0:
+			return i * Simulation.TICK_SEC
+	return INF
+
+
+func test_wire_holds_a_squad_up_and_costs_one() -> void:
+	check_eq(Card.cost(&"obj_wire"), 1, "costs 1")
+	var open: float = _crossing_sec(false)
+	var wired: float = _crossing_sec(true)
+	# 60 m of wire at a fifth of 4.5 m/s takes 67 s instead of 13.
+	check(wired - open > 40.0 and wired - open < 70.0, "wire costs about 50 s more (%.0f s, %.0f s)" % [open, wired])
 
 
 func test_comm_station_strengthens_group_bonuses_nearby() -> void:
