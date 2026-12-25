@@ -141,6 +141,7 @@ func _go() -> void:
 	print("working out %d cards: %.1f ms at worst" % [n, worst / 1000.0])
 	await _move(_at + Vector2(60, 20))
 	await _shot("7_all")
+	_check(not panel.get_global_rect().intersects(_main._hud._selection_panel.get_global_rect()), "the panel leaves the selection readout free")
 	await _release(_at)
 	panel.clear_pressed.emit()
 	_check(SetupMoves.all_cards(sim, P).is_empty(), "clear all")

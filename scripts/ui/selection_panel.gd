@@ -11,8 +11,12 @@ const WIDTH: float = 300.0
 const PAD: float = 10.0
 const ROW_H: float = 22.0
 const MAX_ROWS: int = 8
+## While the deployment panel stands above it (SetupPanel.ROWS_H leaves room for this many).
+const SETUP_ROWS: int = 4
 const BAR_H: float = 6.0
 
+## Rows shown before the rest is only counted.
+var max_rows: int = MAX_ROWS
 var _sim: Simulation
 var _units: UnitLayer
 ## What is selected, one entry per squad, section or card unit.
@@ -32,7 +36,7 @@ func _process(_delta: float) -> void:
 	if not visible:
 		return
 	var n: int = _cards.size()
-	var h: float = 116.0 if n == 1 else PAD * 2.0 + 24.0 + ROW_H * mini(n, MAX_ROWS) + (16.0 if n > MAX_ROWS else 0.0)
+	var h: float = 116.0 if n == 1 else PAD * 2.0 + 24.0 + ROW_H * mini(n, max_rows) + (16.0 if n > max_rows else 0.0)
 	# Anchored to the bottom edge: grow upwards from offset_bottom.
 	offset_top = offset_bottom - h
 	offset_right = offset_left + WIDTH
@@ -126,7 +130,7 @@ func _draw_many() -> void:
 	var w: float = WIDTH - PAD * 2.0
 	draw_string(font, Vector2(PAD, 24), "已選 %d 支" % _cards.size(), HORIZONTAL_ALIGNMENT_LEFT, w, 15, UiTheme.TEXT)
 	var y: float = PAD + 24.0
-	for i: int in mini(_cards.size(), MAX_ROWS):
+	for i: int in mini(_cards.size(), max_rows):
 		var m: MemberStatus = _cards[i]
 		UnitSymbol.draw(self, Vector2(PAD + 10.0, y + 10.0), 12.0, m.type.id, m.side)
 		draw_string(font, Vector2(PAD + 27, y + 15), m.type.display_name, HORIZONTAL_ALIGNMENT_LEFT, 112, 13, UiTheme.TEXT)
@@ -141,8 +145,8 @@ func _draw_many() -> void:
 		_bar(Rect2(bx, y + 5, w - 176.0, BAR_H), clampf(m.strength, 0.0, 1.0), MemberStatus.strength_color(m.strength))
 		_bar(Rect2(bx, y + 5 + BAR_H + 2, w - 176.0, BAR_H - 2), clampf(second, 0.0, 1.0), second_color)
 		y += ROW_H
-	if _cards.size() > MAX_ROWS:
-		draw_string(font, Vector2(PAD, y + 12), "還有 %d 支" % (_cards.size() - MAX_ROWS), HORIZONTAL_ALIGNMENT_LEFT, w, 12, UiTheme.TEXT_DIM)
+	if _cards.size() > max_rows:
+		draw_string(font, Vector2(PAD, y + 12), "還有 %d 支" % (_cards.size() - max_rows), HORIZONTAL_ALIGNMENT_LEFT, w, 12, UiTheme.TEXT_DIM)
 
 
 func _bar(r: Rect2, f: float, col: Color) -> void:
