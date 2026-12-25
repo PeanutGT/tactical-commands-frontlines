@@ -70,11 +70,11 @@ func type_fit(g: int, t: UnitType) -> float:
 			return 4.0 if role == FormationBonus.Role.ARMOR else (1.0 if role == FormationBonus.Role.INFANTRY else 0.0)
 		AiPlayer.Role.HOLD:
 			var anti_armor: bool = t.weapon != null and t.weapon.penetration >= 12
-			return 3.0 if role == FormationBonus.Role.INFANTRY or anti_armor else (1.0 if role == FormationBonus.Role.ENGINEER else 0.0)
+			return 3.0 if role == FormationBonus.Role.INFANTRY or anti_armor else 0.0
 		AiPlayer.Role.RECON:
 			return 4.0 if role == FormationBonus.Role.ARTILLERY or role == FormationBonus.Role.RECON else 0.0
 		AiPlayer.Role.SUPPORT:
-			return 3.0 if role == FormationBonus.Role.ENGINEER else (1.0 if role == FormationBonus.Role.INFANTRY else 0.0)
+			return 3.0 if role == FormationBonus.Role.INFANTRY else 0.0
 	return 0.0
 
 

@@ -1,12 +1,12 @@
 class_name AiLoadout
 extends RefCounted
-## The AI's 編成 (docs/core_redesign.md sections 2 and 8): five generals
-## (at least one carrying engineers), each group's weight cap, an 8-card
+## The AI's 編成 (docs/core_redesign.md sections 2 and 8): five generals,
+## each group's weight cap, an 8-card
 ## deck and three skill cards, picked like a player would on the 編成 screen.
 ##
 ## The line-up is one general per role (AiPlayer.Role): two armour generals
-## lead the assault groups, a guerrilla general holds the front and carries
-## engineers, a recon general screens ahead with the guns, a logistics
+## lead the assault groups, a guerrilla general holds the front,
+## a recon general screens ahead with the guns, a logistics
 ## general keeps the rear and builds. Which general of each specialty comes
 ## from the seed, so matches differ but replay. Difficulty does not change
 ## the 編成 (section 8: only reactions and layout differ).
@@ -20,7 +20,7 @@ const SLOTS: Array[General.Specialty] = [
 ## assault group gets the most. Starting values.
 const CAP_SHARES: Array[float] = [0.3, 0.2, 0.15, 0.22, 0.13]
 ## Deck picks in order until the deck is full: deploy orders, the field camp
-## and an MG post for the engineers to build, one buff.
+## and an MG post for the infantry to build, one buff.
 const DECK_PICKS: Array[StringName] = [
 	&"deploy_light", &"deploy_light", &"deploy_medium", &"deploy_medium", &"deploy_heavy",
 	&"obj_camp", &"obj_mg", &"fire_suppression", &"obj_at_gun", &"deploy_heavy", &"forced_march", &"deploy_light",
@@ -38,7 +38,7 @@ static func make(catalog: GeneralCatalog, deck_size: int, total_cap: int, seed_v
 				pool.append(id)
 		if not pool.is_empty():
 			l.generals.append(pool[rng.next_int(pool.size())])
-	if not l.has_engineers(catalog) or l.generals.size() != GeneralRules.GENERALS_PER_SIDE:
+	if l.generals.size() != GeneralRules.GENERALS_PER_SIDE:
 		l.generals = Army.default_lineup(catalog)
 	l.caps = caps(total_cap)
 	l.deck = deck(deck_size)

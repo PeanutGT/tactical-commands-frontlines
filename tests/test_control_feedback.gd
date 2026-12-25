@@ -84,7 +84,7 @@ func test_orders_with_no_effect_are_explained() -> void:
 	var ctl: SelectionController = _ctl(sim, notes)
 	ctl.select_ids(PackedInt32Array([tank.id]))
 	var at: Vector2 = Vector2(10.5, 4.5) * float(ctl._style.cell_px)
-	var tries: Array[Callable] = [ctl.do_action.bind(&"engineer"), ctl._cycle_stance.bind(ctl.selected_ids())]
+	var tries: Array[Callable] = [ctl.do_action.bind(&"field_job"), ctl._cycle_stance.bind(ctl.selected_ids())]
 	for i: int in tries.size():
 		notes.clear()
 		tries[i].call()

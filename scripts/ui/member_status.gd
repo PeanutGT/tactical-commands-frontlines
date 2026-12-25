@@ -5,10 +5,10 @@ extends RefCounted
 ## fresh from the simulation; used by the generals' cards, the member chips,
 ## the selection readout and the map marks.
 
-enum Doing { IDLE, MOVING, FIGHTING, PINNED, RIDING, ROUTING }
+enum Doing { IDLE, MOVING, FIGHTING, PINNED, RIDING, ROUTING, HOUSED }
 
-const DOING_NAMES: Array[String] = ["待命", "移動", "交戰", "壓制", "搭車", "潰退"]
-const DOING_COLORS: Array[Color] = [Color("a9aea6"), Color("80e0ff"), Color("ffb04a"), Color("ff8080"), Color("a9aea6"), Color("ff8080")]
+const DOING_NAMES: Array[String] = ["待命", "移動", "交戰", "壓制", "搭車", "潰退", "駐守建築"]
+const DOING_COLORS: Array[Color] = [Color("a9aea6"), Color("80e0ff"), Color("ffb04a"), Color("ff8080"), Color("a9aea6"), Color("ff8080"), Color("a9aea6")]
 
 var type: UnitType
 var side: int = GameMap.Side.PLAYER
@@ -50,6 +50,8 @@ static func of_squad(sq: Squad, mpc: float) -> MemberStatus:
 		m.doing = Doing.FIGHTING
 	elif sq.moving:
 		m.doing = Doing.MOVING
+	elif sq.housed != null:
+		m.doing = Doing.HOUSED
 	return m
 
 

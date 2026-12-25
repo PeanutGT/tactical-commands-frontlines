@@ -1,7 +1,7 @@
 extends TestCase
 ## Squads and vehicles carry out the longer orders too (WorldOrders,
 ## SquadWorks): attack-moves, queued moves, arrows, retreats and the
-## engineers' bridge job.
+## infantry' bridge job.
 
 const Match = preload("res://tests/test_squads_in_match.gd")
 const P: int = GameMap.Side.PLAYER
@@ -170,15 +170,15 @@ func _release(id: int) -> SimCommand:
 	return SimCommand._make(SimCommand.Kind.RELEASE, P, PackedInt32Array([id]))
 
 
-func test_engineers_blow_the_bridge_and_walk_off_first() -> void:
+func test_infantry_blow_the_bridge_and_walk_off_first() -> void:
 	var sim: Simulation = _river()
-	var eng: Squad = sim.field_card(&"engineer", P, Vector2i(5, 1)) as Squad
+	var eng: Squad = sim.field_card(&"infantry", P, Vector2i(5, 1)) as Squad
 	sim.step()
 	check_eq(sim.squad_works.site_of(eng), SquadWorks.Site.NONE, "too far off")
 	sim.issue(SimCommand.move(P, _ids([eng]), Vector2i(5, 2)))
 	check(_until(sim, 15.0, func() -> bool: return sim.tick > 5 and SquadLeader.idle(eng)), "walks up to it")
 	check_eq(sim.squad_works.site_of(eng), SquadWorks.Site.DEMOLISH, "from the bridge's end")
-	sim.issue(SimCommand.engineer(P, _ids([eng])))
+	sim.issue(SimCommand.field_job(P, _ids([eng])))
 	sim.issue(SimCommand.move(P, _ids([eng]), Vector2i(5, 0), true))
 	_step(sim, 4.0)
 	check(sim.squad_works.busy(eng.id) and not eng.moving, "planting, the way off waits")
@@ -189,10 +189,10 @@ func test_engineers_blow_the_bridge_and_walk_off_first() -> void:
 	check_eq(eng.strength(), 1.0, "nobody was left on it")
 
 
-func test_engineers_on_the_bridge_leave_before_it_blows() -> void:
+func test_infantry_on_the_bridge_leave_before_it_blows() -> void:
 	var sim: Simulation = _river()
-	var eng: Squad = sim.field_card(&"engineer", P, Vector2i(5, 4)) as Squad
-	sim.issue(SimCommand.engineer(P, _ids([eng])))
+	var eng: Squad = sim.field_card(&"infantry", P, Vector2i(5, 4)) as Squad
+	sim.issue(SimCommand.field_job(P, _ids([eng])))
 	_step(sim, 9.0)
 	check(sim.bridges.fuses.is_empty() and eng.moving, "planted in the middle: it walks off before the fuse is lit")
 	check(_until(sim, 40.0, func() -> bool: return sim.bridges.broken[0]), "blown")
@@ -209,31 +209,43 @@ func test_whoever_stays_on_the_bridge_falls_in() -> void:
 	check_eq(sq.strength(), 1.0, "the squad on the bank is not")
 
 
-func test_engineers_rebuild_for_supply_and_get_it_back_when_called_off() -> void:
+func test_infantry_rebuild_for_supply_and_get_it_back_when_called_off() -> void:
 	var sim: Simulation = _river()
-	var eng: Squad = sim.field_card(&"engineer", P, Vector2i(5, 2)) as Squad
+	var eng: Squad = sim.field_card(&"infantry", P, Vector2i(5, 2)) as Squad
 	sim._break_bridge(0)
 	sim.sides[P].supply = 1.0
-	sim.issue(SimCommand.engineer(P, _ids([eng])))
+	sim.issue(SimCommand.field_job(P, _ids([eng])))
 	sim.step()
 	check(not sim.squad_works.busy(eng.id), "too little supply")
 	sim.sides[P].supply = 10.0
-	sim.issue(SimCommand.engineer(P, _ids([eng])))
+	sim.issue(SimCommand.field_job(P, _ids([eng])))
 	sim.step()
 	check(sim.sides[P].supply < 7.5, "paid: %.1f" % sim.sides[P].supply)
 	sim.issue(SimCommand.stop(P, _ids([eng])))
 	sim.step()
 	check(sim.sides[P].supply > 9.9, "given back: %.1f" % sim.sides[P].supply)
-	sim.issue(SimCommand.engineer(P, _ids([eng])))
+	sim.issue(SimCommand.field_job(P, _ids([eng])))
 	_step(sim, 21.0)
 	check(not sim.bridges.broken[0], "standing again")
 
 
-func test_engineers_cut_wire_around_them() -> void:
+func test_one_squad_is_enough_for_a_bridge() -> void:
+	var sim: Simulation = _river()
+	var a: Squad = sim.field_card(&"infantry", P, Vector2i(5, 2)) as Squad
+	var b: Squad = sim.field_card(&"infantry", P, Vector2i(4, 2)) as Squad
+	sim._break_bridge(0)
+	sim.sides[P].supply = 20.0
+	sim.issue(SimCommand.field_job(P, _ids([a, b])))
+	sim.step()
+	check(sim.squad_works.busy(a.id) != sim.squad_works.busy(b.id), "one of the two takes the job")
+	check(sim.sides[P].supply > 20.0 - 1.5 * Bridges.REPAIR_COST, "and the repair is paid for once: %.1f" % sim.sides[P].supply)
+
+
+func test_infantry_cut_wire_around_them() -> void:
 	var sim: Simulation = _sim()
-	var eng: Squad = sim.field_card(&"engineer", P, Vector2i(6, 3)) as Squad
+	var eng: Squad = sim.field_card(&"infantry", P, Vector2i(6, 3)) as Squad
 	sim.change_cells([Vector2i(7, 3), Vector2i(7, 4)] as Array[Vector2i], Simulation.KEEP, Works.Type.WIRE)
-	sim.issue(SimCommand.engineer(P, _ids([eng])))
+	sim.issue(SimCommand.field_job(P, _ids([eng])))
 	_step(sim, 60.0)
 	check_eq(sim.map.works_at(Vector2i(7, 3)), Works.Type.NONE, "cut")
 	check_eq(sim.map.works_at(Vector2i(7, 4)), Works.Type.NONE, "both")

@@ -24,7 +24,7 @@ const RETREAT_KEY: Key = KEY_R
 const UNLOAD_KEY: Key = KEY_U
 const ATTACK_MOVE_KEY: Key = KEY_Q
 const FIRE_STANCE_KEY: Key = KEY_E
-## Engineer works on keys too (the selection panel has buttons for them).
+## Field works on keys too (the selection panel has buttons for them).
 const BUILD_KEYS: Dictionary[Key, int] = {
 	KEY_T: Works.Type.TRENCH,
 }

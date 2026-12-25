@@ -113,7 +113,7 @@ func best_against(from_m: Vector2, radius_m: float, threat_m: Vector2, taken: Pa
 	for y: int in range(maxi(0, here.y - r), mini(map.height, here.y + r + 1)):
 		for x: int in range(maxi(0, here.x - r), mini(map.width, here.x + r + 1)):
 			var v: float = values[y * map.width + x]
-			if v <= best[0]:
+			if v <= best[0] or map.terrain[y * map.width + x] == Terrain.Type.BUILDING:
 				continue
 			var lo: Vector2 = Vector2(x, y) * mpc
 			var hi: Vector2 = lo + Vector2.ONE * mpc - inset
@@ -202,6 +202,8 @@ func _cell_all_round(c: Vector2i) -> float:
 			v = maxf(v, SoldierRules.COVER_RUBBLE)
 		Terrain.Type.FELLED:
 			v = maxf(v, SoldierRules.COVER_FELLED)
+		Terrain.Type.BUILDING:
+			v = maxf(v, SoldierRules.COVER_BUILDING)
 	return v
 
 

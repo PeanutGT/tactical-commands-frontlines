@@ -107,9 +107,9 @@ func _go() -> void:
 	await _wait(0.4)
 	_say("move with a formation: got a new goal %s" % (pair[1].target.distance_to(before) > 1.0))
 	for sq: Squad in sim.squads_of(0):
-		if sq.type.id == &"engineer":
+		if sq.type.id == &"infantry":
 			sel.select_ids(PackedInt32Array([sq.id]))
-			sel.do_action(&"engineer")
+			sel.do_action(&"field_job")
 			break
 	if not sim.vehicles_of(0).is_empty():
 		var v: CombatVehicle = sim.vehicles_of(0)[0]

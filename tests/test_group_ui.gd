@@ -12,12 +12,9 @@ func test_default_generals_fit_every_map() -> void:
 	var lineup: Array[StringName] = Army.default_lineup(catalog)
 	check_eq(lineup.size(), GeneralRules.GENERALS_PER_SIDE, "five generals")
 	var specs: Dictionary = {}
-	var engineers: bool = false
 	for id: StringName in lineup:
 		specs[catalog.find(id).specialty] = true
-		engineers = engineers or catalog.find(id).has_engineers()
 	check_eq(specs.size(), General.Specialty.size(), "one of each specialty, so every plan can match")
-	check(engineers, "someone brings engineers")
 	for dir: String in MAPS:
 		var sim: Simulation = Simulation.new(MapLoader.load_map(dir), 1)
 		var caps: PackedInt32Array = Army.even_caps(sim.map.config.weight_cap, GeneralRules.GENERALS_PER_SIDE)

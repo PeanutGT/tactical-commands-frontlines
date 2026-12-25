@@ -5,7 +5,7 @@ extends GroupUnit
 
 ## Section 9 hold position: 4 s to dig in, 2 s to get out, no moving meanwhile.
 enum Hold { NONE, ENTERING, HELD, LEAVING }
-## Engineer work: on a bridge (section 4.4) planting a charge or repairing,
+## Field jobs of infantry: on a bridge (section 4.4) planting a charge or repairing,
 ## or on field works (FieldWorks) building or cutting the cell works_queue[0].
 enum Work { NONE, DEMOLISH, REPAIR, BUILD }
 ## Fire stance: FREE shoots anything it may; RETURN only for a while after
@@ -89,8 +89,8 @@ var work_since: int = 0
 var works_queue: Array[Vector2i] = []
 var works_kind: int = 0
 var stance: Stance = Stance.FREE
-## Object blueprint (FieldObject): engineer work still needed, in ticks of
-## one engineer; 0 once built (and for every other unit).
+## Object blueprint (FieldObject): work still needed, in ticks of
+## one squad; 0 once built (and for every other unit).
 var build_left: float = 0.0
 ## An object that turned into map works (鐵絲網) and leaves the field.
 var dismantled: bool = false
@@ -159,7 +159,7 @@ func can_move() -> bool:
 	return hold == Hold.NONE and not type.structure
 
 
-## An object still waiting for engineers: no effect, breaks easily.
+## An object still waiting for infantry: no effect, breaks easily.
 func is_blueprint() -> bool:
 	return build_left > 0.0
 

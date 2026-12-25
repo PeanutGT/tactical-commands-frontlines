@@ -110,7 +110,7 @@ func set_first_id(first: int) -> void:
 
 ## A squad of `size` soldiers around `at_m`: slot 0 leads; with `mg` slot 1
 ## carries the machine gun, with `medic` the last slot is the medic.
-## `card` is the unit card it came from (infantry, engineer...).
+## `card` is the unit card it came from (infantry, sniper...).
 func add_squad(side: int, at_m: Vector2, size: int = SoldierRules.SQUAD_SIZE, medic: bool = true, mg: bool = true,
 		card: StringName = &"infantry") -> Squad:
 	var sq: Squad = Squad.new()
@@ -256,7 +256,7 @@ func dispose() -> void:
 
 ## Sets `side` up with five generals (GeneralCatalog ids) and their group
 ## weight caps under the map's weight cap. Refused (nothing set) unless
-## Army.check passes, e.g. when no general carries engineers.
+## Army.check passes.
 func setup_army(side: int, general_ids: Array[StringName], caps: PackedInt32Array,
 		catalog: GeneralCatalog = GeneralCatalog.shared()) -> Army.Setup:
 	var err: Army.Setup = Army.check(general_ids, caps, map.config.weight_cap, catalog)
@@ -329,6 +329,7 @@ func _update_armies() -> void:
 func order_move(sq: Squad, target_m: Vector2, exact: bool = false) -> void:
 	if sq.riding != null:
 		return
+	Garrison.leave(self, sq)
 	sq.board_target = null
 	sq.overwatch = false
 	_request_path(sq, target_m, exact)
@@ -353,6 +354,7 @@ func order_vehicle_move(v: CombatVehicle, target_m: Vector2) -> void:
 func order_board(sq: Squad, v: CombatVehicle) -> void:
 	if v.dead or v.side != sq.side or v.passengers != null or sq.riding != null:
 		return
+	Garrison.leave(self, sq)
 	_request_path(sq, v.ground_pos(), true)
 	sq.board_target = v
 
@@ -371,6 +373,7 @@ func order_halt(e: GroupUnit) -> void:
 	if e is Squad:
 		var sq: Squad = e
 		sq.board_target = null
+		sq.house_target = null
 		sq.target = sq.anchor
 	else:
 		var v: CombatVehicle = e
@@ -434,6 +437,15 @@ func command_formation(side: int, id: int, shape: Squad.Shape) -> bool:
 	if not (e is Squad):
 		return false
 	order_formation(e as Squad, shape)
+	_take_over(side, id)
+	return true
+
+
+## The player sends a squad into building `b`; takes it over.
+func command_garrison(side: int, id: int, b: Scenery.Building) -> bool:
+	var e: GroupUnit = _own(side, id)
+	if not (e is Squad) or not Garrison.go(self, e as Squad, b):
+		return false
 	_take_over(side, id)
 	return true
 
@@ -547,6 +559,7 @@ func _crosses(e: GroupUnit, cells: Dictionary[Vector2i, bool]) -> bool:
 func damage(s: Soldier, amount: float) -> void:
 	if not s.is_ok():
 		return
+	s.squad.last_hurt_tick = tick
 	s.hp -= amount
 	if s.hp <= 0.0:
 		if rng.next_float() < SoldierRules.WOUND_CHANCE:
@@ -706,6 +719,8 @@ func state_hash() -> int:
 			v.shield, v.boost_until, v.rapid_until, v.aps_until])
 	for sq: Squad in squads:
 		d.append_array([sq.boost_until, sq.rapid_until])
+		for b: Scenery.Building in [sq.housed, sq.house_target]:
+			d.append(map.index_of(b.rect.position) if b != null else -1)
 	var parts: Array = [d]
 	parts.append_array(rounds.hash_parts())
 	for a: Army in armies:
@@ -886,6 +901,10 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 		elif sq.anchor.distance_to(v.ground_pos()) <= SoldierRules.BOARD_RANGE_M:
 			_mount(sq, v)
 			return
+	if sq.house_target != null:
+		Garrison.arrive(self, sq)
+	if sq.housed != null:
+		return
 	_update_bounds(sq, count, lag)
 	if not sq.under_way() or (sq.bounding and sq.bound_left <= 0.0):
 		return
@@ -1385,7 +1404,8 @@ func _smoked(a_m: Vector2, b_m: Vector2) -> bool:
 
 ## Grid line of sight between two points: forest, buildings and HQs in
 ## between block it, and so does ground higher than both ends (a ridge), as
-## in Vision. The end cells themselves never block.
+## in Vision. The end cells themselves never block, nor does the rest of a
+## building one of them is in.
 func line_of_sight(a_m: Vector2, b_m: Vector2) -> bool:
 	return not _smoked(a_m, b_m) and _clear_ground(a_m, b_m)
 
@@ -1410,6 +1430,8 @@ func _clear_ground(a_m: Vector2, b_m: Vector2) -> bool:
 
 func _trace(a: Vector2i, b: Vector2i) -> bool:
 	var top: int = maxi(map.elevation_at(a), map.elevation_at(b))
+	var house_a: int = scenery.building_at[map.index_of(a)] if scenery != null else -1
+	var house_b: int = scenery.building_at[map.index_of(b)] if scenery != null else -1
 	var dx: int = absi(b.x - a.x)
 	var dy: int = -absi(b.y - a.y)
 	var sx: int = 1 if b.x > a.x else -1
@@ -1427,8 +1449,12 @@ func _trace(a: Vector2i, b: Vector2i) -> bool:
 		if c == b:
 			return true
 		var i: int = map.index_of(c)
-		if Terrain.BLOCKS_SIGHT[map.terrain[i]] or map.elevation[i] > top:
+		if map.elevation[i] > top:
 			return false
+		if Terrain.BLOCKS_SIGHT[map.terrain[i]]:
+			var house: int = scenery.building_at[i] if scenery != null else -1
+			if house < 0 or (house != house_a and house != house_b):
+				return false
 	return true
 
 
@@ -1477,6 +1503,12 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 	var to_slot: bool = false
 	if patient != null:
 		goal = patient.ground_pos()
+	elif sq.housed != null and s.fetch == null:
+		s.treating = 0.0
+		s.cover_think = -1
+		s.hold_pos = s.ground_pos()
+		goal = Garrison.place(self, sq, s.slot)
+		to_cover = true
 	elif s.shaken:
 		goal = s.hold_pos
 		if is_alert(sq) and not (tactics[s.side] and Tactics.sheltered(self, s)):
@@ -1518,6 +1550,13 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 	if to_slot:
 		to = _way_to_slot(s, goal) - here
 		d = to.length()
+	if patient == null and s.fetch == null:
+		if sq.housed != null:
+			to = Garrison.way_in(self, s, goal) - here
+			d = to.length()
+		elif Garrison.left_inside(self, s):
+			to = Garrison.door_m(self, sq) - here
+			d = to.length()
 	s.moving = false
 	if patient != null and d <= SoldierRules.REVIVE_REACH_M:
 		s.stance = Soldier.Stance.CROUCH
@@ -1571,6 +1610,10 @@ func _revive(s: Soldier) -> void:
 	s.stance = Soldier.Stance.PRONE
 
 
+func _may_step(s: Soldier, from: Vector2i, to: Vector2i) -> bool:
+	return Movement.can_step(map, from, to, false) or Garrison.may_step(self, s, from, to)
+
+
 ## Steps a soldier along `dir`, never onto a cell infantry cannot enter or
 ## over a cliff; blocked, it slides along whichever axis is free.
 func _move_soldier(s: Soldier, dir: Vector2, dist: float) -> void:
@@ -1578,16 +1621,16 @@ func _move_soldier(s: Soldier, dir: Vector2, dist: float) -> void:
 	var c0: Vector2i = map.cell_of_m(here)
 	var next: Vector2 = here + dir * dist
 	var c1: Vector2i = map.cell_of_m(next)
-	if c1 != c0 and not Movement.can_step(map, c0, c1, false):
+	if c1 != c0 and not _may_step(s, c0, c1):
 		var along_x: Vector2 = Vector2(next.x, here.y)
 		var along_y: Vector2 = Vector2(here.x, next.y)
 		var cx: Vector2i = map.cell_of_m(along_x)
 		var cy: Vector2i = map.cell_of_m(along_y)
-		if absf(dir.x) >= absf(dir.y) and (cx == c0 or Movement.can_step(map, c0, cx, false)):
+		if absf(dir.x) >= absf(dir.y) and (cx == c0 or _may_step(s, c0, cx)):
 			next = along_x
-		elif cy == c0 or Movement.can_step(map, c0, cy, false):
+		elif cy == c0 or _may_step(s, c0, cy):
 			next = along_y
-		elif cx == c0 or Movement.can_step(map, c0, cx, false):
+		elif cx == c0 or _may_step(s, c0, cx):
 			next = along_x
 		else:
 			return

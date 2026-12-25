@@ -21,13 +21,15 @@ static func routes(sim: Simulation, side: int) -> Dictionary[int, PackedVector3A
 				at = Vector3(c.target.x + 0.5, c.target.y + 0.5, 1.0 if c.attack_move else 0.0)
 				if c.line:
 					at += Vector3(c.target2.x - c.target.x, c.target2.y - c.target.y, 0.0) * 0.5
+			SimCommand.Kind.GARRISON:
+				at = Vector3(c.target.x + 0.5, c.target.y + 0.5, 0.0)
 			SimCommand.Kind.ATTACK, SimCommand.Kind.LOAD:
 				var t: GroupUnit = sim.any_unit(c.target_unit)
 				if t == null:
 					continue
 				var p: Vector2 = Vector2(t.pos) / float(Simulation.SUBCELL) if t is SimUnit else sim.world_cells(t)
 				at = Vector3(p.x, p.y, 1.0 if c.kind == SimCommand.Kind.ATTACK else 0.0)
-			SimCommand.Kind.STOP, SimCommand.Kind.HOLD, SimCommand.Kind.RETREAT, SimCommand.Kind.BUILD, SimCommand.Kind.ENGINEER, SimCommand.Kind.RELEASE:
+			SimCommand.Kind.STOP, SimCommand.Kind.HOLD, SimCommand.Kind.RETREAT, SimCommand.Kind.BUILD, SimCommand.Kind.FIELD_JOB, SimCommand.Kind.RELEASE:
 				for id: int in c.unit_ids:
 					out.erase(id)
 				continue

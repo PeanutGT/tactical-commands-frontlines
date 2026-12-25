@@ -1,11 +1,11 @@
 class_name SquadWorks
 extends RefCounted
-## Field works dug by engineer squads in a match (the squads' side of
-## Simulation's engineer works): a BUILD order gives each engineer squad a
+## Field works dug by infantry squads in a match (the squads' side of
+## Simulation's field works): a BUILD order gives each squad a
 ## share of the line's cells; the squad walks next to the first cell still
 ## to do, works it for FieldWorks.work_ticks (quicker with its group's works
 ## bonuses) and moves on. Coming under fire, or any other order, calls the
-## job off. An ENGINEER order (bridge job) sets a squad on or right by a
+## job off. A FIELD_JOB order (bridge job) sets a squad on or right by a
 ## bridge to blow it, one beside a broken bridge to rebuild it for supply, and any
 ## other to cut the wire around it; only losses call a bridge job off, being
 ## in sight of the enemy does not. State lives here, keyed by squad id, so the soldier world stays
@@ -16,7 +16,7 @@ const REACH_CELLS: float = 1.2
 ## The fuse is lit once the squad is clear of the bridge, or after this long.
 const CLEAR_TICKS: int = 20 * Simulation.TICK_RATE
 
-## What an ENGINEER order would do where the squad stands.
+## What a FIELD_JOB order would do where the squad stands.
 enum Site { NONE, DEMOLISH, REPAIR, WIRE }
 
 class Job:
@@ -58,9 +58,9 @@ func cancel(id: int) -> void:
 	_jobs.erase(id)
 
 
-## What `sq` could do with an ENGINEER order right now.
+## What `sq` could do with a FIELD_JOB order right now.
 func site_of(sq: Squad) -> Site:
-	if sq.type.id != &"engineer" or sq.riding != null:
+	if not sq.type.can_dig() or sq.riding != null or sq.housed != null:
 		return Site.NONE
 	var c: Vector2i = _sim.map.cell_of_m(sq.anchor)
 	if _standing_near(c) >= 0:
@@ -89,8 +89,9 @@ func _wire_near(c: Vector2i) -> Array[Vector2i]:
 	return out
 
 
-## ENGINEER order for `sq`; false when there is nothing to do there, or not
-## the supply for a repair. A bridge job under way just goes on.
+## FIELD_JOB order for `sq`; false when there is nothing to do there, or not
+## the supply for a repair, or another squad of its side is at that bridge
+## already. A bridge job under way just goes on.
 func start(sq: Squad) -> bool:
 	if _jobs.has(sq.id) and _jobs[sq.id].site != Site.NONE:
 		return true
@@ -98,6 +99,9 @@ func start(sq: Squad) -> bool:
 	if site == Site.NONE or (site == Site.REPAIR and _sim.sides[sq.side].supply < Bridges.REPAIR_COST):
 		return false
 	var c: Vector2i = _sim.map.cell_of_m(sq.anchor)
+	var bridge: int = _standing_near(c) if site == Site.DEMOLISH else (_sim.bridges.broken_near(c) if site == Site.REPAIR else -1)
+	if bridge >= 0 and _taken(bridge, sq.side):
+		return false
 	cancel(sq.id)
 	_sim.soldier_world.order_halt(sq)
 	if site == Site.WIRE:
@@ -108,14 +112,24 @@ func start(sq: Squad) -> bool:
 	j.site = site
 	j.side = sq.side
 	j.health = _health(sq)
-	if site == Site.DEMOLISH:
-		j.bridge = _standing_near(c)
-	else:
-		j.bridge = _sim.bridges.broken_near(c)
+	j.bridge = bridge
+	if site == Site.REPAIR:
 		_sim.sides[sq.side].supply -= Bridges.REPAIR_COST
 	j.left = bridge_ticks(sq, site)
 	_jobs[sq.id] = j
 	return true
+
+
+## Whether a squad of `side` works on bridge `b` or has just mined it.
+func _taken(b: int, side: int) -> bool:
+	for id: int in _jobs:
+		if _jobs[id].bridge == b and _jobs[id].side == side:
+			return true
+	for id: int in _planted:
+		var sq: Squad = _sim.squad(id)
+		if _planted[id][0] == b and sq != null and sq.side == side:
+			return true
+	return false
 
 
 static func bridge_ticks(sq: Squad, site: Site) -> int:
@@ -155,11 +169,11 @@ func _update_bridge(sq: Squad, j: Job) -> void:
 		_sim._cells_changed(_sim.map.bridges[j.bridge].cells)
 
 
-## Splits `cells` among the engineer squads in `squads`, round robin.
+## Splits `cells` among the infantry squads in `squads`, round robin.
 func order(squads: Array[Squad], kind: int, cells: Array[Vector2i]) -> void:
 	var diggers: Array[Squad] = []
 	for sq: Squad in squads:
-		if sq.type.id == &"engineer" and sq.riding == null:
+		if sq.type.can_dig() and sq.riding == null:
 			diggers.append(sq)
 	for k: int in diggers.size():
 		var j: Job = Job.new()

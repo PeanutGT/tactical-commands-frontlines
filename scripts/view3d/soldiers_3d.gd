@@ -80,6 +80,8 @@ var _zoom: float = 1.0
 var _material: ShaderMaterial
 var _batches: Dictionary[ArrayMesh, Batch] = {}
 var _rings: Batch
+## Frames round the buildings squads are in.
+var _frames: Batch
 ## Soldier or vehicle id -> where it was drawn last, metres.
 var _drawn_at: Dictionary[int, Vector2] = {}
 var _drawn: int = 0
@@ -101,6 +103,7 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 		flat.vertex_color_use_as_albedo = true
 		flat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_rings = _make_batch(_ring_mesh(), flat, false)
+		_frames = _make_batch(_frame_mesh(), flat, false)
 	refresh()
 
 
@@ -117,6 +120,7 @@ func refresh(delta: float = 0.0) -> void:
 	for b: Batch in _batches.values():
 		b.used = 0
 	_rings.used = 0
+	_frames.used = 0
 	_drawn = 0
 	men_at.clear()
 	cars_at.clear()
@@ -128,6 +132,7 @@ func refresh(delta: float = 0.0) -> void:
 	for b: Batch in _batches.values():
 		b.mm.visible_instance_count = b.used
 	_rings.mm.visible_instance_count = _rings.used
+	_frames.mm.visible_instance_count = _frames.used
 
 
 func _add_men(follow: float) -> void:
@@ -138,11 +143,16 @@ func _add_men(follow: float) -> void:
 			continue
 		var side: Color = SIDE_COLORS[sq.side]
 		var picked: bool = selected.has(sq.id)
+		if sq.housed != null:
+			_add_frame(sq.housed.rect, RING if picked else SIDE_COLORS[sq.side])
 		for s: Soldier in sq.soldiers:
 			if s.state == Soldier.State.DEAD or s.mounted:
 				continue
 			var want: Vector2 = s.ground_pos()
 			var at: Vector2 = _glide(s.id, want, follow)
+			# Behind the walls; the frame says who is in there.
+			if _field.is_building(_world.map.cell_of_m(at)):
+				continue
 			var way: Vector2 = sq.facing
 			var running: bool = false
 			var pose: UnitModels.Pose = UnitModels.Pose.STAND
@@ -229,6 +239,13 @@ func _add_ring(at: Vector3, radius: float, color: Color) -> void:
 	_rings.add(Transform3D(Basis.from_scale(Vector3(radius, 1.0, radius)), at + Vector3(0.0, RING_LIFT, 0.0)), color, Color.BLACK)
 
 
+func _add_frame(house: Rect2i, color: Color) -> void:
+	var c: Vector2 = Vector2(house.position) + Vector2(house.size) * 0.5
+	color.a = 0.9
+	_frames.add(Transform3D(Basis.from_scale(Vector3(house.size.x, 1.0, house.size.y)),
+		Vector3(c.x, _field.stand_at(Vector2(house.position) + Vector2(0.5, 0.5)) + RING_LIFT, c.y)), color, Color.BLACK)
+
+
 func _batch(mesh: ArrayMesh) -> Batch:
 	var b: Batch = _batches.get(mesh)
 	if b == null:
@@ -255,6 +272,18 @@ func _make_batch(mesh: ArrayMesh, material: Material, shadows: bool) -> Batch:
 
 
 ## A flat ring of outer radius 1 on the ground.
+## A flat square frame of side 1 round the middle.
+static func _frame_mesh() -> ArrayMesh:
+	const OUT: float = 0.5
+	const IN: float = 0.45
+	var verts: PackedVector3Array = PackedVector3Array()
+	for r: Rect2 in [Rect2(-OUT, -OUT, 1.0, OUT - IN), Rect2(-OUT, IN, 1.0, OUT - IN), Rect2(-OUT, -IN, OUT - IN, IN * 2.0), Rect2(IN, -IN, OUT - IN, IN * 2.0)] as Array[Rect2]:
+		var far: Vector2 = r.end
+		for p: Vector2 in [r.position, Vector2(far.x, r.position.y), far, r.position, far, Vector2(r.position.x, far.y)] as Array[Vector2]:
+			verts.append(Vector3(p.x, 0.0, p.y))
+	return _flat_mesh(verts)
+
+
 static func _ring_mesh() -> ArrayMesh:
 	const STEPS: int = 20
 	const INNER: float = 0.86
@@ -265,6 +294,10 @@ static func _ring_mesh() -> ArrayMesh:
 		var quad: Array[Vector2] = [a * INNER, a, b, a * INNER, b, b * INNER]
 		for p: Vector2 in quad:
 			verts.append(Vector3(p.x, 0.0, p.y))
+	return _flat_mesh(verts)
+
+
+static func _flat_mesh(verts: PackedVector3Array) -> ArrayMesh:
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts

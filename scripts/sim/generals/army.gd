@@ -23,8 +23,6 @@ enum Setup {
 	WRONG_COUNT,
 	UNKNOWN_GENERAL,
 	DUPLICATE_GENERAL,
-	## No general carries engineers: the match cannot start.
-	NO_ENGINEERS,
 	## Not one cap per general.
 	WRONG_CAP_COUNT,
 	NEGATIVE_CAP,
@@ -72,16 +70,12 @@ static func check(ids: Array[StringName], p_caps: PackedInt32Array, p_total_cap:
 		catalog: GeneralCatalog) -> Setup:
 	if ids.size() != GeneralRules.GENERALS_PER_SIDE:
 		return Setup.WRONG_COUNT
-	var engineers: bool = false
 	for i: int in ids.size():
 		var g: General = catalog.find(ids[i])
 		if g == null:
 			return Setup.UNKNOWN_GENERAL
 		if ids.find(ids[i]) != i:
 			return Setup.DUPLICATE_GENERAL
-		engineers = engineers or g.has_engineers()
-	if not engineers:
-		return Setup.NO_ENGINEERS
 	if p_caps.size() != ids.size():
 		return Setup.WRONG_CAP_COUNT
 	var sum: int = 0
@@ -120,8 +114,7 @@ static func create(p_side: int, ids: Array[StringName], p_caps: PackedInt32Array
 
 ## A line-up for a side with no 編成 screen yet: the catalog's first general
 ## of each specialty (so every plan has a matching general), then the next
-## ones in catalog order up to GENERALS_PER_SIDE; the last is swapped for the
-## first one carrying engineers when none of them does.
+## ones in catalog order up to GENERALS_PER_SIDE.
 static func default_lineup(catalog: GeneralCatalog) -> Array[StringName]:
 	var all: Array[StringName] = catalog.ids()
 	var out: Array[StringName] = []
@@ -136,13 +129,6 @@ static func default_lineup(catalog: GeneralCatalog) -> Array[StringName]:
 			break
 		if not out.has(id):
 			out.append(id)
-	for id: StringName in out:
-		if catalog.find(id).has_engineers():
-			return out
-	for id: StringName in all:
-		if catalog.find(id).has_engineers() and not out.has(id):
-			out[out.size() - 1] = id
-			break
 	return out
 
 

@@ -11,8 +11,8 @@ enum Result { OK, STARTED, BAD_UNIT, OVER_WEIGHT, GROUP_FULL, BAD_PLACE }
 
 ## Share of the map's weight cap that may be placed before the battle.
 const SHARE: float = 0.5
-## The AI keeps this much of its own setup weight for engineers in the idle slot.
-const AI_ENGINEERS: int = 1
+## The AI keeps this much of its own setup weight for infantry in the idle slot, to build.
+const AI_BUILDERS: int = 1
 
 
 ## Every ground unit type that may be placed (no aircraft).
@@ -101,7 +101,7 @@ static func remove(sim: Simulation, side: int, unit_id: int) -> bool:
 	return true
 
 
-## The AI's setup: a pair of engineers kept idle, then each general's
+## The AI's setup: an infantry squad kept idle to build, then each general's
 ## establishment in turn, cheapest types first, until the weight runs out.
 ## Placed around the side's own held point nearest the enemy (its HQ when
 ## it holds none), spread over the cells in supply.
@@ -114,9 +114,9 @@ static func auto(sim: Simulation, side: int, seed_value: int) -> void:
 	var a: Army = sim.armies[side]
 	var k: int = 0
 	if a != null:
-		for i: int in AI_ENGINEERS:
+		for i: int in AI_BUILDERS:
 			for c: int in cells.size():
-				if place(sim, side, &"engineer", Army.IDLE, cells[(k + c) % cells.size()]) != null:
+				if place(sim, side, &"infantry", Army.IDLE, cells[(k + c) % cells.size()]) != null:
 					k += c + 1
 					break
 	var groups: Array = range(a.group_count()) if a != null else [Army.IDLE]
@@ -125,7 +125,6 @@ static func auto(sim: Simulation, side: int, seed_value: int) -> void:
 		progress = false
 		for g: int in groups:
 			var options: Array[StringName] = a.generals[g].units.duplicate() if a != null else unit_ids()
-			options.erase(&"engineer")
 			if options.is_empty():
 				continue
 			var id: StringName = options[rng.randi_range(0, options.size() - 1)]

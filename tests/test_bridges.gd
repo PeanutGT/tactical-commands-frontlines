@@ -82,10 +82,10 @@ func test_artillery_wears_a_bridge_down() -> void:
 	check(sim.bridges.broken[0], "84 damage took the last 50")
 
 
-func test_engineers_blow_a_bridge() -> void:
+func test_infantry_blow_a_bridge() -> void:
 	var sim: Simulation = _sim()
-	var eng: SimUnit = sim.spawn(UnitType.of(&"engineer"), P, Vector2i(5, 4))
-	sim.issue(SimCommand.engineer(P, PackedInt32Array([eng.id])))
+	var eng: SimUnit = sim.spawn(UnitType.of(&"infantry"), P, Vector2i(5, 4))
+	sim.issue(SimCommand.field_job(P, PackedInt32Array([eng.id])))
 	sim.step()
 	check_eq(eng.work, SimUnit.Work.DEMOLISH, "planting")
 	_run(sim, Bridges.PLANT_TICKS)
@@ -96,13 +96,13 @@ func test_engineers_blow_a_bridge() -> void:
 	check(not sim.bridges.broken[0], "not yet")
 	_run(sim, 2)
 	check(sim.bridges.broken[0], "5 s later it goes")
-	check(sim.unit(eng.id) != null and eng.cell().y < 3, "the engineers got off in time")
+	check(sim.unit(eng.id) != null and eng.cell().y < 3, "the squad got off in time")
 
 
 func test_getting_hit_stops_the_planting() -> void:
 	var sim: Simulation = _sim()
-	var eng: SimUnit = sim.spawn(UnitType.of(&"engineer"), P, Vector2i(5, 4))
-	sim.issue(SimCommand.engineer(P, PackedInt32Array([eng.id])))
+	var eng: SimUnit = sim.spawn(UnitType.of(&"infantry"), P, Vector2i(5, 4))
+	sim.issue(SimCommand.field_job(P, PackedInt32Array([eng.id])))
 	_run(sim, 40)
 	sim.support_strike(E, eng, 1.0, 1, 5.0, false, Vector2i.ZERO)
 	sim.step()
@@ -111,17 +111,17 @@ func test_getting_hit_stops_the_planting() -> void:
 	check(not sim.bridges.broken[0], "still standing")
 
 
-func test_engineers_rebuild_a_broken_bridge() -> void:
+func test_infantry_rebuild_a_broken_bridge() -> void:
 	var sim: Simulation = _sim()
 	sim.damage_bridge(0, Bridges.SMALL_HP)
-	var eng: SimUnit = sim.spawn(UnitType.of(&"engineer"), P, Vector2i(5, 2))
+	var eng: SimUnit = sim.spawn(UnitType.of(&"infantry"), P, Vector2i(5, 2))
 	var s: SideState = sim.sides[P]
 	s.supply = 2.0
-	sim.issue(SimCommand.engineer(P, PackedInt32Array([eng.id])))
+	sim.issue(SimCommand.field_job(P, PackedInt32Array([eng.id])))
 	sim.step()
 	check_eq(eng.work, SimUnit.Work.NONE, "not enough supply")
 	s.supply = 5.0
-	sim.issue(SimCommand.engineer(P, PackedInt32Array([eng.id])))
+	sim.issue(SimCommand.field_job(P, PackedInt32Array([eng.id])))
 	sim.step()
 	check_eq(eng.work, SimUnit.Work.REPAIR, "repairing")
 	check(absf(s.supply - 2.0) < 0.01, "3 supply paid")
@@ -135,9 +135,9 @@ func test_engineers_rebuild_a_broken_bridge() -> void:
 func test_moving_off_refunds_an_unfinished_repair() -> void:
 	var sim: Simulation = _sim()
 	sim.damage_bridge(0, Bridges.SMALL_HP)
-	var eng: SimUnit = sim.spawn(UnitType.of(&"engineer"), P, Vector2i(5, 2))
+	var eng: SimUnit = sim.spawn(UnitType.of(&"infantry"), P, Vector2i(5, 2))
 	sim.sides[P].supply = 5.0
-	sim.issue(SimCommand.engineer(P, PackedInt32Array([eng.id])))
+	sim.issue(SimCommand.field_job(P, PackedInt32Array([eng.id])))
 	sim.step()
 	var paid: float = sim.sides[P].supply
 	sim.issue(SimCommand.move(P, PackedInt32Array([eng.id]), Vector2i(1, 1)))

@@ -2,15 +2,16 @@ class_name FieldObject
 extends RefCounted
 ## Object cards (docs/core_redesign.md section 7 物件牌, task 8): static data.
 ## Playing one puts down a blueprint, a building of the side that does nothing
-## until engineers on the spot have built it (ObjectWorks has the rules).
+## until infantry on the spot has built it (ObjectWorks has the rules).
 ## Objects are buildings like the HQ (UnitType.structure) but hidden by fog,
 ## and each names its card (UnitType.object_card). Numbers are starting values.
 
-## Work to build one, in seconds for a single engineer; more engineers on
-## the spot add up (two take half as long).
+## Work to build one, in seconds for a single squad; a second one on
+## the spot halves it, more do not help (MAX_BUILDERS).
 const BUILD_SEC: float = 8.0
+const MAX_BUILDERS: int = 2
 const BUILD_TICKS: float = BUILD_SEC * Simulation.TICK_RATE
-## An engineer builds when it stands (not moving) within this of the blueprint.
+## A squad builds when it stands (not moving) within this of the blueprint.
 const BUILD_REACH_M: float = 40.0
 ## A blueprint starts at this share of its health and fills up as it is built.
 const BLUEPRINT_HP_SHARE: float = 0.2
@@ -25,6 +26,8 @@ const CAMP_DEPLOY_M: float = 80.0
 const HOSPITAL_RADIUS_M: float = 150.0
 const HOSPITAL_HEAL_PER_SEC: float = 0.02
 const HOSPITAL_CALM_SEC: float = 5.0
+## One wounded man of a squad there gets back up this often.
+const HOSPITAL_RAISE_SEC: float = 5.0
 ## 通訊站: own units within this get their group's bonuses (general, plan,
 ## formation) this much stronger (命令效果 +10%).
 const COMM_RADIUS_M: float = 300.0
@@ -46,8 +49,8 @@ const OBJECTS: Array = [
 		"視野 18 格（360 m）"],
 	[&"obj_hospital", "野戰醫院", 3, 300, 0, 6, [], "醫",
 		"150 m 內己方步兵每秒回復 2% 兵力（5 秒內沒被打）"],
-	[&"obj_wire", "鐵絲網", 2, 120, 0, 0, [], "網",
-		"建好後在 3×3 格拉鐵絲網（步兵通過減速），卡牌直接回牌庫底部"],
+	[&"obj_wire", "鐵絲網", 1, 120, 0, 0, [], "網",
+		"建好後在 3×3 格拉鐵絲網（步兵通過時速度只剩 20%），卡牌直接回牌庫底部"],
 	[&"obj_comm", "通訊站", 3, 200, 0, 8, [], "通",
 		"300 m 內己方單位的編組加成（將領、計畫、編制）+10%"],
 ]

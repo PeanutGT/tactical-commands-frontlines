@@ -23,10 +23,10 @@ func _general_button(s: FormationScreen, id: StringName) -> Button:
 	return s._general_buttons[id]
 
 
-func _engineer_ids(engineers: bool) -> Array[StringName]:
+func _ids(rear: bool) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for g: General in GeneralCatalog.shared().generals:
-		if g.has_engineers() == engineers:
+		if (g.specialty in [General.Specialty.GUERRILLA, General.Specialty.LOGISTICS]) == rear:
 			out.append(g.id)
 	return out
 
@@ -38,8 +38,6 @@ func test_roster_shows_every_general_with_specialty_and_traits() -> void:
 	check_eq(s.get_node("%Roster").get_child_count(), General.Specialty.size(), "a column per specialty")
 	var helan: General = catalog.find(&"helan_ce")
 	check_eq(FormationScreen.general_text(helan), "賀蘭策\n優點 冒進：速度 +15%\n取捨 冒進的代價：受傷 +10%", "name then both traits")
-	var cen: General = catalog.find(&"cen_wujiu")
-	check(FormationScreen.general_text(cen).get_slice("\n", 0).ends_with("［帶工兵］"), "engineer tag")
 	check(FormationScreen.general_details(helan).begins_with("專長：裝甲\n被動："), "tooltip has specialty and passive")
 	check(FormationScreen.general_details(helan).contains("指揮技：突破"), "and the command skill")
 	for g: General in catalog.generals:
@@ -48,7 +46,7 @@ func test_roster_shows_every_general_with_specialty_and_traits() -> void:
 	s.free()
 
 
-func test_pick_five_generals_and_engineer_check() -> void:
+func test_pick_any_five_generals() -> void:
 	var start: Loadout = Loadout.starter(SIZE, TOTAL, GeneralCatalog.shared())
 	start.generals.clear()
 	start.caps.clear()
@@ -56,16 +54,15 @@ func test_pick_five_generals_and_engineer_check() -> void:
 	var start_button: Button = s.get_node("%Start")
 	check(start_button.disabled, "no generals, no start")
 	check_eq(s.problem_text(), "將領要 5 位，目前 0 位", "says why")
-	var no_eng: Array[StringName] = _engineer_ids(false)
-	for id: StringName in no_eng.slice(0, 5):
+	var picks: Array[StringName] = _ids(false)
+	for id: StringName in picks.slice(0, 5):
 		_press(_general_button(s, id))
-	check_eq(s.loadout.generals, no_eng.slice(0, 5), "picked in click order")
-	check(_general_button(s, no_eng[5]).disabled, "others greyed out at five")
-	check_eq(s.problem_text(), "至少要有一位將領帶工兵", "engineer check")
-	check(start_button.disabled, "still no start")
-	_press(_general_button(s, no_eng[4]))
-	check(not _general_button(s, no_eng[5]).disabled, "room again")
-	_press(_general_button(s, _engineer_ids(true)[0]))
+	check_eq(s.loadout.generals, picks.slice(0, 5), "picked in click order")
+	check(_general_button(s, picks[5]).disabled, "others greyed out at five")
+	check_eq(s.problem_text(), "", "any five will do")
+	_press(_general_button(s, picks[4]))
+	check(not _general_button(s, picks[5]).disabled, "room again")
+	_press(_general_button(s, _ids(true)[0]))
 	check_eq(s.problem_text(), "", "legal")
 	check(not start_button.disabled, "start on")
 	check_eq(s.get_node("%CapRows").get_child_count(), 5, "a cap row per general")
@@ -129,7 +126,7 @@ func test_start_side_uses_the_picks() -> void:
 	var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/gaotai"), 1)
 	var l: Loadout = Loadout.starter(sim.map.config.deck_size, sim.map.config.weight_cap, GeneralCatalog.shared())
 	l.toggle_general(l.generals[0], sim.map.config.weight_cap)
-	l.toggle_general(_engineer_ids(true)[2], sim.map.config.weight_cap)
+	l.toggle_general(_ids(true)[2], sim.map.config.weight_cap)
 	l.set_cap(0, 3, sim.map.config.weight_cap)
 	l.skills = [&"blockade", &"surprise_attack", &"intel_decrypt"]
 	check_eq(l.start_side(sim, P), [] as Array[String], "nothing refused")
@@ -147,10 +144,10 @@ func test_start_side_uses_the_picks() -> void:
 func test_start_side_falls_back_when_the_picks_do_not_fit() -> void:
 	var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/gaotai"), 1)
 	var l: Loadout = Loadout.new()
-	l.generals = _engineer_ids(false).slice(0, 5)
+	l.generals = _ids(false).slice(0, 4)
 	l.caps = Army.even_caps(sim.map.config.weight_cap, 5)
 	var refused: Array[String] = l.start_side(sim, P)
-	check_eq(refused, ["至少要有一位將領帶工兵"] as Array[String], "says what was refused")
+	check_eq(refused, ["將領要 5 位，目前 4 位"] as Array[String], "says what was refused")
 	check(sim.armies[P] != null, "the side still gets generals")
 	check_eq(Array(sim.armies[P].generals.map(func(g: General) -> StringName: return g.id)),
 			Array(Army.default_lineup(GeneralCatalog.shared())), "the default line-up")
@@ -217,7 +214,7 @@ func test_deck_takes_a_second_and_third_copy_of_a_deploy_order() -> void:
 func test_card_details_by_kind() -> void:
 	check(FormationScreen.card_details(&"deploy_light").contains("冷卻"), "deploy order cools down")
 	check(not FormationScreen.card_details(&"deploy_light").contains("效果結束"), "and has no effect to end")
-	check(FormationScreen.card_details(&"obj_camp").contains("工兵"), "object needs engineers")
+	check(FormationScreen.card_details(&"obj_camp").contains("步兵"), "infantry has to build it")
 	check(FormationScreen.card_details(&"obj_camp").contains("被毀"), "and comes back when destroyed")
 	check(FormationScreen.card_button_text(&"obj_mg", 0).contains("物件"), "object button says object")
 	check(FormationScreen.card_button_text(&"deploy_heavy", 0).contains("部署令"), "deploy button says deploy order")

@@ -173,10 +173,12 @@ class Shell:
 ## Every other infantry card comes in as a squad of soldiers and every other
 ## vehicle card as a section of single vehicles (Peanut, 2026-12-21: 1B 2B).
 const CARD_UNITS: Array[StringName] = [&"bridge_layer", &"recovery_vehicle"]
-## Orders that replace what a squad or vehicle was doing (ENGINEER only when
+## Orders that replace what a squad or vehicle was doing (FIELD_JOB only when
 ## there is something to do).
 const NEW_ORDERS: Array[SimCommand.Kind] = [SimCommand.Kind.MOVE, SimCommand.Kind.ATTACK, SimCommand.Kind.STOP, SimCommand.Kind.HOLD,
-	SimCommand.Kind.LOAD, SimCommand.Kind.BUILD, SimCommand.Kind.RETREAT]
+	SimCommand.Kind.LOAD, SimCommand.Kind.GARRISON, SimCommand.Kind.BUILD, SimCommand.Kind.RETREAT]
+## Squads a building has no room for look for another this near it.
+const GARRISON_NEAR_M: float = 120.0
 ## Squads and soldiers take ids from here on, clear of the card units'.
 const SQUAD_FIRST_ID: int = 1000000
 const SQUAD_SEED_OFFSET: int = 7919
@@ -193,7 +195,7 @@ var units: Array[SimUnit] = []
 var soldier_world: SoldierWorld = null
 ## Fire between it and the card units, support shells on it, its ammunition.
 var cross_fire: CrossFire
-## Engineer squads digging field works.
+## Squads digging field works.
 var squad_works: SquadWorks
 ## Attack-moves, queued moves, arrows and retreats of squads and vehicles.
 var world_orders: WorldOrders
@@ -289,6 +291,7 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	poi_owner = points.owner
 	bridges = Bridges.new(map)
 	scenery = Scenery.new(map)
+	vision.scenery = scenery
 	supply = SupplyNet.new(map)
 	# Influence and control share supply's coarse cells (section 11).
 	influence = InfluenceMap.new(map.width, map.height, map.config.meters_per_cell, supply.costs.factor)
@@ -345,8 +348,7 @@ func setup_side(side: int, deck: Array[StringName], skills: Array[StringName] = 
 
 
 ## Sets `side` up with five generals (GeneralCatalog ids) and their group
-## weight caps. Refused (and nothing set) unless Army.check passes, e.g.
-## when no general carries engineers: such a side cannot start.
+## weight caps. Refused (and nothing set) unless Army.check passes.
 func setup_army(side: int, general_ids: Array[StringName], caps: PackedInt32Array,
 		catalog: GeneralCatalog = GeneralCatalog.shared()) -> Army.Setup:
 	var err: Army.Setup = Army.check(general_ids, caps, map.config.weight_cap, catalog)
@@ -629,7 +631,10 @@ func world_cells(e: GroupUnit) -> Vector2:
 
 ## A squad or vehicle standing in its side's supply.
 func world_supplied(e: GroupUnit) -> bool:
-	return supply.in_supply(e.side, Vector2i(world_cells(e).floor()))
+	var at: Vector2i = Vector2i(world_cells(e).floor())
+	if e is Squad and (e as Squad).housed != null:
+		at = (e as Squad).door
+	return supply.in_supply(e.side, at)
 
 
 ## Squads (not riding) and vehicles as sight sees them.
@@ -679,6 +684,34 @@ func _world_presence() -> Array[Vector3]:
 	return out
 
 
+## Squads of `mine` go into the building on `cell`, the nearest one first, and
+## the rest into the open ones closest to it within GARRISON_NEAR_M; whoever
+## finds none, and vehicles, move there.
+func _garrison(mine: Array[GroupUnit], cell: Vector2i) -> void:
+	var w: SoldierWorld = soldier_world
+	var b: Scenery.Building = Garrison.house_at(w, cell)
+	var others: PackedInt32Array = PackedInt32Array()
+	var squads: Array[Squad] = []
+	for e: GroupUnit in mine:
+		if b != null and e is Squad:
+			squads.append(e as Squad)
+			(e as Squad).house_target = null
+		else:
+			others.append(e.id)
+	if b != null:
+		var at: Vector2 = Garrison.middle(w, b)
+		squads.sort_custom(func(p: Squad, q: Squad) -> bool:
+			var dp: float = p.anchor.distance_squared_to(at)
+			var dq: float = q.anchor.distance_squared_to(at)
+			return dp < dq or (dp == dq and p.id < q.id))
+		for sq: Squad in squads:
+			var into: Scenery.Building = b if Garrison.open_to(w, sq, b) else Garrison.nearest_open(w, sq, at, GARRISON_NEAR_M)
+			if into == null or not w.command_garrison(sq.side, sq.id, into):
+				others.append(sq.id)
+	if not others.is_empty():
+		_run_world(SimCommand.move(mine[0].side, others, cell))
+
+
 ## The player's orders to squads and vehicles among `cmd.unit_ids` (each
 ## is taken over from its general); card units are left to _run. Several
 ## moving to one cell spread out across the way, GROUP_LINE_SPACING_M apart.
@@ -694,7 +727,7 @@ func _run_world(cmd: SimCommand) -> void:
 		return
 	var mpc: float = map.config.meters_per_cell
 	var queued: bool = cmd.kind == SimCommand.Kind.MOVE and cmd.queued
-	if cmd.kind != SimCommand.Kind.BUILD and cmd.kind != SimCommand.Kind.ENGINEER and not queued:
+	if cmd.kind != SimCommand.Kind.BUILD and cmd.kind != SimCommand.Kind.FIELD_JOB and not queued:
 		for e: GroupUnit in mine:
 			squad_works.cancel(e.id)
 	if cmd.kind in NEW_ORDERS and not queued:
@@ -712,6 +745,7 @@ func _run_world(cmd: SimCommand) -> void:
 				if e is Squad:
 					squads.append(e as Squad)
 					w.order_halt(e)
+					Garrison.leave(w, e as Squad)
 					_take_world(e)
 			squad_works.order(squads, cmd.works, cells)
 		SimCommand.Kind.MOVE, SimCommand.Kind.ATTACK:
@@ -737,7 +771,7 @@ func _run_world(cmd: SimCommand) -> void:
 		SimCommand.Kind.RETREAT:
 			for e: GroupUnit in mine:
 				world_orders.retreat(e)
-		SimCommand.Kind.ENGINEER:
+		SimCommand.Kind.FIELD_JOB:
 			for e: GroupUnit in mine:
 				if e is Squad and squad_works.start(e as Squad):
 					world_orders.cancel(e)
@@ -745,7 +779,12 @@ func _run_world(cmd: SimCommand) -> void:
 		SimCommand.Kind.STOP, SimCommand.Kind.HOLD:
 			for e: GroupUnit in mine:
 				w.order_halt(e)
-				w.command_move(cmd.side, e.id, SquadLeader.pos_of(e))
+				if e is Squad and (e as Squad).housed != null:
+					_take_world(e)
+				else:
+					w.command_move(cmd.side, e.id, SquadLeader.pos_of(e))
+		SimCommand.Kind.GARRISON:
+			_garrison(mine, cmd.target)
 		SimCommand.Kind.LOAD:
 			for e: GroupUnit in mine:
 				w.command_board(cmd.side, e.id, cmd.target_unit)
@@ -753,6 +792,8 @@ func _run_world(cmd: SimCommand) -> void:
 			for e: GroupUnit in mine:
 				if e is CombatVehicle:
 					w.order_unload(e as CombatVehicle)
+				elif (e as Squad).housed != null:
+					w.command_move(cmd.side, e.id, Garrison.door_m(w, e as Squad))
 		SimCommand.Kind.SQUAD_POSTURE:
 			for e: GroupUnit in mine:
 				w.command_posture(cmd.side, e.id, cmd.stance as Squad.Posture)
@@ -1658,16 +1699,16 @@ func _run(cmd: SimCommand) -> void:
 	if not (cmd.kind == SimCommand.Kind.MOVE and cmd.queued):
 		for u: SimUnit in own:
 			u.clear_orders()
-	# Any other order calls off boarding and unloading, and engineer work.
+	# Any other order calls off boarding and unloading, and field jobs.
 	if cmd.kind != SimCommand.Kind.LOAD and cmd.kind != SimCommand.Kind.UNLOAD:
 		for u: SimUnit in own:
 			u.board_id = 0
 			u.unload_ticks = 0
-	if cmd.kind != SimCommand.Kind.ENGINEER:
+	if cmd.kind != SimCommand.Kind.FIELD_JOB:
 		for u: SimUnit in own:
 			_stop_work(u)
 	match cmd.kind:
-		SimCommand.Kind.ENGINEER:
+		SimCommand.Kind.FIELD_JOB:
 			for u: SimUnit in own:
 				_start_work(u)
 		SimCommand.Kind.BUILD:
@@ -2612,6 +2653,8 @@ func _update_scenery() -> void:
 	var felled: Array[Vector2i] = fallen[1]
 	if not rubble.is_empty():
 		change_cells(rubble, Terrain.Type.RUBBLE)
+		if soldier_world != null:
+			Garrison.collapse(soldier_world, rubble)
 		for c: Vector2i in rubble:
 			cross_fire.shock((Vector2(c) + Vector2(0.5, 0.5)) * mpc, COLLAPSE_SHOCK_M, COLLAPSE_SHOCK)
 	if not felled.is_empty():
@@ -2699,24 +2742,24 @@ func works_line(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 	return FieldWorks.line(map, a, b)
 
 
-## Engineers in `group` share out the cells of the line, every n-th cell each,
-## and work through them in order.
+## Infantry in `group` shares out the cells of the line, every n-th cell each,
+## and works through them in order.
 func _run_build(group: Array[SimUnit], cmd: SimCommand) -> void:
 	if not FieldWorks.is_buildable_kind(cmd.works) or not map.in_bounds(cmd.target):
 		return
-	var engineers: Array[SimUnit] = []
+	var diggers: Array[SimUnit] = []
 	for u: SimUnit in group:
-		if u.type.id == &"engineer":
-			engineers.append(u)
+		if u.type.can_dig():
+			diggers.append(u)
 	var cells: Array[Vector2i] = [cmd.target]
 	if FieldWorks.is_line_kind(cmd.works) and map.in_bounds(cmd.target2):
 		cells = works_line(cmd.target, cmd.target2)
-	for k: int in engineers.size():
-		var u: SimUnit = engineers[k]
+	for k: int in diggers.size():
+		var u: SimUnit = diggers[k]
 		u.works_kind = cmd.works
 		u.works_queue = []
 		for i: int in cells.size():
-			if i % engineers.size() == k:
+			if i % diggers.size() == k:
 				u.works_queue.append(cells[i])
 		_ready_for_works(u)
 
@@ -2733,7 +2776,7 @@ func _ready_for_works(u: SimUnit) -> void:
 		u.hold_ticks = HOLD_LEAVE_TICKS
 
 
-## An engineer with field works queued walks next to the first cell still to
+## Infantry with field works queued walks next to the first cell still to
 ## do and starts on it; cells it cannot reach or that need nothing are
 ## skipped.
 func _next_works(u: SimUnit) -> void:
@@ -2771,10 +2814,10 @@ func _update_buffs(u: SimUnit) -> void:
 		u.tired_ticks -= 1
 
 
-## Engineers (section 4.4): on a standing bridge they plant a charge, next to
-## a broken one they rebuild it for 3 supply. They stop where they are.
+## Infantry (section 4.4): on a standing bridge it plants a charge, next to
+## a broken one it rebuilds it for 3 supply. It stops where it is.
 func _start_work(u: SimUnit) -> void:
-	if u.type.id != &"engineer":
+	if not u.type.can_dig():
 		return
 	if u.work == SimUnit.Work.BUILD or not u.works_queue.is_empty():
 		_stop_work(u)
@@ -2817,7 +2860,7 @@ static func work_total_ticks(u: SimUnit) -> int:
 	return 1
 
 
-## No bridge to work on: cut the wire on and around the engineer's cell.
+## No bridge to work on: cut the wire on and around its cell.
 func _start_wire_cutting(u: SimUnit) -> void:
 	var queue: Array[Vector2i] = []
 	for off: Vector2i in slot_offsets(1):
@@ -2868,7 +2911,7 @@ func _update_work(u: SimUnit) -> void:
 	u.work_bridge = -1
 
 
-## One tick on a field works cell; done, the cell changes and the engineer
+## One tick on a field works cell; done, the cell changes and the unit
 ## moves on to the next one.
 func _update_works_cell(u: SimUnit) -> void:
 	if u.last_hit_tick >= u.work_since or u.routing or u.works_queue.is_empty():

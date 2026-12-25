@@ -2,7 +2,7 @@ class_name SetupPanel
 extends PanelContainer
 ## The pre-battle deployment panel (BattleSetup): the weight placed so far
 ## against the limit, one row of unit buttons per general (his establishment)
-## and one for engineers in the idle slot, 自動布陣 and 開戰. Pick a unit type,
+## and one for infantry in the idle slot, 自動布陣 and 開戰. Pick a unit type,
 ## then click the map inside the supply range to place it (as often as the
 ## weight allows); right-click one of your units to take it back. Reads the
 ## simulation; main.gd places and removes through BattleSetup.
@@ -18,7 +18,7 @@ const REFUSED: Dictionary[BattleSetup.Result, String] = {
 	BattleSetup.Result.GROUP_FULL: "編組已滿（權重上限或最多 10 支）",
 	BattleSetup.Result.BAD_PLACE: "只能放在自己的補給範圍內",
 }
-const IDLE_UNITS: Array[StringName] = [&"engineer"]
+const IDLE_UNITS: Array[StringName] = [&"infantry"]
 ## Height of the scrolling unit list.
 const ROWS_H: float = 560.0
 
@@ -106,13 +106,10 @@ static func rows(sim: Simulation, p_side: int) -> Array:
 	var a: Army = sim.armies[p_side]
 	if a == null:
 		return [[Army.IDLE, "閒置", BattleSetup.unit_ids()]]
-	var engineers: bool = false
 	for g: int in a.group_count():
 		var gen: General = a.generals[g]
 		out.append([g, "%d %s（%s）" % [g + 1, gen.display_name, gen.specialty_name], gen.units])
-		engineers = engineers or gen.has_engineers()
-	if engineers:
-		out.append([Army.IDLE, "閒置欄位（工兵專心蓋工事）", IDLE_UNITS])
+	out.append([Army.IDLE, "閒置欄位（不歸將領，可專心蓋工事）", IDLE_UNITS])
 	return out
 
 
