@@ -8,7 +8,7 @@ const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
 const W: int = 60
 const H: int = 40
-## 瓦萊里安・索恩 (armour, org +20%), 伊蓮娜・維斯 (guerrilla, engineers,
+## 瓦萊里安・索恩 (armour, org +20%), 伊蓮娜・維斯 (guerrilla, infantry,
 ## health −10%), 祁雲舒 (logistics, losses −30%, cards +1), 朵拉・凡恩 (recon,
 ## decrypt cooldown −25%, sight −10% while decrypting), 塞巴斯蒂安・洛克伍德
 ## (recon, artillery cards +15%).

@@ -4,7 +4,7 @@ extends RefCounted
 ## orders (`DEPLOY` below: not tied to a unit type, the unit is picked from a
 ## group's establishment when the order is played, DeployOrder) and support
 ## cards (`SUPPORT`; the four `BUFFS` are the section 7 增益卡) and object
-## cards (FieldObject: blueprints engineers build). Unit card ids
+## cards (FieldObject: blueprints infantry builds). Unit card ids
 ## (`UnitType.CARDS`) still name unit types and may sit in a hand set up by
 ## hand (tests, scenarios), but no longer go in a deck. Static data only.
 

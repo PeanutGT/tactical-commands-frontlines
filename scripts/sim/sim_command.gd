@@ -6,10 +6,10 @@ extends RefCounted
 ## HOLD toggles hold position; ATTACK is a force-attack on `target_unit`.
 ## DEPLOY plays hand slot `slot` (which must still hold `card`) at `target`.
 ## LOAD sends infantry to board transport `target_unit`; UNLOAD empties the
-## given transports; RETREAT drives units home for a half refund. ENGINEER
-## sets engineers to work on the bridge they stand on (demolish) or next to
+## given transports; RETREAT drives units home for a half refund. FIELD_JOB
+## sets infantry to work on the bridge they stand on (demolish) or next to
 ## (repair a broken one), or else to cut barbed wire on and around their cell.
-## BUILD sends engineers to dig a trench or lay wire (`works`, a Works.Type)
+## BUILD sends infantry to dig a trench or lay wire (`works`, a Works.Type)
 ## along the line `target` -> `target2`. A 運補車隊 DEPLOY also carries the
 ## cell it drives to in `target2`.
 ## MOVE with `queued` runs after the unit's current moves (Shift); with
@@ -25,9 +25,11 @@ extends RefCounted
 ## in `unit_type` and the group it joins in `group` (Army.IDLE for idle).
 ## SKILL_PICK makes skill slot `slot` the active one; SKILL_USE fires the
 ## active skill at `target` (a cell) or for `group`, as SkillCard.target says.
+## GARRISON sends squads into the building on cell `target`, the ones it has
+## no room for into others close by.
 ## GENERAL_SKILL uses `group`'s general's command skill (GeneralSkills).
-enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, ENGINEER, BUILD, STANCE, ASSIGN, SET_CAP, GROUP_ORDER, SET_PLAN, RELEASE,
-	SKILL_PICK, SKILL_USE, GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION }
+enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, FIELD_JOB, BUILD, STANCE, ASSIGN, SET_CAP, GROUP_ORDER, SET_PLAN, RELEASE,
+	SKILL_PICK, SKILL_USE, GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION, GARRISON }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -145,8 +147,8 @@ static func use_skill(p_side: int, cell: Vector2i, p_group: int = -1) -> SimComm
 	return c
 
 
-static func engineer(p_side: int, ids: PackedInt32Array) -> SimCommand:
-	return _make(Kind.ENGINEER, p_side, ids)
+static func field_job(p_side: int, ids: PackedInt32Array) -> SimCommand:
+	return _make(Kind.FIELD_JOB, p_side, ids)
 
 
 static func build(p_side: int, ids: PackedInt32Array, from: Vector2i, to: Vector2i, p_works: int) -> SimCommand:
@@ -178,6 +180,12 @@ static func squad_formation(p_side: int, ids: PackedInt32Array, shape: int) -> S
 static func board(p_side: int, ids: PackedInt32Array, transport_id: int) -> SimCommand:
 	var c: SimCommand = _make(Kind.LOAD, p_side, ids)
 	c.target_unit = transport_id
+	return c
+
+
+static func garrison(p_side: int, ids: PackedInt32Array, cell: Vector2i) -> SimCommand:
+	var c: SimCommand = _make(Kind.GARRISON, p_side, ids)
+	c.target = cell
 	return c
 
 

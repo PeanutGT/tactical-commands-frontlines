@@ -4,21 +4,21 @@ extends TestCase
 ## vehicles. Weight caps per group under the map's cap, the idle slot, free
 ## moves between them with the 5 s settling wait, formation bonuses counted
 ## in squads and vehicles, the general's passive and traits stacking on top,
-## and the five-general line-up that needs someone carrying engineers.
+## and the five-general line-up that needs someone carrying infantry.
 
 const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
 const SEC: int = SoldierRules.TICK_RATE
 ## 賀蘭策 (armour: armour +10% speed; 冒進 +15% speed, +10% damage taken),
-## 岑無咎 (guerrilla, carries engineers; +1 weight per member),
-## 祁雲舒 (logistics, carries engineers), 嚴懷瑾 (recon), 蘇霽月 (armour).
+## 岑無咎 (guerrilla, carries infantry; +1 weight per member),
+## 祁雲舒 (logistics, carries infantry), 嚴懷瑾 (recon), 蘇霽月 (armour).
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
 const HELAN: int = 0
 const CEN: int = 1
 const QI: int = 2
 const YAN: int = 3
 const SU: int = 4
-## Infantry and engineer squads weigh 3; a tank (card weight 8 for a
+## Infantry and infantry squads weigh 3; a tank (card weight 8 for a
 ## platoon of 4) weighs 2 on its own.
 const CAPS: PackedInt32Array = [12, 12, 6, 4, 4]
 const TOTAL_CAP: int = 40
@@ -53,10 +53,10 @@ func _join(elements: Array[GroupUnit], g: int) -> void:
 func test_squads_and_vehicles_are_group_members_with_their_own_weight() -> void:
 	_setup()
 	var inf: Squad = _squad()
-	var eng: Squad = _squad(&"engineer")
+	var eng: Squad = _squad(&"infantry")
 	var tank: CombatVehicle = world.add_vehicle(P, Vector2(300, 200), &"tank")
 	check_eq(inf.type.id, &"infantry", "a squad is an infantry squad by default")
-	check_eq(eng.type.id, &"engineer", "or the card it came from")
+	check_eq(eng.type.id, &"infantry", "or the card it came from")
 	check_eq(inf.base_weight(), UnitType.of(&"infantry").weight, "a squad weighs its card")
 	check_eq(tank.base_weight(), 2, "one tank weighs its platoon card's share: 8 / 4")
 	check_eq(world.armies[P].group(inf.id), Army.IDLE, "new squads start idle")
@@ -84,7 +84,7 @@ func test_group_weight_caps_and_the_map_cap() -> void:
 func test_moving_squads_is_free_and_restarts_the_settling_wait() -> void:
 	_setup()
 	var inf: Squad = _squad()
-	var eng: Squad = _squad(&"engineer")
+	var eng: Squad = _squad(&"infantry")
 	var inf2: Squad = _squad()
 	var a: Army = world.armies[P]
 	_join([inf, inf2, eng] as Array[GroupUnit], CEN)
@@ -92,7 +92,7 @@ func test_moving_squads_is_free_and_restarts_the_settling_wait() -> void:
 	world.step()
 	check_eq(a.formations(CEN, world.group_units(), world.tick), [] as Array[FormationBonus.Kind], "just joined: no 守備 yet")
 	_run(5 * SEC)
-	check_eq(a.formations(CEN, world.group_units(), world.tick), [FormationBonus.Kind.DEFENSE] as Array[FormationBonus.Kind], "two infantry squads and an engineer squad settled 5 s: 守備")
+	check_eq(a.formations(CEN, world.group_units(), world.tick), [FormationBonus.Kind.DEFENSE] as Array[FormationBonus.Kind], "two infantry squads and a third squad settled 5 s: 守備")
 	check(is_equal_approx(inf.mods.total(UnitMods.Stat.DAMAGE_TAKEN), -0.10), "守備: −10% damage taken on the squad")
 	check(world.assign(P, inf2.id, Army.IDLE), "back to idle, free")
 	check(world.assign(P, inf2.id, CEN), "and in again")
@@ -133,10 +133,8 @@ func test_group_bonuses_move_soldiers_faster() -> void:
 	check(gained > idle_gained * 1.1, "賀蘭策's 冒進 (+15%%) squad walks further: %.0f m vs %.0f m" % [gained, idle_gained])
 
 
-func test_line_up_needs_five_generals_and_someone_with_engineers() -> void:
+func test_line_up_needs_five_generals_within_the_cap() -> void:
 	_setup()
-	var no_eng: Array[StringName] = [&"helan_ce", &"valerian_thorne", &"su_jiyue", &"yan_huaijin", &"dora_vane"]
-	check_eq(world.setup_army(E, no_eng, CAPS), Army.Setup.NO_ENGINEERS, "nobody carries engineers: refused")
 	check(world.armies[E] == null, "and nothing set")
 	check_eq(world.setup_army(E, LINEUP.slice(0, 4), CAPS.slice(0, 4)), Army.Setup.WRONG_COUNT, "four generals: refused")
 	check_eq(world.setup_army(E, LINEUP, PackedInt32Array([20, 20, 1, 0, 0])), Army.Setup.CAPS_OVER_TOTAL, "caps over the map's cap: refused")

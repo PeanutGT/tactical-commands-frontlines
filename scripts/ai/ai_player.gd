@@ -10,7 +10,7 @@ extends RefCounted
 ## skill cards; setup()). Its generals get group orders and battle plans
 ## (AiGenerals), deploy orders join the group that wants the unit most, the
 ## skill cards fire when the situation calls for them (AiSkills), and object
-## cards go down at the front with engineers walked over to build them
+## cards go down at the front with infantry walked over to build them
 ## (AiObjects). Units outside any group (idle slot, or a side without
 ## generals) it still moves one by one, as before the generals.
 ##
@@ -50,7 +50,7 @@ const DEFEND_REACH_CELLS: float = 25.0
 const CROWD_CELLS: float = 15.0
 ## Infantry on a held point digs in when no other point needs it.
 const GARRISON_CELLS: float = 3.0
-## How often idle engineers look for a point to dig in at.
+## How often idle infantry looks for a point to dig in at.
 const DIG_EVERY_TICKS: int = 8 * Simulation.TICK_RATE
 ## Works already around a point that count as dug in.
 const DUG_IN_CELLS: int = 6
@@ -69,10 +69,9 @@ const KEY_SITE_PULL: float = 0.5
 const BARRAGE_SPAN_CELLS: float = 8.0
 ## Own men stay at least this far from the edge of its own shells (cells).
 const SHELL_MARGIN_CELLS: float = 1.0
-## Deploy order picks: a side with no engineer wants one this much more;
-## with fewer than two and object cards in the deck, this much more.
-const FIRST_ENGINEER_SCORE: float = 12.0
-const SECOND_ENGINEER_SCORE: float = 4.0
+## Deploy order picks: a side with no infantry but object cards to build wants
+## some this much more.
+const FIRST_BUILDER_SCORE: float = 12.0
 ## Up to this much more for the emptiest group (share of its cap left).
 const ROOM_SCORE: float = 3.0
 
@@ -91,7 +90,7 @@ var objects: AiObjects
 var _queue: Array = []
 ## Last cell each unit was sent to, so idle orders are not repeated.
 var _sent: Dictionary[int, Vector2i] = {}
-## Engineers at work on blueprints this second (AiObjects); left alone.
+## Squads at work on blueprints this second (AiObjects); left alone.
 var _reserved: Dictionary[int, bool] = {}
 
 
@@ -243,7 +242,7 @@ func has_fresh_report(g: int, kind: GroupReport.Kind, sec: float) -> bool:
 	return false
 
 
-## Units in the idle slot (engineers from the setup, paratroopers, units of a
+## Units in the idle slot (infantry from the setup, paratroopers, units of a
 ## full group) join the group with room that suits them best, so a general
 ## leads them. Those with no room left stay idle and move on their own.
 func _assign_idle() -> void:
@@ -448,7 +447,7 @@ func _play_card(keep: float = 0.0) -> void:
 
 ## [cell, cell2, score, unit type, group] for a deploy order (section 7):
 ## the best-scoring type it may field (as a unit card, _plan_unit) into the
-## group that suits it best (AiGenerals.type_fit, room left, engineers
+## group that suits it best (AiGenerals.type_fit, room left, builders
 ## wanted); with no generals, into the idle slot. [] when none fits now.
 ## Scores come first; a deploy cell is only looked for, best first, until
 ## one candidate can be played.
@@ -460,7 +459,7 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 		for g: int in a.group_count():
 			if a.caps[g] > 0:
 				groups.append(g)
-	var engineers: int = objects.engineers().size()
+	var no_builders: bool = objects.builders_on_field().is_empty()
 	var wants_builders: bool = false
 	for id: StringName in sim.sides[side].hand + sim.sides[side].deck:
 		wants_builders = wants_builders or Card.is_object(id)
@@ -483,11 +482,8 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 			var score: float = unit_score(t, enemies, seen_world_enemies()) + room
 			if g != Army.IDLE:
 				score += generals.type_fit(g, t)
-			if id == &"engineer":
-				if engineers == 0:
-					score += FIRST_ENGINEER_SCORE
-				elif engineers < 2 and wants_builders:
-					score += SECOND_ENGINEER_SCORE
+			if no_builders and wants_builders and t.can_dig():
+				score += FIRST_BUILDER_SCORE
 			candidates.append([score, id, g])
 	candidates.sort_custom(func(x: Array, y: Array) -> bool:
 		return x[0] > y[0] or (x[0] == y[0] and (str(x[1]) < str(y[1]) or (x[1] == y[1] and x[2] < y[2]))))
@@ -739,12 +735,12 @@ func stand_cell(centre: Vector2i, vehicle: bool) -> Vector2i:
 
 # --- Orders -----------------------------------------------------------------
 
-## Idle engineers dig in at the held point nearest the enemy: a trench across
-## the way the enemy comes, then an MG nest. Returns the engineers sent.
+## Idle infantry digs in at the held point nearest the enemy: a trench across
+## the way the enemy comes, then an MG nest. Returns the units sent.
 func _dig_in() -> Dictionary[int, bool]:
 	var busy: Dictionary[int, bool] = {}
 	for u: SimUnit in _free():
-		if u.type.id == &"engineer" and (not u.works_queue.is_empty() or u.work != SimUnit.Work.NONE):
+		if u.type.can_dig() and (not u.works_queue.is_empty() or u.work != SimUnit.Work.NONE):
 			busy[u.id] = true
 	if sim.tick % DIG_EVERY_TICKS != 0:
 		return busy
@@ -769,13 +765,13 @@ func _dig_in() -> Dictionary[int, bool]:
 	if works >= DUG_IN_CELLS + 2:
 		return busy
 	for u: SimUnit in _free():
-		if u.type.id != &"engineer" or busy.has(u.id) or u.target_id != 0 or u.routing:
+		if not u.type.can_dig() or busy.has(u.id) or u.target_id != 0 or u.routing:
 			continue
 		if _cells(u).distance_to(centre) > DEFEND_REACH_CELLS:
 			continue
 		var toward: Vector2 = (enemy_hq - centre).normalized()
 		var ahead: Vector2 = centre + toward * TRENCH_AHEAD
-		# Engineers dig trenches for free; MG nests and the rest need object cards.
+		# Infantry digs trenches for free; MG nests and the rest need object cards.
 		if trench >= TRENCH_HALF * 2:
 			break
 		var across: Vector2 = toward.orthogonal() * TRENCH_HALF
@@ -908,7 +904,7 @@ func _push_arrow(army: Array[SimUnit], busy: Dictionary[int, bool]) -> void:
 		# gathers (each think gives the stragglers single moves).
 		if busy.has(u.id) or u.target_id != 0 or u.board_id != 0 or u.routing or u.arrow_group != 0:
 			continue
-		if u.type.id == &"engineer" or u.type.weapon == null:
+		if u.type.weapon == null:
 			continue
 		idle.append(u)
 		mid += _cells(u)

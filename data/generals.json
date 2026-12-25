@@ -22,7 +22,7 @@
         "effects": [{"stat": "spotted_in_cover", "pct": -30}]
       },
       "skill": {"id": "ambush", "name": "伏擊", "text": "首輪開火傷害 +50%", "cooldownSec": 80, "durationSec": 0, "effects": []},
-      "units": ["infantry", "conscripts", "engineer", "sniper", "sf_recon", "javelin", "bazooka", "thermobaric", "loitering", "mortar"]
+      "units": ["infantry", "conscripts", "sniper", "sf_recon", "javelin", "bazooka", "thermobaric", "loitering", "mortar"]
     },
     "logistics": {
       "name": "後勤",
@@ -34,7 +34,7 @@
         ]
       },
       "skill": {"id": "airdrop_supply", "name": "空投補給", "text": "回復兵力 20%", "cooldownSec": 100, "durationSec": 0, "effects": []},
-      "units": ["infantry", "conscripts", "engineer", "mech_infantry", "apc", "aa_vehicle", "bridge_layer", "recovery_vehicle", "mortar"]
+      "units": ["infantry", "conscripts", "mech_infantry", "apc", "aa_vehicle", "bridge_layer", "recovery_vehicle", "mortar"]
     },
     "recon": {
       "name": "偵察／破譯",

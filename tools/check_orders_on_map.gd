@@ -1,5 +1,5 @@
 extends SceneTree
-## Retreats and the engineers' bridge job on a real map, without a view:
+## Retreats and the infantrys' bridge job on a real map, without a view:
 ##   godot --headless --path . --script res://tools/check_orders_on_map.gd -- --map=hegu [--only=retreat|bridges]
 
 const P: int = GameMap.Side.PLAYER
@@ -63,11 +63,11 @@ func _bridges(map: GameMap) -> void:
 			if map.in_bounds(c) and sim.bridges.at(c) < 0 and Movement.passable(map, c, false) and _touches(sim, c, b):
 				near = c
 				break
-		var eng: Squad = sim.field_card(&"engineer", P, near) as Squad
+		var eng: Squad = sim.field_card(&"infantry", P, near) as Squad
 		var ids: PackedInt32Array = PackedInt32Array([eng.id])
 		sim.step()
 		var site: SquadWorks.Site = sim.squad_works.site_of(eng)
-		sim.issue(SimCommand.engineer(P, ids))
+		sim.issue(SimCommand.field_job(P, ids))
 		_run(sim, 34)
 		var blown: bool = sim.bridges.broken[b]
 		var alive: float = eng.strength()
@@ -75,7 +75,7 @@ func _bridges(map: GameMap) -> void:
 		_run(sim, 40)
 		sim.sides[P].supply = 10.0
 		var again: SquadWorks.Site = sim.squad_works.site_of(eng)
-		sim.issue(SimCommand.engineer(P, ids))
+		sim.issue(SimCommand.field_job(P, ids))
 		_run(sim, 21)
 		print("CHECK bridge %d (%d cells) from %s: site %d, blown %s, squad %.2f, then site %d, rebuilt %s" % [
 			b, map.bridges[b].cells.size(), near, site, blown, alive, again, not sim.bridges.broken[b]])

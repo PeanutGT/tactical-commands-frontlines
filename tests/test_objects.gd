@@ -1,6 +1,6 @@
 extends TestCase
 ## Object cards and blueprints (docs/core_redesign.md section 7, task 8):
-## a blueprint goes down in the side's own zone, engineers on the spot build
+## a blueprint goes down in the side's own zone, infantry on the spot build
 ## it, an unfinished one does nothing and breaks easily, a finished one is an
 ## influence source with its own effect, and a destroyed one sends its card
 ## to the bottom of the deck.
@@ -69,8 +69,8 @@ func _built(sim: Simulation, card: StringName, cell: Vector2i, side: int = P) ->
 	return u
 
 
-func _engineer(sim: Simulation, cell: Vector2i, side: int = P) -> SimUnit:
-	return sim.spawn(UnitType.of(&"engineer"), side, cell)
+func _infantry(sim: Simulation, cell: Vector2i, side: int = P) -> SimUnit:
+	return sim.spawn(UnitType.of(&"infantry"), side, cell)
 
 
 func _near(actual: float, expected: float, eps: float, msg: String) -> void:
@@ -93,7 +93,7 @@ func test_pool_holds_seven_object_cards() -> void:
 	for id: StringName in ids:
 		check(Card.pool().has(id), "pool has %s" % id)
 		check_eq(Card.kind(id), Card.Kind.OBJECT, "%s is an object card" % id)
-		check(Card.cost(id) >= 2 and Card.cost(id) <= 4, "%s costs 2-4" % id)
+		check(Card.cost(id) >= 1 and Card.cost(id) <= 4, "%s costs 1-4" % id)
 		check_eq(Card.faction(id), &"common", "%s is common" % id)
 		check_eq(Card.max_copies(id), 1, "one copy of %s" % id)
 		check(Card.display_name(id) != "", "%s has a name" % id)
@@ -130,7 +130,7 @@ func test_blueprint_needs_supply_and_room() -> void:
 	check_eq(sim.can_deploy(P, 0, &"obj_camp", Vector2i(5, 0)), Simulation.Deploy.OK, "far enough away")
 
 
-func test_blueprint_without_engineer_stays_unbuilt_and_does_nothing() -> void:
+func test_blueprint_without_infantry_stays_unbuilt_and_does_nothing() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _place(sim, &"obj_mg", Vector2i(5, 3))
 	var foe: SimUnit = sim.spawn(UnitType.infantry(), E, Vector2i(8, 3))
@@ -143,10 +143,10 @@ func test_blueprint_without_engineer_stays_unbuilt_and_does_nothing() -> void:
 		"an unfinished object pushes no influence")
 
 
-func test_engineer_on_the_spot_builds_it_in_eight_seconds() -> void:
+func test_infantry_on_the_spot_builds_it_in_eight_seconds() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _place(sim, &"obj_obs_post", Vector2i(3, 3))
-	_engineer(sim, Vector2i(4, 3))
+	_infantry(sim, Vector2i(4, 3))
 	_run(sim, _sec(FieldObject.BUILD_SEC) - 5)
 	check(u.is_blueprint(), "not done before 8 s")
 	_run(sim, 10)
@@ -154,21 +154,21 @@ func test_engineer_on_the_spot_builds_it_in_eight_seconds() -> void:
 	_near(u.hp, u.type.max_hp, 0.01, "full health once built")
 
 
-func test_two_engineers_build_twice_as_fast() -> void:
+func test_two_infantry_build_twice_as_fast() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _place(sim, &"obj_obs_post", Vector2i(3, 3))
-	_engineer(sim, Vector2i(4, 3))
-	_engineer(sim, Vector2i(2, 3))
+	_infantry(sim, Vector2i(4, 3))
+	_infantry(sim, Vector2i(2, 3))
 	_run(sim, _sec(FieldObject.BUILD_SEC * 0.5) + 2)
-	check(not u.is_blueprint(), "two engineers take half the time")
+	check(not u.is_blueprint(), "two infantry take half the time")
 
 
-func test_far_engineer_does_not_build() -> void:
+func test_far_infantry_does_not_build() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _place(sim, &"obj_obs_post", Vector2i(1, 1))
-	_engineer(sim, Vector2i(5, 3))
+	_infantry(sim, Vector2i(5, 3))
 	_run(sim, _sec(FieldObject.BUILD_SEC) + 10)
-	check(u.is_blueprint(), "an engineer 100 m off does not build")
+	check(u.is_blueprint(), "a squad 100 m off does not build")
 
 
 func test_blueprint_breaks_easily_and_its_card_goes_back() -> void:
@@ -270,11 +270,101 @@ func test_field_hospital_heals_infantry_nearby() -> void:
 	check_eq(hurt.hp, 50.0, "an unfinished hospital heals nobody")
 
 
+func _mean_hp(sq: Squad) -> float:
+	var sum: float = 0.0
+	for s: Soldier in sq.soldiers:
+		sum += s.hp
+	return sum / sq.soldiers.size()
+
+
+func test_field_hospital_heals_the_men_of_a_squad() -> void:
+	var sim: Simulation = _sim()
+	_built(sim, &"obj_hospital", Vector2i(3, 3))
+	var near: Squad = sim.field_card(&"infantry", P, Vector2i(5, 3)) as Squad
+	var far: Squad = sim.field_card(&"infantry", P, Vector2i(20, 3)) as Squad
+	var enemy: Squad = sim.field_card(&"infantry", E, Vector2i(3, 5)) as Squad
+	enemy.soldiers[0].hp = 40.0
+	for sq: Squad in [near, far]:
+		for s: Soldier in sq.soldiers:
+			s.hp = 40.0
+	near.soldiers[0].hp = SoldierRules.SOLDIER_HP - 0.5
+	ObjectWorks.heal_squads(sim, ObjectWorks.built(sim, P, &"obj_hospital"))
+	_near(near.soldiers[1].hp, 42.0, 0.001, "2% of full health a second")
+	_near(near.soldiers[0].hp, SoldierRules.SOLDIER_HP, 0.001, "never past full")
+	_near(_mean_hp(far), 40.0, 0.001, "not far away")
+	_near(enemy.soldiers[0].hp, 40.0, 0.001, "not the enemy")
+
+
+func test_field_hospital_heals_squads_as_the_match_runs() -> void:
+	var sim: Simulation = _sim()
+	var u: SimUnit = ObjectWorks.place(sim, P, &"obj_hospital", Vector2i(3, 3))
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(8, 3)) as Squad
+	for s: Soldier in sq.soldiers:
+		s.hp = 40.0
+	u.build_left = 1000000.0
+	_run(sim, _sec(3.0))
+	_near(_mean_hp(sq), 40.0, 0.001, "an unfinished hospital heals nobody")
+	ObjectWorks.finish(sim, u)
+	_run(sim, _sec(10.0))
+	_near(_mean_hp(sq), 60.0, 2.1, "ten seconds, a fifth of full health")
+
+
+func test_field_hospital_gets_the_wounded_up_but_not_the_dead() -> void:
+	var sim: Simulation = _sim()
+	_built(sim, &"obj_hospital", Vector2i(3, 3))
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(5, 3)) as Squad
+	for s: Soldier in sq.soldiers:
+		if s.role == Soldier.Role.MEDIC:
+			sim.soldier_world.kill(s)
+	var men: Array[Soldier] = []
+	for s: Soldier in sq.soldiers:
+		if s.is_ok():
+			men.append(s)
+	sim.soldier_world.kill(men[0])
+	for i: int in range(1, 4):
+		sim.soldier_world.wound(men[i])
+	_run(sim, _sec(FieldObject.HOSPITAL_RAISE_SEC * 3.0) + 1)
+	for i: int in range(1, 4):
+		check(men[i].is_ok(), "wounded man %d is up" % i)
+	check_eq(men[0].state, Soldier.State.DEAD, "the dead stay dead")
+
+
+func test_field_hospital_waits_until_the_squad_is_left_alone() -> void:
+	var sim: Simulation = _sim()
+	_built(sim, &"obj_hospital", Vector2i(3, 3))
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(5, 3)) as Squad
+	sim.soldier_world.damage(sq.soldiers[0], 50.0)
+	_run(sim, _sec(FieldObject.HOSPITAL_CALM_SEC) - 1)
+	_near(sq.soldiers[0].hp, SoldierRules.SOLDIER_HP - 50.0, 0.001, "just hit")
+	_run(sim, _sec(3.0))
+	check(sq.soldiers[0].hp > SoldierRules.SOLDIER_HP - 50.0, "heals once left alone")
+
+
+func test_comm_station_strengthens_squads_and_vehicles() -> void:
+	var sim: Simulation = _sim()
+	check_eq(sim.setup_army(P, LINEUP, CAPS), Army.Setup.OK, "line-up")
+	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(4, 3), 0) as CombatVehicle
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(5, 1), 1) as Squad
+	_run(sim, _sec(6.0))
+	var speed: float = tank.mods.total(UnitMods.Stat.SPEED)
+	check(speed > 0.0, "armour general speeds tanks up")
+	var before: PackedFloat32Array = PackedFloat32Array()
+	for i: int in UnitMods.STAT_COUNT:
+		before.append(sq.mods.total(i as UnitMods.Stat))
+	check(not sq.mods.is_empty(), "the squad has a bonus too")
+	_built(sim, &"obj_comm", Vector2i(3, 3))
+	_run(sim, 3)
+	_near(tank.mods.total(UnitMods.Stat.SPEED), speed * (1.0 + FieldObject.COMM_BOOST), 0.0001, "tank +10%, not stacking")
+	for i: int in UnitMods.STAT_COUNT:
+		var f: float = 1.0 if UnitMods.FLAT.has(i) else 1.0 + FieldObject.COMM_BOOST
+		_near(sq.mods.total(i as UnitMods.Stat), before[i] * f, 0.0001, "squad bonus %d" % i)
+
+
 func test_wire_lays_a_patch_of_wire_and_returns_its_card() -> void:
 	var sim: Simulation = _sim()
 	var s: SideState = sim.sides[P]
 	var u: SimUnit = _place(sim, &"obj_wire", Vector2i(3, 3))
-	_engineer(sim, Vector2i(5, 3))
+	_infantry(sim, Vector2i(5, 3))
 	_run(sim, _sec(FieldObject.BUILD_SEC) + 10)
 	check(not sim.units.has(u), "the blueprint is gone once laid")
 	var wire: int = 0
@@ -284,6 +374,34 @@ func test_wire_lays_a_patch_of_wire_and_returns_its_card() -> void:
 				wire += 1
 	check(wire >= 8, "wire on the 3×3 patch (%d)" % wire)
 	check(s.deck.has(&"obj_wire") or s.hand.has(&"obj_wire"), "card back in the cycle")
+
+
+## Seconds a squad takes from x 7 to x 15 along a map with wire on x 9 to 11
+## over its whole height (`wire`), or none.
+func _crossing_sec(wire: bool) -> float:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(7, 5)) as Squad
+	var cells: Array[Vector2i] = []
+	for y: int in 10:
+		for x: int in range(9, 12):
+			cells.append(Vector2i(x, y))
+	if wire:
+		sim.change_cells(cells, Simulation.KEEP, Works.Type.WIRE)
+	sim.step()
+	sim.issue(SimCommand.move(P, PackedInt32Array([sq.id]), Vector2i(17, 5)))
+	for i: int in _sec(200.0):
+		sim.step()
+		if sim.world_cells(sq).x >= 15.0:
+			return i * Simulation.TICK_SEC
+	return INF
+
+
+func test_wire_holds_a_squad_up_and_costs_one() -> void:
+	check_eq(Card.cost(&"obj_wire"), 1, "costs 1")
+	var open: float = _crossing_sec(false)
+	var wired: float = _crossing_sec(true)
+	# 60 m of wire at a fifth of 4.5 m/s takes 67 s instead of 13.
+	check(wired - open > 40.0 and wired - open < 70.0, "wire costs about 50 s more (%.0f s, %.0f s)" % [open, wired])
 
 
 func test_comm_station_strengthens_group_bonuses_nearby() -> void:
@@ -329,7 +447,7 @@ func test_same_seed_same_objects() -> void:
 	for k: int in 2:
 		var sim: Simulation = _sim()
 		_place(sim, &"obj_mg", Vector2i(4, 2))
-		_engineer(sim, Vector2i(5, 2))
+		_infantry(sim, Vector2i(5, 2))
 		sim.spawn(UnitType.infantry(), E, Vector2i(10, 3))
 		_run(sim, _sec(15.0))
 		hashes.append(sim.state_hash())

@@ -190,6 +190,9 @@ const AMMO_REFILL_PER_SEC: float = 0.05
 const SECTION_SPACING_M: float = 18.0
 ## Damage each passenger takes when its vehicle is destroyed.
 const PASSENGER_DAMAGE: float = 70.0
+## Most damage a building coming down does to each man in it (evenly spread
+## from none: about three in ten go down).
+const COLLAPSE_DAMAGE: float = 140.0
 ## A squad boards when its leader is this close to the vehicle.
 const BOARD_RANGE_M: float = 15.0
 ## Passengers get off this far behind the vehicle.
@@ -224,6 +227,8 @@ const COVER_FOREST: float = 0.35
 const COVER_RUBBLE: float = 0.5
 const COVER_FELLED: float = 0.2
 const COVER_BESIDE_BUILDING: float = 0.45
+## In a building (Garrison): at a window.
+const COVER_BUILDING: float = 0.5
 const COVER_TRENCH: float = 0.6
 const COVER_MG_NEST: float = 0.6
 const COVER_OBS_POST: float = 0.3

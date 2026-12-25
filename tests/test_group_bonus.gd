@@ -21,7 +21,7 @@ const ROWS: Array[String] = [
 ]
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
 ## Roomy caps so every test's group fits (weights: light tank 5, tank 8,
-## infantry, engineer and scout car 3, mortar 5).
+## infantry, infantry and scout car 3, mortar 5).
 const CAPS: PackedInt32Array = [22, 4, 14, 8, 8]
 const HELAN: int = 0
 const CEN: int = 1
@@ -58,12 +58,11 @@ func _run(ticks: int) -> void:
 		sim.step()
 
 
-func _counts(armor: int, inf: int, eng: int, arty: int, recon: int) -> PackedInt32Array:
+func _counts(armor: int, inf: int, arty: int, recon: int) -> PackedInt32Array:
 	var c: PackedInt32Array = PackedInt32Array()
 	c.resize(FormationBonus.ROLE_COUNT)
 	c[FormationBonus.Role.ARMOR] = armor
 	c[FormationBonus.Role.INFANTRY] = inf
-	c[FormationBonus.Role.ENGINEER] = eng
 	c[FormationBonus.Role.ARTILLERY] = arty
 	c[FormationBonus.Role.RECON] = recon
 	return c
@@ -72,7 +71,7 @@ func _counts(armor: int, inf: int, eng: int, arty: int, recon: int) -> PackedInt
 func test_each_unit_has_one_role() -> void:
 	var roles: Dictionary = {&"tank": FormationBonus.Role.ARMOR, &"light_tank": FormationBonus.Role.ARMOR,
 		&"infantry": FormationBonus.Role.INFANTRY, &"javelin": FormationBonus.Role.INFANTRY,
-		&"engineer": FormationBonus.Role.ENGINEER, &"spg": FormationBonus.Role.ARTILLERY,
+		&"sniper": FormationBonus.Role.INFANTRY, &"spg": FormationBonus.Role.ARTILLERY,
 		&"mortar": FormationBonus.Role.ARTILLERY, &"mrl": FormationBonus.Role.ARTILLERY,
 		&"scout_car": FormationBonus.Role.RECON, &"sf_recon": FormationBonus.Role.RECON,
 		&"bridge_layer": FormationBonus.Role.NONE}
@@ -85,14 +84,13 @@ func test_formation_bonuses_need_their_mix() -> void:
 	var A: FormationBonus.Kind = FormationBonus.Kind.ASSAULT
 	var D: FormationBonus.Kind = FormationBonus.Kind.DEFENSE
 	var R: FormationBonus.Kind = FormationBonus.Kind.ARTILLERY
-	check_eq(FormationBonus.active(_counts(2, 1, 0, 0, 0)), [A] as Array[FormationBonus.Kind], "突擊: 2 armour + 1 infantry")
-	check_eq(FormationBonus.active(_counts(1, 3, 0, 0, 0)), [] as Array[FormationBonus.Kind], "1 armour is not enough")
-	check_eq(FormationBonus.active(_counts(2, 0, 1, 0, 0)), [] as Array[FormationBonus.Kind], "an engineer is not infantry")
-	check_eq(FormationBonus.active(_counts(0, 2, 1, 0, 0)), [D] as Array[FormationBonus.Kind], "守備: 2 infantry + engineer")
-	check_eq(FormationBonus.active(_counts(0, 2, 0, 0, 0)), [] as Array[FormationBonus.Kind], "no engineer, no 守備")
-	check_eq(FormationBonus.active(_counts(0, 0, 0, 1, 1)), [R] as Array[FormationBonus.Kind], "砲兵: 1 artillery + 1 recon")
-	check_eq(FormationBonus.active(_counts(0, 0, 0, 2, 0)), [] as Array[FormationBonus.Kind], "no recon, no 砲兵")
-	check_eq(FormationBonus.active(_counts(2, 2, 1, 1, 1)), [A, D, R] as Array[FormationBonus.Kind], "all three at once")
+	check_eq(FormationBonus.active(_counts(2, 1, 0, 0)), [A] as Array[FormationBonus.Kind], "突擊: 2 armour + 1 infantry")
+	check_eq(FormationBonus.active(_counts(1, 2, 0, 0)), [] as Array[FormationBonus.Kind], "1 armour is not enough")
+	check_eq(FormationBonus.active(_counts(0, 3, 0, 0)), [D] as Array[FormationBonus.Kind], "守備: 3 infantry")
+	check_eq(FormationBonus.active(_counts(0, 2, 0, 0)), [] as Array[FormationBonus.Kind], "two are not enough for 守備")
+	check_eq(FormationBonus.active(_counts(0, 0, 1, 1)), [R] as Array[FormationBonus.Kind], "砲兵: 1 artillery + 1 recon")
+	check_eq(FormationBonus.active(_counts(0, 0, 2, 0)), [] as Array[FormationBonus.Kind], "no recon, no 砲兵")
+	check_eq(FormationBonus.active(_counts(2, 3, 1, 1)), [A, D, R] as Array[FormationBonus.Kind], "all three at once")
 
 
 func test_formation_bonus_waits_5_seconds_after_joining() -> void:
@@ -152,7 +150,7 @@ func test_bonuses_of_one_stat_add_up() -> void:
 	# 賀蘭策 +10% damage taken and 守備 −10% cancel out.
 	var e1: SimUnit = _unit(&"infantry", Vector2i(10, 3))
 	var e2: SimUnit = _unit(&"infantry", Vector2i(12, 3))
-	var eng: SimUnit = _unit(&"engineer", Vector2i(14, 3))
+	var eng: SimUnit = _unit(&"infantry", Vector2i(14, 3))
 	_join([e1, e2, eng], HELAN)
 	_run(5 * SEC)
 	check(is_equal_approx(e1.mods.mult(UnitMods.Stat.DAMAGE_TAKEN), 1.0), "+10% and −10%: ×1.0")
@@ -214,8 +212,8 @@ func test_sight_bonuses() -> void:
 
 func test_works_go_faster() -> void:
 	_setup()
-	var idle: SimUnit = _unit(&"engineer", Vector2i(4, 3))
-	var cen: SimUnit = _unit(&"engineer", Vector2i(4, 4))
+	var idle: SimUnit = _unit(&"infantry", Vector2i(4, 3))
+	var cen: SimUnit = _unit(&"infantry", Vector2i(4, 4))
 	_join([cen], CEN)
 	for u: SimUnit in [idle, cen]:
 		u.work = SimUnit.Work.BUILD

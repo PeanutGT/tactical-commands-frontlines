@@ -5,7 +5,7 @@ extends RefCounted
 ## Simulation's lead_* calls, not through commands, so it never counts as the
 ## player taking a unit over.
 ##
-## The general places its units in a line (armour, infantry and engineers in
+## The general places its units in a line (armour and infantry in
 ## front, artillery and recon behind), sends units that drifted off their spot
 ## back once they have nothing to do, pulls back units low on organization
 ## until they recover, and on standby walks idle units out of supply back to

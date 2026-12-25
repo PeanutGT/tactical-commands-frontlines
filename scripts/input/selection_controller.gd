@@ -25,8 +25,8 @@ extends Node2D
 ## Shift+right-click (or Shift with Q) queues the move after the current
 ## ones, E cycles the fire stance (free / return fire / hold fire),
 ## Alt+right-click sends the selection forward as one attack arrow. Formation
-## shapes, the engineers' bridge / wire job and field works also have
-## buttons (do_action): T / Y with engineers selected: drag a line with the
+## shapes, infantry's bridge / wire job and field works also have
+## buttons (do_action): T / Y with infantry selected: drag a line with the
 ## left button to dig a trench / lay wire along it; N / O: click a cell for
 ## an MG nest / observation post (right-click or Esc calls it off).
 ## Double-click selects every own unit of that type on screen; Ctrl+A
@@ -649,8 +649,8 @@ func do_action(action: StringName) -> void:
 		return
 	if action == &"retreat":
 		_note_retreat(ids)
-	elif action == &"engineer":
-		order_note.emit(engineer_note(_sim, ids))
+	elif action == &"field_job":
+		order_note.emit(job_note(_sim, ids))
 	match action:
 		&"move", &"attack_move":
 			_move_armed = action == &"move"
@@ -671,8 +671,8 @@ func do_action(action: StringName) -> void:
 			_sim.issue(SimCommand.retreat(side, ids))
 		&"unload":
 			_sim.issue(SimCommand.unload(side, ids))
-		&"engineer":
-			_sim.issue(SimCommand.engineer(side, ids))
+		&"field_job":
+			_sim.issue(SimCommand.field_job(side, ids))
 
 
 ## What the command panel shows for `action` with the present selection:
@@ -710,14 +710,16 @@ func action_state(action: StringName) -> Array:
 				var v: CombatVehicle = _sim.world_unit(id) as CombatVehicle
 				if (v != null and v.passengers != null) or (_sim.unit(id) != null and not _sim.unit(id).passengers.is_empty()):
 					return ["", false, ""]
-			return ["選到的車上沒有載人", false, ""]
-		&"engineer":
-			var site: SquadWorks.Site = engineer_site(_sim, ids)
+				if _sim.squad(id) != null and _sim.squad(id).housed != null:
+					return ["", false, "離開建築"]
+			return ["選到的車上沒有載人，也沒有步兵在建築裡", false, ""]
+		&"field_job":
+			var site: SquadWorks.Site = job_site(_sim, ids)
 			if site == SquadWorks.Site.NONE and not card:
-				return [engineer_note(_sim, ids), false, ""]
+				return [job_note(_sim, ids), false, ""]
 			return ["", false, SITE_LABELS[site]]
 		&"trench":
-			return ["要先選工兵" if _engineer_ids().is_empty() else "", _build_kind == Works.Type.TRENCH, ""]
+			return ["要先選步兵" if _digger_ids().is_empty() else "", _build_kind == Works.Type.TRENCH, ""]
 		&"hand_back":
 			var army: Army = _sim.armies[side]
 			var led: bool = army != null
@@ -729,16 +731,16 @@ func action_state(action: StringName) -> Array:
 	return ["", false, ""]
 
 
-## The engineers' button by what they stand at (SquadWorks.Site order).
+## The field job button by what the squad stands at (SquadWorks.Site order).
 const SITE_LABELS: Array[String] = ["", "炸橋", "修橋", "剪鐵絲"]
 
 
-## The first job the engineers among `ids` can do where they stand.
-static func engineer_site(sim: Simulation, ids: PackedInt32Array) -> SquadWorks.Site:
+## The first job the infantry among `ids` can do where they stand.
+static func job_site(sim: Simulation, ids: PackedInt32Array) -> SquadWorks.Site:
 	var best: SquadWorks.Site = SquadWorks.Site.NONE
 	for id: int in ids:
 		var sq: Squad = sim.squad(id)
-		if sq != null and sq.type.id == &"engineer":
+		if sq != null and sq.type.can_dig():
 			var site: SquadWorks.Site = sim.squad_works.site_of(sq)
 			if site != SquadWorks.Site.NONE and (best == SquadWorks.Site.NONE or site < best):
 				best = site
@@ -792,29 +794,31 @@ func _all_retreating(ids: PackedInt32Array) -> bool:
 	return true
 
 
-## What an ENGINEER order for `ids` is about to do, or why nothing happens.
-static func engineer_note(sim: Simulation, ids: PackedInt32Array) -> String:
+## What a FIELD_JOB order for `ids` is about to do, or why nothing happens.
+static func job_note(sim: Simulation, ids: PackedInt32Array) -> String:
 	var found: bool = false
 	var own: int = GameMap.Side.PLAYER
 	for id: int in ids:
 		var sq: Squad = sim.squad(id)
-		if sq != null and sq.type.id == &"engineer":
+		if sq != null and sq.type.can_dig():
 			found = true
 			own = sq.side
-		elif sim.unit(id) != null and sim.unit(id).type.id == &"engineer":
-			return "工兵作業"
+		elif sim.unit(id) != null and sim.unit(id).type.can_dig():
+			return "工程作業"
 	if not found:
-		return "要選工兵才能炸橋、修橋或剪鐵絲網"
-	match engineer_site(sim, ids):
+		return "要選步兵才能炸橋、修橋或剪鐵絲網"
+	match job_site(sim, ids):
 		SquadWorks.Site.DEMOLISH:
-			return "裝炸藥 %d 秒，工兵會自己離開橋，再過 %d 秒爆炸" % [Bridges.PLANT_TICKS / Simulation.TICK_RATE, Bridges.FUSE_TICKS / Simulation.TICK_RATE]
+			return "裝炸藥 %d 秒，步兵會自己離開橋，再過 %d 秒爆炸" % [Bridges.PLANT_TICKS / Simulation.TICK_RATE, Bridges.FUSE_TICKS / Simulation.TICK_RATE]
 		SquadWorks.Site.REPAIR:
 			if sim.sides[own].supply < Bridges.REPAIR_COST:
 				return "修橋要 %d 補給，現在不夠" % int(Bridges.REPAIR_COST)
 			return "修橋：花 %d 補給，中斷會退還" % int(Bridges.REPAIR_COST)
 		SquadWorks.Site.WIRE:
 			return "剪掉身邊的鐵絲網"
-	return "這裡沒有工兵能做的：炸橋要站在橋上或橋頭，修橋要靠近斷橋，剪鐵絲網要在旁邊"
+	if ids.size() == 1 and sim.squad(ids[0]) != null and sim.squad(ids[0]).housed != null:
+		return "在建築裡不能施工，要先離開建築"
+	return "這裡沒有工程可做：炸橋要站在橋上或橋頭，修橋要靠近斷橋，剪鐵絲網要在旁邊"
 
 
 ## Next fire stance after the first selected unit's, for every selected unit.
@@ -930,21 +934,21 @@ func _on_group_key(group: int, key: InputEventKey) -> void:
 		_focus_selection()
 
 
-## Engineers among the selected units.
-func _engineer_ids() -> PackedInt32Array:
+## Infantry among the selected units.
+func _digger_ids() -> PackedInt32Array:
 	var out: PackedInt32Array = PackedInt32Array()
 	for id: int in selected_ids():
 		var u: SimUnit = _sim.unit(id)
 		var sq: Squad = _sim.squad(id)
-		if (u != null and u.type.id == &"engineer") or (sq != null and sq.type.id == &"engineer"):
+		if (u != null and u.type.can_dig()) or (sq != null and sq.type.can_dig()):
 			out.append(id)
 	return out
 
 
-## T / Y: the next left drag lays out a line of `kind` for the selected engineers.
+## T / Y: the next left drag lays out a line of `kind` for the selected infantry.
 func _start_build(kind: int) -> void:
-	if _engineer_ids().is_empty():
-		order_note.emit("要先選工兵")
+	if _digger_ids().is_empty():
+		order_note.emit("要先選步兵")
 		return
 	_build_kind = kind
 	_line_from = Vector2i(-1, -1)
@@ -969,7 +973,7 @@ func _build_click(mb: InputEventMouseButton) -> bool:
 		_line_to = c
 	elif _line_from.x >= 0:
 		_line_to = c
-		var ids: PackedInt32Array = _engineer_ids()
+		var ids: PackedInt32Array = _digger_ids()
 		if not ids.is_empty() and _sim.map.in_bounds(_line_from):
 			_sim.issue(SimCommand.build(side, ids, _line_from, _line_to, _build_kind))
 		_end_build()
@@ -1490,8 +1494,27 @@ func _give_held_order() -> void:
 	_drop_held_order()
 	if line:
 		_order_line(_cell_at(_held_from), _cell_at(_held_to), _held_queued, _held_attack)
+	elif not (_held_attack or _held_queued) and _order_garrison(_cell_at(_held_from)):
+		return
 	else:
 		_order_move(_to_world(_held_from), _held_queued, _held_attack)
+
+
+## The infantry selected goes into the building on `cell`; false when there is
+## none standing there or no infantry on foot is selected.
+func _order_garrison(cell: Vector2i) -> bool:
+	var squads: PackedInt32Array = _selected_squads()
+	if squads.is_empty() or _sim.soldier_world == null or not _sim.map.is_playable(cell) or Garrison.house_at(_sim.soldier_world, cell) == null \
+			or _all_retreating(selected_ids()):
+		return false
+	ordered.emit()
+	_sim.issue(SimCommand.garrison(side, selected_ids(), cell))
+	order_note.emit("進駐建築（一棟一班）")
+	_marker_pos = (Vector2(cell) + Vector2(0.5, 0.5)) * float(_style.cell_px)
+	_marker_left = MARKER_SEC
+	_marker_attack = false
+	queue_redraw()
+	return true
 
 
 ## [the squads and vehicles that line up, the trucks that wait behind them];

@@ -16,8 +16,8 @@ const ROWS: Array[String] = [
 	"..........................eeee",
 	"..........................eeee",
 ]
-## 賀蘭策 (armour), 岑無咎 (guerrilla, engineers, +1 weight), 祁雲舒
-## (logistics, engineers, cards into his group +1), 嚴懷瑾 (recon), 蘇霽月.
+## 賀蘭策 (armour), 岑無咎 (guerrilla, infantry, +1 weight), 祁雲舒
+## (logistics, infantry, cards into his group +1), 嚴懷瑾 (recon), 蘇霽月.
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
 const CAPS: PackedInt32Array = [12, 8, 8, 8, 4]
 const HELAN: int = 0
@@ -119,7 +119,7 @@ func test_choices_come_from_the_groups_establishment() -> void:
 	check(heavy.has(&"tank") and heavy.has(&"heavy_tank"), "armour general fields heavy tanks")
 	check(not heavy.has(&"mrl"), "but no rocket launchers")
 	check(DeployOrder.choices(&"deploy_heavy", a, QI).is_empty(), "the logistics general has nothing heavy")
-	check(DeployOrder.choices(&"deploy_light", a, QI).has(&"engineer"), "but engineers")
+	check(DeployOrder.choices(&"deploy_light", a, QI).has(&"infantry"), "but infantry")
 	var idle: Array[StringName] = DeployOrder.choices(&"deploy_heavy", a, Army.IDLE)
 	check(idle.has(&"tank") and idle.has(&"mrl"), "idle: any general's establishment (嚴懷瑾 brings the MRL)")
 	check(DeployOrder.choices(&"deploy_light", null, Army.IDLE).has(&"sniper"), "no army: every type of the class")
@@ -173,7 +173,7 @@ func test_deploy_order_refusals() -> void:
 	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.BAD_UNIT, "playing it needs a unit type")
 	_hand(sim, &"deploy_light", 2.0)
-	check_eq(sim.can_deploy(P, 0, &"deploy_light", c, Vector2i(-1, -1), &"engineer", QI), Simulation.Deploy.NO_SUPPLY, "祁雲舒's red tape: 2 + 1")
+	check_eq(sim.can_deploy(P, 0, &"deploy_light", c, Vector2i(-1, -1), &"infantry", QI), Simulation.Deploy.NO_SUPPLY, "祁雲舒's red tape: 2 + 1")
 	check_eq(sim.can_deploy(P, 0, &"deploy_light", c, Vector2i(-1, -1), &"infantry", HELAN), Simulation.Deploy.OK, "2 is enough elsewhere")
 	sim.map.config.weight_cap = 2
 	check_eq(sim.can_deploy(P, 0, &"deploy_light", c, Vector2i(-1, -1), &"infantry", Army.IDLE), Simulation.Deploy.OVER_WEIGHT, "map cap")
@@ -182,7 +182,7 @@ func test_deploy_order_refusals() -> void:
 func test_red_tape_adds_to_the_order_played_into_his_group() -> void:
 	var sim: Simulation = _sim()
 	var s: SideState = _hand(sim, &"deploy_light", 10.0)
-	sim.issue(SimCommand.deploy_order(P, 0, &"deploy_light", Vector2i(1, 1), &"engineer", QI))
+	sim.issue(SimCommand.deploy_order(P, 0, &"deploy_light", Vector2i(1, 1), &"infantry", QI))
 	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "played")
 	check(absf(s.supply - 7.0) < 0.1, "paid 3")

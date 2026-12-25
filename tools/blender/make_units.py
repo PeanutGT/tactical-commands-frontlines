@@ -135,7 +135,7 @@ class Unit(Model):
 
 # --- Soldiers ----------------------------------------------------------------
 
-KINDS = ["rifle", "leader", "mg", "medic", "launcher", "sniper", "engineer"]
+KINDS = ["rifle", "leader", "mg", "medic", "launcher", "sniper"]
 POSES = ["stand", "crouch", "prone"]
 
 
@@ -185,11 +185,6 @@ def pack(m, kind, y):
         if not m.far:
             m.paint(YELLOW).blk((0.1, 1.515 + y, z), (0.06, 0.03, 0.06), 0)
         return
-    if kind == "engineer":
-        m.paint(YELLOW).blk((0, 1.24 + y, z), (0.44, 0.5, 0.26), 0.04)
-        m.paint(WOOD).tube((0.27, 0.85 + y, z), (0.27, 1.6 + y, z), 0.03, 5)
-        m.paint(STEEL).blk((0.27, 1.68 + y, z), (0.18, 0.24, 0.04), 0.01)
-        return
     big = 1.18 if kind in ("mg", "launcher") else 1.0
     m.paint(CANVAS).tap((0, 1.0 + y, z), (0.42 * big, 0.25), (0.37 * big, 0.19), 0.46, 0.02, 0.04)
     m.paint(CANVAS_L).tube((-0.23 * big, 1.5 + y, z + 0.02), (0.23 * big, 1.5 + y, z + 0.02), 0.085, 8)
@@ -204,7 +199,7 @@ def head(m, kind, at):
     x, y, z = at
     m.paint(SKIN).solid([[(x + px * 0.9, y - 0.17, z + pz) for px, _, pz in oval(0, 0.2, 0.2, 0.03)],
                          [(px + x, y + 0.02, pz + z) for px, _, pz in oval(0, 0.24, 0.27, 0.03)]])
-    col, mask = {"medic": (WHITE, PLAIN), "engineer": (YELLOW, PLAIN), "sniper": (BODY, CAMO)}.get(kind, (LIGHT, SIDE))
+    col, mask = {"medic": (WHITE, PLAIN), "sniper": (BODY, CAMO)}.get(kind, (LIGHT, SIDE))
     m.paint(col, mask)
     if kind == "sniper":  # boonie hat
         m.tube((x, y - 0.005, z), (x, y + 0.02, z), 0.29, 10)

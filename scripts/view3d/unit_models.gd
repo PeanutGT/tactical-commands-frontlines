@@ -12,7 +12,7 @@ extends RefCounted
 
 const MODELS: PackedScene = preload("res://art/models/units.glb")
 
-enum Man { RIFLE, LEADER, MG, MEDIC, LAUNCHER, SNIPER, ENGINEER }
+enum Man { RIFLE, LEADER, MG, MEDIC, LAUNCHER, SNIPER }
 enum Pose { STAND, CROUCH, PRONE }
 
 const CARS: Array[StringName] = [
@@ -50,8 +50,6 @@ static func man_of(s: Soldier) -> Man:
 	var card: StringName = s.squad.type.id
 	if s.weapon != null and s.weapon.name == &"main" and TEAM_MEN.has(card):
 		return TEAM_MEN[card]
-	if card == &"engineer":
-		return Man.ENGINEER
 	return Man.LEADER if s.squad.leader == s else Man.RIFLE
 
 

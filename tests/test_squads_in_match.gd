@@ -16,7 +16,7 @@ const ROWS: Array[String] = [
 	"..........................eeee",
 	"..........................eeee",
 ]
-## 岑無咎 (guerrilla) carries engineers and infantry.
+## 岑無咎 (guerrilla) carries infantry and infantry.
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
 const CAPS: PackedInt32Array = [12, 8, 8, 8, 4]
 const CEN: int = 1
@@ -70,7 +70,7 @@ func test_squads_count_against_the_weight_cap() -> void:
 
 func test_which_cards_come_in_as_what() -> void:
 	check(Simulation.is_squad_card(&"sniper"), "every infantry card is a squad (2B)")
-	check(Simulation.is_squad_card(&"engineer"), "engineers too")
+	check(Simulation.is_squad_card(&"infantry"), "infantry too")
 	check(Simulation.is_section_card(&"tank"), "tanks are single vehicles (1B)")
 	check(Simulation.is_section_card(&"spg"), "so is artillery")
 	check(not Simulation.is_section_card(&"bridge_layer"), "the bridge layer stays a card unit")
@@ -411,7 +411,7 @@ func test_general_bar_lists_squads_with_their_state() -> void:
 	check(GroupBar.card_text_for(sim.armies[P], sim.group_units(), 0, 0).contains("2/10支"), "the card counts cards, not vehicles")
 
 
-# --- Support cards, skills, engineers and the AI (slice 7) -------------------------
+# --- Support cards, skills, infantry and the AI (slice 7) -------------------------
 
 func _step(sim: Simulation, sec: float) -> void:
 	for i: int in roundi(sec * Simulation.TICK_RATE):
@@ -477,9 +477,9 @@ func test_precision_missile_hits_a_seen_vehicle() -> void:
 	check(tank.hp < hp, "hit: %.0f -> %.0f" % [hp, tank.hp])
 
 
-func test_engineer_squad_digs_a_trench() -> void:
+func test_infantry_squad_digs_a_trench() -> void:
 	var sim: Simulation = _sim()
-	var eng: Squad = sim.field_card(&"engineer", P, Vector2i(5, 3), CEN) as Squad
+	var eng: Squad = sim.field_card(&"infantry", P, Vector2i(5, 3), CEN) as Squad
 	sim.step()
 	var a: Vector2i = Vector2i(8, 3)
 	var b: Vector2i = Vector2i(8, 4)
@@ -493,15 +493,42 @@ func test_engineer_squad_digs_a_trench() -> void:
 	check(not sim.squad_works.busy(eng.id), "job done")
 
 
-func test_engineer_squad_builds_a_blueprint() -> void:
+func test_infantry_squad_builds_a_blueprint() -> void:
 	var sim: Simulation = _sim()
-	var eng: Squad = sim.field_card(&"engineer", P, Vector2i(3, 3)) as Squad
+	var eng: Squad = sim.field_card(&"infantry", P, Vector2i(3, 3)) as Squad
 	sim.step()
 	var bp: SimUnit = ObjectWorks.place(sim, P, &"obj_wire", Vector2i(3, 4))
 	var left: float = bp.build_left
 	_step(sim, 2.0)
 	check(bp.build_left < left, "the squad works on it: %.1f -> %.1f" % [left, bp.build_left])
-	check(eng != null, "engineer squad")
+	check(eng != null, "infantry squad")
+
+
+func test_only_infantry_not_fighting_builds() -> void:
+	var sim: Simulation = _sim()
+	sim.field_card(&"tank", P, Vector2i(3, 3))
+	sim.step()
+	var bp: SimUnit = ObjectWorks.place(sim, P, &"obj_wire", Vector2i(3, 4))
+	var left: float = bp.build_left
+	_step(sim, 2.0)
+	check_eq(bp.build_left, left, "a tank builds nothing")
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(4, 4)) as Squad
+	sq.in_contact = true
+	ObjectWorks._build(sim, [bp] as Array[SimUnit])
+	check_eq(bp.build_left, left, "nor does a squad in a firefight")
+	sq.in_contact = false
+	ObjectWorks._build(sim, [bp] as Array[SimUnit])
+	check(bp.build_left < left, "once out of it, it does")
+
+
+func test_a_third_squad_adds_nothing_to_a_blueprint() -> void:
+	var sim: Simulation = _sim()
+	for c: Vector2i in [Vector2i(3, 3), Vector2i(4, 4), Vector2i(2, 4)]:
+		sim.field_card(&"infantry", P, c)
+	var bp: SimUnit = ObjectWorks.place(sim, P, &"obj_wire", Vector2i(3, 4))
+	var left: float = bp.build_left
+	ObjectWorks._build(sim, [bp] as Array[SimUnit])
+	check(absf(left - bp.build_left - 2.0) < 0.001, "three squads work as fast as two: %.2f" % (left - bp.build_left))
 
 
 func test_withdraw_skill_boosts_and_hands_back_squads() -> void:

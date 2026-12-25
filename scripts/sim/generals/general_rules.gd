@@ -16,9 +16,8 @@ const FORMATION_BONUS: float = 0.10
 ## 突擊: this many armour and infantry units.
 const ASSAULT_ARMOR: int = 2
 const ASSAULT_INFANTRY: int = 1
-## 守備: infantry and engineers.
-const DEFENSE_INFANTRY: int = 2
-const DEFENSE_ENGINEERS: int = 1
+## 守備: this many infantry units (was two and an engineer).
+const DEFENSE_INFANTRY: int = 3
 ## 砲兵: artillery and recon units.
 const ARTILLERY_GUNS: int = 1
 const ARTILLERY_RECON: int = 1

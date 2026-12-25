@@ -1,15 +1,15 @@
 class_name AiObjects
 extends RefCounted
-## The AI's object cards and engineers (docs/core_redesign.md sections 7
+## The AI's object cards and their builders (docs/core_redesign.md sections 7
 ## and 8): it puts blueprints down at its front point and its bridges (the
 ## supply junctions), inside its own control or spawn zone like any player,
-## then walks engineers over to build them (engineers never go on their own)
-## and hands them back to their general once the work is done. When an
+## then walks infantry over to build them (it never goes on its own)
+## and hands it back to its general once the work is done. When an
 ## object is destroyed its card comes back round; the AI then puts it down
-## at the same spot again first, so the engineers rebuild it.
+## at the same spot again first, so the infantry rebuilds it.
 
-## Engineers sent to each blueprint.
-const BUILDERS: int = 2
+## Squads sent to each blueprint: one, for they are also its fighters.
+const BUILDERS: int = 1
 ## How far from the anchor a blueprint may go (cells searched around it).
 const SEARCH_SLOTS: int = 60
 ## Guns go this far ahead of the anchor, towards the enemy (cells); the camp
@@ -26,20 +26,20 @@ const SCORE: Dictionary[StringName, float] = {
 ## putting a lost object back where it stood.
 const SEEN_ARMOR_SCORE: float = 6.0
 const REBUILD_SCORE: float = 3.0
-## With no engineer on the field for this long (seconds), an object card goes
-## down anyway as a blueprint for engineers still to come, so it does not
+## With no infantry on the field for this long (seconds), an object card goes
+## down anyway as a blueprint for infantry still to come, so it does not
 ## hold a hand slot all match.
 const STUCK_SEC: float = 60.0
 
 var ai: AiPlayer
-## Engineer id -> id of the blueprint it was sent to.
+## Builder id -> id of the blueprint it was sent to.
 var builders: Dictionary[int, int] = {}
 ## Object card -> cell its last object went down on (for rebuilding).
 var sites: Dictionary[StringName, Vector2i] = {}
-## Engineer id -> tick its hand-back has surely run by; left alone till then.
+## Builder id -> tick its hand-back has surely run by; left alone till then.
 var _handing_back: Dictionary[int, int] = {}
-## Tick since which the side has had no engineer on the field (-1: it has one).
-var _no_engineer_since: int = -1
+## Tick since which the side has had no infantry on the field (-1: it has some).
+var _no_builder_since: int = -1
 
 
 func _init(p_ai: AiPlayer) -> void:
@@ -47,19 +47,19 @@ func _init(p_ai: AiPlayer) -> void:
 
 
 ## [cell, score] for putting object card `card` down now, [] when not worth
-## it: a blueprint still waiting, no free spot, or no engineer to build it
+## it: a blueprint still waiting, no free spot, or no infantry to build it
 ## (until STUCK_SEC without one).
 func plan(card: StringName, enemies: Array[SimUnit]) -> Array:
 	var sim: Simulation = ai.sim
 	if not _blueprints().is_empty():
 		return []
-	if engineers().is_empty():
-		if _no_engineer_since < 0:
-			_no_engineer_since = sim.tick
-		if sim.tick - _no_engineer_since < roundi(STUCK_SEC * Simulation.TICK_RATE):
+	if builders_on_field().is_empty():
+		if _no_builder_since < 0:
+			_no_builder_since = sim.tick
+		if sim.tick - _no_builder_since < roundi(STUCK_SEC * Simulation.TICK_RATE):
 			return []
 	else:
-		_no_engineer_since = -1
+		_no_builder_since = -1
 	var score: float = SCORE.get(card, 3.0)
 	if card == &"obj_at_gun":
 		var seen: Array[GroupUnit] = []
@@ -101,8 +101,8 @@ func placed(card: StringName, cell: Vector2i) -> void:
 	sites[card] = cell
 
 
-## Once a second: sends engineers to unbuilt blueprints and hands back those
-## whose blueprint is done or gone. Returns the engineers at work (and those
+## Once a second: sends infantry to unbuilt blueprints and hands back those
+## whose blueprint is done or gone. Returns the squads at work (and those
 ## just handed back), which the AI's other orders leave alone.
 func update_builders() -> Dictionary[int, bool]:
 	var sim: Simulation = ai.sim
@@ -126,7 +126,7 @@ func update_builders() -> Dictionary[int, bool]:
 		for id: int in builders.keys():
 			if builders[id] == b.id:
 				sent += 1
-		for e: GroupUnit in _nearest_free_engineers(b, BUILDERS - sent):
+		for e: GroupUnit in _nearest_free_builders(b, BUILDERS - sent):
 			builders[e.id] = b.id
 		for id: int in builders.keys():
 			var e: GroupUnit = sim.any_unit(id)
@@ -147,16 +147,15 @@ func update_builders() -> Dictionary[int, bool]:
 	return out
 
 
-## The side's live engineers on the map.
-## Engineer squads count too.
-func engineers() -> Array[GroupUnit]:
+## The side's infantry on the map that can build.
+func builders_on_field() -> Array[GroupUnit]:
 	var out: Array[GroupUnit] = []
 	for u: SimUnit in ai.sim.units:
-		if u.side == ai.side and u.type.id == &"engineer" and u.on_map() and u.is_alive() and not u.retreating:
+		if u.side == ai.side and u.type.can_dig() and u.on_map() and u.is_alive() and not u.retreating:
 			out.append(u)
 	if ai.sim.soldier_world != null:
 		for sq: Squad in ai.sim.squads_of(ai.side):
-			if sq.type.id == &"engineer" and sq.riding == null:
+			if sq.type.can_dig() and sq.riding == null:
 				out.append(sq)
 	return out
 
@@ -169,12 +168,12 @@ func _blueprints() -> Array[SimUnit]:
 	return out
 
 
-func _nearest_free_engineers(b: SimUnit, n: int) -> Array[GroupUnit]:
+func _nearest_free_builders(b: SimUnit, n: int) -> Array[GroupUnit]:
 	var free: Array[GroupUnit] = []
 	if n <= 0:
 		return free
-	for e: GroupUnit in engineers():
-		if not builders.has(e.id) and not (e is SimUnit and ((e as SimUnit).routing or (e as SimUnit).board_id != 0)):
+	for e: GroupUnit in builders_on_field():
+		if not builders.has(e.id) and not (e is Squad and ((e as Squad).in_contact or ai.sim.world_orders.retreating(e.id))) and not (e is SimUnit and ((e as SimUnit).routing or (e as SimUnit).board_id != 0)):
 			free.append(e)
 	var at: Vector2 = AiPlayer.cells_of(b)
 	free.sort_custom(func(x: GroupUnit, y: GroupUnit) -> bool:
@@ -184,7 +183,7 @@ func _nearest_free_engineers(b: SimUnit, n: int) -> Array[GroupUnit]:
 	return free.slice(0, n)
 
 
-## A cell next to blueprint `b` the engineer can stand on (the blueprint's
+## A cell next to blueprint `b` the squad can stand on (the blueprint's
 ## own when nothing else is free).
 func _beside(b: SimUnit, vehicle: bool) -> Vector2i:
 	for off: Vector2i in Simulation.slot_offsets(9):

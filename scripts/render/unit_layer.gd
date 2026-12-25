@@ -2,7 +2,7 @@ class_name UnitLayer
 extends Node2D
 ## Draws each formation on a faint footprint, one figure per surviving soldier
 ## or vehicle, interpolating between the last two simulation ticks, plus
-## health and organization bars, hold-position brackets, engineer work rings,
+## health and organization bars, hold-position brackets, field job rings,
 ## support-card markers, tracers, blasts and wrecks. HQs are drawn by
 ## MapMarkers.
 ##

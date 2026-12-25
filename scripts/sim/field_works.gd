@@ -1,13 +1,13 @@
 class_name FieldWorks
 extends RefCounted
 ## Rules of field works (blend plan phase 1, docs/map_3d_plan.md section 7):
-## engineers dig trenches and lay barbed wire cell by cell; a trench shelters
+## infantry digs trenches and lays barbed wire cell by cell; a trench shelters
 ## infantry in it and hides it from afar, wire slows infantry crossing it;
-## tanks drive wire flat, engineers cut it, and artillery wears both down.
+## tanks drive wire flat, infantry cuts it, and artillery wears both down.
 ## The works themselves live in GameMap.works / works_hp and only change
 ## through Simulation.change_cells. Distances are in metres.
 
-## Engineer work per cell (starting values).
+## Work per cell (starting values).
 const TRENCH_SEC: float = 6.0
 const WIRE_SEC: float = 4.0
 const WIRE_CLEAR_SEC: float = 3.0
@@ -17,8 +17,8 @@ const TRENCH_DAMAGE_TAKEN: float = 0.6
 ## Infantry in a trench is only picked out within this share of a viewer's
 ## sight (−30%).
 const TRENCH_SPOT: float = 0.7
-## Infantry crosses wire at this share of its speed (−60%).
-const WIRE_INFANTRY_SPEED: float = 0.4
+## Infantry crosses wire at this share of its speed (−80%).
+const WIRE_INFANTRY_SPEED: float = 0.2
 ## Vehicles with at least this much armour (light tanks and up) flatten wire
 ## they drive over.
 const CRUSH_ARMOR: int = 8
@@ -33,7 +33,7 @@ const MG_NEST_RANGE: float = 1.2
 const OBS_POST_SIGHT: float = 1.5
 
 
-## Ticks an engineer works on one cell to build `kind`, or to clear wire
+## Ticks a squad works on one cell to build `kind`, or to clear wire
 ## when `kind` is Works.Type.NONE.
 static func work_ticks(kind: int) -> int:
 	var sec: float = WIRE_CLEAR_SEC
@@ -58,7 +58,7 @@ static func can_build(map: GameMap, c: Vector2i) -> bool:
 	return t != Terrain.Type.BRIDGE and t != Terrain.Type.FORD and t != Terrain.Type.MARSH
 
 
-## Whether an engineer still has something to do on `c` for `kind`
+## Whether infantry still has something to do on `c` for `kind`
 ## (Works.Type.NONE: cutting wire).
 static func needs_work(map: GameMap, c: Vector2i, kind: int) -> bool:
 	if not map.in_bounds(c):
@@ -68,7 +68,7 @@ static func needs_work(map: GameMap, c: Vector2i, kind: int) -> bool:
 	return can_build(map, c)
 
 
-## What an engineer builds on a plain order, for free: trenches only
+## What infantry builds on a plain order, for free: trenches only
 ## (Peanut, 2026-12-17, 6A). Wire, MG nests, observation posts and the
 ## rest come from object cards.
 static func is_buildable_kind(kind: int) -> bool:

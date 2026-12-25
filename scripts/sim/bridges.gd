@@ -2,7 +2,7 @@ class_name Bridges
 extends RefCounted
 ## Destructible bridges (section 4.4): durability per bridge, demolition
 ## charges and the ground they leave behind. A broken bridge turns into water
-## until engineers repair it. Pure state; the simulation applies the effects
+## until infantry repairs it. Pure state; the simulation applies the effects
 ## on units and paths.
 
 ## Bridges this many cells or larger are 大橋 (starting value: 河城's north
@@ -15,14 +15,14 @@ const SLOW_BELOW: float = 0.5
 const SLOW_SPEED: float = 0.7
 ## Units on a bridge when it goes down take this much and fall in.
 const FALL_DAMAGE: float = 200.0
-## Engineers: 8 s on the bridge to plant, 5 s fuse; 20 s and 3 supply to
+## Infantry: 8 s on the bridge to plant, 5 s fuse; 20 s and 3 supply to
 ## repair a broken one back to 30%.
 const PLANT_TICKS: int = 8 * Simulation.TICK_RATE
 const FUSE_TICKS: int = 5 * Simulation.TICK_RATE
 const REPAIR_TICKS: int = 20 * Simulation.TICK_RATE
 const REPAIR_COST: float = 3.0
 const REPAIR_SHARE: float = 0.3
-## Engineers this close to a broken bridge's cells can repair it.
+## Infantry this close to a broken bridge's cells can repair it.
 const REPAIR_REACH_CELLS: int = 2
 
 var map: GameMap

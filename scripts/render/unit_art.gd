@@ -39,7 +39,7 @@ const PICTURES: Dictionary = {
 
 ## Picture used by each UnitType.id. Air units (M7) have none yet.
 const OF_TYPE: Dictionary = {
-	&"infantry": &"infantry", &"engineer": &"infantry", &"sf_recon": &"infantry",
+	&"infantry": &"infantry", &"sf_recon": &"infantry",
 	&"sniper": &"infantry", &"javelin": &"infantry", &"loitering": &"infantry",
 	&"conscripts": &"infantry", &"bazooka": &"infantry", &"thermobaric": &"infantry",
 	&"mech_infantry": &"infantry",

@@ -2,7 +2,7 @@ class_name ObjectArt
 extends RefCounted
 ## Map symbol of an object (object cards, FieldObject), drawn by both views:
 ## a square in the side's colour with the object's letter; a blueprint is a
-## faint dashed square with a ring that fills as engineers build it. A
+## faint dashed square with a ring that fills as infantry builds it. A
 ## damaged object shows its health bar. Sizes are in pixels of one unit
 ## cell (`s`, already UnitLayer.UNIT_SCALE times a map cell).
 

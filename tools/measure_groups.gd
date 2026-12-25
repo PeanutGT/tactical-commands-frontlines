@@ -7,7 +7,7 @@ extends SceneTree
 ## at once), while the AI plays the other side. Times each tick (simulation,
 ## influence map, generals and the AI) and the ticks the generals think on.
 
-const TYPES: Array[StringName] = [&"infantry", &"infantry", &"tank", &"apc", &"mortar", &"scout_car", &"engineer", &"ifv", &"javelin"]
+const TYPES: Array[StringName] = [&"infantry", &"infantry", &"tank", &"apc", &"mortar", &"scout_car", &"infantry", &"ifv", &"javelin"]
 const ORDERS: Array[GroupOrder.Kind] = [GroupOrder.Kind.ATTACK, GroupOrder.Kind.FLANK, GroupOrder.Kind.DEFEND, GroupOrder.Kind.SCREEN]
 const ORDER_EVERY_SEC: int = 20
 

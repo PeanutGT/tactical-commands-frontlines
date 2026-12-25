@@ -3,7 +3,7 @@ extends GroupUnit
 ## A squad: its soldiers, formation and shared order. The leader position
 ## (anchor) walks the squad's path; each soldier follows its own formation
 ## slot around it (squad-level pathfinding, soldiers_supply.md). As a
-## GroupUnit, its `type` is the card it came from (infantry, engineer...),
+## GroupUnit, its `type` is the card it came from (infantry, sniper...),
 ## which decides its role in formation bonuses and its weight.
 
 enum Shape { LINE, WEDGE, COLUMN }
@@ -55,6 +55,8 @@ var alert_until: int = 0
 ## Shot at by someone not in contact until this tick, and whether it faces
 ## only what it cannot hurt (Tactics).
 var under_fire_until: int = 0
+## The tick one of its men was last hurt, -1 for never.
+var last_hurt_tick: int = -1
 var outgunned: bool = false
 ## Out of a tank's sight, it stays there until this tick.
 var lie_low_until: int = 0
@@ -72,6 +74,12 @@ var center: Vector2 = Vector2.ZERO
 ## Vehicle it rides in, or is walking to board.
 var riding: CombatVehicle
 var board_target: CombatVehicle
+## Building it is in, or on its way to (Garrison), the last one it was in, and
+## the cell beside it that it went in from.
+var housed: Scenery.Building
+var house_target: Scenery.Building
+var last_house: Scenery.Building
+var door: Vector2i = Vector2i.ZERO
 
 
 ## Slot offsets for `count` soldiers: slot 0 is the leader at the anchor.
