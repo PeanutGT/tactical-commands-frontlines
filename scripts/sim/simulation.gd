@@ -60,7 +60,7 @@ const RETURN_FIRE_TICKS: int = 10 * TICK_RATE
 const REACT_COOLDOWN_TICKS: int = 3 * TICK_RATE
 const REACT_ADVANCE_CELLS: float = 8.0
 const REACT_FALLBACK_CELLS: float = 5.0
-## Body radii (cells) for unit separation.
+## Body radii (standard cells) for unit separation.
 const INFANTRY_RADIUS: float = 0.5
 const VEHICLE_RADIUS: float = 0.75
 ## Organization (starting values, see progress.md). Suppressed below this
@@ -976,10 +976,11 @@ func speed_mps(u: SimUnit) -> float:
 
 
 ## Standard cells (20 m, the doc's unit for ranges and radii) on this map.
-## Every *_CELLS distance constant here is in standard cells and goes through
-## this, so it keeps its length in metres on any map.
+## Every *_CELLS distance about units here is in standard cells and goes
+## through this, so it keeps its length in metres on any map; SHARE_* (paths)
+## and CONVOY_CELLS_PER_SUPPLY (pay for a route) count cells of the map.
 func std_cells(cells: float) -> float:
-	return MapScale.meters_to_cells(MapScale.standard_cells_to_meters(cells), map.config.meters_per_cell)
+	return map.std_cells(cells)
 
 
 func find_path(from: Vector2i, to: Vector2i, vehicle: bool) -> Array[Vector2i]:
@@ -2211,7 +2212,7 @@ func _separate() -> void:
 
 
 func _radius(u: SimUnit) -> float:
-	return VEHICLE_RADIUS if u.type.vehicle else INFANTRY_RADIUS
+	return std_cells(VEHICLE_RADIUS if u.type.vehicle else INFANTRY_RADIUS)
 
 
 func _nudge(u: SimUnit, by: Vector2i) -> void:
@@ -2268,7 +2269,7 @@ func _fire() -> void:
 			sh.src = u
 			sh.impact = impact
 			var cells: float = Vector2(t.pos - u.pos).length() / SUBCELL
-			sh.land_tick = tick + maxi(1, roundi(cells / SHELL_CELLS_PER_SEC * TICK_RATE))
+			sh.land_tick = tick + maxi(1, roundi(cells / std_cells(SHELL_CELLS_PER_SEC) * TICK_RATE))
 			shells.append(sh)
 			continue
 		hits.append([u, t, impact, hit])
@@ -2306,7 +2307,7 @@ func _standing(u: SimUnit) -> bool:
 ## Where a missed shot at `at` lands: a random point up to MISS_SPREAD_CELLS off.
 func _miss_point(at: Vector2i) -> Vector2i:
 	var ang: float = rng.next_float() * TAU
-	var r: float = (0.5 + 0.5 * rng.next_float()) * MISS_SPREAD_CELLS * SUBCELL
+	var r: float = (0.5 + 0.5 * rng.next_float()) * std_cells(MISS_SPREAD_CELLS) * SUBCELL
 	return at + Vector2i((Vector2.from_angle(ang) * r).round())
 
 
@@ -2994,7 +2995,7 @@ func _react() -> void:
 			away = home_centre(u.side) * SUBCELL - Vector2(u.pos)
 		if away == Vector2.ZERO:
 			continue
-		var want: Vector2i = u.cell() + Vector2i((away.normalized() * REACT_FALLBACK_CELLS).round())
+		var want: Vector2i = u.cell() + Vector2i((away.normalized() * std_cells(REACT_FALLBACK_CELLS)).round())
 		for off: Vector2i in slot_offsets(9):
 			if Movement.passable(map, want + off, u.type.vehicle):
 				_path_to(u, want + off)
@@ -3018,7 +3019,7 @@ func _worth_engaging(u: SimUnit, a: SimUnit) -> bool:
 	if pen_factor(u, a) <= 0.0 or not vision.sees(u.side, a):
 		return false
 	var d: float = Vector2(a.pos - u.pos).length() / SUBCELL
-	return d <= range_cells(u, a) + REACT_ADVANCE_CELLS
+	return d <= range_cells(u, a) + std_cells(REACT_ADVANCE_CELLS)
 
 
 # --- Attack arrows -----------------------------------------------------------

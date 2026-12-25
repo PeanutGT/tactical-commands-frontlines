@@ -89,6 +89,7 @@ func setup_map(p_map: GameMap, style: StylePack) -> void:
 	camera.set_home(home)
 	# The light stays at the top left of the screen a match opens with.
 	($Sun as DirectionalLight3D).rotation.y = deg_to_rad(SUN_YAW_DEG) + home
+	camera.max_px_per_cell = CameraRig3D.MAX_PX_PER_CELL / map.std_cells(1.0)
 	camera.setup(Vector2(map.width, map.height), ViewMath3D.LEVEL_H, style.cell_px, map.play_bounds_cells(GameMap.VIEW_EDGE_M))
 	_decals.world_2d = get_viewport().world_2d
 	_decals.size = Vector2i(map.width, map.height) * DECAL_PX_PER_CELL
@@ -169,7 +170,7 @@ func _refresh_soldiers(delta: float) -> void:
 		add_child(_rounds)
 		_rounds.shown = _sees_round
 		_rounds.setup(_sim.soldier_world, terrain.field)
-	_soldiers.set_zoom(camera.px_per_cell)
+	_soldiers.set_zoom(camera.px_per_cell * map.std_cells(1.0))
 	_soldiers.refresh(delta)
 	_rounds.set_zoom(camera.px_per_cell)
 	_rounds.refresh(delta * match_speed)

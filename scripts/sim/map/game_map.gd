@@ -273,6 +273,17 @@ func meters_to_cells(meters: float) -> float:
 	return MapScale.meters_to_cells(meters, config.meters_per_cell)
 
 
+## Standard cells (20 m, what units, their ranges and their pictures are
+## measured in) to cells of this map.
+func std_cells(cells: float) -> float:
+	return meters_to_cells(MapScale.standard_cells_to_meters(cells))
+
+
+## Metres the ground rises from one height level to the next.
+func level_height_m() -> float:
+	return SoldierRules.LEVEL_HEIGHT_M * config.size_scale
+
+
 func _grid_size(cell_m: float) -> Vector2i:
 	var size_m: Vector2 = Vector2(width, height) * config.meters_per_cell
 	return Vector2i(ceili(size_m.x / cell_m - 0.001), ceili(size_m.y / cell_m - 0.001))

@@ -1253,7 +1253,7 @@ func _world_at(world: Vector2, of_side: int) -> GroupUnit:
 	if _sim.soldier_world == null:
 		return null
 	var at: Vector2 = world / float(_style.cell_px) * _sim.map.config.meters_per_cell
-	var reach: float = WORLD_PICK_CELLS * _sim.map.config.meters_per_cell
+	var reach: float = MapScale.standard_cells_to_meters(WORLD_PICK_CELLS)
 	var best: GroupUnit = null
 	var best_d: float = reach
 	for v: CombatVehicle in _sim.soldier_world.vehicles:
@@ -1603,7 +1603,7 @@ const REAR_CELLS: float = 4.0
 ## Where trucks go on a line order: behind its middle, or on it when `alone`.
 func _behind_line(from: Vector2i, to: Vector2i, alone: bool) -> Vector2i:
 	var at: Vector2 = (Vector2(from) + Vector2(to)) * 0.5 + Vector2(0.5, 0.5)
-	var back: Vector2i = Vector2i((at - WorldOrders.line_facing(Vector2(from), Vector2(to)) * REAR_CELLS).floor())
+	var back: Vector2i = Vector2i((at - WorldOrders.line_facing(Vector2(from), Vector2(to)) * _sim.std_cells(REAR_CELLS)).floor())
 	if alone or not _sim.map.in_bounds(back) or not _sim.map.is_playable(back):
 		return Vector2i(at.floor())
 	return back
@@ -1698,3 +1698,23 @@ func _free_cell(want: Vector2i, vehicle: bool, used: Dictionary) -> Vector2i:
 				if not used.has(c) and Movement.passable(_sim.map, c, vehicle):
 					return c
 	return want.clamp(Vector2i.ZERO, Vector2i(_sim.map.width - 1, _sim.map.height - 1))
+
+
+# --- For the pre-battle deployment (SetupController) ------------------------
+
+## The player's own squad, vehicle or card unit under `screen`, or null.
+func own_at(screen: Vector2) -> GroupUnit:
+	var world: Vector2 = _pick_world(screen)
+	var e: GroupUnit = _world_at(world, side)
+	if e != null:
+		return e
+	var u: SimUnit = _unit_at(world, side)
+	return u if u != null and _selectable(u) else null
+
+
+## A plain left click (or double click) at `screen`.
+func click(screen: Vector2, add: bool, double: bool) -> void:
+	if double:
+		_select_same_type(_pick_world(screen), add)
+	else:
+		_select_click(_pick_world(screen), add)

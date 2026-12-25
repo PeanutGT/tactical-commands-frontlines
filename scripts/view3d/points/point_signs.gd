@@ -75,7 +75,7 @@ func _paint() -> void:
 	_mat.set_shader_parameter("right", ViewMath3D.screen_to_ground(Vector2.RIGHT, cam.yaw))
 	_mat.set_shader_parameter("fill", lerpf(0.11, 0.05, near))
 	_mat.set_shader_parameter("marks", near)
-	_mat.set_shader_parameter("lines", lerpf(NEAR_LINES, 1.0, WorldMarks.opacity(cam.px_per_cell)))
+	_mat.set_shader_parameter("lines", lerpf(NEAR_LINES, 1.0, WorldMarks.opacity(cam.px_per_cell * _sim.std_cells(1.0))))
 
 
 func _draw() -> void:

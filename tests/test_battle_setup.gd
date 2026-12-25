@@ -81,3 +81,67 @@ func test_ai_fills_its_setup() -> void:
 		BattleSetup.auto(s, E, 3)
 		hashes.append(s.state_hash())
 	check_eq(hashes[0], hashes[1], "same seed, same setup")
+
+
+func _drop(sim: Simulation, unit_type: StringName, cell: Vector2i, facing: Vector2 = Vector2.RIGHT) -> GroupUnit:
+	return SetupMoves.place(sim, P, SetupMoves.plan_new(sim, P, unit_type, 0, cell, facing))
+
+
+func test_a_moved_card_goes_whole_and_keeps_its_id() -> void:
+	var sim: Simulation = _sim()
+	var tank: GroupUnit = _drop(sim, &"tank", Vector2i(4, 3))
+	var sq: Squad = _drop(sim, &"infantry", Vector2i(7, 4)) as Squad
+	var weight: int = sim.field_weight(P)
+	var spots: Array[SetupMoves.Spot] = SetupMoves.plan(sim, P, SetupMoves.cards(sim, P, PackedInt32Array([tank.id, sq.id])), Vector2i(1, 0), 0.0, Vector2.UP)
+	check(SetupMoves.apply(sim, P, spots), "moved together")
+	check_eq(SetupMoves.spot_of(sim, tank.id).cell, Vector2i(5, 3), "the section one cell on")
+	check_eq(SetupMoves.spot_of(sim, sq.id).cell, Vector2i(8, 4), "and the squad")
+	check_eq(sq.facing, Vector2.UP, "facing as told")
+	for v: GroupUnit in SetupMoves.members(sim, tank.id):
+		check_eq((v as CombatVehicle).turret, Vector2.UP, "hull and turret too")
+	for man: Soldier in sq.soldiers:
+		check(man.ground_pos().distance_to(sq.anchor) < 60.0, "the men came along")
+	check_eq(sim.field_weight(P), weight, "nothing gained or lost")
+	check_eq(sim.armies[P].group(sq.id), 0, "still under its general")
+
+
+func test_a_move_out_of_supply_moves_nobody() -> void:
+	var sim: Simulation = _sim()
+	var a: GroupUnit = _drop(sim, &"infantry", Vector2i(4, 4))
+	var b: GroupUnit = _drop(sim, &"infantry", Vector2i(6, 4))
+	var spots: Array[SetupMoves.Spot] = SetupMoves.plan(sim, P, PackedInt32Array([a.id, b.id]), Vector2i(26, 0))
+	check(spots.any(func(s: SetupMoves.Spot) -> bool: return s.cell == SetupMoves.NONE), "no place out there")
+	check(not SetupMoves.apply(sim, P, spots), "refused")
+	check_eq(SetupMoves.spot_of(sim, a.id).cell, Vector2i(4, 4), "stays")
+	check(SetupMoves.cards(sim, E, PackedInt32Array([a.id])).is_empty(), "not the enemy's to move")
+
+
+func test_cards_dropped_on_each_other_stand_apart() -> void:
+	var sim: Simulation = _sim()
+	for i: int in 3:
+		_drop(sim, &"infantry", Vector2i(5, 4))
+	var cells: Dictionary[Vector2i, bool] = {}
+	for s: SetupMoves.Spot in SetupMoves.layout(sim, P):
+		cells[s.cell] = true
+	check_eq(cells.size(), 3, "each its own place")
+
+
+func test_restore_brings_back_the_layout() -> void:
+	var sim: Simulation = _sim()
+	var a: GroupUnit = _drop(sim, &"tank", Vector2i(4, 3), Vector2.DOWN)
+	_drop(sim, &"infantry", Vector2i(7, 4))
+	var before: Array[SetupMoves.Spot] = SetupMoves.layout(sim, P)
+	var weight: int = sim.field_weight(P)
+	BattleSetup.remove(sim, P, before[0].id)
+	SetupMoves.apply(sim, P, SetupMoves.plan(sim, P, PackedInt32Array([before[1].id]), Vector2i(0, -1)))
+	_drop(sim, &"infantry", Vector2i(8, 1))
+	SetupMoves.restore(sim, P, before)
+	check_eq(sim.field_weight(P), weight, "same weight")
+	var want: Array = before.map(func(s: SetupMoves.Spot) -> Array: return [s.unit_type, s.group, s.cell, s.facing])
+	var got: Array = SetupMoves.layout(sim, P).map(func(s: SetupMoves.Spot) -> Array: return [s.unit_type, s.group, s.cell, s.facing])
+	for w: Array in want:
+		check(got.has(w), "back: %s" % str(w))
+	check_eq(got.size(), want.size(), "and nothing else")
+	check(a != null, "placed")
+	sim.step()
+	check(not SetupMoves.apply(sim, P, SetupMoves.layout(sim, P)), "closed once the battle runs")

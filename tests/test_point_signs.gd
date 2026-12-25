@@ -30,14 +30,14 @@ func test_state_follows_a_capture() -> void:
 		sim.step()
 	s = PointState.of(sim, 0)
 	check_eq(s.taker, P, "being taken")
-	check(absf(s.share - 0.6) < 0.001, "3 of 5 s done: %f" % s.share)
-	check_eq(s.seconds_left(), 2, "2 s left")
+	check(absf(s.share - 0.2) < 0.001, "3 of 15 s done: %f" % s.share)
+	check_eq(s.seconds_left(), 12, "12 s left")
 	check(not s.contested, "alone on it")
 	sim.spawn(_dummy(), E, CENTRE + Vector2i(1, 1))
 	sim.step()
 	s = PointState.of(sim, 0)
 	check(s.contested, "both sides on it")
-	check(absf(s.share - 0.6) < 0.001, "the count shown is paused")
+	check(absf(s.share - 0.2) < 0.001, "the count shown is paused")
 
 
 func test_whole_map_is_shared_out_and_holds_every_capture_area() -> void:
