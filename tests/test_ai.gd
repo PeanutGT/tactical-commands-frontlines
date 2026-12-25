@@ -225,6 +225,28 @@ func test_heads_for_bridges_it_does_not_control() -> void:
 	check(not ai.targets().has(bridge), "not once its ground is the AI's")
 
 
+func test_a_bridge_it_stands_on_with_nobody_near_is_done() -> void:
+	var sim: Simulation = _sim(2, BRIDGE_ROWS)
+	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
+	var bridge: Vector2i = Vector2i(sim.battle.sites[0].center.floor())
+	ai.commander.look()
+	check(ai.targets().has(bridge), "a target while nobody is there")
+	var u: SimUnit = sim.spawn(UnitType.infantry(), E, bridge)
+	ai.commander.look()
+	check(not ai.targets().has(bridge), "its men are there and see nobody")
+	u.hp = 0.0
+	sim.step()
+	ai.commander.look()
+	check(not ai.targets().has(bridge), "nor do others come right after they left")
+	sim.tick += roundi(AiCommander.BRIDGE_SEC * Simulation.TICK_RATE) + 1
+	check(ai.targets().has(bridge), "but later again")
+	sim.spawn(UnitType.infantry(), E, bridge)
+	sim.spawn(UnitType.infantry(), P, bridge + Vector2i(-4, 1))
+	sim.step()
+	ai.commander.look()
+	check(ai.targets().has(bridge), "and as long as the enemy is near")
+
+
 func test_trailing_on_the_index_pulls_towards_key_sites() -> void:
 	var sim: Simulation = _sim(2, BRIDGE_ROWS)
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
