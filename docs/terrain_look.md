@@ -63,6 +63,10 @@
 - `saturation`：地面彩度，調低讓迷彩單位更明顯
 - `level_h`：一級高度的世界高度
 - `rock_slope`：多陡開始露出岩石、多陡全是岩石
+- `noise_broad`、`noise_grain`：大色塊、細顆粒兩張 FastNoiseLite 貼圖（`art/ground/noise_*.tres`，載入時算一次，每個像素各讀一次）
+- `broad_cells`、`grain_cells`：兩張貼圖各幾格重複一次
+- `broad_strength`、`grain_strength`：兩層最多讓地面變亮或變暗多少，0 = 關掉
+- `broad_warmth`：色塊亮處偏暖、暗處偏冷的程度
 
 ### 共用 surface.gdshaderinc（前兩個都引用它）
 

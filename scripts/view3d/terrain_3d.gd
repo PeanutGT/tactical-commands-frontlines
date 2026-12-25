@@ -16,6 +16,9 @@ extends Node3D
 ##   - Detail (GroundDetail3D: reeds, tufts, stones; no shadows)
 
 const SHADER: Shader = preload("res://shaders/terrain_3d.gdshader")
+## FastNoiseLite layers of the ground, drawn once at load, not per frame.
+const NOISE_BROAD: NoiseTexture2D = preload("res://art/ground/noise_broad.tres")
+const NOISE_GRAIN: NoiseTexture2D = preload("res://art/ground/noise_grain.tres")
 
 var field: HeightField
 ## Chunk meshes, row-major (ViewMath3D.chunk_index).
@@ -40,6 +43,8 @@ func build(map: GameMap, style: StylePack) -> void:
 	_mat.shader = SHADER
 	_mat.set_shader_parameter("ground", TerrainLayer.texture_array(style.surface_textures))
 	_mat.set_shader_parameter("level_h", ViewMath3D.LEVEL_H)
+	_mat.set_shader_parameter("noise_broad", NOISE_BROAD)
+	_mat.set_shader_parameter("noise_grain", NOISE_GRAIN)
 	_mat.set_shader_parameter("field_turns", ImageTexture.create_from_image(field.masks.field_turns()))
 	_mat.set_shader_parameter("field_patch", float(GroundMasks.FIELD_PATCH))
 	if water == null:

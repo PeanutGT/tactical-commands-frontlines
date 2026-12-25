@@ -42,6 +42,21 @@ uniform float level_h = 1.0;
 // How steep the ground must be to show rock: upward part of its normal where
 // rock begins and where it is all rock.
 uniform vec2 rock_slope = vec2(0.86, 0.62);
+// Two layers of baked FastNoiseLite over all ground (noise_broad.tres,
+// noise_grain.tres): wide patches of tone and fine grain. One tap each; the
+// mipmaps fade the grain out as the camera pulls back, so it never shimmers.
+uniform sampler2D noise_broad : filter_linear_mipmap, repeat_enable;
+uniform sampler2D noise_grain : filter_linear_mipmap, repeat_enable;
+// Cells covered by one repeat of each layer.
+uniform float broad_cells = 97.0;
+uniform float grain_cells = 13.0;
+// Most each layer lightens or darkens the ground (0.1 = 10 % of the light, about 5 % on screen; 0 = off). Kept
+// low so units, flags and map marks stay the strongest contrast.
+uniform float broad_strength : hint_range(0.0, 0.4) = 0.18;
+uniform float grain_strength : hint_range(0.0, 0.4) = 0.14;
+// How far the patches lean to warm (light) and cool (dark), as a share of
+// `broad_strength`.
+uniform float broad_warmth : hint_range(0.0, 1.0) = 0.2;
 
 // Layers of `ground`, in the order of StylePack.surface_textures.
 const float GRASS = 0.0;
@@ -149,6 +164,14 @@ vec4 soils(vec4 c, vec2 p, vec2 dx, vec2 dy, float fine, inout float pool) {
 	return c;
 }
 
+// Factor both noise layers put on the ground colour at `p` (cells).
+vec3 noise_tint(vec2 p) {
+	float broad = texture(noise_broad, p / broad_cells).r * 2.0 - 1.0;
+	float grain = texture(noise_grain, p / grain_cells).r * 2.0 - 1.0;
+	vec3 lean = vec3(1.0 + broad_warmth, 1.0, 1.0 - broad_warmth);
+	return 1.0 + broad * broad_strength * lean + grain * grain_strength;
+}
+
 vec3 ground_at(vec2 p, vec3 n, inout float pool) {
 	vec2 dx = dFdx(p);
 	vec2 dy = dFdy(p);
@@ -242,7 +265,7 @@ vec3 ground_at(vec2 p, vec3 n, inout float pool) {
 		c = over(c, rock, steep);
 	}
 	c.rgb = mix(vec3(dot(c.rgb, vec3(0.3, 0.59, 0.11))), c.rgb, saturation);
-	return c.rgb * mix(low_shade, high_shade, up) * brightness;
+	return c.rgb * mix(low_shade, high_shade, up) * brightness * noise_tint(p);
 }
 
 void vertex() {
