@@ -12,7 +12,7 @@ extends RefCounted
 
 enum Kind { BUNKER, BUNKER_WIDE, STAFF, SIGNALS, COMMAND, DISH, MOTOR, POWER, STORES, NEST, WALL, FLANK }
 
-## Cells of each kind with the front towards +x: depth, width.
+## Standard cells (20 m) of each kind with the front towards +x: depth, width.
 const SIZE: Array[Vector2i] = [Vector2i(2, 3), Vector2i(3, 3), Vector2i(3, 3), Vector2i(2, 2), Vector2i(3, 2), Vector2i(1, 1), Vector2i(2, 1),
 	Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 1), Vector2i(1, 2), Vector2i(2, 1)]
 
@@ -120,6 +120,11 @@ static func _lay_out(map: GameMap, g: CellGroup) -> HqSite:
 		var at: Vector2 = s._place_for(map, kind, g.center + like * s.front, busy)
 		if at != Vector2.INF:
 			s._add(kind, at)
+	# Placed with room for its full SIZE; what stands there is as large as the
+	# units, not as the map's cells, and blocks no more than that. The bunker
+	# grows with the ground like the houses.
+	for f: Facility in s.facilities.slice(1):
+		f.cells = _shrunk(f.cells, map.std_cells(1.0))
 	g.cells = []
 	for f: Facility in s.facilities:
 		for c: Vector2i in cells_of(f.cells):
@@ -148,6 +153,12 @@ func _add(kind: Kind, at: Vector2) -> void:
 
 static func _rect(kind: Kind, at: Vector2) -> Rect2i:
 	return Rect2i(Vector2i((at - Vector2(SIZE[kind]) * 0.5).round()), SIZE[kind])
+
+
+## The middle of `r`, `k` times as large, in whole cells.
+static func _shrunk(r: Rect2i, k: float) -> Rect2i:
+	var size: Vector2i = Vector2i((Vector2(r.size) * k).round()).max(Vector2i.ONE)
+	return Rect2i(r.position + (r.size - size) / 2, size)
 
 
 ## The free place for `kind` nearest to `like`, or INF.

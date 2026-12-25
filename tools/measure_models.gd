@@ -47,14 +47,15 @@ func _initialize() -> void:
 		all.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.y < b.y)
 		_line(model, all.size(), all[all.size() / 2], LEVEL)
 	print("-- works (Works3D)")
+	var k: float = map.std_cells(1.0)
 	for model: String in ["mg_nest", "obs_post", "wire"]:
-		_line(model, 1, Scenery3D.mesh_of(model).get_aabb().size * mpc, LEVEL)
+		_line(model, 1, Scenery3D.mesh_of(model).get_aabb().size * mpc * Vector3(1.0 if model == "wire" else k, k, k), LEVEL)
 	print("-- objects (Objects3D)")
 	for object: StringName in Objects3D.MODEL_OF:
-		_line(str(object), 1, Objects3D.mesh_of(object).get_aabb().size * mpc * map.std_cells(1.0), LEVEL)
+		_line(str(object), 1, Objects3D.mesh_of(object).get_aabb().size * mpc * k, LEVEL)
 	print("-- headquarters (Hq3D)")
 	for model: String in Hq3D.NAMES:
-		_line(model, 1, Hq3D.mesh_of(model).get_aabb().size * mpc, LEVEL)
+		_line(model, 1, Hq3D.mesh_of(model).get_aabb().size * mpc * (1.0 if model.begins_with("bunker") else k), LEVEL)
 	quit()
 
 

@@ -77,7 +77,7 @@ func setup(map: GameMap, field: HeightField, style: StylePack, paint: ShaderMate
 	posts.clear()
 	_sim = null
 	for site: HqSite in map.hq_sites:
-		posts.append(_build(site, field, style, paint))
+		posts.append(_build(site, map, field, style, paint))
 
 
 func start_match(sim: Simulation) -> void:
@@ -192,7 +192,7 @@ static func mesh_of(model: String) -> Mesh:
 	return _meshes.get(model)
 
 
-func _build(site: HqSite, field: HeightField, style: StylePack, paint: ShaderMaterial) -> Post:
+func _build(site: HqSite, map: GameMap, field: HeightField, style: StylePack, paint: ShaderMaterial) -> Post:
 	var p: Post = Post.new()
 	p.site = site
 	p.side = site.side
@@ -212,6 +212,10 @@ func _build(site: HqSite, field: HeightField, style: StylePack, paint: ShaderMat
 		# The same gabions, turned to look out over the flank they stand on.
 		if f.kind == HqSite.Kind.FLANK:
 			mi.rotation.y = PI * 0.5 if mi.position.z < 0.0 else -PI * 0.5
+		# The bunker is as large as its cells, the rest as the vehicles
+		# beside it: those models are made for cells of 20 m.
+		if not p.parts.is_empty():
+			mi.scale = Vector3.ONE * map.std_cells(1.0)
 		p.parts.append(mi)
 	p.mark = _part(p, "Mark", "%s_mark_%d" % [NAMES[site.facilities[0].kind], p.side], p.bunker_material)
 	p.mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
