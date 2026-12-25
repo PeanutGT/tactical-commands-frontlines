@@ -402,7 +402,7 @@ def map_json() -> dict:
         "handSize": 4,
         "startSupply": 5,
         "supplyCap": 10,
-        "timeLimitSec": 1800,
+        "timeLimitSec": 0,
         "startPoints": 2,
         "pointValueRadiusM": POINT_VALUE_RADIUS_M,
         "points": [{"x": px + 2, "y": py + 2, "name": name, "value": value, "home": home}

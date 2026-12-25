@@ -79,6 +79,16 @@ func test_destroying_the_hq_wins() -> void:
 	check_eq(sim.tick, t, "nothing runs after the end")
 
 
+func test_no_map_ends_on_time() -> void:
+	for dir: String in DirAccess.get_directories_at("res://maps"):
+		var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://maps/%s/map.json" % dir))
+		check_eq(int(config.get("timeLimitSec", 0)), 0, "%s has no time limit" % dir)
+	var sim: Simulation = _sim()
+	sim.tick = 3 * 3600 * SEC_TICKS
+	sim.step()
+	check_eq(sim.winner, Simulation.NO_WINNER, "still on after three hours")
+
+
 func test_time_runs_out() -> void:
 	var sim: Simulation = _sim()
 	sim.map.config.time_limit_sec = 2
