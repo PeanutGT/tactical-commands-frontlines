@@ -13,8 +13,8 @@ extends RefCounted
 ## water (GroundMasks). Where the fine cells end their edges are straight, so
 ## they meet their plain neighbours without gaps.
 ##
-## Buildings stand BUILDING_H above their ground, bridge decks DECK_H above the
-## banks. View-only: the simulation never reads this.
+## Buildings stand BUILDING_H above their ground, bridge decks (BridgeDeck) at
+## least DECK_H above their cells. View-only: the simulation never reads this.
 
 ## Corner order, as offsets from the cell's top-left grid point.
 const CORNERS: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]
@@ -24,6 +24,8 @@ var height: int = 0
 ## 4 floats per cell, row-major, in CORNERS order.
 var corners: PackedFloat32Array = PackedFloat32Array()
 var masks: GroundMasks
+## One for each of the map's bridges, in their order.
+var decks: Array[BridgeDeck] = []
 
 ## Faces along each side of a fine cell, and points.
 const FINE: int = 4
@@ -44,6 +46,8 @@ var _at_cliff: PackedByteArray = PackedByteArray()
 var _fine_at: PackedInt32Array = PackedInt32Array()
 var _fine: PackedFloat32Array = PackedFloat32Array()
 var _wander: FastNoiseLite = FastNoiseLite.new()
+## Per cell: the deck in `decks` that reaches it, -1 = none.
+var _deck_at: PackedInt32Array = PackedInt32Array()
 
 
 func _init(map: GameMap) -> void:
@@ -59,6 +63,14 @@ func _init(map: GameMap) -> void:
 	_fine_at.resize(width * height)
 	_fine_at.fill(-1)
 	refresh(Rect2i(0, 0, width, height))
+	_deck_at.resize(width * height)
+	_deck_at.fill(-1)
+	for b: CellGroup in map.bridges:
+		decks.append(BridgeDeck.new(self, map, b))
+		var r: Rect2i = decks[-1].bounds().intersection(Rect2i(0, 0, width, height))
+		for y: int in range(r.position.y, r.end.y):
+			for x: int in range(r.position.x, r.end.x):
+				_deck_at[y * width + x] = decks.size() - 1
 
 
 ## Works the corners out again for the cells in `rect` (clipped to the map).
@@ -163,11 +175,19 @@ func ground_at(p: Vector2) -> float:
 	return height_in(c, f.x, f.y)
 
 
-## Where a unit at `p` stands: the ground, or the deck on a bridge.
+## Where a unit at `p` stands: the ground, or the deck on a bridge and its ends.
 func stand_at(p: Vector2) -> float:
 	var c: Vector2i = Vector2i(floori(p.x), floori(p.y))
-	if c.x >= 0 and c.y >= 0 and c.x < width and c.y < height and is_bridge(c):
-		return cell_height(c) + ViewMath3D.DECK_H
+	if not has(c):
+		return ground_at(p)
+	var k: int = _deck_at[c.y * width + c.x]
+	# Where the bridge is broken its cells are water.
+	if (k >= 0 or is_bridge(c)) and _map.terrain_at(c) not in [Terrain.Type.WATER, Terrain.Type.FORD]:
+		var h: float = decks[k].height_over(p) if k >= 0 else NAN
+		if not is_nan(h):
+			return h
+		if is_bridge(c):
+			return cell_height(c) + ViewMath3D.DECK_H
 	return ground_at(p)
 
 

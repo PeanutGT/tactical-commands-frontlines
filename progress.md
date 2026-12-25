@@ -4,9 +4,9 @@
 - Peanut：模型都改用 Blender 製作；地形、草叢、麥子不用。只改畫面層
 - `tools/blender/make_units.py` 產生 `art/models/units.glb`：每種士兵三種姿勢、15 種載具，各有近看與遠看兩版；`UnitModels` 只負責查表，`ModelKit` 已刪除
 - 載具長寬不變（`Traffic.HALF_SIZE` 靠它），改尺寸要兩邊一起改
-- `tools/blender/make_bridge.py` 產生 `art/models/bridge.glb` 的零件，`Bridges3D` 依橋的長寬拼起來；仍用地面材質（Kind PAINTED，顏色放在 COLOR.gba），迷霧與標記照舊
+- `tools/blender/make_bridge.py` 產生 `art/models/bridge.glb` 的零件，`Bridges3D` 依橋的長寬拼起來；仍用地面材質（Kind PAINTED，顏色放在 COLOR.gba），迷霧與標記照舊。橋面高度由 `BridgeDeck` 沿途取兩岸與橋格的最高處，兩岸較高的橋（河城）不再被地面或水蓋住，單位也站在橋面上
 - 每格低於 32 像素士兵換遠看版，低於 20 像素載具換遠看版
-- 畫面時間（405 人＋165 輛，1920x1080，RTX 3050 筆電，中位數）：最近 9.61 → 9.82 ms，中距 9.96 → 10.19，拉遠 10.45 → 10.61
+- 畫面時間（405 人＋165 輛，1920x1080，RTX 3050 筆電，中位數）：最近 9.61 → 9.82 ms，中距 9.96 → 10.19，拉遠 10.45 → 10.61；合併主資料夾後再量（電腦同時有別的工作）最近約多 0.7 到 1.3 ms，中距約多 0.3 到 0.8 ms
 - 看模型：`tools/shot_units.gd`；總覽圖 `docs/screenshots/blender_units_all.png`
 
 ## 步兵施工、進駐建築、物件量測（2026-12-25，本機分支 `claude/infantry-works`，從 5b93c82 開出，未推送）

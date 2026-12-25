@@ -1,21 +1,12 @@
 class_name Bridges3D
 extends Node3D
-## Bridges of the 3D view: a straight deck from bank to bank along the road,
-## with parapets and piers, laid over the bridge's cells whatever steps those
-## make; when the bridge breaks, its middle lies in the water. Put together
+## Bridges of the 3D view: a straight deck from bank to bank along the road
+## (BridgeDeck), with parapets and piers; when the bridge breaks, its middle lies in the water. Put together
 ## from the parts in art/models/bridge.glb (tools/blender/make_bridge.py) and
 ## drawn with the ground's material (Kind PAINTED), so fog, decals and overlays
 ## match. Units stand at the deck's height by HeightField.stand_at.
 
-## The deck runs this far onto each bank, sloping down to it over RAMP cells.
-const ONTO_BANK: float = 0.9
-const RAMP: float = 0.8
 const PIER_GAP: float = 1.6
-const MIN_WIDTH: float = 1.5
-## Width of the deck as a share of what its cells span across the road.
-const WIDTH_SHARE: float = 0.86
-## Room for the parapets beside a main road, both sides together.
-const VERGE: float = 0.35
 ## How much of each half still stands when the bridge is broken.
 const STUB_SHARE: float = 0.44
 
@@ -29,12 +20,13 @@ func build(field: HeightField, map: GameMap, mat: Material) -> void:
 	for n: MeshInstance3D in nodes:
 		n.queue_free()
 	nodes.clear()
-	for b: CellGroup in map.bridges:
+	for k: int in map.bridges.size():
+		var b: CellGroup = map.bridges[k]
 		var mi: MeshInstance3D = MeshInstance3D.new()
 		mi.name = "Bridge_%d" % b.id
 		mi.material_override = mat
-		mi.mesh = _mesh(field, b, false)
-		mi.set_meta(&"wreck", _mesh(field, b, true))
+		mi.mesh = _mesh(field.decks[k], false)
+		mi.set_meta(&"wreck", _mesh(field.decks[k], true))
 		add_child(mi)
 		nodes.append(mi)
 
@@ -73,54 +65,46 @@ static func heading(map: GameMap, b: CellGroup) -> Vector2:
 
 ## Puts one bridge together. Along it, x of every part becomes a place between
 ## the ends of its span, whose heights the part follows, so ramps slope.
-static func _mesh(field: HeightField, b: CellGroup, wreck: bool) -> ArrayMesh:
-	var along: Vector2 = heading(field._map, b)
-	var side: Vector2 = along.orthogonal()
-	var lo: Vector2 = Vector2(INF, INF)
-	var hi: Vector2 = Vector2(-INF, -INF)
-	for c: Vector2i in b.cells:
-		var d: Vector2 = Vector2(c) + Vector2(0.5, 0.5) - b.center
-		lo = lo.min(Vector2(d.dot(along), d.dot(side)))
-		hi = hi.max(Vector2(d.dot(along), d.dot(side)))
-	var from: float = lo.x - 0.5 - ONTO_BANK
-	var to: float = hi.x + 0.5 + ONTO_BANK
-	var span: float = hi.y - lo.y + 1.0
-	var main_road: bool = span >= 1.9
-	var least: float = RoadLines.MAIN_WIDTH + VERGE if main_road else MIN_WIDTH
-	var half: float = maxf(span * WIDTH_SHARE, least) * 0.5
-	var mid: Vector2 = b.center + side * (lo.y + hi.y) * 0.5
-	var ground: float = field.cell_height(b.cells[0])
-	var top: float = ground + ViewMath3D.DECK_H
-	var foot: float = ground + 0.012
+static func _mesh(deck: BridgeDeck, wreck: bool) -> ArrayMesh:
+	var along: Vector2 = deck.along
+	var side: Vector2 = deck.side
+	var half: float = deck.half
+	var ground: float = deck.base
 	var k: Kit = Kit.new()
-	k.place = Transform3D(Vector3(along.x, 0.0, along.y), Vector3.UP, Vector3(side.x, 0.0, side.y), Vector3(mid.x, 0.0, mid.y))
-	var a: float = from + RAMP
-	var z: float = to - RAMP
-	_span(k, Vector4(from, a, foot, top), half)
-	_span(k, Vector4(to, z, foot, top), half)
-	for s: float in [from, a, z, to]:
+	k.place = Transform3D(Vector3(along.x, 0.0, along.y), Vector3.UP, Vector3(side.x, 0.0, side.y), Vector3(deck.mid.x, 0.0, deck.mid.y))
+	var last: int = deck.joints.size() - 1
+	var a: float = deck.joints[1]
+	var z: float = deck.joints[last - 1]
+	for i: int in [0, 1, last - 1, last]:
 		for e: float in [-1.0, 1.0]:
-			k.part(&"post", Vector4(s, s + 1.0, foot if s == from or s == to else top, NAN), half * e, e)
+			k.part(&"post", Vector4(deck.joints[i], deck.joints[i] + 1.0, deck.heights[i], NAN), half * e, e)
+	var gap: float = (z - a) * 0.5
+	var stub: float = gap * STUB_SHARE
+	for i: int in last:
+		var s: Vector4 = Vector4(deck.joints[i], deck.joints[i + 1], deck.heights[i], deck.heights[i + 1])
+		if wreck and s.y > a + stub and s.x < z - stub:
+			continue
+		_span(k, s, half)
+		if deck.main_road and not wreck and i > 0 and i < last - 1:
+			k.part(&"dash", s, 0.0, 1.0)
 	if wreck:
-		var gap: float = (z - a) * 0.5
-		var stub: float = gap * STUB_SHARE
-		_span(k, Vector4(a, a + stub, top, top - 0.03), half, true)
-		_span(k, Vector4(z, z - stub, top, top - 0.05), half, true)
+		# Each half breaks off in the piece of deck its stub ends in.
+		for i: int in range(1, last - 1):
+			var s: float = deck.joints[i]
+			var t: float = deck.joints[i + 1]
+			if s < a + stub and t > a + stub:
+				_span(k, Vector4(s, a + stub, deck.heights[i], deck.height(a + stub) - 0.03), half, true)
+			if s < z - stub and t > z - stub:
+				_span(k, Vector4(t, z - stub, deck.heights[i + 1], deck.height(z - stub) - 0.05), half, true)
 		# What fell lies in the bed, its ends out of the water.
 		k.part(&"chunk", Vector4(a + stub * 1.12, a + gap * 0.96, ground + 0.06, ground - 0.3), 0.0, half * 1.9, 0.2)
 		k.part(&"chunk", Vector4(z - gap * 0.92, z - stub * 1.15, ground + 0.03, ground - 0.26), half * 0.08, half * -1.8, 0.26)
-	else:
-		var n: int = maxi(1, roundi(z - a))
-		for i: int in n:
-			_span(k, Vector4(lerpf(a, z, float(i) / n), lerpf(a, z, float(i + 1) / n), top, top), half)
-			if main_road:
-				k.part(&"dash", Vector4(lerpf(a, z, float(i) / n), lerpf(a, z, float(i + 1) / n), top, top), 0.0, 1.0)
 	var piers: int = maxi(1, roundi((z - a) / PIER_GAP))
 	for i: int in piers:
 		var s: float = lerpf(a, z, (i + 0.5) / piers)
 		# In a wreck only the piers under what still stands reach the deck.
-		var stands: bool = not wreck or minf(s - a, z - s) < (z - a) * 0.5 * STUB_SHARE
-		var at: Vector4 = Vector4(s, s + 1.0, top if stands else ground + 0.12, NAN)
+		var stands: bool = not wreck or minf(s - a, z - s) < stub
+		var at: Vector4 = Vector4(s, s + 1.0, deck.height(s) if stands else ground + 0.12, NAN)
 		k.part(&"pier", at, 0.0, half * 1.7)
 		for e: float in [-1.0, 1.0]:
 			k.part(&"nose", at, half * 0.85 * e, e)

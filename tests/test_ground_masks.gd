@@ -63,7 +63,7 @@ func test_bridge_shows_its_outside_whichever_way_it_runs() -> void:
 		lines.assign(rows)
 		var map: GameMap = _river(lines)
 		for wreck: bool in [false, true]:
-			var a: Array = Bridges3D._mesh(HeightField.new(map), map.bridges[0], wreck).surface_get_arrays(0)
+			var a: Array = Bridges3D._mesh(HeightField.new(map).decks[0], wreck).surface_get_arrays(0)
 			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 			var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 			var bad: int = 0

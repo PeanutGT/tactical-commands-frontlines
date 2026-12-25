@@ -284,3 +284,29 @@ func test_minimap_lays_the_turned_map_over_its_area() -> void:
 func test_room_for_panels_is_past_the_screen_edges() -> void:
 	var r: Rect2 = ViewMath3D.with_room(Rect2(0, 0, 40, 20), 3.0, 7.0, -PI * 0.5)
 	check(r.is_equal_approx(Rect2(-7, 0, 50, 20)), "the west edge is the bottom one")
+
+
+## No bank and no water of its own cells comes through a bridge's deck, and
+## units stand on it.
+func test_bridge_decks_clear_their_banks() -> void:
+	for id: String in ["gaotai", "hecheng", "hecheng192", "hegu", "hewan"]:
+		var map: GameMap = MapLoader.load_map("res://maps/" + id)
+		var f: HeightField = HeightField.new(map)
+		check(f.decks.size() == map.bridges.size(), "%s: a deck for each bridge" % id)
+		var worst: float = INF
+		var stands: bool = true
+		for d: BridgeDeck in f.decks:
+			for i: int in 200:
+				for j: int in 9:
+					var s: float = lerpf(d.joints[0], d.joints[-1], (i + 0.5) / 200.0)
+					var p: Vector2 = d.mid + d.along * s + d.side * d.half * (j - 4) / 4.1
+					var c: Vector2i = Vector2i(p.floor())
+					if not f.has(c):
+						continue
+					var under: float = f.ground_at(p)
+					if f.is_bridge(c):
+						under = maxf(under, f.cell_height(c))
+						stands = stands and is_equal_approx(f.stand_at(p), d.height(s))
+					worst = minf(worst, d.height(s) - under)
+		check(worst > 0.0, "%s: nothing comes through a deck (%.3f)" % [id, worst])
+		check(stands, "%s: units stand on the deck" % id)
