@@ -31,3 +31,30 @@ func test_growth_and_walls_and_loose_things() -> void:
 	var bags: CoverObject = _object(CoverObject.Kind.SANDBAG)
 	bags.grow(1.5)
 	check_eq([bags.pos, bags.length_m, bags.depth_m, bags.tall], [Vector2(150.0, 60.0), 10.0, 2.0, 1.0], "sandbags")
+
+
+## Distances of the rules stay in metres: a point is held from within 60 m of
+## its middle and an HQ approached within 150 m, on a grown map too.
+func test_capture_and_approach_keep_their_metres() -> void:
+	for m: float in [50.0, 75.0]:
+		var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/hegu"), 3)
+		var point: int = sim.points.owner.find(CellGroup.NO_OWNER)
+		_squad_at(sim, sim.map.pois[point].center, m)
+		for i: int in CapturePoints.CAPTURE_TICKS + 5:
+			sim.step()
+		check_eq(sim.points.owner[point] == GameMap.Side.PLAYER, m < CapturePoints.RADIUS_M, "%d m from the point" % int(m))
+	for m: float in [135.0, 170.0]:
+		var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/hegu"), 3)
+		_squad_at(sim, Vector2(sim.hq[GameMap.Side.ENEMY].pos) / Simulation.SUBCELL, m)
+		check_eq(Battle._enemy_near_hq(sim), m < BattleRules.HQ_APPROACH_M, "%d m from the HQ" % int(m))
+
+
+## A player squad standing `m` metres to the side of `at` (cells).
+func _squad_at(sim: Simulation, at: Vector2, m: float) -> void:
+	var sq: Squad = sim.spawn_squad(UnitType.of(&"infantry"), GameMap.Side.PLAYER, Vector2i(at))
+	var by: Vector2 = at * sim.map.config.meters_per_cell + Vector2(m, 0.0) - sq.center
+	sq.anchor += by
+	sq.center += by
+	for s: Soldier in sq.soldiers:
+		s.pos.x += by.x
+		s.pos.y += by.y

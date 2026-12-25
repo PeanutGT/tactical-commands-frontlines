@@ -939,4 +939,3 @@
 - 部署時自動開補給範圍底色（藍＝可放），放下前在地上畫出落點（綠可放、紅不可放並寫原因）；放在別人身上會自動找旁邊最近的空位（3 格內）；放不下的兵種在清單變淡
 - 規則沒變：自己補給範圍、權重上限、編制。新放的部隊預設面向敵方總部（原本一律朝東）
 - `SetupMoves`（模擬）、`SetupController`（滑鼠鍵盤與預覽），`tools/probe_setup.gd` 用注入的滑鼠走完整流程
-- 併入 claude/match-pace 之後：`SetupMoves._stand` 要再設 `man.facing = s.facing`、`v.mg_way = s.facing`，不然開戰瞬間才轉過去

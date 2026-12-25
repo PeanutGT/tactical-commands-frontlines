@@ -146,10 +146,44 @@ func _go() -> void:
 	_check(SetupMoves.all_cards(sim, P).is_empty(), "clear all")
 	await _key(KEY_Z, true)
 	_check(SetupMoves.all_cards(sim, P).size() == n, "and undone")
+	# The build menu while setting up: an armed object takes the clicks.
+	var squad: Squad = null
+	for q: Squad in sim.squads_of(P):
+		squad = q if squad == null and q.type.can_dig() else squad
+	sel.select_ids(PackedInt32Array([squad.id]))
+	_look(squad.center / map.config.meters_per_cell)
+	await _frames(20)
+	_main._hud.unit_actions.show_build(true)
+	sel.do_action(&"obj_mg")
+	_check(sel.busy(), "an object waits for its place")
+	await _shot("9_build_armed")
+	var spot: Vector2 = _man(squad)
+	await _press(spot, MOUSE_BUTTON_RIGHT)
+	await _release(spot, MOUSE_BUTTON_RIGHT)
+	_check(not sel.busy() and SetupMoves.all_cards(sim, P).size() == n, "right-click calls it off and takes nobody back")
+	# Before the battle nobody controls ground yet: only the spawn zone will do.
+	var site: Vector2i = Vector2i(-1, -1)
+	for c: Vector2i in sim.map.player_spawn.cells:
+		if ObjectWorks.can_order(sim, P, PackedInt32Array([squad.id]), &"obj_mg", c) == Simulation.Deploy.OK:
+			site = c
+	_look(Vector2(site))
+	await _frames(20)
+	_check(site.x >= 0, "a place for it in the spawn zone")
+	sel.do_action(&"obj_mg")
+	await _press(_screen(site))
+	await _release(_screen(site))
+	_check(not sel.busy() and PendingOrders.supply(sim, P) > 0 and SetupMoves.all_cards(sim, P).size() == n, "a click orders it")
+	await _shot("9_build_ordered")
+	BattleSetup.remove(sim, P, squad.id)
+	_main._setup_control._refresh()
+	await _frames(5)
+	_check(PendingOrders.supply(sim, P) > 0, "its builders taken back: the order waits")
 	panel.start_pressed.emit()
 	await _frames(40)
 	_check(sim.tick > 0 and not _main._setup_control.active and not _main.supply_shown, "the battle runs")
 	await _shot("8_started")
+	_check(PendingOrders.supply(sim, P) == 0, "the order is gone")
+	_check(ObjectWorks.built(sim, P, &"obj_mg").is_empty() and sim.units.all(func(u: SimUnit) -> bool: return u.type.object_id != &"obj_mg" or u.side != P), "nobody left to build it: nothing put down")
 	print("%d wrong" % _bad)
 	quit(1 if _bad > 0 else 0)
 

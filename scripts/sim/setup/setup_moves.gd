@@ -236,6 +236,7 @@ static func _stand(sim: Simulation, s: Spot) -> void:
 			sq.center = at
 			sq.facing = s.facing
 			for man: Soldier in sq.soldiers:
+				man.facing = s.facing
 				var p: Vector2 = sq.slot_world(man.slot)
 				sim.soldier_world._place(man, p if Movement.passable(sim.map, sim.map.cell_of_m(p), false) else at)
 		elif all[i] is CombatVehicle:
@@ -245,6 +246,7 @@ static func _stand(sim: Simulation, s: Spot) -> void:
 			v.target = p
 			v.facing = s.facing
 			v.turret = s.facing
+			v.mg_way = s.facing
 		else:
 			var u: SimUnit = all[i]
 			u.pos = Simulation.cell_center(s.cell)

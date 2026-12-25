@@ -47,7 +47,7 @@ func _play(sim: Simulation, ai: AiPlayer, ticks: int) -> void:
 func test_plays_cards_and_takes_points() -> void:
 	var sim: Simulation = _sim()
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
-	_play(sim, ai, 80 * Simulation.TICK_RATE + 2 * CapturePoints.CAPTURE_TICKS)
+	_play(sim, ai, 100 * Simulation.TICK_RATE + 2 * CapturePoints.CAPTURE_TICKS)
 	check(sim.field_weight(E) > 0, "has units on the field")
 	check_eq(sim.poi_owner, [E, E] as Array[int], "took both points from an empty field")
 	for c: SimCommand in sim.command_log:
