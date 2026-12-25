@@ -440,6 +440,7 @@ func step() -> void:
 		# Same clock as the match (the armies' tick stamps), made mid-match.
 		soldier_world.tick = tick
 		soldier_world.step()
+		_crush_wire()
 		cross_fire.update()
 		squad_works.update()
 		world_orders.update()
@@ -2108,9 +2109,24 @@ func _move(u: SimUnit) -> void:
 		u.clear_path()
 	if u.is_convoy():
 		u.convoy_cells += Vector2(u.pos - u.prev_pos).length() / SUBCELL
-	if u.type.vehicle and u.type.armor >= FieldWorks.CRUSH_ARMOR and u.type.kind == UnitType.Kind.ARMOR \
-			and map.works_at(u.cell()) == Works.Type.WIRE:
+	if _crushes_wire(u.type) and map.works_at(u.cell()) == Works.Type.WIRE:
 		change_cells([u.cell()] as Array[Vector2i], KEEP, Works.Type.NONE)
+
+
+static func _crushes_wire(t: UnitType) -> bool:
+	return t.vehicle and t.armor >= FieldWorks.CRUSH_ARMOR and t.kind == UnitType.Kind.ARMOR
+
+
+## The soldiers' world's vehicles on the move flatten wire as card units do.
+func _crush_wire() -> void:
+	var flat: Array[Vector2i] = []
+	for v: CombatVehicle in soldier_world.vehicles:
+		if v.moving and not v.dead and _crushes_wire(v.type):
+			var c: Vector2i = map.cell_of_m(v.ground_pos())
+			if map.works_at(c) == Works.Type.WIRE and not flat.has(c):
+				flat.append(c)
+	if not flat.is_empty():
+		change_cells(flat, KEEP, Works.Type.NONE)
 
 
 ## Whether `u` can walk in a straight line from where it stands to `target`

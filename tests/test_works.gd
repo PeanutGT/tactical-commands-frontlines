@@ -116,6 +116,31 @@ func test_scout_car_does_not_crush_wire() -> void:
 	check_eq(sim.map.works_at(Vector2i(8, 5)), Works.Type.WIRE, "light vehicles leave it")
 
 
+## Drives a vehicle card of a real match over wire on (8, 5); what is left there.
+func _wire_after(card: StringName) -> Works.Type:
+	var sim: Simulation = _sim()
+	var column: Array[Vector2i] = []
+	for y: int in sim.map.height:
+		column.append(Vector2i(8, y))
+	sim.change_cells(column, Simulation.KEEP, Works.Type.WIRE)
+	var v: CombatVehicle = sim.field_card(card, P, Vector2i(5, 5)) as CombatVehicle
+	sim.step()
+	check_eq(sim.map.works_at(Vector2i(8, 5)), Works.Type.WIRE, "still there before %s crosses" % card)
+	sim.issue(SimCommand.move(P, PackedInt32Array([v.id]), Vector2i(12, 5)))
+	_run(sim, 500)
+	check(sim.world_cells(v).x > 10.0, "%s crossed" % card)
+	for c: Vector2i in column:
+		if sim.map.works_at(c) == Works.Type.NONE:
+			return Works.Type.NONE
+	return Works.Type.WIRE
+
+
+func test_vehicles_of_a_match_flatten_wire_from_light_tanks_up() -> void:
+	check_eq(_wire_after(&"light_tank"), Works.Type.NONE, "a light tank flattens it")
+	check_eq(_wire_after(&"tank"), Works.Type.NONE, "so does a main battle tank")
+	check_eq(_wire_after(&"scout_car"), Works.Type.WIRE, "a scout car leaves it")
+
+
 func test_infantry_clears_wire_next_to_it() -> void:
 	var sim: Simulation = _sim()
 	sim.change_cells([Vector2i(6, 5), Vector2i(6, 6)] as Array[Vector2i], Simulation.KEEP, Works.Type.WIRE)
