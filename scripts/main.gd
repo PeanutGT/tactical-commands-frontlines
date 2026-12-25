@@ -102,6 +102,7 @@ var _paused_before_menu: bool = false
 ## simulation does not step until 開戰.
 var setting_up: bool = false
 var _setup: SetupPanel
+var _setup_control: SetupController
 var speed_index: int = DEFAULT_SPEED
 ## What the scene opens with after it is loaded (again). REMATCH and WATCH
 ## start the match straight away with what was saved.
@@ -294,7 +295,7 @@ func _reload(opening: Opening) -> void:
 func _drift() -> void:
 	var turn: float = Time.get_ticks_msec() / 1000.0 * TAU / DRIFT_ROUND_SEC
 	var at: Vector2 = _drift_area.get_center() + Vector2(cos(turn), sin(turn)) * _drift_area.size * 0.22
-	view.frame(at * float(style.cell_px), DRIFT_VIEW_CELLS * float(style.cell_px))
+	view.frame(at * float(style.cell_px), map.std_cells(DRIFT_VIEW_CELLS) * float(style.cell_px))
 
 
 ## The last 編成, fitted to this map.
@@ -532,7 +533,7 @@ func next_fight() -> void:
 	if fights.is_empty():
 		return
 	_fight = (_fight + 1) % fights.size()
-	view.frame(fights[_fight] * float(style.cell_px), FIGHT_VIEW_CELLS * float(style.cell_px))
+	view.frame(fights[_fight] * float(style.cell_px), map.std_cells(FIGHT_VIEW_CELLS) * float(style.cell_px))
 
 
 func _new_sim() -> void:
@@ -570,13 +571,22 @@ func _begin_setup() -> void:
 		_setup = SetupPanel.new()
 		_hud.add_child(_setup)
 		_setup.position = Vector2(12, 50)
-		_setup.auto_pressed.connect(func() -> void:
-			BattleSetup.auto(sim, GameMap.Side.PLAYER, sim_seed + 1)
-			_after_setup_change())
+		_setup_control = SetupController.new()
+		_hud.add_child(_setup_control)
+		_hud.move_child(_setup_control, 0)
+		_setup_control.changed.connect(_after_setup_change)
+		_setup.auto_pressed.connect(_setup_control.auto)
+		_setup.undo_pressed.connect(_setup_control.undo)
+		_setup.clear_pressed.connect(_setup_control.clear_all)
 		_setup.start_pressed.connect(_end_setup)
 	setting_up = true
 	_setup.setup(sim)
 	_setup.visible = true
+	_setup.set_can_undo(false)
+	_setup_control.start(sim, _setup, _selection, view, style.cell_px)
+	sim._update_supply()
+	supply_shown = true
+	_show_supply()
 	_hud.set_battle(sim)
 	_hand.visible = false
 
@@ -585,52 +595,18 @@ func _end_setup() -> void:
 	setting_up = false
 	_setup.clear_pick()
 	_setup.visible = false
+	_setup_control.finish()
+	supply_shown = false
+	_show_supply()
 	_hand.visible = true
 	_hand.flash("開戰！")
 
 
 func _after_setup_change() -> void:
 	_setup.refresh()
+	_setup.set_can_undo(_setup_control.can_undo())
 	_units.capture_tick()
 	_battle3d.units.capture_tick()
-
-
-## Setup clicks on the map: left places the picked unit type, right takes
-## back one of the player's units under the cursor (or drops the pick).
-func _setup_click(mb: InputEventMouseButton) -> void:
-	var cell: Vector2i = _screen_cell(mb.position)
-	var p: int = GameMap.Side.PLAYER
-	if mb.button_index == MOUSE_BUTTON_LEFT:
-		if _setup.picked.is_empty():
-			return
-		var r: BattleSetup.Result = BattleSetup.check(sim, p, _setup.picked[0], _setup.picked[1], cell)
-		if r != BattleSetup.Result.OK:
-			_setup.flash(SetupPanel.refused_text(r))
-			return
-		BattleSetup.place(sim, p, _setup.picked[0], _setup.picked[1], cell)
-		_after_setup_change()
-	elif not _setup.picked.is_empty():
-		_setup.clear_pick()
-	else:
-		var near: GroupUnit = null
-		for u: SimUnit in sim.units:
-			if u.side == p and not u.type.structure and Vector2(u.cell()).distance_to(Vector2(cell)) <= 1.5:
-				near = u
-				break
-		if near == null:
-			var mpc: float = sim.map.config.meters_per_cell
-			var at_m: Vector2 = (Vector2(cell) + Vector2(0.5, 0.5)) * mpc
-			for sq: Squad in sim.squads_of(p):
-				if sq.center.distance_to(at_m) <= 1.5 * mpc:
-					near = sq
-					break
-			for v: CombatVehicle in sim.vehicles_of(p):
-				if near == null and v.ground_pos().distance_to(at_m) <= 1.5 * mpc:
-					near = v
-		if near != null and BattleSetup.remove(sim, p, near.id):
-			_selection.prune_dead()
-			_after_setup_change()
-	get_viewport().set_input_as_handled()
 
 
 ## Section 7: the deploy order's unit picker and the skill card bar (by
@@ -690,8 +666,8 @@ func _frame_start() -> void:
 		return
 	for g: CellGroup in map.hqs:
 		if g.owner == GameMap.Side.PLAYER:
-			var ahead: Vector2 = ViewMath3D.screen_to_ground(Vector2.UP, _camera.turn) * START_AHEAD_CELLS
-			view.frame((g.center + ahead) * float(style.cell_px), START_VIEW_CELLS * float(style.cell_px))
+			var ahead: Vector2 = ViewMath3D.screen_to_ground(Vector2.UP, _camera.turn) * map.std_cells(START_AHEAD_CELLS)
+			view.frame((g.center + ahead) * float(style.cell_px), map.std_cells(START_VIEW_CELLS) * float(style.cell_px))
 
 
 func _process(delta: float) -> void:
@@ -700,6 +676,10 @@ func _process(delta: float) -> void:
 	if _start_menu.visible:
 		_drift()
 	sfx.closeness = _closeness()
+	var engines: Array[BattleSounds.Cue] = []
+	if sim != null and not paused and not setting_up and sim.winner == Simulation.NO_WINNER:
+		engines = EngineSounds.running(sim, _units.view_side)
+	sfx.play_engines(engines, _heard, delta)
 	_battle3d.match_speed = SPEEDS[speed_index] if not paused else 0.0
 	if sim != null and not paused and not setting_up:
 		_tick_time += delta * SPEEDS[speed_index]
@@ -794,8 +774,8 @@ func _on_escape() -> void:
 		return
 	if _menu.visible:
 		set_menu(false)
-	elif setting_up and not _setup.picked.is_empty():
-		_setup.clear_pick()
+	elif setting_up and _setup_control.cancel():
+		pass
 	elif _hand.dragging_slot >= 0:
 		_hand._end_drag()
 	elif not _picking.is_empty():
@@ -915,6 +895,8 @@ func _update_cursor() -> void:
 		mode = Cursors.Mode.NORMAL
 	elif not _convoy.is_empty():
 		mode = Cursors.Mode.TARGET
+	elif setting_up and _setup_control.cursor_mode(mouse) >= 0:
+		mode = _setup_control.cursor_mode(mouse) as Cursors.Mode
 	else:
 		mode = _selection.cursor_mode(mouse)
 	Cursors.apply(mode)
@@ -1013,10 +995,8 @@ func _spent_while_paused(slot: int, card: StringName, cell: Vector2i, group: int
 ## of its line), a left click picks it and a right click calls it off.
 func _input(event: InputEvent) -> void:
 	var mb: InputEventMouseButton = event as InputEventMouseButton
-	if setting_up and mb != null and mb.pressed and mb.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
-		if get_viewport().gui_get_hovered_control() == null and (mb.button_index == MOUSE_BUTTON_RIGHT or not _setup.picked.is_empty()):
-			_setup_click(mb)
-		return
+	if setting_up:
+		return  # SetupController's.
 	if not _picking.is_empty() and mb != null and mb.pressed and not _deploy_picker.get_global_rect().has_point(mb.position):
 		# A click off the deploy order's picker calls it off.
 		_cancel_deploy_pick()

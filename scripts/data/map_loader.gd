@@ -56,6 +56,8 @@ static func load_map(dir: String) -> GameMap:
 		if not errors.is_empty():
 			push_error("%s: %s" % [cover_path, "; ".join(errors)])
 			return null
+	for o: CoverObject in map.cover_objects:
+		o.grow(config.size_scale)
 	HqSite.spread(map)
 	return map
 

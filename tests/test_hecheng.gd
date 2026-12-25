@@ -14,7 +14,7 @@ static func _load() -> GameMap:
 func test_size_and_colours() -> void:
 	check_eq(Vector2i(map.width, map.height), Vector2i(128, 128), "size")
 	check_eq(map.unknown_colors.size(), 0, "unknown colours")
-	check_eq(map.config.meters_per_cell, 20.0, "metres per cell")
+	check_eq(map.config.meters_per_cell, 30.0, "metres per cell")
 
 
 func test_seven_3x3_pois() -> void:

@@ -22,7 +22,7 @@ const KEY_TURN_SPEED: float = 90.0
 const DRAG_TURN: float = 0.3
 const WHEEL_TURN: float = 15.0
 const HOME_TURN_SPEED: float = 540.0
-## Screen pixels per cell at the closest zoom (as the 2D view's MAX_ZOOM ×
+## Screen pixels per standard cell (20 m) at the closest zoom (as the 2D view's MAX_ZOOM ×
 ## cell_px).
 const MAX_PX_PER_CELL: float = 64.0
 ## Zooming out stops a little past "whole map fits".
@@ -37,6 +37,9 @@ const FAST_PAN: float = 2.5
 ## works for an orthographic view; it only has to clear the hills).
 const DISTANCE: float = 60.0
 
+## MAX_PX_PER_CELL for the map's own cells: units come as close as ever on a
+## map with larger ones.
+var max_px_per_cell: float = MAX_PX_PER_CELL
 ## Map size in cells; ZERO until setup.
 var map_size: Vector2 = Vector2.ZERO
 ## Area (cells) the view stays inside: the playable ground and an edge
@@ -117,7 +120,7 @@ func zoom_2d() -> float:
 ## Zooms to `next_ppc` keeping the ground under `screen` where it is.
 func zoom_at(next_ppc: float, screen: Vector2) -> void:
 	var before: Vector3 = ViewMath3D.ray_plane(project_ray_origin(screen), project_ray_normal(screen), target_y)
-	var z: float = clampf(next_ppc, min_px_per_cell(), MAX_PX_PER_CELL)
+	var z: float = clampf(next_ppc, min_px_per_cell(), max_px_per_cell)
 	_apply(z, target)
 	var after: Vector3 = ViewMath3D.ray_plane(project_ray_origin(screen), project_ray_normal(screen), target_y)
 	if before != ViewMath3D.NO_HIT and after != ViewMath3D.NO_HIT:
@@ -132,7 +135,7 @@ func center_on(cells: Vector2) -> void:
 ## Shows `cells_wide` cells across the screen (zoom clamped), centred on
 ## the ground point `cells`.
 func frame(cells: Vector2, cells_wide: float) -> void:
-	_apply(clampf(_view().x / cells_wide, min_px_per_cell(), MAX_PX_PER_CELL), cells)
+	_apply(clampf(_view().x / cells_wide, min_px_per_cell(), max_px_per_cell), cells)
 
 
 func pan_screen(delta: Vector2) -> void:

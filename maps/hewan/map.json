@@ -10,6 +10,7 @@
   },
   "cliffs": "ramps",
   "tileM": 20,
+  "sizeScale": 1.5,
   "tacticalM": 5,
   "coarseM": 40,
   "weightCap": 100,
@@ -17,7 +18,7 @@
   "handSize": 4,
   "startSupply": 5,
   "supplyCap": 10,
-  "timeLimitSec": 1200,
+  "timeLimitSec": 0,
   "startPoints": 4,
   "pointValueRadiusM": 100,
   "points": [

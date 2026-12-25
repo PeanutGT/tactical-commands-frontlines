@@ -52,7 +52,8 @@ const WORK: Color = Color("ffd24a")
 const HQ_PICK: float = 1.6
 ## A click this many cells beside a part of an HQ still means the HQ.
 const HQ_MARGIN: float = 0.3
-## Everything drawn for a unit is this much bigger than the sizes above.
+## Everything drawn for a unit is this much bigger than the sizes above, which
+## are in standard cells (20 m): unit_scale() has it for the map's own cells.
 const UNIT_SCALE: float = 2.0
 ## Picture box side per vehicle length, and per soldier, in cells.
 const VEHICLE_BOX: float = 1.2
@@ -123,6 +124,11 @@ var _figs: Dictionary[int, Array] = {}
 var yaw: float = 0.0
 
 
+## UNIT_SCALE in cells of this map: units keep their size on a larger one.
+func unit_scale() -> float:
+	return sim.std_cells(UNIT_SCALE) if sim != null else UNIT_SCALE
+
+
 func setup(p_sim: Simulation, style: StylePack) -> void:
 	sim = p_sim
 	_style = style
@@ -146,11 +152,11 @@ func click_distance(u: SimUnit, world: Vector2) -> float:
 ## Rough radius in world pixels, used for clicking on a unit.
 func pick_radius(u: SimUnit) -> float:
 	if u.type.is_object():
-		return ObjectArt.BOX * 0.5 * UNIT_SCALE * float(_style.cell_px)
+		return ObjectArt.BOX * 0.5 * unit_scale() * float(_style.cell_px)
 	if u.type.structure:
 		return HQ_PICK * float(_style.cell_px)
 	var cells: float = vehicle_footprint(u.type).x * 0.5 if u.type.vehicle else INFANTRY_RADIUS
-	return maxf(cells, 0.4) * UNIT_SCALE * float(_style.cell_px)
+	return maxf(cells, 0.4) * unit_scale() * float(_style.cell_px)
 
 
 ## Call after every simulation tick to pick up its shots and deaths.
@@ -278,7 +284,7 @@ func _draw() -> void:
 			tc.a = 0.6
 			draw_line(world_pos(u), world_pos(t), tc, 1.0)
 	# Unit figures, bars and markers are drawn UNIT_SCALE times their cell size.
-	s *= UNIT_SCALE
+	s *= unit_scale()
 	for u: SimUnit in sim.units:
 		if u.type.is_object() and shows(u):
 			draw_set_transform(world_pos(u), -yaw)

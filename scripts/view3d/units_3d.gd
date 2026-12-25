@@ -104,7 +104,7 @@ func _process(delta: float) -> void:
 
 ## Figures of one unit, as UnitLayer._draw_pictured lays them out (in cells).
 func _add_unit(u: SimUnit, delta: float) -> void:
-	var s: float = UnitLayer.UNIT_SCALE
+	var s: float = _layer.unit_scale()
 	var p: Vector2 = _layer.world_pos(u) / float(_style.cell_px)
 	var fill: Color = _style.unit_colors[u.side]
 	if u.retreating:

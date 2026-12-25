@@ -143,6 +143,7 @@ func add_squad(side: int, at_m: Vector2, size: int = SoldierRules.SQUAD_SIZE, me
 		var p: Vector2 = sq.slot_world(s.slot)
 		if not Movement.passable(map, map.cell_of_m(p), false):
 			p = at_m
+		s.facing = sq.facing
 		_place(s, p)
 	squads.append(sq)
 	return sq
@@ -158,6 +159,7 @@ func add_vehicle(side: int, at_m: Vector2, card: StringName = &"apc") -> CombatV
 	v.weapon = SoldierWeapon.vehicle_mg()
 	v.facing = Vector2.RIGHT if side == GameMap.Side.PLAYER else Vector2.LEFT
 	v.turret = v.facing
+	v.mg_way = v.facing
 	v.target = at_m
 	v.pos = Vector3(at_m.x, at_m.y, _height(map.cell_of_m(at_m)))
 	vehicles.append(v)
@@ -713,9 +715,9 @@ func state_hash() -> int:
 	d.append(tick)
 	d.append(rng.state)
 	for s: Soldier in soldiers:
-		d.append_array([s.pos.x, s.pos.y, s.pos.z, s.hp, s.suppression, s.state, s.stance, s.morale, s.weapon.ammo])
+		d.append_array([s.pos.x, s.pos.y, s.pos.z, s.hp, s.suppression, s.state, s.stance, s.morale, s.weapon.ammo, s.facing.x, s.facing.y])
 	for v: CombatVehicle in vehicles:
-		d.append_array([v.pos.x, v.pos.y, v.facing.x, v.facing.y, v.turret.x, v.turret.y, v.hp, v.weapon.ammo if v.weapon != null else 0, v.mg.ammo if v.mg != null else 0,
+		d.append_array([v.pos.x, v.pos.y, v.facing.x, v.facing.y, v.turret.x, v.turret.y, v.mg_way.x, v.mg_way.y, v.hp, v.weapon.ammo if v.weapon != null else 0, v.mg.ammo if v.mg != null else 0,
 			v.shield, v.boost_until, v.rapid_until, v.aps_until, v.ambush_armed, v.ambush_tick])
 	for sq: Squad in squads:
 		d.append_array([sq.boost_until, sq.rapid_until, sq.ambush_armed, sq.ambush_tick])
@@ -1146,6 +1148,8 @@ func _unload(v: CombatVehicle, hurt: bool) -> void:
 		if not s.mounted:
 			continue
 		s.mounted = false
+		s.facing = sq.facing
+		s.aim = Vector2.ZERO
 		var p: Vector2 = sq.slot_world(s.slot)
 		if not Movement.passable(map, map.cell_of_m(p), false):
 			p = back
@@ -1580,7 +1584,20 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		_move_soldier(s, to / d, minf(speed * dt, d))
 
 	s.cooldown = maxf(0.0, s.cooldown - dt)
-	if patient == null and s.fetch == null and not s.shaken and sq.in_contact and s.cooldown <= 0.0:
+	var fights: bool = patient == null and s.fetch == null and not s.shaken
+	if not fights or (not sq.in_contact and tick >= s.aim_until):
+		s.aim = Vector2.ZERO
+	var look: Vector2 = sq.facing
+	if s.aim != Vector2.ZERO:
+		look = s.aim
+	elif s.moving:
+		look = to / d
+	elif is_alert(sq) and sq.threat != here:
+		look = (sq.threat - here).normalized()
+	if s.facing != look:
+		for i: int in roundi(dt * SoldierRules.TICK_RATE):
+			s.facing = SoldierCombat.turn(s.facing, look, SoldierRules.MAN_TURN)
+	if fights and sq.in_contact and s.cooldown <= 0.0:
 		_soldier_fire(s)
 
 
@@ -1655,18 +1672,33 @@ func _soldier_fire(s: Soldier) -> void:
 	if veh == null and w.vs_soldiers:
 		var man: Soldier = pick_target(s, sq.contact_squads)
 		if man != null:
+			if not aims(s, man.ground_pos()):
+				s.cooldown = SoldierRules.HAND_RETRY_SEC
+				return
 			_shoot_soldier(w, sq.mods, here, s.suppression, s.side, man, sq.fire_scale * GeneralSkills.ambush_mult(sq, tick), s.moving, _muzzle(s))
 			GeneralSkills.fired(sq, tick)
 			s.cooldown = _reload(w, sq) * _pace(s)
 			return
 	if veh == null and w.vs_vehicles:
 		veh = _pick_vehicle(w, here, reach, sq.contact_vehicles, tactics[s.side])
-	if veh != null:
+	if veh == null:
+		s.aim = Vector2.ZERO
+		s.cooldown = SoldierRules.THINK_SEC
+	elif not aims(s, veh.ground_pos()):
+		s.cooldown = SoldierRules.HAND_RETRY_SEC
+	else:
 		_shoot_vehicle(w, sq.mods, here, s.suppression, veh, sq.fire_scale * GeneralSkills.ambush_mult(sq, tick), s.moving, _muzzle(s))
 		GeneralSkills.fired(sq, tick)
 		s.cooldown = _reload(w, sq) * _pace(s)
-	else:
-		s.cooldown = SoldierRules.THINK_SEC
+
+
+## `s` turns to `at`; true once he looks there and can fire.
+func aims(s: Soldier, at: Vector2) -> bool:
+	if at == s.ground_pos():
+		return true
+	s.aim = (at - s.ground_pos()).normalized()
+	s.aim_until = tick + SoldierRules.AIM_HOLD_TICKS
+	return s.facing.dot(s.aim) >= SoldierRules.HAND_AIM_DOT
 
 
 ## Height of his gun above the ground: over his cover when he has any.
@@ -1721,8 +1753,11 @@ func _vehicle_fire(v: CombatVehicle, dt: float) -> void:
 		return
 	v.cooldown = maxf(0.0, v.cooldown - dt)
 	v.mg_cooldown = maxf(0.0, v.mg_cooldown - dt)
-	if not v.in_contact:
+	if not v.in_contact and tick >= v.aim_until:
 		v.aim = Vector2.ZERO
+		v.mg_aim = Vector2.ZERO
+	if v.mg != null:
+		v.mg_way = SoldierCombat.turn(v.mg_way, v.mg_aim if v.mg_aim != Vector2.ZERO else v.facing, SoldierRules.MG_TURN)
 	v.turret = SoldierCombat.turn(v.turret, v.aim if v.aim != Vector2.ZERO else v.facing, SoldierRules.TURRET_TURN)
 	if not v.in_contact:
 		return
@@ -1755,26 +1790,36 @@ func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> f
 	if w.vs_soldiers and not (vehicles_first and veh != null):
 		var man: Soldier = _pick_man(w, here, reach, v.contact_squads, v.id)
 		if man != null:
-			if not _laid(v, w, man.ground_pos()):
-				return SoldierRules.AIM_RETRY_SEC
+			if not laid(v, w, man.ground_pos()):
+				return _lay_wait(v, w)
 			_shoot_soldier(w, v.mods, here, 0.0, v.side, man, v.fire_scale * GeneralSkills.ambush_mult(v, tick), v.under_way(), Gunnery.CAR_MUZZLE)
 			GeneralSkills.fired(v, tick)
 			return _reload(w, v)
 	if veh != null:
-		if not _laid(v, w, veh.ground_pos()):
-			return SoldierRules.AIM_RETRY_SEC
+		if not laid(v, w, veh.ground_pos()):
+			return _lay_wait(v, w)
 		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale * GeneralSkills.ambush_mult(v, tick), v.under_way(), Gunnery.CAR_MUZZLE)
 		GeneralSkills.fired(v, tick)
 		return _reload(w, v)
 	return SoldierRules.THINK_SEC
 
 
-## Turns the turret to `at` for the main gun; true once it points there (the
-## machine gun swings freely).
-func _laid(v: CombatVehicle, w: SoldierWeapon, at: Vector2) -> bool:
-	if w != v.weapon or at == v.ground_pos():
+## A machine gun is laid quicker than a turret.
+static func _lay_wait(v: CombatVehicle, w: SoldierWeapon) -> float:
+	return SoldierRules.HAND_RETRY_SEC if w == v.mg else SoldierRules.AIM_RETRY_SEC
+
+
+## Turns the turret (the machine gun on its own mount) to `at`; true once it
+## points there and can fire.
+func laid(v: CombatVehicle, w: SoldierWeapon, at: Vector2) -> bool:
+	if at == v.ground_pos():
 		return true
-	v.aim = (at - v.ground_pos()).normalized()
+	var way: Vector2 = (at - v.ground_pos()).normalized()
+	v.aim_until = tick + SoldierRules.AIM_HOLD_TICKS
+	if w == v.mg:
+		v.mg_aim = way
+		return v.mg_way.dot(way) >= SoldierRules.HAND_AIM_DOT
+	v.aim = way
 	return v.turret.dot(v.aim) >= SoldierRules.AIM_DOT
 
 
@@ -1853,7 +1898,7 @@ func _place(s: Soldier, p: Vector2) -> void:
 
 
 func _height(c: Vector2i) -> float:
-	return map.elevation_at(c) * SoldierRules.LEVEL_HEIGHT_M if map.in_bounds(c) else 0.0
+	return map.elevation_at(c) * map.level_height_m() if map.in_bounds(c) else 0.0
 
 
 func _take_id() -> int:

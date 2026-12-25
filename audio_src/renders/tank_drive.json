@@ -1,0 +1,29 @@
+{
+ "ffmpeg": "9.0.2-full_build-www.gyan.dev",
+ "files": [
+  {
+   "output": "tank_drive_a_1.ogg",
+   "loop": 5.0
+  },
+  {
+   "output": "tank_drive_a_2.ogg",
+   "loop": 5.0
+  },
+  {
+   "output": "tank_drive_b_1.ogg",
+   "loop": 5.0
+  },
+  {
+   "output": "tank_drive_b_2.ogg",
+   "loop": 5.0
+  },
+  {
+   "output": "tank_drive_c_1.ogg",
+   "loop": 5.0
+  },
+  {
+   "output": "tank_drive_c_2.ogg",
+   "loop": 5.0
+  }
+ ]
+}

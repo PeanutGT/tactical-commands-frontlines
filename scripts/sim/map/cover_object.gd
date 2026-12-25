@@ -26,6 +26,14 @@ const BROKEN_COVER: Array[float] = [0.15, 0.3, 0.0, 0.6, 0.2, 0.55, 0.0, 0.0, 0.
 const DEFAULT_LENGTH_M: Array[float] = [10.0, 14.0, 15.0, 10.0, 4.0, 7.0, 8.0, 10.0, 5.5, 5.5, 4.5, 15.0]
 const DEFAULT_DEPTH_M: Array[float] = [0.5, 11.0, 1.5, 1.5, 1.0, 4.5, 0.8, 0.3, 5.0, 4.5, 8.0, 6.5]
 
+## What a larger map (MapConfig.size_scale) does to each kind. Growth (hedges,
+## rocks, ruins) grows all round like the houses and trees. Long low things
+## only get longer, so that lines stay closed: a wall 1.5 times as high is too
+## high to shoot over. Loose things stay the size of the units beside them.
+enum Grows { ALL, LENGTH, NOTHING }
+const GROWS: Array[Grows] = [Grows.LENGTH, Grows.ALL, Grows.ALL, Grows.LENGTH, Grows.NOTHING, Grows.ALL, Grows.NOTHING,
+	Grows.LENGTH, Grows.NOTHING, Grows.NOTHING, Grows.NOTHING, Grows.NOTHING]
+
 ## A wall shields someone this close behind it, and this far past its ends.
 const LEE_M: float = 4.0
 const EDGE_M: float = 0.5
@@ -38,6 +46,8 @@ var pos: Vector2 = Vector2.ZERO
 var length_m: float = 0.0
 var depth_m: float = 0.0
 var rot_deg: float = 0.0
+## How much taller than Kind says (RoundFlight.HEIGHT).
+var tall: float = 1.0
 ## Knocked down, flattened or blown up (Scenery).
 var broken: bool = false
 ## Unit vector along its length, worked out on first use.
@@ -70,6 +80,16 @@ static func from_dict(d: Dictionary, errors: PackedStringArray) -> CoverObject:
 		errors.append("%s length and depth must be above 0 m" % KEYS[k])
 		return null
 	return make(k, Vector2(float(d["x"]), float(d["y"])), length, float(d.get("rot", 0.0)), depth)
+
+
+## Moves and grows it for a map `scale` times as large as drawn.
+func grow(scale: float) -> void:
+	pos *= scale
+	if GROWS[kind] != Grows.NOTHING:
+		length_m *= scale
+	if GROWS[kind] == Grows.ALL:
+		depth_m *= scale
+		tall *= scale
 
 
 ## Every object of a cover.json document; empty with `errors` filled when any

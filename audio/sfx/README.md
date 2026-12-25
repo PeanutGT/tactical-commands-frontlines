@@ -21,6 +21,9 @@ the candidates named in `audio_src/picked.json` here. Names:
 | armor_ping | a bullet strikes armour |
 | armor_bounce | a shell strikes armour without going through |
 | armor_pierce | a shell goes through armour |
+| tank_drive | loop: a tracked vehicle driving |
+| truck_drive | loop: a wheeled vehicle driving |
+| engine_idle | loop: a vehicle standing with its engine on |
 | vehicle_lost | a vehicle destroyed on screen |
 | deploy | a player card played |
 | order | the player gives an order |

@@ -82,6 +82,7 @@ func test_hedges_are_drawn_where_they_cover() -> void:
 		var map: GameMap = MapLoader.load_map(dir)
 		var s: Scenery3D = _view(map)
 		var mpc: float = map.config.meters_per_cell
+		var big: float = map.config.size_scale
 		var off: int = 0
 		for k: int in map.cover_objects.size():
 			var o: CoverObject = map.cover_objects[k]
@@ -90,11 +91,11 @@ func test_hedges_are_drawn_where_they_cover() -> void:
 			var at: PackedInt32Array = s._object_at[k]
 			var b: Scenery3D.Batch = s.batches[at[0]]
 			var x: Vector3 = b.basis(at[1]).x
-			var model_m: float = Scenery3D.SHORT_HEDGE_MODEL_M if o.length_m <= Scenery3D.SHORT_HEDGE_M else 15.0
+			var model_m: float = Scenery3D.SHORT_HEDGE_MODEL_M if o.length_m <= Scenery3D.SHORT_HEDGE_M * big else 15.0
 			var place: Vector3 = b.place(at[1])
 			if Vector2(place.x, place.z).distance_to(o.pos / mpc) > 0.05 \
-					or absf(x.length() * model_m - o.length_m) > 0.1 \
-					or absf(b.basis(at[1]).z.length() * Scenery3D.HEDGE_MODEL_DEPTH_M - o.depth_m) > 0.05 \
+					or absf(x.length() * model_m * big - o.length_m) > 0.1 \
+					or absf(b.basis(at[1]).z.length() * Scenery3D.HEDGE_MODEL_DEPTH_M * big - o.depth_m) > 0.05 \
 					or absf(Vector2(x.x, x.z).normalized().cross(Vector2.from_angle(deg_to_rad(o.rot_deg)))) > 0.02:
 				off += 1
 		check_eq(off, 0, "%s: hedges drawn off their cover" % dir)
