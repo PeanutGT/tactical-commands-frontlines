@@ -344,6 +344,23 @@ func test_the_hq_waits_while_a_point_stands_open() -> void:
 	check(ai.pushes_for_hq(), "strong enough otherwise")
 
 
+func test_behind_shields_the_hq_waits_for_the_last_point() -> void:
+	var sim: Simulation = _sim()
+	sim.map.config.weight_cap = 5
+	var g: int = _group_of(sim, AiPlayer.Role.ASSAULT)
+	_member(sim, &"tank", Vector2i(48, 5), g)
+	sim.tick = roundi(BattleRules.DEPLOY_SEC + 1.0) * Simulation.TICK_RATE
+	_hold(sim, RIGHT, E)
+	_hold(sim, MIDDLE, E)
+	var ai: AiPlayer = _ai(sim)
+	# With its group sent there the last point is no longer open; the target
+	# must not swing to the HQ and back every second.
+	for i: int in 3:
+		check_eq(ai.generals.desired_orders()[g][1], _point(sim, LEFT), "the last point, look %d" % i)
+	_hold(sim, LEFT, E)
+	check(ai.pushes_for_hq(), "nothing else left")
+
+
 func test_a_second_assault_group_joins_an_attack_that_is_too_weak() -> void:
 	var sim: Simulation = _sim()
 	_hold(sim, RIGHT, E)

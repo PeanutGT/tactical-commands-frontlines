@@ -830,8 +830,9 @@ func pushes_for_hq() -> bool:
 		return false
 	if must_attack():
 		return true
-	# Points nobody defends bring supply for the rest of the match: first those.
-	if plans_attacks and sim.hq_shielded() and not commander.open_points().is_empty():
+	# Nothing to win at a shielded HQ while points are left, and everyone
+	# going there makes one pile of the match.
+	if plans_attacks and sim.hq_shielded() and range(sim.map.pois.size()).any(func(i: int) -> bool: return sim.poi_owner[i] != side):
 		return false
 	return sim.field_weight(side) >= sim.map.config.weight_cap * ATTACK_AT
 
