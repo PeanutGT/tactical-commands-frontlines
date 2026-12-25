@@ -7,7 +7,10 @@ extends RefCounted
 ##   the rest of the match, so the HQ waits while one stands open;
 ## - it remembers the enemies it saw, each counting for less as time passes,
 ##   and where it lost men, and goes where that costs least;
-## - a target that one assault group cannot win gets the next one too;
+## - assault groups go for different parts of the front, where fewer enemies
+##   are known: all sent to the strongest place, both armies met in one pile
+##   in the middle; two that must share a target come from two sides;
+## - an attack that gets no nearer for a while goes elsewhere;
 ## - a place under attack gets as many groups as beat the attackers, and no
 ##   more; a point that cannot be saved gets none.
 ##
@@ -20,13 +23,25 @@ const MEMORY_SEC: float = 60.0
 ## Enemies this near a target, the attackers or the way between them are in
 ## the way of the attack (cells).
 const AROUND_CELLS: float = 18.0
-## Groups join an attack until it has this many times what is in its way.
-const JOIN_ODDS: Array[float] = [1.0, 1.2, 1.3]
+## Targets this near each other are the same part of the front (cells); each
+## assault group already sent there makes them count as this much further.
+const LANE_CELLS: float = 25.0
+const LANE_CROWD: float = 60.0
+## An attack no nearer its target for this long, with enemies in its way, is
+## stuck; the target counts as this much further for a while after.
+const STALL_SEC: float = 60.0
+const STALL_REST_SEC: float = 150.0
+const STALL_PULL: float = 80.0
+const NEARER_CELLS: float = 2.0
 ## A place under attack gets this many times the attackers, the HQ more;
 ## a point that would get less than HOPELESS times is given up.
 const DEFEND_ODDS: float = 1.5
 const DEFEND_HQ_ODDS: float = 2.0
 const HOPELESS: float = 0.6
+## At most this many groups at one point, and they stay this long after the
+## last attacker was seen.
+const GUARDS_MAX: int = 2
+const GUARD_SEC: float = 40.0
 ## A bridge with own men this near (cells) and no known enemy around is left
 ## alone for this long, whether or not its ground counts as the side's: near
 ## the front it never does, and half the army stood there for good.
@@ -45,11 +60,13 @@ const POINT_PULL: float = 0.6
 const FREE_POINT_PULL: float = 0.4
 
 
-## One attack: the groups sent at a target, and where most of it is.
+## One attack: the groups sent at a target, and how far it has got.
 class Wave:
 	extends RefCounted
 	var groups: Array[int] = []
-	var body: Vector2 = Vector2.ZERO
+	## Nearest it has been to the target (cells), and since when.
+	var nearest: float = INF
+	var since: int = 0
 
 
 var ai: AiPlayer
@@ -63,6 +80,10 @@ var _losses: Array[Array] = []
 var _own: Dictionary[int, Array] = {}
 ## Bridge -> tick its men were last there.
 var _bridge_tick: Dictionary[Vector2i, int] = {}
+## Target -> tick an attack on it got stuck.
+var _stalled: Dictionary[Vector2i, int] = {}
+## Defending group -> [cell, tick until which it stays].
+var _guards: Dictionary[int, Array] = {}
 
 
 func _init(p_ai: AiPlayer) -> void:
@@ -124,13 +145,15 @@ func _foe_near(a: Vector2, b: Vector2, radius: float) -> float:
 	return sum
 
 
-## Cells `t` counts as further away for what was lost there lately.
+## Cells `t` counts as further away for what was lost there lately and for
+## an attack on it that got stuck.
 func danger(t: Vector2i) -> float:
 	var sum: float = 0.0
 	for l: Array in _losses:
 		if (l[0] as Vector2).distance_to(Vector2(t)) <= LOSS_CELLS:
 			sum += float(l[1]) * pow(0.5, float(ai.sim.tick - int(l[2])) / _ticks(LOSS_HALF_SEC))
-	return minf(LOSS_PULL_MAX, sum * LOSS_PULL)
+	var stuck: bool = _stalled.has(t) and ai.sim.tick - _stalled[t] <= _ticks(STALL_REST_SEC)
+	return minf(LOSS_PULL_MAX, sum * LOSS_PULL) + (STALL_PULL if stuck else 0.0)
 
 
 ## Strength of group `g` under its general.
@@ -202,7 +225,10 @@ func attack_orders(groups: Array[int], centres: Dictionary[int, Vector2], target
 		if w.groups.is_empty() or not targets.has(t):
 			waves.erase(t)
 			continue
-		w.body = centres[w.groups[0]]
+		if _is_stuck(w, t, centres) and targets.size() > 1:
+			_stalled[t] = ai.sim.tick
+			waves.erase(t)
+			continue
 		for g: int in w.groups:
 			free.erase(g)
 	while not free.is_empty():
@@ -212,39 +238,47 @@ func attack_orders(groups: Array[int], centres: Dictionary[int, Vector2], target
 		free.erase(g)
 		if not waves.has(t):
 			waves[t] = Wave.new()
-			waves[t].body = centres[g]
+			waves[t].since = ai.sim.tick
+			waves[t].nearest = centres[g].distance_to(Vector2(t))
 		waves[t].groups.append(g)
 	var out: Dictionary[int, Array] = {}
 	for t: Vector2i in waves:
 		for g: int in waves[t].groups:
-			out[g] = [GroupOrder.Kind.FLANK if ai.flanks(t) else GroupOrder.Kind.ATTACK, t, true]
+			var round_side: bool = ai.flanks(t) or (g != waves[t].groups[0] and ai.can_flank())
+			out[g] = [GroupOrder.Kind.FLANK if round_side else GroupOrder.Kind.ATTACK, t, true]
 	return out
 
 
-## The next group of `free` to send and where: to an attack that is still
-## too weak first, else each to the best target.
+## Whether attack `w` on `t` has got no nearer for STALL_SEC, with enemies
+## known in its way.
+func _is_stuck(w: Wave, t: Vector2i, centres: Dictionary[int, Vector2]) -> bool:
+	var d: float = INF
+	var from: Vector2 = Vector2.ZERO
+	for g: int in w.groups:
+		if centres[g].distance_to(Vector2(t)) < d:
+			d = centres[g].distance_to(Vector2(t))
+			from = centres[g]
+	if d < w.nearest - NEARER_CELLS:
+		w.nearest = d
+		w.since = ai.sim.tick
+	return ai.sim.tick - w.since > _ticks(STALL_SEC) and foe_on_way(from, Vector2(t)) > 0.0
+
+
+## The next group of `free` to send and where: the pair with the best target.
 func _pick(free: Array[int], centres: Dictionary[int, Vector2], targets: Array[Vector2i]) -> Array:
 	var best: Array = []
 	var best_d: float = INF
 	for t: Vector2i in targets:
-		var w: Wave = waves.get(t)
-		var weak: bool = w != null and (t == ai.enemy_hq_cell()
-			or _strength(w) < foe_on_way(w.body, Vector2(t)) * JOIN_ODDS[ai.difficulty])
+		var crowd: int = 0
+		for o: Vector2i in waves:
+			if Vector2(o).distance_to(Vector2(t)) < LANE_CELLS:
+				crowd += waves[o].groups.size()
 		for g: int in free:
-			var d: float = ai.target_distance(centres[g], t) * _pull(t) + danger(t) + foe_on_way(centres[g], Vector2(t)) * FOE_PULL
-			if w != null:
-				d += -1000.0 if weak else AiGenerals.CROWD_CELLS * w.groups.size()
+			var d: float = ai.target_distance(centres[g], t) * _pull(t) + danger(t) + foe_on_way(centres[g], Vector2(t)) * FOE_PULL + LANE_CROWD * crowd
 			if d < best_d:
 				best_d = d
 				best = [g, t]
 	return best
-
-
-func _strength(w: Wave) -> float:
-	var sum: float = 0.0
-	for g: int in w.groups:
-		sum += group_strength(g)
-	return sum
 
 
 # --- Defence ------------------------------------------------------------------
@@ -254,17 +288,24 @@ func defend_orders(spare: Array[int], centres: Dictionary[int, Vector2]) -> Dict
 	var out: Dictionary[int, Array] = {}
 	var left: Array[int] = spare.duplicate()
 	var hq: Vector2 = AiPlayer.cells_of(ai.sim.hq[ai.side]) if ai.sim.hq[ai.side] != null else Vector2.INF
+	for g: int in _guards.keys():
+		if not left.has(g) or ai.sim.tick > int(_guards[g][1]):
+			_guards.erase(g)
 	for p: Vector2 in ai.threatened_places():
 		var foe: float = foe_at(p, AiPlayer.THREAT_CELLS)
 		var need: float = foe * (DEFEND_HQ_ODDS if p == hq else DEFEND_ODDS)
 		left.sort_custom(func(a: int, b: int) -> bool:
+			var here_a: bool = _guards.has(a) and _guards[a][0] == Vector2i(p.floor())
+			var here_b: bool = _guards.has(b) and _guards[b][0] == Vector2i(p.floor())
+			if here_a != here_b:
+				return here_a
 			var da: float = centres[a].distance_squared_to(p)
 			var db: float = centres[b].distance_squared_to(p)
 			return da < db or (da == db and a < b))
 		var have: float = 0.0
 		var sent: Array[int] = []
 		for g: int in left:
-			if have >= need:
+			if have >= need or (p != hq and sent.size() >= GUARDS_MAX):
 				break
 			sent.append(g)
 			have += group_strength(g)
@@ -272,7 +313,11 @@ func defend_orders(spare: Array[int], centres: Dictionary[int, Vector2]) -> Dict
 			continue
 		for g: int in sent:
 			left.erase(g)
+			_guards[g] = [Vector2i(p.floor()), ai.sim.tick + _ticks(GUARD_SEC)]
 			out[g] = [GroupOrder.Kind.DEFEND, Vector2i(p.floor()), true]
+	for g: int in left:
+		if _guards.has(g):
+			out[g] = [GroupOrder.Kind.DEFEND, _guards[g][0], true]
 	return out
 
 

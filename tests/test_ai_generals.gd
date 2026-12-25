@@ -94,6 +94,21 @@ func test_its_loadout_is_legal_and_replays() -> void:
 	check(seen.size() > 1, "generals differ between seeds")
 
 
+func test_its_decks_bring_support_and_differ_between_matches() -> void:
+	var decks: Dictionary[String, bool] = {}
+	for sd: int in range(1, 13):
+		var d: Array[StringName] = AiLoadout.make(GeneralCatalog.shared(), 8, 100, sd).deck
+		var support: int = 0
+		var objects: int = 0
+		for id: StringName in d:
+			support += 1 if not Card.is_deploy(id) and not Card.is_object(id) else 0
+			objects += 1 if Card.is_object(id) else 0
+		check_eq([support, objects], [2, 2], "support and object cards, seed %d" % sd)
+		check(d.has(&"artillery"), "guns to call on, seed %d" % sd)
+		decks[str(d)] = true
+	check(decks.size() >= 3, "%d different decks in 12 matches" % decks.size())
+
+
 func test_setup_gives_the_side_generals_and_skills() -> void:
 	var sim: Simulation = _sim()
 	check(sim.armies[E] != null, "the AI has an army")
@@ -348,6 +363,84 @@ func test_a_second_assault_group_joins_an_attack_that_is_too_weak() -> void:
 	_play(sim, _ai(sim), 2.0)
 	var orders: Array[GroupOrder] = sim.armies[E].orders
 	check_eq(orders[assault[0]].target, orders[assault[1]].target, "both at one target")
+
+
+## Three points a long way apart up the map, E's two armour groups at home.
+func _lanes() -> Array:
+	var rows: Array[String] = []
+	for y: int in 90:
+		var hq: bool = y >= 42 and y <= 44
+		var mid: String = "yyy" if y in [4, 5, 6, 44, 45, 46, 84, 85, 86] else "..."
+		var spawn: bool = y >= 45 and y <= 50
+		rows.append(("hhh" if hq else ("ppp" if spawn else "...")) + ".".repeat(24) + mid + ".".repeat(24) + ("hhh" if hq else ("eee" if spawn else "...")))
+	var sim: Simulation = _sim(4, rows)
+	var assault: Array[int] = []
+	for g: int in sim.armies[E].group_count():
+		if AiPlayer.role_of(sim.armies[E].generals[g]) == AiPlayer.Role.ASSAULT:
+			assault.append(g)
+	_member(sim, &"tank", Vector2i(44, 47), assault[0])
+	_member(sim, &"tank", Vector2i(44, 49), assault[1])
+	return [sim, assault, {assault[0]: Vector2(44, 47), assault[1]: Vector2(44, 49)} as Dictionary[int, Vector2]]
+
+
+func test_assault_groups_go_for_different_parts_of_the_front() -> void:
+	var l: Array = _lanes()
+	var sim: Simulation = l[0]
+	# The middle point is held too strongly for one group.
+	for y: int in [44, 45, 46]:
+		sim.spawn(UnitType.tank(), P, Vector2i(28, y))
+	_play(sim, _ai(sim), 2.0)
+	var orders: Array[GroupOrder] = sim.armies[E].orders
+	var apart: float = Vector2(orders[l[1][0]].target).distance_to(Vector2(orders[l[1][1]].target))
+	check(apart >= 25.0, "%.0f cells between their targets" % apart)
+
+
+func test_an_attack_that_gets_nowhere_goes_elsewhere() -> void:
+	var l: Array = _lanes()
+	var sim: Simulation = l[0]
+	var ai: AiPlayer = _ai(sim)
+	var foe: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(28, 45))
+	var g: Array[int] = [l[1][0]]
+	var middle: Vector2i = Vector2i(28, 45)
+	var two: Array[Vector2i] = [middle, Vector2i(28, 5)]
+	var first: Vector2i = ai.commander.attack_orders(g, l[2], two)[g[0]][1]
+	check_eq(first, middle, "the nearest first")
+	sim.tick += roundi((AiCommander.STALL_SEC + 1.0) * Simulation.TICK_RATE)
+	ai.commander._known[foe.id] = [Vector2(28.5, 45.5), 7.0, sim.tick]
+	var then: Vector2i = ai.commander.attack_orders(g, l[2], two)[g[0]][1]
+	check(then != middle, "no nearer in all that time, with the enemy still there: it goes elsewhere")
+
+
+func test_a_defending_group_stays_when_the_attackers_drop_out_of_sight() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, RIGHT, E)
+	var hold: int = _group_of(sim, AiPlayer.Role.HOLD)
+	for x: int in [47, 48]:
+		_member(sim, &"tank", Vector2i(x, 5), hold)
+	var foe: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(44, 3))
+	var ai: AiPlayer = _ai(sim)
+	var at: Dictionary[int, Vector2] = {hold: Vector2(47, 5)}
+	sim.step()
+	ai.commander.look()
+	check(ai.commander.defend_orders([hold], at).has(hold), "sent to the point")
+	foe.pos = Vector2i(9, 3) * Simulation.SUBCELL
+	sim.step()
+	check(ai.threatened_places().is_empty(), "nobody seen there now")
+	check(ai.commander.defend_orders([hold], at).has(hold), "still there a moment later")
+	sim.tick += roundi((AiCommander.GUARD_SEC + 1.0) * Simulation.TICK_RATE)
+	check(not ai.commander.defend_orders([hold], at).has(hold), "free again after a while")
+
+
+func test_an_assault_does_not_switch_back_and_forth_between_flank_and_attack() -> void:
+	var sim: Simulation = _sim()
+	var g: int = _group_of(sim, AiPlayer.Role.ASSAULT)
+	var ai: AiPlayer = _ai(sim)
+	var t: Vector2i = _point(sim, MIDDLE)
+	ai.generals._give(g, [GroupOrder.Kind.FLANK, t, true])
+	sim.step()
+	ai.generals._give(g, [GroupOrder.Kind.ATTACK, t, true])
+	sim.step()
+	check_eq(sim.armies[E].orders[g].kind, GroupOrder.Kind.FLANK, "goes on round the side")
 
 
 func test_known_enemies_fade_and_a_hopeless_point_is_given_up() -> void:

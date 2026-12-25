@@ -170,6 +170,10 @@ func drops_paratroopers() -> bool:
 	return AIRBORNE[difficulty]
 
 
+func can_flank() -> bool:
+	return FLANK_DEFENDERS[difficulty] > 0
+
+
 ## Whether an assault on `target` should flank it: this difficulty flanks,
 ## and its side sees at least FLANK_DEFENDERS enemies on it.
 func flanks(target: Vector2i) -> bool:

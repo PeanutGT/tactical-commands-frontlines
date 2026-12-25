@@ -191,9 +191,13 @@ func _role(g: int) -> AiPlayer.Role:
 	return AiPlayer.role_of(ai.sim.armies[ai.side].generals[g])
 
 
-## Where the support group stands: the second point from the front, or a
-## little behind the only one, or home.
+## Where the support group stands: the next held point from the front in
+## another part of it, else the second one, or a little behind the only one,
+## or home.
 func _rear_cell(held: Array[Vector2]) -> Vector2i:
+	for p: Vector2 in held:
+		if p.distance_to(held[0]) >= AiCommander.LANE_CELLS:
+			return Vector2i(p.floor())
 	if held.size() >= 2:
 		return Vector2i(held[1].floor())
 	var home: Vector2 = ai.sim.home_centre(ai.side)
@@ -222,7 +226,10 @@ func _give(g: int, want: Array) -> void:
 		return
 	var last: Array = _given.get(g, [])
 	if not last.is_empty():
-		var same: bool = last[0] == kind and Vector2(last[1]).distance_to(Vector2(cell)) <= SAME_TARGET_CELLS
+		# Once on its way round the side a group does not turn back to go
+		# straight in: which it is depends on how many enemies are in sight.
+		var round_side: bool = last[0] == GroupOrder.Kind.FLANK and kind == GroupOrder.Kind.ATTACK
+		var same: bool = (last[0] == kind or round_side) and Vector2(last[1]).distance_to(Vector2(cell)) <= SAME_TARGET_CELLS
 		var now: GroupOrder = ai.sim.armies[ai.side].orders[g]
 		var cleared: bool = now.kind == GroupOrder.Kind.STANDBY \
 			and ai.sim.tick - now.issued_tick >= roundi(STANDBY_SEC * Simulation.TICK_RATE)
