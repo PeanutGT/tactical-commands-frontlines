@@ -81,3 +81,29 @@ func test_ai_fills_its_setup() -> void:
 		BattleSetup.auto(s, E, 3)
 		hashes.append(s.state_hash())
 	check_eq(hashes[0], hashes[1], "same seed, same setup")
+
+
+## Two points held side by side, far apart: a general's group starts at each,
+## so the match does not open with one pile in the middle.
+func test_the_ais_generals_start_at_different_points() -> void:
+	var rows: Array[String] = []
+	for y: int in 50:
+		var end: String = "eee" if y >= 22 and y <= 27 else "..."
+		var home: String = "ppp" if y >= 22 and y <= 27 else "..."
+		var point: String = "yyy" if y in [4, 5, 6, 43, 44, 45] else "..."
+		rows.append(home + "..." + point + ".".repeat(22) + point + "..." + end)
+	rows[21] = "hhh" + rows[21].substr(3, 34) + "hhh"
+	rows[20] = rows[21]
+	rows[19] = rows[21]
+	var map: GameMap = map_from_rows(rows, [], 20.0)
+	map.config.weight_cap = 60
+	map.config.start_points = 2
+	var sim: Simulation = Simulation.new(map, 4)
+	sim.setup_army(P, LINEUP, CAPS)
+	sim.setup_army(E, LINEUP, CAPS)
+	BattleSetup.auto(sim, E, 3)
+	var at: Dictionary[bool, int] = {true: 0, false: 0}
+	for u: GroupUnit in sim.group_units():
+		if u.side == E and not u.type.structure:
+			at[sim.world_cells(u).y < 25.0] += 1
+	check(at[true] >= 2 and at[false] >= 2, "units at the north and the south point: %d, %d" % [at[true], at[false]])

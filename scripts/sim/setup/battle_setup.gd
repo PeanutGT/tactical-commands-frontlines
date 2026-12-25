@@ -13,6 +13,14 @@ enum Result { OK, STARTED, BAD_UNIT, OVER_WEIGHT, GROUP_FULL, BAD_PLACE }
 const SHARE: float = 0.5
 ## The AI keeps this much of its own setup weight for infantry in the idle slot, to build.
 const AI_BUILDERS: int = 1
+## The AI starts its groups around up to this many of its points, which are
+## at least so far apart (cells): all at one point, both armies met in one
+## pile in the middle and stayed there.
+const AI_POSTS: int = 3
+const AI_POST_GAP: float = 20.0
+## Which of those points each group starts at (the last one when there are
+## fewer): the two armour groups of AiLoadout apart.
+const AI_GROUP_POSTS: Array[int] = [0, 1, 2, 1, 0]
 
 
 ## Every ground unit type that may be placed (no aircraft).
@@ -103,21 +111,28 @@ static func remove(sim: Simulation, side: int, unit_id: int) -> bool:
 
 ## The AI's setup: an infantry squad kept idle to build, then each general's
 ## establishment in turn, cheapest types first, until the weight runs out.
-## Placed around the side's own held point nearest the enemy (its HQ when
-## it holds none), spread over the cells in supply.
+## Placed around the side's held points nearest the enemy, apart from each
+## other (its HQ when it holds none), spread over the cells in supply.
 static func auto(sim: Simulation, side: int, seed_value: int) -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var cells: Array[Vector2i] = _ai_cells(sim, side)
-	if cells.is_empty():
+	var posts: Array[Array] = []
+	for at: Vector2 in ai_posts(sim, side):
+		var near: Array[Vector2i] = _cells_around(sim, side, at)
+		if not near.is_empty():
+			posts.append(near)
+	if posts.is_empty():
 		return
 	var a: Army = sim.armies[side]
-	var k: int = 0
+	# How far down its cells each post is filled.
+	var k: Array[int] = []
+	k.resize(posts.size())
+	k.fill(0)
 	if a != null:
 		for i: int in AI_BUILDERS:
-			for c: int in cells.size():
-				if place(sim, side, &"infantry", Army.IDLE, cells[(k + c) % cells.size()]) != null:
-					k += c + 1
+			for c: int in posts[0].size():
+				if place(sim, side, &"infantry", Army.IDLE, posts[0][(k[0] + c) % posts[0].size()]) != null:
+					k[0] += c + 1
 					break
 	var groups: Array = range(a.group_count()) if a != null else [Army.IDLE]
 	var progress: bool = true
@@ -128,29 +143,40 @@ static func auto(sim: Simulation, side: int, seed_value: int) -> void:
 			if options.is_empty():
 				continue
 			var id: StringName = options[rng.randi_range(0, options.size() - 1)]
-			for c: int in mini(cells.size(), 40):
-				if place(sim, side, id, g, cells[(k + c) % cells.size()]) != null:
-					k += c + 1
+			var p: int = mini(AI_GROUP_POSTS[g % AI_GROUP_POSTS.size()], posts.size() - 1) if g != Army.IDLE else 0
+			for c: int in mini(posts[p].size(), 40):
+				if place(sim, side, id, g, posts[p][(k[p] + c) % posts[p].size()]) != null:
+					k[p] += c + 1
 					progress = true
 					break
 
 
-## Cells in supply around the side's most forward held point (or its HQ),
-## nearest first, every other cell so units do not stack.
-static func _ai_cells(sim: Simulation, side: int) -> Array[Vector2i]:
-	var hq: SimUnit = sim.hq[side]
-	var enemy: SimUnit = sim.hq[1 - side]
-	if hq == null:
-		return []
-	var centre: Vector2 = Vector2(hq.cell())
-	var best: float = INF
+## Where the AI's groups start: its held points nearest the enemy first, each
+## AI_POST_GAP from the ones before; its HQ when it holds none.
+static func ai_posts(sim: Simulation, side: int) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if sim.hq[side] == null:
+		return out
+	var enemy: Vector2 = sim.home_centre(1 - side)
+	var held: Array[Vector2] = []
 	for i: int in sim.map.pois.size():
-		if sim.poi_owner[i] != side:
-			continue
-		var d: float = sim.map.pois[i].center.distance_to(Vector2(enemy.cell())) if enemy != null else 0.0
-		if d < best:
-			best = d
-			centre = sim.map.pois[i].center
+		if sim.poi_owner[i] == side:
+			held.append(sim.map.pois[i].center)
+	held.sort_custom(func(p: Vector2, q: Vector2) -> bool:
+		var dp: float = p.distance_squared_to(enemy)
+		var dq: float = q.distance_squared_to(enemy)
+		return dp < dq or (dp == dq and (p.x < q.x or (p.x == q.x and p.y < q.y))))
+	for p: Vector2 in held:
+		if out.size() < AI_POSTS and out.all(func(o: Vector2) -> bool: return o.distance_to(p) >= AI_POST_GAP):
+			out.append(p)
+	if out.is_empty():
+		out.append(Vector2(sim.hq[side].cell()))
+	return out
+
+
+## Cells in supply around `centre`, nearest first, every other cell so units
+## do not stack.
+static func _cells_around(sim: Simulation, side: int, centre: Vector2) -> Array[Vector2i]:
 	sim._update_supply()
 	var out: Array[Vector2i] = []
 	var r: int = 14
