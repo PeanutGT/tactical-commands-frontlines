@@ -92,8 +92,45 @@ func test_loudness_and_side_follow_the_screen() -> void:
 	check(BattleSounds.hearing(Vector2(100, 450), size, 1.0).y < -0.5, "left")
 	check(BattleSounds.hearing(Vector2(1500, 450), size, 1.0).y > 0.5, "right")
 	check(BattleSounds.hearing(Vector2(1500, 450), size, 1.0).x < -1.0, "the edge is quieter")
-	check(BattleSounds.hearing(Vector2(800, 450), size, 0.0).x < -6.0, "zoomed out is quieter")
-	check(BattleSounds.hearing(Vector2(4000, 450), size, 1.0).x <= BattleSounds.SILENT_DB, "far off the screen is silent")
+	check_eq(BattleSounds.hearing(Vector2(2500, 450), size, 0.0).x, BattleSounds.SILENT_DB, "off a wide view is silent")
+	check(BattleSounds.hearing(Vector2(2500, 450), size, 1.0).x > -30.0, "just off a close view is still heard")
+	check_eq(BattleSounds.hearing(Vector2(6000, 450), size, 1.0).x, BattleSounds.SILENT_DB, "far off it is silent")
+	var last: float = 1.0
+	for x: int in range(800, 6000, 100):
+		var db: float = BattleSounds.hearing(Vector2(x, 450), size, 1.0).x
+		check(db <= last and (last > 0.5 or last - db < 4.0), "fades without a step at %d" % x)
+		last = db
+
+
+func test_zooming_out_is_quieter_and_duller() -> void:
+	check_eq(BattleSounds.zoom_db(1.0), 0.0, "close up: as recorded")
+	check_eq(BattleSounds.zoom_cutoff(1.0), 20000.0, "and with every high note")
+	check(BattleSounds.zoom_db(0.5) < -5.0 and BattleSounds.zoom_db(0.5) > BattleSounds.zoom_db(0.0), "half way")
+	check(BattleSounds.zoom_db(0.0) < -12.0 and BattleSounds.zoom_db(0.0) > -24.0, "the whole map: soft, not silent")
+	check(BattleSounds.zoom_cutoff(0.0) < 4000.0 and BattleSounds.zoom_cutoff(0.0) > 1500.0, "and dull")
+
+
+func test_the_battle_glides_to_the_new_zoom() -> void:
+	var sfx: Sfx = Sfx.new()
+	sfx._ready()
+	var bus: int = AudioServer.get_bus_index(Sfx.BATTLE_BUS)
+	sfx.closeness = 1.0
+	for i: int in 200:
+		sfx._process(1.0 / 60.0)
+	check(absf(AudioServer.get_bus_volume_db(bus)) < 0.1, "close up")
+	sfx.closeness = 0.0
+	sfx._process(1.0 / 60.0)
+	check(AudioServer.get_bus_volume_db(bus) > -3.0, "no jump in the first frame")
+	for i: int in 200:
+		sfx._process(1.0 / 60.0)
+	check(absf(AudioServer.get_bus_volume_db(bus) - BattleSounds.zoom_db(0.0)) < 0.1, "there in the end")
+	sfx.free()
+
+
+func test_a_playing_sound_glides_when_the_view_moves() -> void:
+	check_eq(Sfx.glide(0.0, -40.0, 0.1), -Sfx.FADE_DB_PER_SEC * 0.1, "down by so much")
+	check_eq(Sfx.glide(-40.0, 0.0, 0.1), -40.0 + Sfx.FADE_DB_PER_SEC * 0.1, "and up")
+	check_eq(Sfx.glide(-1.0, 0.0, 1.0), 0.0, "not past it")
 
 
 func test_every_battle_sound_mixes_three_recordings() -> void:

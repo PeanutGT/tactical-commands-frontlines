@@ -16,11 +16,15 @@ const GUNS: Array[StringName] = [&"rifle", &"mg", &"cannon"]
 const VOICE_M: float = 8.0
 ## At or below this a sound is not worth playing.
 const SILENT_DB: float = -40.0
-## Quieter at the edge of the screen, and gone this many half screens out.
+## Quieter at the edge of the screen, and gone this many half screens out
+## with the whole map in view and zoomed right in.
 const EDGE_DB: float = -5.0
-const GONE_AT: float = 2.0
-## Quieter with the whole map in view.
-const FAR_DB: float = -9.0
+const GONE_AT_FAR: float = 2.0
+const GONE_AT_CLOSE: float = 4.0
+## Quieter and duller with the whole map in view.
+const FAR_DB: float = -20.0
+const FAR_CUTOFF: float = 1600.0
+const CLOSE_CUTOFF: float = 20000.0
 ## A burst of this radius (m) and up is a big one.
 const BIG_BURST_M: float = 20.0
 
@@ -93,12 +97,23 @@ static func _sized(id: StringName, e: ShotEvent, big: float) -> Cue:
 
 ## Loudness (dB, x) and side (-1 left to 1 right, y) of something at
 ## `screen` in a view of `size`. `close` is 1 zoomed right in, 0 with the
-## whole map showing.
+## whole map showing: a close view covers little ground, so what lies beyond
+## its edge is still near.
 static func hearing(screen: Vector2, size: Vector2, close: float) -> Vector2:
 	var off: Vector2 = (screen - size * 0.5) / (size * 0.5)
 	var out: float = maxf(absf(off.x), absf(off.y))
 	var pan: float = clampf(off.x, -1.0, 1.0)
-	if out >= GONE_AT:
+	var gone: float = lerpf(GONE_AT_FAR, GONE_AT_CLOSE, clampf(close, 0.0, 1.0))
+	if out >= gone:
 		return Vector2(SILENT_DB, pan)
-	var db: float = EDGE_DB * out * out if out <= 1.0 else lerpf(EDGE_DB, SILENT_DB, (out - 1.0) / (GONE_AT - 1.0))
-	return Vector2(db + FAR_DB * (1.0 - clampf(close, 0.0, 1.0)), pan)
+	return Vector2(EDGE_DB * out * out if out <= 1.0 else lerpf(EDGE_DB, SILENT_DB, (out - 1.0) / (gone - 1.0)), pan)
+
+
+## How much quieter the whole battle is at this zoom.
+static func zoom_db(close: float) -> float:
+	return FAR_DB * (1.0 - clampf(close, 0.0, 1.0))
+
+
+## Distance swallows the high notes: nothing above this (Hz) at this zoom.
+static func zoom_cutoff(close: float) -> float:
+	return FAR_CUTOFF * pow(CLOSE_CUTOFF / FAR_CUTOFF, clampf(close, 0.0, 1.0))
