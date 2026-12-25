@@ -21,7 +21,7 @@ static func routes(sim: Simulation, side: int) -> Dictionary[int, PackedVector3A
 				at = Vector3(c.target.x + 0.5, c.target.y + 0.5, 1.0 if c.attack_move else 0.0)
 				if c.line:
 					at += Vector3(c.target2.x - c.target.x, c.target2.y - c.target.y, 0.0) * 0.5
-			SimCommand.Kind.GARRISON:
+			SimCommand.Kind.GARRISON, SimCommand.Kind.BUILD_OBJECT:
 				at = Vector3(c.target.x + 0.5, c.target.y + 0.5, 0.0)
 			SimCommand.Kind.ATTACK, SimCommand.Kind.LOAD:
 				var t: GroupUnit = sim.any_unit(c.target_unit)
@@ -63,12 +63,14 @@ static func slot_played(sim: Simulation, side: int, slot: int) -> bool:
 	return false
 
 
-## Supply the waiting cards will take.
+## Supply the waiting cards and objects to build will take.
 static func supply(sim: Simulation, side: int) -> float:
 	var sum: float = 0.0
 	for c: SimCommand in sim.pending(side):
 		if c.kind == SimCommand.Kind.DEPLOY:
 			sum += cost(sim, side, c.card, c.target, c.group)
+		elif c.kind == SimCommand.Kind.BUILD_OBJECT:
+			sum += FieldObject.cost(c.object_id)
 	return sum
 
 

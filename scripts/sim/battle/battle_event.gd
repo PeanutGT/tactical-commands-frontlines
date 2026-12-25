@@ -31,7 +31,7 @@ var was: int = BattleIndex.NO_SIDE
 var site: int = -1
 ## For CONTROL_LEVEL: the new level, −3..3 from the player's side.
 var level: int = 0
-## For OBJECT_LOST: the object's card.
+## For OBJECT_LOST: the FieldObject id.
 var card: StringName = &""
 ## Change to the index this caused, from the player's side (0: none direct).
 var delta: float = 0.0

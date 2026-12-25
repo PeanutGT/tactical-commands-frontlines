@@ -176,7 +176,8 @@ const CARD_UNITS: Array[StringName] = [&"bridge_layer", &"recovery_vehicle"]
 ## Orders that replace what a squad or vehicle was doing (FIELD_JOB only when
 ## there is something to do).
 const NEW_ORDERS: Array[SimCommand.Kind] = [SimCommand.Kind.MOVE, SimCommand.Kind.ATTACK, SimCommand.Kind.STOP, SimCommand.Kind.HOLD,
-	SimCommand.Kind.LOAD, SimCommand.Kind.GARRISON, SimCommand.Kind.BUILD, SimCommand.Kind.RETREAT]
+	SimCommand.Kind.LOAD, SimCommand.Kind.GARRISON, SimCommand.Kind.BUILD, SimCommand.Kind.BUILD_OBJECT,
+	SimCommand.Kind.RETREAT]
 ## Squads a building has no room for look for another this near it.
 const GARRISON_NEAR_M: float = 120.0
 ## Squads and soldiers take ids from here on, clear of the card units'.
@@ -1174,8 +1175,6 @@ func can_deploy(side: int, slot: int, card: StringName, cell: Vector2i, cell2: V
 		return _can_deploy_order(side, card, cell, unit_type, group)
 	if s.supply < support_cost(side, card, cell):
 		return Deploy.NO_SUPPLY
-	if Card.is_object(card):
-		return Deploy.OK if ObjectWorks.can_place(self, side, card, cell) else Deploy.BAD_PLACE
 	if not Card.is_unit(card):
 		if not Support.can_aim(self, side, card, cell):
 			return Deploy.BAD_PLACE
@@ -1243,8 +1242,7 @@ func in_own_zone(side: int, cell: Vector2i) -> bool:
 	return map.in_bounds(cell) and influence.zone_at(side, cell) == InfluenceMap.Zone.OWN
 
 
-## Section 11: where `side` may place an object blueprint (object cards,
-## task 8): playable ground in its own control zone or spawn zone.
+## Section 11: where `side` may place an object blueprint: playable ground in its own control zone or spawn zone.
 func blueprint_cell_ok(side: int, cell: Vector2i) -> bool:
 	if not map.in_bounds(cell) or map.playable[map.index_of(cell)] != 1:
 		return false
@@ -1286,6 +1284,27 @@ func _update_effects() -> void:
 	effects = still
 
 
+## BUILD_OBJECT: pays for the blueprint, puts it down and sends its builders;
+## nothing happens when ObjectWorks.can_order says no.
+func _run_build_object(cmd: SimCommand) -> void:
+	if ObjectWorks.can_order(self, cmd.side, cmd.unit_ids, cmd.object_id, cmd.target) != Deploy.OK:
+		return
+	var cost: int = FieldObject.cost(cmd.object_id)
+	sides[cmd.side].supply -= cost
+	stats[cmd.side].supply_spent += cost
+	var crew: PackedInt32Array = ObjectWorks.builders(self, cmd.side, cmd.unit_ids, cmd.target)
+	ObjectWorks.place(self, cmd.side, cmd.object_id, cmd.target)
+	var taken: Array[Vector2i] = []
+	for id: int in crew:
+		var one: PackedInt32Array = PackedInt32Array([id])
+		var post: Vector2i = ObjectWorks.post_for(self, id, cmd.target, taken)
+		if post.x < 0:
+			_run(SimCommand.stop(cmd.side, one))
+		else:
+			taken.append(post)
+			_run(SimCommand.move(cmd.side, one, post))
+
+
 func _run_deploy(cmd: SimCommand) -> void:
 	var r: Deploy = can_deploy(cmd.side, cmd.slot, cmd.card, cmd.target, cmd.target2, cmd.unit_type, cmd.group)
 	if r == Deploy.OK and cmd.card == &"supply_convoy" and cmd.target2 == Vector2i(-1, -1):
@@ -1299,14 +1318,6 @@ func _run_deploy(cmd: SimCommand) -> void:
 		_run_deploy_order(cmd)
 		return
 	var s: SideState = sides[cmd.side]
-	if Card.is_object(cmd.card):
-		# The card stays out while its object stands (ObjectWorks).
-		s.play(cmd.slot)
-		s.supply -= Card.cost(cmd.card)
-		stats[cmd.side].cards_played += 1
-		stats[cmd.side].supply_spent += Card.cost(cmd.card)
-		ObjectWorks.place(self, cmd.side, cmd.card, cmd.target)
-		return
 	var cost: int = support_cost(cmd.side, cmd.card, cmd.target)
 	s.play(cmd.slot)
 	s.supply -= cost
@@ -1680,6 +1691,9 @@ func _run(cmd: SimCommand) -> void:
 		return
 	if cmd.kind == SimCommand.Kind.SKILL_PICK or cmd.kind == SimCommand.Kind.SKILL_USE:
 		_run_skill(cmd)
+		return
+	if cmd.kind == SimCommand.Kind.BUILD_OBJECT:
+		_run_build_object(cmd)
 		return
 	if soldier_world != null:
 		_run_world(cmd)
@@ -2515,11 +2529,10 @@ func _remove_gone() -> void:
 				for id: int in u.passengers:
 					unit(id).hp *= 1.0 - WRECKED_CARRIER_LOSS
 				_eject(u)
-			if u.is_convoy() or u.type.is_object():
-				# A truck shot up delivers nothing, a destroyed object (or
-				# blueprint) is gone: either card goes straight back.
+			if u.is_convoy():
+				# A truck shot up delivers nothing; its card goes straight back.
 				sides[u.side].return_card(u.card)
-			if u.type.object_card == &"obj_camp":
+			if u.type.object_id == &"obj_camp":
 				supply.mark_dirty()
 		elif u.is_convoy() and convoy_arrived(u):
 			retreated.append(u)
@@ -2528,9 +2541,8 @@ func _remove_gone() -> void:
 			cs.gain(convoy_payout(u.convoy_cells), map.config.supply_cap)
 			cs.return_card(u.card)
 		elif u.dismantled:
-			# An object that became map works (鐵絲網): its card goes back.
+			# An object that became map works (鐵絲網).
 			retreated.append(u)
-			sides[u.side].return_card(u.card)
 		elif leaving.has(u.id):
 			retreated.append(u)
 			battle.note_gone(u, false, tick)

@@ -1,10 +1,12 @@
 class_name FieldObject
 extends RefCounted
-## Object cards (docs/core_redesign.md section 7 物件牌, task 8): static data.
-## Playing one puts down a blueprint, a building of the side that does nothing
-## until infantry on the spot has built it (ObjectWorks has the rules).
-## Objects are buildings like the HQ (UnitType.structure) but hidden by fog,
-## and each names its card (UnitType.object_card). Numbers are starting values.
+## Field objects (docs/core_redesign.md section 7 物件): static data. Any
+## infantry squad builds them straight from the command panel for supply, no
+## card needed (Peanut, 2026-12-25). The order puts down a blueprint, a
+## building of the side that does nothing until infantry on the spot has
+## built it (ObjectWorks has the rules). Objects are buildings like the HQ
+## (UnitType.structure) but hidden by fog, and each names its kind
+## (UnitType.object_id). Numbers are starting values.
 
 ## Work to build one, in seconds for a single squad; a second one on
 ## the spot halves it, more do not help (MAX_BUILDERS).
@@ -35,9 +37,9 @@ const COMM_BOOST: float = 0.1
 ## 鐵絲網: wire on every cell within this many cells (a 3×3 patch).
 const WIRE_REACH_CELLS: int = 1
 
-## Columns: card id, name, cost, health, armour, sight (standard cells),
+## Columns: object id, name, cost, health, armour, sight (standard cells),
 ## weapon (damage, range in standard cells, cooldown s, penetration,
-## suppression, targets; empty for none), map letter, card text.
+## suppression, targets; empty for none), map letter, what it does.
 const OBJECTS: Array = [
 	[&"obj_camp", "野戰營地", 4, 400, 1, 6, [], "營",
 		"補給節點（補給 50），周圍 80 m 可部署單位"],
@@ -50,7 +52,7 @@ const OBJECTS: Array = [
 	[&"obj_hospital", "野戰醫院", 3, 300, 0, 6, [], "醫",
 		"150 m 內己方步兵每秒回復 2% 兵力（5 秒內沒被打）"],
 	[&"obj_wire", "鐵絲網", 1, 120, 0, 0, [], "網",
-		"建好後在 3×3 格拉鐵絲網（步兵通過時速度只剩 20%），卡牌直接回牌庫底部"],
+		"建好後在 3×3 格拉鐵絲網（步兵通過時速度只剩 20%）"],
 	[&"obj_comm", "通訊站", 3, 200, 0, 8, [], "通",
 		"300 m 內己方單位的編組加成（將領、計畫、編制）+10%"],
 ]
@@ -88,13 +90,13 @@ static func text(id: StringName) -> String:
 	return "" if row == null else row[8]
 
 
-## A fresh building type for object card `id`; null for anything else.
+## A fresh building type for object `id`; null for anything else.
 static func type_of(id: StringName) -> UnitType:
 	var row: Variant = _row(id)
 	if row == null:
 		return null
 	var t: UnitType = UnitType.new(id, row[1], UnitType.Kind.ARMOR, 0.0)
-	t.object_card = id
+	t.object_id = id
 	t.structure = true
 	t.faction = &"common"
 	t.echelon = UnitType.Echelon.PLATOON

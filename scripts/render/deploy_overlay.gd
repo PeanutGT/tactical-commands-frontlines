@@ -1,6 +1,6 @@
 class_name DeployOverlay
 extends Node2D
-## While a card is dragged: for a unit card or deploy order, lights up where it may be played
+## While a card is dragged (or a field object waits for its click): for a unit card or deploy order, lights up where it may be played
 ## (own spawn zone and control zone); for a support card, shows its reach
 ## around the cursor. The cell under the cursor is marked green or red. While
 ## a 運補車隊 waits for its destination, rings the places it may drive to.
@@ -17,7 +17,7 @@ const RADIUS: Dictionary[StringName, float] = {
 }
 
 var side: int = GameMap.Side.PLAYER
-## Card being dragged, SideState.EMPTY for none.
+## Card being dragged or FieldObject being placed, SideState.EMPTY for none.
 var card: StringName = SideState.EMPTY
 
 var _sim: Simulation
@@ -79,7 +79,7 @@ func _draw() -> void:
 	if Card.is_support(card):
 		_draw_support(s)
 		return
-	if Card.is_object(card):
+	if FieldObject.is_object(card):
 		_draw_object(s)
 		return
 	for c: Vector2i in _spawn_cells:

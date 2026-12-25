@@ -19,11 +19,10 @@ const SLOTS: Array[General.Specialty] = [
 ## Share of the map's weight cap each group gets (same order); the main
 ## assault group gets the most. Starting values.
 const CAP_SHARES: Array[float] = [0.3, 0.2, 0.15, 0.22, 0.13]
-## Deck picks in order until the deck is full: deploy orders, the field camp
-## and an MG post for the infantry to build, one buff.
+## Deck picks in order until the deck is full: deploy orders and buffs.
 const DECK_PICKS: Array[StringName] = [
 	&"deploy_light", &"deploy_light", &"deploy_medium", &"deploy_medium", &"deploy_heavy",
-	&"obj_camp", &"obj_mg", &"fire_suppression", &"obj_at_gun", &"deploy_heavy", &"forced_march", &"deploy_light",
+	&"fire_suppression", &"deploy_heavy", &"forced_march", &"deploy_light",
 ]
 
 

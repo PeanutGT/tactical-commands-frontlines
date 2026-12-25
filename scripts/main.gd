@@ -57,7 +57,6 @@ const AIM_REFUSED: Array[String] = [
 	"要點在己方裝甲單位上",
 	"200 m 內要有己方單位",
 ]
-const OBJECT_REFUSED: String = "藍圖要放在己方出兵區或控制區域的空地，離其他物件 30 m 以上"
 const CONVOY_PROMPT: String = "運補車隊：點另一個己方據點或總部當終點（右鍵取消）"
 const BARRAGE_PROMPT: String = "彈幕射擊：點第二點畫出彈幕線（最長 200 m；右鍵取消）"
 const RESULT_TEXT: Array[String] = ["勝利", "敗北", "平手"]
@@ -467,7 +466,10 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_hud.unit_actions.action_pressed.connect(_selection.do_action)
 	_hud.unit_actions.state_of = _selection.action_state
 	_selection.ordered.connect(func() -> void: sfx.play(&"order"))
-	_hand.drag_changed.connect(_deploy.set_card)
+	_hand.drag_changed.connect(func(id: StringName) -> void:
+		_selection.end_build()
+		_deploy.set_card(id))
+	_selection.object_armed.connect(_deploy.set_card)
 	_hand.card_dropped.connect(_on_card_dropped)
 	_build_card_rework_ui()
 	_begin_setup()
@@ -955,8 +957,6 @@ func _on_card_dropped(slot: int, card: StringName, screen_pos: Vector2) -> void:
 		var why: String = DEPLOY_REFUSED[r]
 		if r == Simulation.Deploy.BAD_PLACE and Card.is_support(card):
 			why = AIM_REFUSED[Card.aim(card)]
-		elif r == Simulation.Deploy.BAD_PLACE and Card.is_object(card):
-			why = OBJECT_REFUSED
 		_hand.flash(why, true)
 	elif Card.is_deploy(card):
 		_picking = [slot, card, cell]

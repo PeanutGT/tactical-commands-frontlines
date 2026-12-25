@@ -5,7 +5,7 @@ extends PanelContainer
 ## project theme; this only fills them in.
 
 ## Card.Kind -> the line under the name (unit cards show their weight).
-const KIND_TEXT: Array[String] = ["", "部署令", "增益", "支援", "物件"]
+const KIND_TEXT: Array[String] = ["", "部署令", "增益", "支援"]
 
 @onready var _cost: Label = %Cost
 @onready var _key: Label = %Key
