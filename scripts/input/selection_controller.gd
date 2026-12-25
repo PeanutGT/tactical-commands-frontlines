@@ -1632,3 +1632,23 @@ func _free_cell(want: Vector2i, vehicle: bool, used: Dictionary) -> Vector2i:
 				if not used.has(c) and Movement.passable(_sim.map, c, vehicle):
 					return c
 	return want.clamp(Vector2i.ZERO, Vector2i(_sim.map.width - 1, _sim.map.height - 1))
+
+
+# --- For the pre-battle deployment (SetupController) ------------------------
+
+## The player's own squad, vehicle or card unit under `screen`, or null.
+func own_at(screen: Vector2) -> GroupUnit:
+	var world: Vector2 = _pick_world(screen)
+	var e: GroupUnit = _world_at(world, side)
+	if e != null:
+		return e
+	var u: SimUnit = _unit_at(world, side)
+	return u if u != null and _selectable(u) else null
+
+
+## A plain left click (or double click) at `screen`.
+func click(screen: Vector2, add: bool, double: bool) -> void:
+	if double:
+		_select_same_type(_pick_world(screen), add)
+	else:
+		_select_click(_pick_world(screen), add)

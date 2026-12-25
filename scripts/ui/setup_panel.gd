@@ -2,14 +2,14 @@ class_name SetupPanel
 extends PanelContainer
 ## The pre-battle deployment panel (BattleSetup): the weight placed so far
 ## against the limit, one row of unit buttons per general (his establishment)
-## and one for infantry in the idle slot, 自動布陣 and 開戰. Pick a unit type,
-## then click the map inside the supply range to place it (as often as the
-## weight allows); right-click one of your units to take it back. Reads the
-## simulation; main.gd places and removes through BattleSetup.
+## and one for infantry in the idle slot, 復原, 全部收回, 自動布陣 and 開戰.
+## Drag a unit type onto the map or pick it and click the map; types that no
+## longer fit the weight are dimmed. Reads the simulation; SetupController does
+## the dragging, placing and taking back.
 
-## The player picked `unit_type` for `group` (Army.IDLE: the idle slot).
-signal unit_picked(unit_type: StringName, group: int)
 signal auto_pressed
+signal undo_pressed
+signal clear_pressed
 signal start_pressed
 
 const REFUSED: Dictionary[BattleSetup.Result, String] = {
@@ -20,7 +20,11 @@ const REFUSED: Dictionary[BattleSetup.Result, String] = {
 }
 const IDLE_UNITS: Array[StringName] = [&"infantry"]
 ## Height of the scrolling unit list.
-const ROWS_H: float = 560.0
+const ROWS_H: float = 520.0
+## Room for the longest note, so the list does not shift under the mouse.
+const NOTE_H: float = 100.0
+const DIMMED: Color = Color(1, 1, 1, 0.4)
+const HELP: String = "把兵種拖到藍色範圍放下，或點選後連續點地圖（按住再拉可定朝向）。\n拖部隊：移動，選取多支會一起動；拖回這裡收回\n右鍵拖曳：轉向　　拖曳中滾輪：旋轉\n右鍵點擊或 Delete：收回　　Ctrl+Z：復原"
 
 var side: int = GameMap.Side.PLAYER
 ## [unit type, group] being placed, or empty.
@@ -30,7 +34,9 @@ var _sim: Simulation
 var _title: Label
 var _note: Label
 var _rows: VBoxContainer
-var _buttons: Array[Button] = []
+var _undo: Button
+## Each unit button's [unit type, group].
+var _entries: Dictionary[UnitButton, Array] = {}
 
 
 func _ready() -> void:
@@ -45,7 +51,7 @@ func _ready() -> void:
 	_note = Label.new()
 	_note.theme_type_variation = &"Dim"
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_note.custom_minimum_size.x = 290
+	_note.custom_minimum_size = Vector2(290, NOTE_H)
 	box.add_child(_note)
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(296, ROWS_H)
@@ -58,11 +64,9 @@ func _ready() -> void:
 	var bottom: HBoxContainer = HBoxContainer.new()
 	bottom.alignment = BoxContainer.ALIGNMENT_END
 	box.add_child(bottom)
-	var auto: Button = Button.new()
-	auto.text = "自動布陣"
-	auto.theme_type_variation = &"SmallButton"
-	auto.pressed.connect(func() -> void: auto_pressed.emit())
-	bottom.add_child(auto)
+	_undo = _small_button(bottom, "復原", undo_pressed)
+	_small_button(bottom, "全部收回", clear_pressed)
+	_small_button(bottom, "自動布陣", auto_pressed)
 	var start: Button = Button.new()
 	start.text = "開戰"
 	start.theme_type_variation = &"StartButton"
@@ -71,13 +75,23 @@ func _ready() -> void:
 	bottom.add_child(start)
 
 
+static func _small_button(box: Container, text: String, pressed: Signal) -> Button:
+	var b: Button = Button.new()
+	b.text = text
+	b.theme_type_variation = &"SmallButton"
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func() -> void: pressed.emit())
+	box.add_child(b)
+	return b
+
+
 func setup(sim: Simulation) -> void:
 	_sim = sim
 	picked = []
 	for c: Node in _rows.get_children():
 		_rows.remove_child(c)
 		c.queue_free()
-	_buttons.clear()
+	_entries.clear()
 	for row: Array in rows(sim, side):
 		var label: Label = Label.new()
 		label.text = row[1]
@@ -93,10 +107,8 @@ func setup(sim: Simulation) -> void:
 			b.theme_type_variation = &"SmallButton"
 			b.toggle_mode = true
 			b.tooltip_text = FormationScreen.card_details(id)
-			var g: int = row[0]
-			b.pressed.connect(_on_pick.bind(id, g, b))
 			flow.add_child(b)
-			_buttons.append(b)
+			_entries[b] = [id, row[0]]
 	refresh()
 
 
@@ -122,10 +134,14 @@ func refresh() -> void:
 	if _sim == null:
 		return
 	_title.text = title_text(_sim, side)
-	if picked.is_empty():
-		_note.text = "選一種兵，再點地圖上補給範圍內放下（可連續放）；右鍵點自己的兵收回。布陣不花補給，按「開戰」開始。"
-	else:
-		_note.text = "放置：%s（右鍵或 Esc 取消選取）" % UnitType.of(picked[0]).display_name
+	_note.text = HELP if picked.is_empty() else "放置：%s\n點地圖放下，按住再拉可定朝向（右鍵或 Esc 取消選取）" % UnitType.of(picked[0]).display_name
+	for b: UnitButton in _entries:
+		var r: BattleSetup.Result = BattleSetup.check(_sim, side, _entries[b][0], _entries[b][1], SetupMoves.NONE)
+		b.modulate = Color.WHITE if r == BattleSetup.Result.BAD_PLACE else DIMMED
+
+
+func set_can_undo(on: bool) -> void:
+	_undo.disabled = not on
 
 
 func flash(text: String) -> void:
@@ -133,18 +149,24 @@ func flash(text: String) -> void:
 
 
 func clear_pick() -> void:
-	picked = []
-	for b: Button in _buttons:
-		b.set_pressed_no_signal(false)
-	refresh()
+	_pick([])
 
 
-func _on_pick(id: StringName, g: int, b: Button) -> void:
-	for other: Button in _buttons:
-		other.set_pressed_no_signal(other == b)
-	picked = [id, g]
+## [unit type, group] of the unit button `c`, or empty for anything else.
+func entry_of(c: Control) -> Array:
+	return _entries.get(c as UnitButton, []) if c is UnitButton else []
+
+
+## Picks `entry` for placing by clicks, or puts it away when it is picked.
+func toggle(entry: Array) -> void:
+	_pick([] if entry == picked else entry.duplicate())
+
+
+func _pick(entry: Array) -> void:
+	picked = entry
+	for b: UnitButton in _entries:
+		b.set_pressed_no_signal(_entries[b] == picked)
 	refresh()
-	unit_picked.emit(id, g)
 
 
 ## Why `result` refused a placement, for the note.
