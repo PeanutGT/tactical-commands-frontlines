@@ -1,0 +1,70 @@
+{
+ "name": "engine_idle",
+ "seed": 12,
+ "count": 2,
+ "len": 5.0,
+ "level_db": -20,
+ "candidates": [
+  {
+   "id": "a",
+   "note": "diesel ticking over",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs187564.mp3",
+     "at": [
+      0.5,
+      8.0
+     ],
+     "gain_db": 0,
+     "highpass": 50,
+     "pitch": 0.85
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "tank standing by",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs182793.mp3",
+     "at": [
+      2.0,
+      16.0
+     ],
+     "gain_db": 0,
+     "highpass": 35
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "deep tank idle",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs182793.mp3",
+     "at": [
+      10.0,
+      22.0
+     ],
+     "gain_db": 0,
+     "highpass": 35,
+     "pitch": 0.8
+    },
+    {
+     "role": "body",
+     "file": "fs187564.mp3",
+     "at": [
+      24.2,
+      30.0
+     ],
+     "gain_db": -7,
+     "pitch": 0.8,
+     "highpass": 80
+    }
+   ]
+  }
+ ]
+}

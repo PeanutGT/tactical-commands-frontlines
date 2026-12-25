@@ -1,0 +1,79 @@
+{
+ "name": "tank_drive",
+ "seed": 10,
+ "count": 2,
+ "len": 5.0,
+ "level_db": -20,
+ "candidates": [
+  {
+   "id": "a",
+   "note": "M4 tank passing close",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs438121.mp3",
+     "at": [
+      32.0,
+      48.0
+     ],
+     "gain_db": 0,
+     "highpass": 45,
+     "lowpass": 1500
+    },
+    {
+     "role": "body",
+     "file": "fs702456.mp3",
+     "at": [
+      0.0,
+      0.0
+     ],
+     "gain_db": -9,
+     "lowpass": 160,
+     "pitch": 0.8
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "T-26 tank, tracks and engine",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs329800.mp3",
+     "at": [
+      1.6,
+      7.0
+     ],
+     "gain_db": 0,
+     "highpass": 40
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "heavy tracked engine and squeaking tracks",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs675212.mp3",
+     "at": [
+      2.5,
+      4.2
+     ],
+     "gain_db": 0,
+     "highpass": 40
+    },
+    {
+     "role": "body",
+     "file": "fs121531.mp3",
+     "at": [
+      0.3,
+      2.8
+     ],
+     "gain_db": -7,
+     "highpass": 250
+    }
+   ]
+  }
+ ]
+}

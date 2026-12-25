@@ -93,6 +93,38 @@ def made(layer, rng):
     raise ValueError(kind)
 
 
+def looped(recipe, cand, index):
+    """`len` seconds that run on into themselves: every layer is evened out,
+    and what comes after the end is faded over the beginning."""
+    rng = np.random.default_rng(recipe["seed"] * 100 + ord(cand["id"]) * 10 + index)
+    n, over = int(recipe["len"] * RATE), int(recipe.get("over", 1.0) * RATE)
+    mix = np.zeros(n + over)
+    for layer in cand["layers"]:
+        need = int((n + over) * layer.get("pitch", 1.0)) + 2
+        if "file" in layer:
+            x = decode(HERE / "raw" / layer["file"])
+            at = layer["at"][index % len(layer["at"])]
+            x = x[int(at * RATE):int(at * RATE) + need]
+            assert len(x) == need, (layer["file"], at, len(x) / RATE, need / RATE)
+        else:
+            x = made(dict(layer, len=need / RATE + 0.01, decay=0), rng)[:need]
+        x = pitched(passes(x, layer), layer.get("pitch", 1.0))[:n + over]
+        x = np.pad(x, (0, n + over - len(x)))
+        x = x / np.maximum(slow_level(x), 1e-6)
+        mix += x * db(layer.get("gain_db", 0.0))
+    fade = np.linspace(0, np.pi / 2, over)
+    out = mix[:n].copy()
+    out[:over] = mix[:over] * np.sin(fade) + mix[n:] * np.cos(fade)
+    out *= db(recipe["level_db"]) / np.sqrt((out ** 2).mean())
+    return limit(out, db(recipe.get("limit_db", -3.0))), {"loop": recipe["len"]}
+
+
+def slow_level(x):
+    """Loudness over 0.6 s around each moment."""
+    from scipy.ndimage import uniform_filter1d
+    return np.sqrt(np.maximum(uniform_filter1d(x ** 2, int(0.6 * RATE), mode="reflect"), 0))
+
+
 def pitched(x, factor):
     if factor == 1.0:
         return x
@@ -175,7 +207,7 @@ def main(args):
         renders = []
         for cand in recipe["candidates"]:
             for i in range(recipe["count"]):
-                x, used = render(recipe, cand, i)
+                x, used = (looped if "len" in recipe else render)(recipe, cand, i)
                 x.astype(np.float32).tofile(HERE / "work" / f"{name}_{cand['id']}_{i + 1}.f32")
                 encode(x, out / f"{name}_{cand['id']}_{i + 1}.ogg")
                 renders.append({"output": f"{name}_{cand['id']}_{i + 1}.ogg", **used})
