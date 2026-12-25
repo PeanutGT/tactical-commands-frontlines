@@ -45,7 +45,7 @@ func _draw() -> void:
 	if _sim == null:
 		return
 	var ppc: float = _view.camera.px_per_cell
-	var s: float = maxf(ppc * UnitLayer.UNIT_SCALE, MIN_UNIT_PX)
+	var s: float = maxf(ppc * _layer.unit_scale(), MIN_UNIT_PX)
 	_draw_booms(ppc)
 	for u: SimUnit in _sim.units:
 		if not _layer.selected.has(u.id) or not u.forced_target:
@@ -95,7 +95,7 @@ func _draw() -> void:
 	_draw_flashes(s)
 	var to_screen: Callable = func(cells: Vector2) -> Vector2: return _view.world_to_screen(cells * float(_style.cell_px))
 	HqSigns.draw(self, _sim, to_screen, ppc, _view.camera.yaw)
-	marks.draw(self, to_screen, ppc, _layer.selected, armies)
+	marks.draw(self, to_screen, ppc * _sim.std_cells(1.0), _layer.selected, armies)
 
 
 ## Muzzle flashes of the guns Units3D saw fire this frame.

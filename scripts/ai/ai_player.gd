@@ -708,7 +708,7 @@ func barrage_line_at(spots: Array[Vector2], c: Vector2) -> Array[Vector2i]:
 	var axis: Vector2 = (far - mid).normalized()
 	if axis == Vector2.ZERO:
 		axis = (mid - sim.home_centre(side)).normalized().orthogonal()
-	var half: float = clampf(far.distance_to(mid) + 2.0, 2.0, BARRAGE_SPAN_CELLS * 0.5)
+	var half: float = clampf(far.distance_to(mid) + 2.0, 2.0, sim.std_cells(BARRAGE_SPAN_CELLS) * 0.5)
 	return [Vector2i((mid - axis * half).floor()), Vector2i((mid + axis * half).floor())]
 
 
@@ -928,10 +928,10 @@ func _garrisons(u: SimUnit) -> bool:
 		return false
 	for i: int in sim.map.pois.size():
 		var p: CellGroup = sim.map.pois[i]
-		if sim.poi_owner[i] != side or _cells(u).distance_to(p.center) > GARRISON_CELLS:
+		if sim.poi_owner[i] != side or _cells(u).distance_to(p.center) > sim.std_cells(GARRISON_CELLS):
 			continue
 		for v: SimUnit in _army():
-			if v != u and v.hold != SimUnit.Hold.NONE and _cells(v).distance_to(p.center) <= GARRISON_CELLS:
+			if v != u and v.hold != SimUnit.Hold.NONE and _cells(v).distance_to(p.center) <= sim.std_cells(GARRISON_CELLS):
 				return false
 		if u.hold == SimUnit.Hold.NONE and not u.is_moving():
 			_send(SimCommand.hold(side, PackedInt32Array([u.id])))

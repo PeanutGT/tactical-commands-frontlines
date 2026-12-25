@@ -157,7 +157,7 @@ func hash_parts() -> Array:
 ## Height of the ground at `p` (metres above level 0).
 func ground(p: Vector2) -> float:
 	var c: Vector2i = _map.cell_of_m(p)
-	return _map.elevation_at(c) * SoldierRules.LEVEL_HEIGHT_M if _map.in_bounds(c) else 0.0
+	return _map.elevation_at(c) * _map.level_height_m() if _map.in_bounds(c) else 0.0
 
 
 # --- Firing ---
@@ -476,9 +476,9 @@ func _bullet_end(from: Vector2, way: Vector2, d: float, z0: float, slope: float,
 		var c: Vector2i = _map.cell_of_m(p)
 		if not _map.in_bounds(c):
 			return s
-		var over: float = z0 + slope * s - _map.elevation_at(c) * SoldierRules.LEVEL_HEIGHT_M
+		var over: float = z0 + slope * s - _map.elevation_at(c) * _map.level_height_m()
 		var kind: int = _map.terrain_at(c)
-		if over <= 0.0 or (over < BUILDING_M and Terrain.BLOCKS_SIGHT[kind]):
+		if over <= 0.0 or (over < BUILDING_M * _map.config.size_scale and Terrain.BLOCKS_SIGHT[kind]):
 			return s
 		s += mpc * 0.5
 	return most
@@ -523,7 +523,7 @@ func _look(t: Soldier, from: Vector2, muzzle: float, side: int) -> Rect2:
 				top = minf(top, Gunnery.shown(t.stance, true) * 1.6)
 		if _world.cover._building_towards(c, from - at) and _world.cover.cover_at_cell(c) >= SoldierRules.COVER_BESIDE_BUILDING:
 			_shield = maxf(_shield, SoldierRules.COVER_BESIDE_BUILDING)
-			wall = BUILDING_M
+			wall = BUILDING_M * _map.config.size_scale
 	# What stands between hides everything below the line over its top.
 	for k: int in _lane(from, at):
 		var o: CoverObject = _map.cover_objects[k]
@@ -532,7 +532,7 @@ func _look(t: Soldier, from: Vector2, muzzle: float, side: int) -> Rect2:
 				_shield = o.cover()
 				top = minf(top, Gunnery.shown(t.stance, true))
 			continue
-		var high: float = HEIGHT_BROKEN[o.kind] if o.broken else HEIGHT[o.kind]
+		var high: float = (HEIGHT_BROKEN[o.kind] if o.broken else HEIGHT[o.kind]) * o.tall
 		if high <= 0.0:
 			continue
 		if o.cover() > 0.0 and o.shields(at, from):
@@ -705,7 +705,7 @@ func _fly(r: Round) -> bool:
 	if minf(r.pos.z, next.z) < maxf(ground(a), ground(b)) + 3.0 and not _map.cover_objects.is_empty():
 		for k: int in _map.cover_index().within(Rect2(a, Vector2.ZERO).expand(b)):
 			var o: CoverObject = _map.cover_objects[k]
-			var high: float = HEIGHT_BROKEN[o.kind] if o.broken else HEIGHT[o.kind]
+			var high: float = (HEIGHT_BROKEN[o.kind] if o.broken else HEIGHT[o.kind]) * o.tall
 			if high <= 0.0 or r.through.has(k):
 				continue
 			var f: float = _crosses(o, a, b)
@@ -821,9 +821,9 @@ func _terrain_struck(r: Round, next: Vector3, run: float, end: float) -> float:
 		if not Terrain.BLOCKS_SIGHT[kind] or c == home or r.leaving:
 			continue
 		if kind == Terrain.Type.FOREST:
-			if p.z < base + TREE_M and r.weapon.flight != SoldierWeapon.Flight.LOB and _world.rng.next_float() < SHELL_IN_TREES * run * end / steps / 10.0:
+			if p.z < base + TREE_M * _map.config.size_scale and r.weapon.flight != SoldierWeapon.Flight.LOB and _world.rng.next_float() < SHELL_IN_TREES * run * end / steps / 10.0:
 				return f
-		elif p.z < base + BUILDING_M:
+		elif p.z < base + BUILDING_M * _map.config.size_scale:
 			return f
 	return -1.0
 

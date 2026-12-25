@@ -1849,7 +1849,7 @@ func _place(s: Soldier, p: Vector2) -> void:
 
 
 func _height(c: Vector2i) -> float:
-	return map.elevation_at(c) * SoldierRules.LEVEL_HEIGHT_M if map.in_bounds(c) else 0.0
+	return map.elevation_at(c) * map.level_height_m() if map.in_bounds(c) else 0.0
 
 
 func _take_id() -> int:

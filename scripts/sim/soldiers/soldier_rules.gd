@@ -7,7 +7,7 @@ extends RefCounted
 const TICK_RATE: int = 20
 const TICK_SEC: float = 1.0 / TICK_RATE
 
-## Metres per elevation level (the 3D view draws one level one cell high).
+## Metres per elevation level before MapConfig.size_scale (the 3D view draws one level one cell high).
 const LEVEL_HEIGHT_M: float = 20.0
 
 # --- Squads and movement ---

@@ -18,7 +18,7 @@ const BUNKER: Vector2 = Vector2(2.0, 3.0)
 
 ## `to_screen`: Callable(cells) -> screen pixels.
 static func draw(c: CanvasItem, sim: Simulation, to_screen: Callable, px_per_cell: float, yaw: float) -> void:
-	var far: float = WorldMarks.opacity(px_per_cell)
+	var far: float = WorldMarks.opacity(px_per_cell * sim.std_cells(1.0))
 	for hq: CellGroup in sim.map.hqs:
 		var h: SimUnit = sim.hq[hq.owner]
 		var share: float = clampf(h.hp / h.max_hp(), 0.0, 1.0) if h != null else 0.0
