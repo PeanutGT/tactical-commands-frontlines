@@ -144,3 +144,17 @@ func test_moving_off_refunds_an_unfinished_repair() -> void:
 	sim.step()
 	check_eq(eng.work, SimUnit.Work.NONE, "stopped")
 	check(sim.sides[P].supply > paid + 2.9, "3 back")
+
+
+## The bar lies across the screen, so it goes by how wide the bridge looks
+## there: 河城 is seen turned a quarter, and its 12-cell bridges stand upright.
+func test_the_durability_bar_is_no_wider_than_the_bridge_looks() -> void:
+	var upright: float = MapMarkers.bridge_bar_width(Vector2(12.0, 2.0), PI / 2.0)
+	check(absf(upright - 2.0) < 0.01, "a bridge seen end on: bar %.2f cells, bridge 2" % upright)
+	var small: float = MapMarkers.bridge_bar_width(Vector2(3.0, 6.0), 0.0)
+	check(absf(small - 3.0) < 0.01, "a bridge up the screen: bar %.2f cells, bridge 3" % small)
+
+
+func test_the_durability_bar_of_a_long_bridge_stays_short() -> void:
+	var long: float = MapMarkers.bridge_bar_width(Vector2(21.0, 6.0), 0.0)
+	check(absf(long - 4.0) < 0.01, "a 21-cell bridge across the screen has a bar of %.2f cells" % long)

@@ -13,6 +13,8 @@ const BAR_BG: Color = Color(0, 0, 0, 0.65)
 const BAR_OK: Color = Color("7be05a")
 const BAR_LOW: Color = Color("f0b43c")
 const FUSE: Color = Color("ff5040")
+## Longest durability bar of a bridge (cells).
+const BRIDGE_BAR_MAX_CELLS: float = 4.0
 
 ## Set once a match starts; until then points are drawn unheld.
 var sim: Simulation
@@ -83,6 +85,13 @@ func _bar(centre: Vector2, above: float, width: float, share: float) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
+## Length (cells) of the bar of a bridge covering `size` cells, with the
+## picture turned by `turn`: as wide as the bridge looks on screen, but short
+## enough on a long one not to hide the fight.
+static func bridge_bar_width(size: Vector2, turn: float) -> float:
+	return minf(ViewMath3D.turned_extent(size, turn).x, BRIDGE_BAR_MAX_CELLS)
+
+
 ## A durability bar over each damaged standing bridge; a red outline while a
 ## charge is burning on it.
 func _draw_bridges(s: float) -> void:
@@ -91,7 +100,7 @@ func _draw_bridges(s: float) -> void:
 		var r: Rect2i = _map.bridges[i].bounds()
 		var rect: Rect2 = Rect2(Vector2(r.position) * s, Vector2(r.size) * s)
 		if not b.broken[i] and b.hp[i] < b.max_hp[i]:
-			_bar(rect.get_center(), 3.0, rect.size.x, b.hp[i] / b.max_hp[i])
+			_bar(rect.get_center(), 3.0, bridge_bar_width(Vector2(r.size), yaw) * s, b.hp[i] / b.max_hp[i])
 		for f: Array in b.fuses:
 			if f[0] == i:
 				draw_rect(rect, FUSE, false, 3.0)
