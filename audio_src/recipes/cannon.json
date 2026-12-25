@@ -1,0 +1,150 @@
+{
+ "name": "cannon",
+ "seed": 3,
+ "count": 3,
+ "level_db": -12,
+ "candidates": [
+  {
+   "id": "a",
+   "note": "large artillery gun with a sharp crack",
+   "layers": [
+    {
+     "role": "attack",
+     "file": "fs427597.mp3",
+     "at": 0.5,
+     "len": 0.15,
+     "gain_db": -5,
+     "highpass": 700,
+     "look": 0.2,
+     "fade": 0.1
+    },
+    {
+     "role": "body",
+     "file": "fs486032.mp3",
+     "at": 1.2,
+     "len": 1.3,
+     "gain_db": 0,
+     "highpass": 90,
+     "look": 0.3,
+     "fade": 0.8
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 140,
+     "to": 42,
+     "decay": 7,
+     "len": 0.7,
+     "drive_db": 12,
+     "lowpass": 800,
+     "gain_db": -3
+    },
+    {
+     "role": "tail",
+     "synth": "noise",
+     "len": 1.4,
+     "decay": 3.5,
+     "highpass": 200,
+     "lowpass": 1200,
+     "delay_ms": 25,
+     "gain_db": -18,
+     "fade": 0.7
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "howitzer, short and very heavy",
+   "layers": [
+    {
+     "role": "attack",
+     "file": "fs385785.mp3",
+     "at": 0,
+     "len": 0.12,
+     "highpass": 600,
+     "gain_db": -7,
+     "fade": 0.08
+    },
+    {
+     "role": "body",
+     "file": "fs161341.mp3",
+     "at": 0.195,
+     "len": 1.2,
+     "gain_db": 0,
+     "highpass": 80,
+     "look": 0.03,
+     "fade": 0.6
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 120,
+     "to": 36,
+     "decay": 5,
+     "len": 0.9,
+     "drive_db": 20,
+     "lowpass": 800,
+     "gain_db": -4
+    },
+    {
+     "role": "tail",
+     "synth": "noise",
+     "len": 1.2,
+     "decay": 4,
+     "highpass": 200,
+     "lowpass": 900,
+     "delay_ms": 25,
+     "gain_db": -20,
+     "fade": 0.6
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "155 mm howitzer, more air and echo",
+   "layers": [
+    {
+     "role": "attack",
+     "file": "fs385785.mp3",
+     "at": 0,
+     "len": 0.12,
+     "gain_db": -6,
+     "highpass": 900,
+     "fade": 0.08
+    },
+    {
+     "role": "body",
+     "file": "fs486030.mp3",
+     "at": 8.2,
+     "len": 1.8,
+     "gain_db": 0,
+     "highpass": 90,
+     "look": 0.3,
+     "fade": 1.2
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 130,
+     "to": 45,
+     "decay": 9,
+     "len": 0.6,
+     "drive_db": 12,
+     "lowpass": 800,
+     "gain_db": -6
+    },
+    {
+     "role": "tail",
+     "synth": "noise",
+     "len": 1.8,
+     "decay": 2.5,
+     "highpass": 200,
+     "lowpass": 1500,
+     "delay_ms": 25,
+     "gain_db": -14,
+     "fade": 0.9
+    }
+   ]
+  }
+ ]
+}

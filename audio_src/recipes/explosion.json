@@ -1,0 +1,120 @@
+{
+ "name": "explosion",
+ "seed": 4,
+ "count": 3,
+ "level_db": -12,
+ "candidates": [
+  {
+   "id": "a",
+   "note": "real blast at a building site",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs97896.mp3",
+     "at": 1.65,
+     "len": 1.6,
+     "gain_db": 0,
+     "highpass": 80,
+     "look": 0.25,
+     "fade": 1.0
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 120,
+     "to": 38,
+     "decay": 5,
+     "len": 0.9,
+     "drive_db": 18,
+     "lowpass": 800,
+     "gain_db": -6
+    },
+    {
+     "role": "tail",
+     "synth": "noise",
+     "len": 1.8,
+     "decay": 2.8,
+     "highpass": 200,
+     "lowpass": 1200,
+     "delay_ms": 25,
+     "gain_db": -16,
+     "fade": 0.9
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "deep, rolling",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs264031.mp3",
+     "at": 0,
+     "len": 2.2,
+     "gain_db": 0,
+     "highpass": 70,
+     "fade": 1.3
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 100,
+     "to": 34,
+     "decay": 3.5,
+     "len": 1.2,
+     "drive_db": 20,
+     "lowpass": 800,
+     "gain_db": -5
+    },
+    {
+     "role": "tail",
+     "synth": "noise",
+     "len": 2.0,
+     "decay": 2.2,
+     "highpass": 200,
+     "lowpass": 900,
+     "delay_ms": 25,
+     "gain_db": -15,
+     "fade": 1.0
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "sharp, with falling debris",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs39069.mp3",
+     "at": 0,
+     "len": 1.6,
+     "gain_db": 0,
+     "highpass": 90,
+     "fade": 0.9
+    },
+    {
+     "role": "debris",
+     "file": "metal/wood_falling_02.ogg",
+     "at": 0,
+     "len": 0.6,
+     "pitch": 0.75,
+     "highpass": 500,
+     "delay_ms": 380,
+     "gain_db": -13,
+     "fade": 0.3
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 140,
+     "to": 42,
+     "decay": 8,
+     "len": 0.6,
+     "drive_db": 12,
+     "lowpass": 800,
+     "gain_db": -6
+    }
+   ]
+  }
+ ]
+}

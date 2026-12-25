@@ -1,0 +1,239 @@
+{
+ "ffmpeg": "9.0.2-full_build-www.gyan.dev",
+ "files": [
+  {
+   "output": "cannon_a_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -5,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -3,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -18,
+     "delay_ms": 25
+    }
+   ]
+  },
+  {
+   "output": "cannon_a_2.ogg",
+   "pitch": 1.0326,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -5,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -3,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -18.8,
+     "delay_ms": 26.68
+    }
+   ]
+  },
+  {
+   "output": "cannon_a_3.ogg",
+   "pitch": 1.0008,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -5,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -3,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -19.26,
+     "delay_ms": 29.76
+    }
+   ]
+  },
+  {
+   "output": "cannon_b_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -7,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -4,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -20,
+     "delay_ms": 25
+    }
+   ]
+  },
+  {
+   "output": "cannon_b_2.ogg",
+   "pitch": 1.0269,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -7,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -4,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -20.31,
+     "delay_ms": 28.34
+    }
+   ]
+  },
+  {
+   "output": "cannon_b_3.ogg",
+   "pitch": 1.0191,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -7,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -4,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -19.33,
+     "delay_ms": 27.57
+    }
+   ]
+  },
+  {
+   "output": "cannon_c_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -14,
+     "delay_ms": 25
+    }
+   ]
+  },
+  {
+   "output": "cannon_c_2.ogg",
+   "pitch": 0.9826,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -12.85,
+     "delay_ms": 25.18
+    }
+   ]
+  },
+  {
+   "output": "cannon_c_3.ogg",
+   "pitch": 1.018,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -15.29,
+     "delay_ms": 29.42
+    }
+   ]
+  }
+ ]
+}

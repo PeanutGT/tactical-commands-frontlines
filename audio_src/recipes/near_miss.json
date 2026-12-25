@@ -1,0 +1,81 @@
+{
+ "name": "near_miss",
+ "seed": 5,
+ "count": 3,
+ "level_db": -19,
+ "vary": {
+  "pitch": [
+   0.9,
+   1.1
+  ]
+ },
+ "candidates": [
+  {
+   "id": "a",
+   "note": "recorded whizz",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs505238.mp3",
+     "at": 0.45,
+     "len": 0.4,
+     "gain_db": 0,
+     "highpass": 500,
+     "look": 0.3,
+     "fade": 0.2
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "snap of a fast bullet and a short whizz",
+   "layers": [
+    {
+     "role": "attack",
+     "synth": "crack",
+     "len": 0.05,
+     "highpass": 600,
+     "gain_db": 0
+    },
+    {
+     "role": "body",
+     "synth": "whizz",
+     "len": 0.3,
+     "mid": 0.03,
+     "width": 0.03,
+     "from": 3200,
+     "to": 1700,
+     "gain_db": -8,
+     "fade": 0.15
+    },
+    {
+     "role": "tail",
+     "synth": "noise",
+     "len": 0.25,
+     "decay": 18,
+     "highpass": 500,
+     "lowpass": 3000,
+     "delay_ms": 8,
+     "gain_db": -20,
+     "fade": 0.125
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "ricochet",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs634884.mp3",
+     "at": 0,
+     "len": 0.9,
+     "gain_db": 0,
+     "highpass": 500,
+     "look": 1.0,
+     "fade": 0.5
+    }
+   ]
+  }
+ ]
+}

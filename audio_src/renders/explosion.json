@@ -1,0 +1,194 @@
+{
+ "ffmpeg": "9.0.2-full_build-www.gyan.dev",
+ "files": [
+  {
+   "output": "explosion_a_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -16,
+     "delay_ms": 25
+    }
+   ]
+  },
+  {
+   "output": "explosion_a_2.ogg",
+   "pitch": 0.9809,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -15.01,
+     "delay_ms": 25.44
+    }
+   ]
+  },
+  {
+   "output": "explosion_a_3.ogg",
+   "pitch": 0.9716,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -15.55,
+     "delay_ms": 29.99
+    }
+   ]
+  },
+  {
+   "output": "explosion_b_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -5,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -15,
+     "delay_ms": 25
+    }
+   ]
+  },
+  {
+   "output": "explosion_b_2.ogg",
+   "pitch": 1.0232,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -5,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -15.93,
+     "delay_ms": 28.76
+    }
+   ]
+  },
+  {
+   "output": "explosion_b_3.ogg",
+   "pitch": 1.038,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "sub",
+     "gain_db": -5,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "tail",
+     "gain_db": -15.63,
+     "delay_ms": 28.31
+    }
+   ]
+  },
+  {
+   "output": "explosion_c_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "debris",
+     "gain_db": -13,
+     "delay_ms": 380
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "explosion_c_2.ogg",
+   "pitch": 0.993,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "debris",
+     "gain_db": -14.05,
+     "delay_ms": 381.82
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "explosion_c_3.ogg",
+   "pitch": 0.9913,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "debris",
+     "gain_db": -14.15,
+     "delay_ms": 384.16
+    },
+    {
+     "role": "sub",
+     "gain_db": -6,
+     "delay_ms": 0.0
+    }
+   ]
+  }
+ ]
+}

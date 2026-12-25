@@ -1,0 +1,42 @@
+{
+ "rifle": [
+  "a",
+  "b",
+  "c"
+ ],
+ "mg": [
+  "a",
+  "b",
+  "c"
+ ],
+ "cannon": [
+  "a",
+  "b",
+  "c"
+ ],
+ "explosion": [
+  "a",
+  "b",
+  "c"
+ ],
+ "near_miss": [
+  "a",
+  "b",
+  "c_1"
+ ],
+ "armor_ping": [
+  "a",
+  "b",
+  "c_1"
+ ],
+ "armor_bounce": [
+  "a",
+  "b",
+  "c"
+ ],
+ "armor_pierce": [
+  "a",
+  "b",
+  "c"
+ ]
+}
