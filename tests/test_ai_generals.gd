@@ -87,7 +87,7 @@ func test_its_loadout_is_legal_and_replays() -> void:
 		check_eq(l.skills.size(), SkillCard.SKILLS_PER_SIDE, "three skill cards")
 		for id: StringName in l.skills:
 			check(SkillCard.is_ready(id), "%s can be fired" % id)
-		check(l.deck.any(func(id: StringName) -> bool: return Card.is_object(id)), "object cards for its infantry")
+		check(not l.deck.any(FieldObject.is_object), "its infantry builds without cards")
 		check(l.allocated() <= 40, "caps fit the map")
 		check_eq(AiLoadout.make(catalog, 8, 40, s).generals, l.generals, "same seed, same generals")
 		seen[str(l.generals)] = true
@@ -98,15 +98,10 @@ func test_its_decks_bring_support_and_differ_between_matches() -> void:
 	var decks: Dictionary[String, bool] = {}
 	for sd: int in range(1, 13):
 		var d: Array[StringName] = AiLoadout.make(GeneralCatalog.shared(), 8, 100, sd).deck
-		var support: int = 0
-		var objects: int = 0
-		for id: StringName in d:
-			support += 1 if not Card.is_deploy(id) and not Card.is_object(id) else 0
-			objects += 1 if Card.is_object(id) else 0
-		check_eq([support, objects], [2, 1], "support and object cards, seed %d" % sd)
+		check_eq(d.filter(func(id: StringName) -> bool: return not Card.is_deploy(id)).size(), 2, "support cards, seed %d" % sd)
 		check(d.has(&"artillery"), "guns to call on, seed %d" % sd)
 		decks[str(d)] = true
-	check(decks.size() >= 3, "%d different decks in 12 matches" % decks.size())
+	check(decks.size() >= 2, "%d different decks in 12 matches" % decks.size())
 
 
 func test_setup_gives_the_side_generals_and_skills() -> void:
@@ -592,22 +587,23 @@ func test_paratroopers_on_hard_not_on_easy() -> void:
 
 # --- Objects and infantry ----------------------------------------------------
 
-func _object(sim: Simulation, card: StringName) -> SimUnit:
+func _object(sim: Simulation, id: StringName) -> SimUnit:
 	for u: SimUnit in sim.units:
-		if u.side == E and u.type.object_card == card and u.is_alive():
+		if u.side == E and u.type.object_id == id and u.is_alive():
 			return u
 	return null
 
 
-## The AI with only an MG post card in hand, a squad in its support
+## The AI with an empty hand, a camp standing already, a squad in its support
 ## group at home, and plenty of supply.
 func _builder_setup(d: AiPlayer.Difficulty = AiPlayer.Difficulty.HARD) -> Array:
 	var sim: Simulation = _sim()
 	var eng: SimUnit = _member(sim, &"infantry", Vector2i(50, 6), _group_of(sim, AiPlayer.Role.SUPPORT))
 	var s: SideState = sim.sides[E]
-	s.hand = [&"obj_mg", SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
+	s.hand = [SideState.EMPTY, SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
 	s.deck = []
 	s.supply = 10.0
+	ObjectWorks.finish(sim, ObjectWorks.place(sim, E, &"obj_camp", Vector2i(51, 1)))
 	return [sim, eng, _ai(sim, d)]
 
 
@@ -657,23 +653,28 @@ func test_a_destroyed_object_is_rebuilt_on_the_same_spot() -> void:
 		check(not again.is_blueprint(), "and rebuilt")
 
 
-func test_an_object_card_stuck_without_infantry_goes_down_after_a_while() -> void:
+func test_the_ai_keeps_one_of_each_object_and_pays_once() -> void:
+	var r: Array = _builder_setup(AiPlayer.Difficulty.EASY)
+	var sim: Simulation = r[0]
+	sim.sides[E].supply = 30.0
+	_play(sim, r[2], 120.0)
+	for id: StringName in AiObjects.WANTED:
+		var n: int = sim.units.filter(func(u: SimUnit) -> bool: return u.side == E and u.type.object_id == id).size()
+		check_eq(n, 1, "one %s" % id)
+
+
+func test_the_ai_builds_nothing_without_infantry() -> void:
 	var sim: Simulation = _sim()
 	var s: SideState = sim.sides[E]
-	s.hand = [&"obj_mg", SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
+	s.hand = [SideState.EMPTY, SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
 	s.deck = []
 	s.supply = 10.0
 	var ai: AiPlayer = _ai(sim)
-	_play(sim, ai, AiObjects.STUCK_SEC - 2.0)
-	check(_object(sim, &"obj_mg") == null, "no infantry: it waits first")
-	_play(sim, ai, 4.0)
-	var mg: SimUnit = _object(sim, &"obj_mg")
-	check(mg != null and mg.is_blueprint(), "then the blueprint goes down for infantry still to come, freeing the hand")
-	check_eq(s.hand[0], SideState.EMPTY, "the card left the hand")
-	var eng: SimUnit = _member(sim, &"infantry", Vector2i(50, 6), _group_of(sim, AiPlayer.Role.SUPPORT))
-	_play(sim, ai, 40.0)
-	check(mg != null and not mg.is_blueprint(), "a squad that turns up builds it")
-	check(eng.is_alive(), "with the squad")
+	_play(sim, ai, 10.0)
+	check(_object(sim, &"obj_mg") == null, "nobody to build it")
+	_member(sim, &"infantry", Vector2i(50, 6), _group_of(sim, AiPlayer.Role.SUPPORT))
+	_play(sim, ai, 60.0)
+	check(_object(sim, &"obj_mg") != null and not _object(sim, &"obj_mg").is_blueprint(), "a squad that turns up builds it")
 
 
 # --- Whole matches ------------------------------------------------------------

@@ -410,7 +410,8 @@ func _enemy_hq_cell() -> Vector2i:
 
 ## Section 12 rule 1: play a card whenever one is affordable, the
 ## best-scoring one. Deploy orders field the unit the AI's groups want most
-## (into that group), object cards go down where AiObjects says.
+## (into that group). A field object to build (AiObjects) is weighed
+## against the cards.
 ## Supply at or below `keep` is saved for a skill card (AiSkills).
 func _play_card(keep: float = 0.0) -> void:
 	var s: SideState = sim.sides[side]
@@ -423,10 +424,6 @@ func _play_card(keep: float = 0.0) -> void:
 		var plan: Array = []
 		if Card.is_deploy(card):
 			plan = _plan_deploy(slot, card, enemies)
-		elif Card.is_object(card):
-			var o: Array = objects.plan(card, enemies)
-			if not o.is_empty():
-				plan = [o[0], Vector2i(-1, -1), o[1]]
 		elif Card.is_unit(card):
 			plan = _plan_unit(card, enemies)
 		else:
@@ -438,6 +435,12 @@ func _play_card(keep: float = 0.0) -> void:
 		if sim.can_deploy(side, slot, card, plan[0], plan[1], type, group) != Simulation.Deploy.OK:
 			continue
 		options.append([slot, card, plan[0], plan[1], plan[2], type, group])
+	for id: StringName in AiObjects.WANTED:
+		if s.supply < FieldObject.cost(id) or s.supply - FieldObject.cost(id) < keep:
+			continue
+		var o: Array = objects.plan(id, enemies)
+		if not o.is_empty():
+			options.append([-1, id, o[0], Vector2i(-1, -1), o[1], &"", Army.IDLE])
 	if options.is_empty():
 		return
 	var pick: Array = options[0]
@@ -446,9 +449,9 @@ func _play_card(keep: float = 0.0) -> void:
 			pick = o
 	if Card.is_deploy(pick[1]):
 		send(SimCommand.deploy_order(side, pick[0], pick[1], pick[2], pick[5], pick[6]))
+	elif FieldObject.is_object(pick[1]):
+		objects.build(pick[1], pick[2])
 	else:
-		if Card.is_object(pick[1]):
-			objects.placed(pick[1], pick[2])
 		send(SimCommand.deploy(side, pick[0], pick[1], pick[2], pick[3]))
 
 
@@ -467,9 +470,6 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 			if a.caps[g] > 0:
 				groups.append(g)
 	var no_builders: bool = objects.builders_on_field().is_empty()
-	var wants_builders: bool = false
-	for id: StringName in sim.sides[side].hand + sim.sides[side].deck:
-		wants_builders = wants_builders or Card.is_object(id)
 	var units: Array[GroupUnit] = []
 	if a != null:
 		units = sim.group_units()
@@ -489,7 +489,7 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 			var score: float = unit_score(t, enemies, seen_world_enemies()) + room
 			if g != Army.IDLE:
 				score += generals.type_fit(g, t)
-			if no_builders and wants_builders and t.can_dig():
+			if no_builders and t.can_dig():
 				score += FIRST_BUILDER_SCORE
 			candidates.append([score, id, g])
 	candidates.sort_custom(func(x: Array, y: Array) -> bool:
@@ -743,7 +743,7 @@ func stand_cell(centre: Vector2i, vehicle: bool) -> Vector2i:
 # --- Orders -----------------------------------------------------------------
 
 ## Idle infantry digs in at the held point nearest the enemy: a trench across
-## the way the enemy comes, then an MG nest. Returns the units sent.
+## the way the enemy comes. Returns the units sent.
 func _dig_in() -> Dictionary[int, bool]:
 	var busy: Dictionary[int, bool] = {}
 	for u: SimUnit in _free():
@@ -778,7 +778,7 @@ func _dig_in() -> Dictionary[int, bool]:
 			continue
 		var toward: Vector2 = (enemy_hq - centre).normalized()
 		var ahead: Vector2 = centre + toward * TRENCH_AHEAD
-		# Infantry digs trenches for free; MG nests and the rest need object cards.
+		# Trenches are free; what costs supply is AiObjects' business.
 		if trench >= TRENCH_HALF * 2:
 			break
 		var across: Vector2 = toward.orthogonal() * TRENCH_HALF

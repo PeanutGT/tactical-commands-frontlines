@@ -3,7 +3,8 @@ extends GridContainer
 ## The command panel: everything the selected squads and vehicles can be
 ## told, one large button each with its picture, name and key. A button that
 ## can do nothing now is greyed and its tooltip says why; one that is on
-## (formation, posture, an order waiting for its click) is framed. Shown
+## (formation, posture, an order waiting for its click) is framed. 建造 turns
+## to a second page with everything infantry can build and what it costs. Shown
 ## while something is selected. Changes nothing itself: action_pressed goes
 ## to SelectionController.do_action, and state_of tells what to show.
 
@@ -26,9 +27,20 @@ const BUTTONS: Array[Array] = [
 	[&"stance", "姿勢", "E", "切換姿勢：自動、站、蹲、臥"],
 	[&"unload", "下車", "U", "運兵車上的步兵下車；在建築裡的步兵出來"],
 	[&"field_job", "炸橋", "", "步兵：在橋上或橋頭炸橋，斷橋旁修橋，其他地方剪身邊的鐵絲網"],
-	[&"trench", "戰壕", "T", "步兵：左鍵拖線挖戰壕"],
+	[BUILD, "建造", "", "步兵：蓋戰壕、陣地與野戰設施，不用卡牌"],
 	[&"hand_back", "交還將領", "H", "編組裡的交還將領指揮；閒置的原地駐守"],
 ]
+
+## The 建造 page: the trench, the field objects in this order with these
+## short labels (cost and text come from FieldObject), and the way back.
+const BUILD: StringName = &"build"
+const BACK: StringName = &"back"
+const TRENCH_BUTTON: Array = [&"trench", "戰壕", "T", "步兵：左鍵拖線挖戰壕，不用補給"]
+const OBJECT_LABELS: Dictionary[StringName, String] = {
+	&"obj_wire": "鐵絲網", &"obj_mg": "機槍陣地", &"obj_at_gun": "反坦克炮", &"obj_obs_post": "觀測哨",
+	&"obj_camp": "野戰營地", &"obj_hospital": "野戰醫院", &"obj_comm": "通訊站",
+}
+const BACK_BUTTON: Array = [BACK, "返回", "", "回到命令"]
 
 ## Pictures as strokes in a 24 x 24 box.
 const ICONS: Dictionary[StringName, Array] = {
@@ -42,6 +54,15 @@ const ICONS: Dictionary[StringName, Array] = {
 	&"stance": [[12, 3, 12, 14], [12, 14, 7, 21], [12, 14, 17, 21], [6, 9, 18, 9]],
 	&"unload": [[4, 4, 20, 4, 20, 10, 4, 10, 4, 4], [12, 11, 12, 21], [8, 17, 12, 21, 16, 17]],
 	&"field_job": [[2, 14, 9, 14, 11, 10], [22, 14, 15, 14, 13, 18], [5, 14, 5, 20], [19, 14, 19, 20]],
+	BUILD: [[4, 20, 14, 10], [10, 5, 15, 3, 21, 9, 19, 14, 10, 5]],
+	BACK: [[20, 18, 20, 8, 5, 8], [10, 3, 5, 8, 10, 13]],
+	&"obj_wire": [[2, 12, 22, 12], [5, 8, 9, 16], [9, 8, 5, 16], [15, 8, 19, 16], [19, 8, 15, 16]],
+	&"obj_mg": [[3, 20, 21, 20, 18, 14, 6, 14, 3, 20], [8, 9, 22, 5], [10, 14, 10, 8]],
+	&"obj_at_gun": [[3, 13, 22, 7], [8, 5, 8, 18], [4, 18, 8, 15, 12, 18, 8, 21, 4, 18]],
+	&"obj_obs_post": [[7, 22, 9, 10], [17, 22, 15, 10], [6, 10, 18, 10, 18, 5, 6, 5, 6, 10], [8, 16, 16, 16]],
+	&"obj_camp": [[2, 20, 12, 4, 22, 20, 2, 20], [9, 20, 12, 13, 15, 20]],
+	&"obj_hospital": [[4, 4, 20, 4, 20, 20, 4, 20, 4, 4], [12, 8, 12, 16], [8, 12, 16, 12]],
+	&"obj_comm": [[7, 22, 12, 9, 17, 22], [9, 17, 15, 17], [8, 9, 6, 6, 8, 3], [16, 9, 18, 6, 16, 3]],
 	&"trench": [[2, 8, 7, 8, 9, 16, 15, 16, 17, 8, 22, 8]],
 	# The generals' orders (GroupBar).
 	&"order_attack": [[3, 21, 17, 7], [9, 5, 19, 5, 19, 15]],
@@ -61,6 +82,8 @@ class Cell:
 	var key: String = ""
 	var help: String = ""
 	var on: bool = false
+	## On the 建造 page.
+	var building: bool = false
 
 	func _draw() -> void:
 		var c: Color = Color(UiTheme.TEXT_DIM, 0.4) if disabled else (UiTheme.FRIEND if on else UiTheme.TEXT)
@@ -80,6 +103,8 @@ class Cell:
 ## Callable(action) -> [why not ("" when it can), on, label or ""].
 var state_of: Callable
 var _cells: Array[Cell] = []
+## Whether the 建造 page is up.
+var _build_page: bool = false
 var _wait: float = 0.0
 
 
@@ -88,7 +113,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	add_theme_constant_override("h_separation", 4)
 	add_theme_constant_override("v_separation", 4)
-	for b: Array in BUTTONS:
+	for b: Array in BUTTONS + build_buttons():
 		var cell: Cell = Cell.new()
 		cell.action = b[0]
 		cell.usual = b[1]
@@ -99,9 +124,37 @@ func _ready() -> void:
 		cell.theme_type_variation = &"SmallButton"
 		cell.custom_minimum_size = CELL
 		cell.focus_mode = Control.FOCUS_NONE
-		cell.pressed.connect(func() -> void: action_pressed.emit(cell.action))
+		cell.building = _cells.size() >= BUTTONS.size()
+		cell.visible = not cell.building
+		cell.pressed.connect(_on_pressed.bind(cell.action))
 		add_child(cell)
 		_cells.append(cell)
+
+
+## Rows like BUTTONS for the 建造 page.
+static func build_buttons() -> Array[Array]:
+	var out: Array[Array] = [TRENCH_BUTTON]
+	for id: StringName in OBJECT_LABELS:
+		out.append([id, OBJECT_LABELS[id], "補給 %d" % FieldObject.cost(id),
+			"%s：%s\n最近的兩班走過去蓋（一班 %d 秒，兩班減半），沒蓋完沒有效果" % [
+				FieldObject.display_name(id), FieldObject.text(id), roundi(FieldObject.BUILD_SEC)]])
+	out.append(BACK_BUTTON)
+	return out
+
+
+func _on_pressed(action: StringName) -> void:
+	if action == BUILD or action == BACK:
+		show_build(action == BUILD)
+	else:
+		action_pressed.emit(action)
+
+
+## Turns to the 建造 page, or back to the orders.
+func show_build(on: bool) -> void:
+	_build_page = on
+	for cell: Cell in _cells:
+		cell.visible = cell.building == on
+	refresh()
 
 
 func _draw() -> void:
@@ -110,7 +163,7 @@ func _draw() -> void:
 
 func set_selection(count: int) -> void:
 	visible = count > 0
-	refresh()
+	show_build(false)
 
 
 func _process(delta: float) -> void:
@@ -125,6 +178,8 @@ func refresh() -> void:
 	if not visible or not state_of.is_valid():
 		return
 	for cell: Cell in _cells:
+		if not cell.visible:
+			continue
 		var s: Array = state_of.call(cell.action)
 		var title: String = s[2] if s[2] != "" else cell.usual
 		if cell.disabled == (s[0] != "") and cell.on == s[1] and cell.title == title and (s[0] == "" or cell.tooltip_text == s[0]):

@@ -117,6 +117,8 @@ func test_infantry_dig_in_at_the_front_point() -> void:
 	sim.points.owner[1] = E
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
 	var eng: SimUnit = sim.spawn(UnitType.of(&"infantry"), E, Vector2i(33, 4))
+	# With supply it would build an object first (AiObjects).
+	sim.sides[E].supply = 0.0
 	var start: int = AiPlayer.DIG_EVERY_TICKS - sim.tick % AiPlayer.DIG_EVERY_TICKS
 	for i: int in start + 1:
 		sim.step()

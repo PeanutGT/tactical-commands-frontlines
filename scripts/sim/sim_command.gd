@@ -28,8 +28,10 @@ extends RefCounted
 ## GARRISON sends squads into the building on cell `target`, the ones it has
 ## no room for into others close by.
 ## GENERAL_SKILL uses `group`'s general's command skill (GeneralSkills).
+## BUILD_OBJECT puts a blueprint of field object `object_id` on cell `target`
+## for its supply cost and sends the infantry given there to build it.
 enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, FIELD_JOB, BUILD, STANCE, ASSIGN, SET_CAP, GROUP_ORDER, SET_PLAN, RELEASE,
-	SKILL_PICK, SKILL_USE, GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION, GARRISON }
+	SKILL_PICK, SKILL_USE, GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION, GARRISON, BUILD_OBJECT }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -43,6 +45,8 @@ var card: StringName = &""
 var unit_type: StringName = &""
 ## BUILD: Works.Type to build.
 var works: int = 0
+## BUILD_OBJECT: FieldObject id to build.
+var object_id: StringName = &""
 var queued: bool = false
 var attack_move: bool = false
 var stance: int = 0
@@ -156,6 +160,13 @@ static func build(p_side: int, ids: PackedInt32Array, from: Vector2i, to: Vector
 	c.target = from
 	c.target2 = to
 	c.works = p_works
+	return c
+
+
+static func build_object(p_side: int, ids: PackedInt32Array, p_object: StringName, cell: Vector2i) -> SimCommand:
+	var c: SimCommand = _make(Kind.BUILD_OBJECT, p_side, ids)
+	c.object_id = p_object
+	c.target = cell
 	return c
 
 

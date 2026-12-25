@@ -214,9 +214,6 @@ func test_deck_takes_a_second_and_third_copy_of_a_deploy_order() -> void:
 func test_card_details_by_kind() -> void:
 	check(FormationScreen.card_details(&"deploy_light").contains("冷卻"), "deploy order cools down")
 	check(not FormationScreen.card_details(&"deploy_light").contains("效果結束"), "and has no effect to end")
-	check(FormationScreen.card_details(&"obj_camp").contains("步兵"), "infantry has to build it")
-	check(FormationScreen.card_details(&"obj_camp").contains("被毀"), "and comes back when destroyed")
-	check(FormationScreen.card_button_text(&"obj_mg", 0).contains("物件"), "object button says object")
 	check(FormationScreen.card_button_text(&"deploy_heavy", 0).contains("部署令"), "deploy button says deploy order")
 	check(FormationScreen.card_button_text(&"forced_march", 0).contains("增益"), "buff button says buff")
 	check(FormationScreen.card_button_text(&"deploy_heavy", 2).contains("×2"), "count shown")

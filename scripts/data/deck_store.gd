@@ -29,9 +29,7 @@ static func load_deck(size: int) -> Array[StringName]:
 		if data is Array:
 			for id: Variant in data:
 				saved.append(StringName(str(id)))
-	if Card.validate_deck(saved, size) == "":
-		return saved
-	return starter(size)
+	return mended(saved, size)
 
 
 ## The saved 編成 for a map with this deck size and weight cap; each part
@@ -67,11 +65,26 @@ static func repaired(l: Loadout, deck_size: int, total_cap: int, catalog: Genera
 		else:
 			out.generals = Army.default_lineup(catalog)
 			out.caps = Army.even_caps(total_cap, out.generals.size())
-	if Card.validate_deck(out.deck, deck_size) != "":
-		out.deck = starter(deck_size)
+	out.deck = mended(out.deck, deck_size)
 	if SkillCard.validate(out.skills) != "":
 		out.skills = Loadout.default_skills()
 	return out
+
+
+## `deck` when it is legal for `size`; one that is only out of date (cards no
+## longer in the pool, such as the old object cards) has starter picks in
+## their place; any other the starter deck.
+static func mended(deck: Array[StringName], size: int) -> Array[StringName]:
+	var pool: Array[StringName] = Card.pool()
+	var out: Array[StringName] = []
+	for id: StringName in deck:
+		if pool.has(id):
+			out.append(id)
+	if out.size() < deck.size() and deck.size() == size:
+		for id: StringName in STARTER + pool:
+			if out.size() < size and out.count(id) < Card.max_copies(id):
+				out.append(id)
+	return out if Card.validate_deck(out, size) == "" else starter(size)
 
 
 static func save_deck(deck: Array[StringName]) -> void:

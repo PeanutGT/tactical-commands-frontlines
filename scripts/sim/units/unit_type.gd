@@ -33,9 +33,9 @@ var transport_capacity: int = 0
 ## A building (the HQ): never moves, routs or takes orders, and is always
 ## known to both sides.
 var structure: bool = false
-## Object card this building was put down from (FieldObject); empty for the
+## Which field object this building is (FieldObject id); empty for the
 ## HQ and every unit. Objects are hidden by fog, unlike the HQ.
-var object_card: StringName = &""
+var object_id: StringName = &""
 
 
 func _init(p_id: StringName = &"", p_name: String = "", p_kind: Kind = Kind.INFANTRY, p_speed_mps: float = 0.0) -> void:
@@ -46,9 +46,9 @@ func _init(p_id: StringName = &"", p_name: String = "", p_kind: Kind = Kind.INFA
 	speed_mps = p_speed_mps
 
 
-## A building from an object card (FieldObject).
+## A building infantry puts up (FieldObject).
 func is_object() -> bool:
-	return object_card != &""
+	return object_id != &""
 
 
 ## Only infantry can hold position (section 9).

@@ -1,6 +1,6 @@
 class_name ObjectArt
 extends RefCounted
-## Map symbol of an object (object cards, FieldObject), drawn by both views:
+## Map symbol of an object (FieldObject), drawn by both views:
 ## a square in the side's colour with the object's letter; a blueprint is a
 ## faint dashed square with a ring that fills as infantry builds it. A
 ## damaged object shows its health bar. Sizes are in pixels of one unit
@@ -15,7 +15,7 @@ const BAR: Vector2 = Vector2(0.9, 0.1)
 static func draw(c: CanvasItem, u: SimUnit, p: Vector2, fill: Color, s: float) -> void:
 	var half: float = BOX * 0.5 * s
 	var rect: Rect2 = Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0)
-	var letter: String = FieldObject.letter(u.type.object_card)
+	var letter: String = FieldObject.letter(u.type.object_id)
 	var font: Font = UiTheme.text_font()
 	var fs: int = maxi(roundi(s * 0.42), 8)
 	if u.is_blueprint():

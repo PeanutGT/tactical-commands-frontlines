@@ -11,6 +11,10 @@ extends Control
 ## readable when zoomed out.
 const MIN_UNIT_PX: float = 18.0
 const GROUP_FONT_SIZE: int = 12
+## A built object with a model of its own has its symbol this much smaller,
+## and this far above it (unit cells).
+const MODEL_SYMBOL: float = 0.6
+const MODEL_SYMBOL_UP: float = 0.75
 
 var _sim: Simulation
 var _layer: UnitLayer
@@ -55,7 +59,10 @@ func _draw() -> void:
 			draw_line(_at(u), _at(t), Color(_style.unit_colors[GameMap.Side.ENEMY], 0.6), 1.0)
 	for u: SimUnit in _sim.units:
 		if u.type.is_object() and _layer.shows(u):
-			ObjectArt.draw(self, u, _at(u), _style.unit_colors[u.side], s)
+			if Works3D.OBJECT_KIND.has(u.type.object_id) and not u.is_blueprint():
+				ObjectArt.draw(self, u, _at(u) - Vector2(0.0, MODEL_SYMBOL_UP * s), _style.unit_colors[u.side], s * MODEL_SYMBOL)
+			else:
+				ObjectArt.draw(self, u, _at(u), _style.unit_colors[u.side], s)
 	for u: SimUnit in _sim.units:
 		if not _layer.shows(u) or u.type.structure:
 			continue

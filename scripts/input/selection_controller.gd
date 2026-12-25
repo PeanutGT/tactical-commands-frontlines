@@ -26,9 +26,10 @@ extends Node2D
 ## ones, E cycles the fire stance (free / return fire / hold fire),
 ## Alt+right-click sends the selection forward as one attack arrow. Formation
 ## shapes, infantry's bridge / wire job and field works also have
-## buttons (do_action): T / Y with infantry selected: drag a line with the
-## left button to dig a trench / lay wire along it; N / O: click a cell for
-## an MG nest / observation post (right-click or Esc calls it off).
+## buttons (do_action): T with infantry selected: drag a line with the left
+## button to dig a trench along it; a field object's button (FieldObject),
+## then a click on its place, has the nearest two selected squads build it
+## for its supply cost (right-click or Esc calls it off, Shift places more).
 ## Double-click selects every own unit of that type on screen; Ctrl+A
 ## selects all. HQs and supply trucks cannot be selected. Orders go to the simulation as
 ## commands; selection itself is presentation and never enters the sim.
@@ -42,6 +43,8 @@ signal ordered
 signal focus_requested(world: Vector2)
 ## 1–5, Tab or the group bar made general `group` the current one.
 signal active_group_changed(group: int)
+## Field object `id` now waits for a click on its place (SideState.EMPTY: none).
+signal object_armed(id: StringName)
 
 ## Shown when a move or arrow target lies outside the playable area.
 const OUTSIDE_NOTE: String = "超出作戰區域，無法前往"
@@ -57,7 +60,13 @@ const ACTION_WORKS: Dictionary[StringName, int] = {
 }
 const STANCE_NAMES: Array[String] = ["自由開火", "只還擊", "禁止開火"]
 const BUILD_NAMES: Dictionary = {
-	Works.Type.TRENCH: "挖戰壕", Works.Type.WIRE: "拉鐵絲網", Works.Type.MG_NEST: "築機槍巢", Works.Type.OBS_POST: "搭觀測所",
+	Works.Type.TRENCH: "挖戰壕",
+}
+## Why a field object cannot go up on the clicked cell.
+const OBJECT_REFUSED: Dictionary[Simulation.Deploy, String] = {
+	Simulation.Deploy.BAD_UNIT: "要先選步兵",
+	Simulation.Deploy.NO_SUPPLY: "補給不足",
+	Simulation.Deploy.BAD_PLACE: "要蓋在己方出兵區或控制區域的空地，離其他物件 30 m 以上",
 }
 
 ## Callable(screen) -> GroupUnit or null: the unit whose map symbol is there.
@@ -80,6 +89,8 @@ var _groups: ControlGroups = ControlGroups.new()
 var _formation: Dictionary = {}
 ## Works.Type the next left drag lays out, NONE when not placing works.
 var _build_kind: int = Works.Type.NONE
+## Field object (FieldObject id) the next left click places, EMPTY for none.
+var _object: StringName = SideState.EMPTY
 ## Line being dragged out (cells); _line_from.x < 0 before the press.
 var _line_from: Vector2i = Vector2i(-1, -1)
 var _line_to: Vector2i = Vector2i(-1, -1)
@@ -135,7 +146,7 @@ var show_pending: bool = false:
 func cursor_mode(screen: Vector2) -> int:
 	if _sim == null:
 		return Cursors.Mode.NORMAL
-	if _build_kind != Works.Type.NONE:
+	if _placing():
 		return Cursors.Mode.BUILD
 	if not _group_order.is_empty() or _skill_aim:
 		return Cursors.Mode.TARGET
@@ -156,8 +167,13 @@ func cursor_mode(screen: Vector2) -> int:
 ## In an order mode that Esc calls off (placing works, attack-move armed, a
 ## general's order waiting for its target, a skill picked).
 func busy() -> bool:
-	return _build_kind != Works.Type.NONE or _attack_armed or _move_armed or _held_button != 0 \
+	return _placing() or _attack_armed or _move_armed or _held_button != 0 \
 		or not _group_order.is_empty() or skill_slot >= 0 or _skill_aim
+
+
+## Works or a field object wait for their place.
+func _placing() -> bool:
+	return _build_kind != Works.Type.NONE or _object != SideState.EMPTY
 
 
 func setup(sim: Simulation, layer: UnitLayer, style: StylePack, p_view: WorldView) -> void:
@@ -455,7 +471,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
-		if _build_kind != Works.Type.NONE and _build_click(mb):
+		if _placing() and _build_click(mb):
 			get_viewport().set_input_as_handled()
 			return
 		if _held_button != 0 and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT):
@@ -571,8 +587,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			pick_skill(slot)
 			get_viewport().set_input_as_handled()
 			return
-		if key.physical_keycode == KEY_ESCAPE and _build_kind != Works.Type.NONE:
-			_end_build()
+		if key.physical_keycode == KEY_ESCAPE and _placing():
+			end_build()
 			get_viewport().set_input_as_handled()
 			return
 		if key.physical_keycode == KEY_ESCAPE and not _group_order.is_empty():
@@ -636,6 +652,9 @@ func do_action(action: StringName) -> void:
 	if ACTION_WORKS.has(action):
 		_start_build(ACTION_WORKS[action])
 		return
+	if FieldObject.is_object(action):
+		_start_object(action)
+		return
 	if ids.is_empty():
 		return
 	if ACTION_SHAPES.has(action):
@@ -688,7 +707,14 @@ func action_state(action: StringName) -> Array:
 		going_home = going_home and (u.retreating if u != null else _sim.world_orders.retreating(id))
 	if going_home:
 		return ["撤退中的部隊不再接受命令", action == &"retreat", ""]
+	if FieldObject.is_object(action):
+		var why: String = "要先選步兵" if _digger_ids().is_empty() else ""
+		if why == "" and not _affords(action):
+			why = "補給不足（要 %d）" % FieldObject.cost(action)
+		return [why, _object == action, ""]
 	match action:
+		&"build":
+			return ["要先選步兵" if _digger_ids().is_empty() else "", false, ""]
 		&"move":
 			return ["", _move_armed, ""]
 		&"attack_move":
@@ -945,11 +971,12 @@ func _digger_ids() -> PackedInt32Array:
 	return out
 
 
-## T / Y: the next left drag lays out a line of `kind` for the selected infantry.
+## T: the next left drag lays out a line of `kind` for the selected infantry.
 func _start_build(kind: int) -> void:
 	if _digger_ids().is_empty():
 		order_note.emit("要先選步兵")
 		return
+	end_build()
 	_build_kind = kind
 	_line_from = Vector2i(-1, -1)
 	_line_to = _cell_at(get_viewport().get_mouse_position())
@@ -960,14 +987,49 @@ func _start_build(kind: int) -> void:
 	queue_redraw()
 
 
+## The next left click has the selected infantry build field object `id` there.
+func _start_object(id: StringName) -> void:
+	if _digger_ids().is_empty():
+		order_note.emit(OBJECT_REFUSED[Simulation.Deploy.BAD_UNIT])
+		return
+	end_build()
+	_object = id
+	object_armed.emit(id)
+	order_note.emit("%s（補給 %d）：左鍵點位置（按住 Shift 可連續放；右鍵或 Esc 取消）" % [FieldObject.display_name(id), FieldObject.cost(id)])
+
+
+## Whether the side can pay for object `id` on top of the orders still waiting.
+func _affords(id: StringName) -> bool:
+	return _sim.sides[side].supply >= PendingOrders.supply(_sim, side) + FieldObject.cost(id)
+
+
+## Orders the armed object built at `cell`, or says why not and keeps waiting.
+func _place_object(cell: Vector2i, more: bool) -> void:
+	var ids: PackedInt32Array = _digger_ids()
+	var r: Simulation.Deploy = ObjectWorks.can_order(_sim, side, ids, _object, cell)
+	if r == Simulation.Deploy.OK and not _affords(_object):
+		r = Simulation.Deploy.NO_SUPPLY
+	if r != Simulation.Deploy.OK:
+		order_note.emit(OBJECT_REFUSED[r])
+		return
+	ordered.emit()
+	_sim.issue(SimCommand.build_object(side, ObjectWorks.builders(_sim, side, ids, cell), _object, cell))
+	if not more:
+		end_build()
+
+
 ## Mouse buttons while placing works; true when the click was used.
 func _build_click(mb: InputEventMouseButton) -> bool:
 	if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-		_end_build()
+		end_build()
 		return true
 	if mb.button_index != MOUSE_BUTTON_LEFT or Input.is_physical_key_pressed(KEY_SPACE):
 		return false
 	var c: Vector2i = _cell_at(mb.position)
+	if _object != SideState.EMPTY:
+		if mb.pressed:
+			_place_object(c, mb.shift_pressed)
+		return true
 	if mb.pressed:
 		_line_from = c
 		_line_to = c
@@ -976,12 +1038,16 @@ func _build_click(mb: InputEventMouseButton) -> bool:
 		var ids: PackedInt32Array = _digger_ids()
 		if not ids.is_empty() and _sim.map.in_bounds(_line_from):
 			_sim.issue(SimCommand.build(side, ids, _line_from, _line_to, _build_kind))
-		_end_build()
+		end_build()
 	queue_redraw()
 	return true
 
 
-func _end_build() -> void:
+## Calls off placing works or an object.
+func end_build() -> void:
+	if _object != SideState.EMPTY:
+		_object = SideState.EMPTY
+		object_armed.emit(SideState.EMPTY)
 	_build_kind = Works.Type.NONE
 	_line_from = Vector2i(-1, -1)
 	queue_redraw()
@@ -1120,7 +1186,7 @@ func _draw_build_line(inv: Transform2D) -> void:
 	elif _sim.map.in_bounds(_line_to):
 		cells = [_line_to]
 	var half: float = float(_style.cell_px) * 0.35
-	var col: Color = Color(0.85, 0.85, 0.85) if _build_kind == Works.Type.WIRE else Color(0.85, 0.62, 0.25)
+	var col: Color = Color(0.85, 0.62, 0.25)
 	for c: Vector2i in cells:
 		# On the ground, so the squares turn with the camera.
 		var mid: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * float(_style.cell_px)

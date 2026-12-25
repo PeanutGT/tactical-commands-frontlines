@@ -1,13 +1,15 @@
 class_name AiObjects
 extends RefCounted
-## The AI's object cards and their builders (docs/core_redesign.md sections 7
-## and 8): it puts blueprints down at its front point and its bridges (the
+## The field objects the AI builds and their builders (docs/core_redesign.md
+## sections 7 and 8): it orders blueprints at its front point and its bridges (the
 ## supply junctions), inside its own control or spawn zone like any player,
-## then walks infantry over to build them (it never goes on its own)
-## and hands it back to its general once the work is done. When an
-## object is destroyed its card comes back round; the AI then puts it down
-## at the same spot again first, so the infantry rebuilds it.
+## then keeps the infantry on the job
+## and hands it back to its general once the work is done. It keeps one of
+## each kind it wants standing; one that is destroyed goes up again on the
+## same spot first.
 
+## What it builds.
+const WANTED: Array[StringName] = [&"obj_camp", &"obj_mg", &"obj_at_gun"]
 ## Squads sent to each blueprint: one, for they are also its fighters.
 const BUILDERS: int = 1
 ## How far from the anchor a blueprint may go (cells searched around it).
@@ -16,7 +18,7 @@ const SEARCH_SLOTS: int = 60
 ## this far behind it, towards home.
 const GUN_AHEAD_CELLS: float = 2.0
 const CAMP_BEHIND_CELLS: float = 4.0
-## Scores against the hand's other cards (a deploy order scores its unit's
+## Scores against the cards in hand (a deploy order scores its unit's
 ## cost plus bonuses, up to about 20).
 const SCORE: Dictionary[StringName, float] = {
 	&"obj_camp": 9.0, &"obj_mg": 7.0, &"obj_at_gun": 6.0, &"obj_obs_post": 4.0,
@@ -26,42 +28,35 @@ const SCORE: Dictionary[StringName, float] = {
 ## putting a lost object back where it stood.
 const SEEN_ARMOR_SCORE: float = 6.0
 const REBUILD_SCORE: float = 3.0
-## With no infantry on the field for this long (seconds), an object card goes
-## down anyway as a blueprint for infantry still to come, so it does not
-## hold a hand slot all match.
-const STUCK_SEC: float = 60.0
 
 var ai: AiPlayer
 ## Builder id -> id of the blueprint it was sent to.
 var builders: Dictionary[int, int] = {}
-## Object card -> cell its last object went down on (for rebuilding).
+## Object id -> cell its last one went down on (for rebuilding).
 var sites: Dictionary[StringName, Vector2i] = {}
 ## Builder id -> tick its hand-back has surely run by; left alone till then.
 var _handing_back: Dictionary[int, int] = {}
-## Tick since which the side has had no infantry on the field (-1: it has some).
-var _no_builder_since: int = -1
+## Squad named in the last order to build, until its blueprint is down.
+var _ordered: int = 0
+## Tick that order has surely run by; no other is given till then.
+var _order_due: int = -1
 
 
 func _init(p_ai: AiPlayer) -> void:
 	ai = p_ai
 
 
-## [cell, score] for putting object card `card` down now, [] when not worth
-## it: a blueprint still waiting, no free spot, or no infantry to build it
-## (until STUCK_SEC without one).
-func plan(card: StringName, enemies: Array[SimUnit]) -> Array:
+## [cell, score] for building object `id` now, [] when not worth it: one is
+## standing, a blueprint still waiting, no free spot, or no infantry free to
+## build it.
+func plan(id: StringName, enemies: Array[SimUnit]) -> Array:
 	var sim: Simulation = ai.sim
-	if not _blueprints().is_empty():
+	if sim.tick <= _order_due or not _blueprints().is_empty() or not ObjectWorks.built(sim, ai.side, id).is_empty():
 		return []
-	if builders_on_field().is_empty():
-		if _no_builder_since < 0:
-			_no_builder_since = sim.tick
-		if sim.tick - _no_builder_since < roundi(STUCK_SEC * Simulation.TICK_RATE):
-			return []
-	else:
-		_no_builder_since = -1
-	var score: float = SCORE.get(card, 3.0)
-	if card == &"obj_at_gun":
+	if _nearest_free_builders(sim.home_centre(ai.side), 1).is_empty():
+		return []
+	var score: float = SCORE.get(id, 3.0)
+	if id == &"obj_at_gun":
 		var seen: Array[GroupUnit] = []
 		seen.append_array(enemies)
 		seen.append_array(ai.seen_world_enemies())
@@ -69,36 +64,43 @@ func plan(card: StringName, enemies: Array[SimUnit]) -> Array:
 			if e.type.kind == UnitType.Kind.ARMOR:
 				score += SEEN_ARMOR_SCORE
 				break
-	if sites.has(card) and ObjectWorks.can_place(sim, ai.side, card, sites[card]):
-		return [sites[card], score + REBUILD_SCORE]
-	var cell: Vector2i = spot(card)
+	if sites.has(id) and ObjectWorks.can_place(sim, ai.side, id, sites[id]):
+		return [sites[id], score + REBUILD_SCORE]
+	var cell: Vector2i = spot(id)
 	return [] if cell.x < 0 else [cell, score]
 
 
-## Where object card `card` goes: around the anchor (the front point, a held
+## Where object `id` goes: around the anchor (the front point, a held
 ## bridge further forward, or home), guns ahead of it and the camp behind
 ## it; the free cell nearest that spot. (-1, -1) for none.
-func spot(card: StringName) -> Vector2i:
+func spot(id: StringName) -> Vector2i:
 	var sim: Simulation = ai.sim
 	var anchor: Vector2 = _anchor()
 	var enemy: Vector2 = Vector2(ai.enemy_hq_cell())
 	var home: Vector2 = sim.home_centre(ai.side)
 	var want: Vector2 = anchor
-	if card == &"obj_camp":
+	if id == &"obj_camp":
 		want = anchor + (home - anchor).normalized() * minf(CAMP_BEHIND_CELLS, anchor.distance_to(home))
-	elif card == &"obj_mg" or card == &"obj_at_gun" or card == &"obj_obs_post" or card == &"obj_wire":
+	elif id == &"obj_mg" or id == &"obj_at_gun" or id == &"obj_obs_post" or id == &"obj_wire":
 		want = anchor + (enemy - anchor).normalized() * GUN_AHEAD_CELLS
 	var c0: Vector2i = ai.clamp_cell(want)
 	for off: Vector2i in Simulation.slot_offsets(SEARCH_SLOTS):
 		var c: Vector2i = c0 + off
-		if ObjectWorks.can_place(sim, ai.side, card, c):
+		if ObjectWorks.can_place(sim, ai.side, id, c):
 			return c
 	return Vector2i(-1, -1)
 
 
-## Remembers where `card` went down, for rebuilding it there.
-func placed(card: StringName, cell: Vector2i) -> void:
-	sites[card] = cell
+## Sends the nearest free squad to build object `id` at `cell`, and remembers
+## the spot for rebuilding it there.
+func build(id: StringName, cell: Vector2i) -> void:
+	var crew: Array[GroupUnit] = _nearest_free_builders(Vector2(cell) + Vector2(0.5, 0.5), BUILDERS)
+	if crew.is_empty():
+		return
+	sites[id] = cell
+	_ordered = crew[0].id
+	_order_due = ai.sim.tick + AiPlayer.REACTION_TICKS[ai.difficulty] + 1
+	ai.send(SimCommand.build_object(ai.side, PackedInt32Array([_ordered]), id, cell))
 
 
 ## Once a second: sends infantry to unbuilt blueprints and hands back those
@@ -126,7 +128,11 @@ func update_builders() -> Dictionary[int, bool]:
 		for id: int in builders.keys():
 			if builders[id] == b.id:
 				sent += 1
-		for e: GroupUnit in _nearest_free_builders(b, BUILDERS - sent):
+		if sent == 0 and _ordered != 0 and sim.any_unit(_ordered) != null:
+			builders[_ordered] = b.id
+			sent += 1
+		_ordered = 0
+		for e: GroupUnit in _nearest_free_builders(AiPlayer.cells_of(b), BUILDERS - sent):
 			builders[e.id] = b.id
 		for id: int in builders.keys():
 			var e: GroupUnit = sim.any_unit(id)
@@ -168,14 +174,13 @@ func _blueprints() -> Array[SimUnit]:
 	return out
 
 
-func _nearest_free_builders(b: SimUnit, n: int) -> Array[GroupUnit]:
+func _nearest_free_builders(at: Vector2, n: int) -> Array[GroupUnit]:
 	var free: Array[GroupUnit] = []
 	if n <= 0:
 		return free
 	for e: GroupUnit in builders_on_field():
 		if not builders.has(e.id) and not ai.posts.sent.has(e.id) and not (e is Squad and ((e as Squad).in_contact or ai.sim.world_orders.retreating(e.id))) and not (e is SimUnit and ((e as SimUnit).routing or (e as SimUnit).board_id != 0)):
 			free.append(e)
-	var at: Vector2 = AiPlayer.cells_of(b)
 	free.sort_custom(func(x: GroupUnit, y: GroupUnit) -> bool:
 		var dx: float = ai.cells_any(x).distance_squared_to(at)
 		var dy: float = ai.cells_any(y).distance_squared_to(at)

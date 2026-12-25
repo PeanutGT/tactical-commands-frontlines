@@ -20,17 +20,16 @@ const SLOTS: Array[General.Specialty] = [
 ## assault group gets the most. Starting values.
 const CAP_SHARES: Array[float] = [0.3, 0.2, 0.15, 0.22, 0.13]
 ## Every deck has these; then one card of each row of DECK_CHOICES, by the
-## seed, so matches show different works and support; then DECK_REST until it
-## is full. Only cards the AI knows how to play (AiPlayer, AiObjects).
+## seed, so matches show different support; then DECK_REST until it is full.
+## Only cards the AI knows how to play (AiPlayer).
 const DECK_PICKS: Array[StringName] = [
 	&"deploy_light", &"deploy_light", &"deploy_medium", &"deploy_medium", &"deploy_heavy", &"artillery",
 ]
 const DECK_CHOICES: Array[Array] = [
-	[&"obj_camp", &"obj_mg", &"obj_at_gun"],
 	[&"fire_suppression", &"field_mend"],
 ]
 const DECK_REST: Array[StringName] = [
-	&"deploy_heavy", &"obj_mg", &"fire_suppression", &"obj_at_gun", &"forced_march", &"deploy_light",
+	&"deploy_heavy", &"fire_suppression", &"forced_march", &"deploy_light",
 ]
 
 

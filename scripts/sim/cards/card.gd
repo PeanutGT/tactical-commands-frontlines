@@ -3,8 +3,8 @@ extends RefCounted
 ## The card pool (docs/core_redesign.md section 7). A deck holds deploy
 ## orders (`DEPLOY` below: not tied to a unit type, the unit is picked from a
 ## group's establishment when the order is played, DeployOrder) and support
-## cards (`SUPPORT`; the four `BUFFS` are the section 7 增益卡) and object
-## cards (FieldObject: blueprints infantry builds). Unit card ids
+## cards (`SUPPORT`; the four `BUFFS` are the section 7 增益卡). Field objects
+## (FieldObject) are no cards: infantry builds them on order. Unit card ids
 ## (`UnitType.CARDS`) still name unit types and may sit in a hand set up by
 ## hand (tests, scenarios), but no longer go in a deck. Static data only.
 
@@ -16,7 +16,7 @@ extends RefCounted
 ## OWN_UNITS: with one of the side's own units within Support.BUFF_RADIUS.
 enum Aim { ANYWHERE, SEEN, OWN_POINT, ENEMY, OWN_ARMOR, OWN_UNITS }
 ## What a card is, for the hand and the deck builder.
-enum Kind { UNIT, DEPLOY, BUFF, SUPPORT, OBJECT }
+enum Kind { UNIT, DEPLOY, BUFF, SUPPORT }
 
 ## Deploy orders (section 7 部署令). Columns: id, name, cost. Costs are
 ## starting values; DeployOrder says which unit types each one may field.
@@ -75,13 +75,11 @@ const FACTION_NAMES: Dictionary[StringName, String] = {
 }
 
 
-## Every card a deck may hold: the deploy orders, the support cards, then
-## the object cards.
+## Every card a deck may hold: the deploy orders, then the support cards.
 static func pool() -> Array[StringName]:
 	var out: Array[StringName] = deploy_ids()
 	for row: Array in SUPPORT:
 		out.append(row[0])
-	out.append_array(FieldObject.ids())
 	return out
 
 
@@ -104,10 +102,6 @@ static func is_support(id: StringName) -> bool:
 	return _support_row(id) != null
 
 
-static func is_object(id: StringName) -> bool:
-	return FieldObject.is_object(id)
-
-
 static func is_buff(id: StringName) -> bool:
 	return BUFFS.has(id)
 
@@ -117,8 +111,6 @@ static func kind(id: StringName) -> Kind:
 		return Kind.DEPLOY
 	if is_buff(id):
 		return Kind.BUFF
-	if is_object(id):
-		return Kind.OBJECT
 	return Kind.UNIT if is_unit(id) else Kind.SUPPORT
 
 
@@ -133,8 +125,6 @@ static func cost(id: StringName) -> int:
 	var d: Variant = _deploy_row(id)
 	if d != null:
 		return d[2]
-	if is_object(id):
-		return FieldObject.cost(id)
 	var row: Variant = _support_row(id)
 	return 0 if row == null else row[3]
 
@@ -150,8 +140,6 @@ static func display_name(id: StringName) -> String:
 	var d: Variant = _deploy_row(id)
 	if d != null:
 		return d[1]
-	if is_object(id):
-		return FieldObject.display_name(id)
 	var row: Variant = _support_row(id)
 	return "" if row == null else row[1]
 
@@ -164,15 +152,15 @@ static func aim(id: StringName) -> Aim:
 static func faction(id: StringName) -> StringName:
 	if is_unit(id):
 		return UnitType.of(id).faction
-	if is_deploy(id) or is_object(id):
+	if is_deploy(id):
 		return &"common"
 	var row: Variant = _support_row(id)
 	return &"" if row == null else row[2]
 
 
-## One-line effect for tooltips (support, buff, deploy and object cards).
+## One-line effect for tooltips (support, buff and deploy cards).
 static func text(id: StringName) -> String:
-	return FieldObject.text(id) if is_object(id) else SUPPORT_TEXT.get(id, "")
+	return SUPPORT_TEXT.get(id, "")
 
 
 ## A played unit card or deploy order waits cost × 3 s before going back to
