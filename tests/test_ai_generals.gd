@@ -185,6 +185,25 @@ func test_orders_and_plans_are_not_repeated() -> void:
 			check(t[i] - t[i - 1] >= roundi(AiGenerals.PLAN_MIN_SEC * Simulation.TICK_RATE), "group %d switched plans %s" % [g, t])
 
 
+func test_a_group_whose_order_was_cleared_gets_it_again() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, MIDDLE, E)
+	_hold(sim, RIGHT, E)
+	var g: int = _group_of(sim, AiPlayer.Role.ASSAULT)
+	_member(sim, &"tank", Vector2i(48, 5), g)
+	var ai: AiPlayer = _ai(sim)
+	_play(sim, ai, 3.0)
+	var a: Army = sim.armies[E]
+	var target: Vector2i = a.orders[g].target
+	check_eq(a.orders[g].kind, GroupOrder.Kind.ATTACK, "it attacks")
+	a.set_order(g, GroupOrder.Kind.STANDBY, GroupOrder.NO_CELL, sim.tick)
+	_play(sim, ai, 5.0)
+	check_eq(a.orders[g].kind, GroupOrder.Kind.STANDBY, "a withdrawal gets time to happen")
+	_play(sim, ai, AiGenerals.STANDBY_SEC)
+	check_eq(a.orders[g].kind, GroupOrder.Kind.ATTACK, "then it attacks again")
+	check_eq(a.orders[g].target, target, "the same target")
+
+
 func test_plans_follow_the_generals_jobs() -> void:
 	var sim: Simulation = _sim()
 	_hold(sim, RIGHT, E)
@@ -294,6 +313,14 @@ func test_the_recon_group_takes_a_point_nobody_defends() -> void:
 	var o: GroupOrder = sim.armies[E].orders[recon]
 	check_eq(o.kind, GroupOrder.Kind.ATTACK, "it goes there")
 	check_eq(o.target, _point(sim, MIDDLE), "to nobody's point")
+
+
+func test_each_side_lists_the_targets_near_its_own_hq_first() -> void:
+	var sim: Simulation = _sim()
+	for side: int in [P, E]:
+		var ai: AiPlayer = AiPlayer.new(sim, side, AiPlayer.Difficulty.HARD, 4)
+		var near: int = LEFT if side == P else RIGHT
+		check_eq(ai.targets(), [_point(sim, near), _point(sim, MIDDLE), _point(sim, LEFT + RIGHT - near)] as Array[Vector2i], "side %d" % side)
 
 
 func test_the_hq_waits_while_a_point_stands_open() -> void:

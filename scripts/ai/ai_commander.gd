@@ -27,6 +27,11 @@ const JOIN_ODDS: Array[float] = [1.0, 1.2, 1.3]
 const DEFEND_ODDS: float = 1.5
 const DEFEND_HQ_ODDS: float = 2.0
 const HOPELESS: float = 0.6
+## A bridge with own men this near (cells) and no known enemy around is left
+## alone for this long, whether or not its ground counts as the side's: near
+## the front it never does, and half the army stood there for good.
+const BRIDGE_CELLS: float = 8.0
+const BRIDGE_SEC: float = 180.0
 ## Own losses count against a target this near, halving every so often; each
 ## weight lost there makes it this many cells further, up to a limit.
 const LOSS_CELLS: float = 12.0
@@ -56,6 +61,8 @@ var _known: Dictionary[int, Array] = {}
 var _losses: Array[Array] = []
 ## Own unit id -> [cells, strength] a second ago.
 var _own: Dictionary[int, Array] = {}
+## Bridge -> tick its men were last there.
+var _bridge_tick: Dictionary[Vector2i, int] = {}
 
 
 func _init(p_ai: AiPlayer) -> void:
@@ -87,6 +94,12 @@ func look() -> void:
 		if lost > 0.0:
 			_losses.append([_own[id][0], lost, now])
 	_own = own
+	for s: Battle.KeySite in ai.sim.battle.sites:
+		if s.kind == Battle.SiteKind.BRIDGE:
+			for id: int in _own:
+				if (_own[id][0] as Vector2).distance_to(s.center) <= BRIDGE_CELLS:
+					_bridge_tick[Vector2i(s.center.floor())] = now
+					break
 	while not _losses.is_empty() and now - int(_losses[0][2]) > _ticks(LOSS_HALF_SEC * 4.0):
 		_losses.pop_front()
 
@@ -126,6 +139,12 @@ func group_strength(g: int) -> float:
 	for e: GroupUnit in _members(g):
 		sum += worth(e)
 	return sum
+
+
+## Whether nothing is left to do at the bridge at `t` for now.
+func bridge_done(t: Vector2i) -> bool:
+	return _bridge_tick.has(t) and ai.sim.tick - _bridge_tick[t] <= _ticks(BRIDGE_SEC) \
+		and foe_at(Vector2(t), AROUND_CELLS) <= 0.0
 
 
 # --- Points -------------------------------------------------------------------
