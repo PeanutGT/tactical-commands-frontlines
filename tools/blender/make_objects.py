@@ -6,7 +6,7 @@ art/models/objects.glb for Objects3D.
 Infantry puts these up in the open, so each is small: it stays within SIZE
 cells across, as objects may stand 30 m (1.5 cells) apart. Units, axes, vertex
 data, parts (4 the side's colour, 5 its camouflage) and scale (real size times
-4.4, K cells to a metre) as in make_hq.py. The front is -z, as for the machine
+4.4, K cells to a metre; cells of 20 m, on other maps Objects3D scales them) as in make_hq.py. The front is -z, as for the machine
 gun nest of make_scenery.py.
 Real sizes, length x width x height in metres:
   camp       two shelters 3.4 x 2.4 x 1.9, stove, jerrycans, crates
@@ -27,7 +27,7 @@ from make_hq import (BAG_H, BAG_L, BAG_W, CAMO, CLOTH, CLOTH_D, FILL_D, K, PLATE
 OUT = ROOT / "art" / "models" / "objects.glb"
 SIZE = 1.5
 # How deep the bank goes; Objects3D.LIFT_MAX must not be more.
-SKIRT = 0.3
+SKIRT = 0.45
 BRASS, CANVAS = rgb("b8933f"), rgb("8a8a68")
 
 
@@ -121,7 +121,7 @@ def at_gun(m):
             if abs(math.degrees(a) + 90) < 14 and row > 2:
                 continue  # the barrel's way out
             put(m, math.cos(a) * r, math.sin(a) * r, yaw=90 - math.degrees(a), y=row * BAG_H * 1.25)
-            m.box(0, 0, 0, BAG_L * 1.45, BAG_H * 1.25, BAG_W * 1.25, SAND if (k + row) % 3 else SAND_D, taper=0.86, jit=0.08)
+            m.box(0, 0, 0, BAG_L * 1.2, BAG_H * 1.25, BAG_W * 1.15, SAND if (k + row) % 3 else SAND_D, taper=0.86, jit=0.08)
     m.at()
     axle = -0.12
     for s in (-1, 1):

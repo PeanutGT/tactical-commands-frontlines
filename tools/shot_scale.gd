@@ -36,7 +36,7 @@ func _initialize() -> void:
 	_stage()
 	for r: int in ROWS.size():
 		_row(ROWS[r], r)
-	_label("標竿每根高 1 m、相隔 5 m（除士兵外，全部放大 4.4 倍）", Vector3(0.0, 0.0, 13.6), 28)
+	_caption()
 
 
 func _process(_delta: float) -> bool:
@@ -114,7 +114,7 @@ func _model(what: String, at: Vector3) -> void:
 		mi.material_override = _paint
 	else:
 		mi.mesh = Hq3D.mesh_of(what)
-		mi.material_override = Hq3D._painted(_paint, 0, Color(0.3, 0.7, 1.0))
+		mi.material_override = Hq3D.painted(_paint, 0, Color(0.3, 0.7, 1.0))
 	mi.position = at
 	root.add_child(mi)
 
@@ -159,3 +159,7 @@ func _plain(mesh: Mesh, at: Vector3, c: Color) -> void:
 	mi.material_override = m
 	mi.position = at
 	root.add_child(mi)
+
+
+func _caption() -> void:
+	_label("標竿每根高 1 m、相隔 5 m（除士兵外，全部放大 4.4 倍）", Vector3(0.0, 0.0, 13.6), 28)

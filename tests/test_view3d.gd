@@ -213,7 +213,7 @@ func test_every_object_has_a_model() -> void:
 		check(mesh != null, "%s is in objects.glb" % id)
 		if mesh != null:
 			var box: AABB = mesh.get_aabb()
-			check(box.size.x < 1.6 and box.size.z < 1.6 and box.position.y > -0.35, "%s fits between two objects: %s" % [id, box])
+			check(box.size.x < 1.6 and box.size.z < 1.6 and box.position.y > -0.5, "%s fits between two objects: %s" % [id, box])
 
 
 func test_screen_steps_follow_the_turned_view() -> void:
