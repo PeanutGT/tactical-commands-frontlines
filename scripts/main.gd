@@ -676,6 +676,10 @@ func _process(delta: float) -> void:
 	if _start_menu.visible:
 		_drift()
 	sfx.closeness = _closeness()
+	var engines: Array[BattleSounds.Cue] = []
+	if sim != null and not paused and not setting_up and sim.winner == Simulation.NO_WINNER:
+		engines = EngineSounds.running(sim, _units.view_side)
+	sfx.play_engines(engines, _heard, delta)
 	_battle3d.match_speed = SPEEDS[speed_index] if not paused else 0.0
 	if sim != null and not paused and not setting_up:
 		_tick_time += delta * SPEEDS[speed_index]

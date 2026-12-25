@@ -14,6 +14,11 @@ const DIR: String = "res://audio/sfx"
 const RATE: int = 22050
 const VOICES: int = 10
 const BATTLE_VOICES: int = 24
+const ENGINE_VOICES: int = 8
+## How fast an engine comes and goes, and how much louder a newcomer has to be
+## to push one out.
+const ENGINE_DB_PER_SEC: float = 50.0
+const ENGINE_KEEP_DB: float = 4.0
 ## Left, middle and right: Godot pans buses, not plain players.
 const BATTLE_BUSES: Array[StringName] = [&"BattleLeft", &"BattleMid", &"BattleRight"]
 const BATTLE_BUS: StringName = &"Battle"
@@ -34,6 +39,9 @@ const SOUNDS: Dictionary[StringName, Array] = {
 	&"armor_ping": [0.08, -7.0],
 	&"armor_bounce": [0.08, 0.0],
 	&"armor_pierce": [0.08, 2.0],
+	&"tank_drive": [0.0, -3.0],
+	&"truck_drive": [0.0, -5.0],
+	&"engine_idle": [0.0, -11.0],
 	&"vehicle_lost": [0.25, -4.0],
 	&"deploy": [0.15, -8.0],
 	&"order": [0.08, -12.0],
@@ -64,6 +72,9 @@ var _battle_next: int = 0
 ## What each battle player is playing, and how it is heard (as play_battle).
 var _battle_cues: Array[BattleSounds.Cue] = []
 var _heard: Callable
+## Engines being heard, by vehicle and sound: [sound, player].
+var _engines: Dictionary[String, Array] = {}
+var _engine_players: Array[AudioStreamPlayer] = []
 
 
 func _ready() -> void:
@@ -73,8 +84,18 @@ func _ready() -> void:
 		add_child(p)
 		(_players if i < VOICES else _battle_players).append(p)
 	_battle_cues.resize(BATTLE_VOICES)
+	# Twice as many as are heard, for those fading out meanwhile.
+	for i: int in ENGINE_VOICES * 2:
+		var p: AudioStreamPlayer = AudioStreamPlayer.new()
+		add_child(p)
+		_engine_players.append(p)
 	for id: StringName in SOUNDS:
 		_streams[id] = load_all(id)
+	for id: StringName in EngineSounds.IDS:
+		for kind: Array in _streams[id]:
+			for s: AudioStream in kind:
+				if s is AudioStreamOggVorbis:
+					(s as AudioStreamOggVorbis).loop = true
 
 
 func _process(delta: float) -> void:
@@ -126,6 +147,59 @@ func play_battle(cues: Array[BattleSounds.Cue], heard: Callable) -> void:
 		p.bus = BATTLE_BUSES[0 if h.y < -0.33 else (2 if h.y > 0.33 else 1)]
 		p.volume_db = _level(cue, h.x)
 		_start(p, id, cue.pitch, cue.voice)
+
+
+## Keeps the loudest engines among `cues` running and fades the others out;
+## call it every frame, with none to fall silent.
+func play_engines(cues: Array[BattleSounds.Cue], heard: Callable, delta: float) -> void:
+	var wanted: Array[Array] = []
+	if not muted:
+		for c: BattleSounds.Cue in cues:
+			var h: Vector2 = heard.call(c)
+			if h.x > BattleSounds.SILENT_DB:
+				var key: String = "%d %s" % [c.voice, c.id]
+				var db: float = _level(c, h.x)
+				wanted.append([db + (ENGINE_KEEP_DB if _engines.has(key) else 0.0), key, c, db, h.y])
+	wanted.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var keep: Dictionary[String, bool] = {}
+	for w: Array in wanted.slice(0, ENGINE_VOICES):
+		var c: BattleSounds.Cue = w[2]
+		keep[w[1]] = true
+		if not _engines.has(w[1]):
+			var free: AudioStreamPlayer = _free_engine()
+			if free == null:
+				continue
+			_engines[w[1]] = [c.id, free]
+			free.stream = choose(_streams[c.id], c.voice, null)
+			free.pitch_scale = c.pitch
+			free.volume_db = BattleSounds.SILENT_DB
+			if free.is_inside_tree():
+				free.play(randf() * free.stream.get_length())
+		var p: AudioStreamPlayer = _engines[w[1]][1]
+		p.volume_db = move_toward(p.volume_db, w[3], ENGINE_DB_PER_SEC * delta)
+		var bus: StringName = BATTLE_BUSES[0 if w[4] < -0.33 else (2 if w[4] > 0.33 else 1)]
+		if p.bus != bus:
+			p.bus = bus
+	for key: String in _engines.keys():
+		if keep.has(key):
+			continue
+		var p: AudioStreamPlayer = _engines[key][1]
+		p.volume_db = move_toward(p.volume_db, BattleSounds.SILENT_DB, ENGINE_DB_PER_SEC * delta)
+		if p.volume_db <= BattleSounds.SILENT_DB:
+			p.stop()
+			_engines.erase(key)
+
+
+## The sounds of the engines being heard, those fading out included.
+func engines_heard() -> Array:
+	return _engines.values().map(func(e: Array) -> StringName: return e[0])
+
+
+func _free_engine() -> AudioStreamPlayer:
+	for p: AudioStreamPlayer in _engine_players:
+		if not _engines.values().any(func(e: Array) -> bool: return e[1] == p):
+			return p
+	return null
 
 
 static func _level(cue: BattleSounds.Cue, heard_db: float) -> float:

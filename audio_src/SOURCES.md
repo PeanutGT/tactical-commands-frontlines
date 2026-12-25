@@ -36,6 +36,13 @@ an account and would sound a little cleaner.
 | fs587887.mp3 | Explosion in a can | SamsterBirdies | https://freesound.org/s/587887/ | CC0 | 2026-12-25 | `70c200e0221d55f1c234310fda32312e4cb41efebb10f444d70ebea07664bd16` |
 | fs841804.mp3 | Metallic Slam (Anvil) | OOF9 | https://freesound.org/s/841804/ | CC0 | 2026-12-25 | `583e9e6ceb3a6f02ee188027057e574730d233916fd8abdae9a5771fa3db06f8` |
 | fs538302.mp3 | Authentic M60 Firing.mp3 | FranklinRook1984 | https://freesound.org/s/538302/ | CC0 | 2026-12-25 | `8d4e279c73c6f5f1afc69e738cab6da3feaae59b54acd8e7a343e7e909e57ae9` |
+| fs121531.mp3 | tracked vehicle.wav | cognito perceptu | https://freesound.org/s/121531/ | CC0 | 2026-12-25 | `1492475dd5b0d2f344126b48976aa16f69c4450aab38fe6eccccfc2a955b59d3` |
+| fs182793.mp3 | Military Vehicle Humming.flac | qubodup | https://freesound.org/s/182793/ | CC0 | 2026-12-25 | `99c1090c19d971d4022b722655bc384d15489713ad4c23237c55072152dd9e9d` |
+| fs187564.mp3 | Truck Engine Idle Loops.flac | qubodup | https://freesound.org/s/187564/ | CC0 | 2026-12-25 | `b81a5c1140415791c47d422d3df208ca5d0cfcf2301376ea48d0c18a2bb4d447` |
+| fs329800.mp3 | t26_moving_01.wav | greatmganga | https://freesound.org/s/329800/ | CC0 | 2026-12-25 | `2cf2a87600c48f523bd56a634a958df12d0136d97e4482c5c15dacc4d144a9ef` |
+| fs438121.mp3 | G15-25-M-4 Tank Slow Drive By.wav | craigsmith | https://freesound.org/s/438121/ | CC0 | 2026-12-25 | `d0dc5627d5cd47da39412b49e852e46af68ea1d01bd8b0f8d44c4a72ccd401b9` |
+| fs675212.mp3 | S27-01 Military Tank or bulldozer; short.wav | craigsmith | https://freesound.org/s/675212/ | CC0 | 2026-12-25 | `39298072780936895dc79f5f14a7d68a5d49fc434abbb0495acdd246305cc17c` |
+| fs702456.mp3 | AMX-13 Engine.wav | AdamHarvester | https://freesound.org/s/702456/ | CC0 | 2026-12-25 | `40d754ef1a1e43066ea9fc11e6520a86f3345f4c1de8c825d45e80b84535d0f2` |
 | 100-CC0-wood-metal-SFX.zip (unpack into `raw/metal/`) | 100 CC0 metal and wood SFX | rubberduck | https://opengameart.org/content/100-cc0-metal-and-wood-sfx | CC0 | 2026-12-25 | `be6eba63b03409ac0c77787a956b1503a7c186403d04aef9725c52644a4b7878` |
 
 The low thumps, noise tails, bullet snap, whizz (near_miss b) and ringing plate

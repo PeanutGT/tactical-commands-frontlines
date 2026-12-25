@@ -1,0 +1,91 @@
+{
+ "name": "truck_drive",
+ "seed": 11,
+ "count": 2,
+ "len": 5.0,
+ "level_db": -20,
+ "candidates": [
+  {
+   "id": "a",
+   "note": "diesel lorry under way",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs187564.mp3",
+     "at": [
+      24.2,
+      30.0
+     ],
+     "gain_db": 0,
+     "highpass": 60,
+     "pitch": 1.12
+    },
+    {
+     "role": "tail",
+     "synth": "noise",
+     "gain_db": -8,
+     "highpass": 70,
+     "lowpass": 700
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "military vehicle hum",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs182793.mp3",
+     "at": [
+      1.0,
+      14.0
+     ],
+     "gain_db": 0,
+     "highpass": 50,
+     "pitch": 1.3
+    },
+    {
+     "role": "tail",
+     "synth": "noise",
+     "gain_db": -6,
+     "highpass": 90,
+     "lowpass": 1200
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "diesel engine and tyres",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs187564.mp3",
+     "at": [
+      1.0,
+      9.0
+     ],
+     "gain_db": 0,
+     "highpass": 60,
+     "pitch": 1.3
+    },
+    {
+     "role": "body",
+     "file": "fs182793.mp3",
+     "at": [
+      8.0,
+      20.0
+     ],
+     "gain_db": -6,
+     "pitch": 1.1
+    },
+    {
+     "role": "tail",
+     "synth": "noise",
+     "gain_db": -7,
+     "highpass": 70,
+     "lowpass": 900
+    }
+   ]
+  }
+ ]
+}
