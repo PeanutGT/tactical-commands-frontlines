@@ -24,7 +24,7 @@ const MAX_TICKS_PER_FRAME: int = 8
 const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 3.0]
 ## Screen pixels per cell at which the fighting is at its quietest and loudest.
 const HEARD_FAR_PX: float = 4.0
-const HEARD_CLOSE_PX: float = 40.0
+const HEARD_CLOSE_PX: float = 50.0
 const DEFAULT_SPEED: int = 1
 const VIEW_SETTING: String = "tcf/view/mode"
 const TOGGLE_VIEW_KEY: Key = KEY_F9
@@ -697,6 +697,7 @@ func _process(delta: float) -> void:
 		return
 	if _start_menu.visible:
 		_drift()
+	sfx.closeness = _closeness()
 	_battle3d.match_speed = SPEEDS[speed_index] if not paused else 0.0
 	if sim != null and not paused and not setting_up:
 		_tick_time += delta * SPEEDS[speed_index]
@@ -830,10 +831,10 @@ func _tick_feedback() -> void:
 		if not _heard_shells.has(sh) and sh.src != null:
 			cues.append(_card_cue(&"cannon", sh.src.pos))
 	_heard_shells = flying
-	sfx.play_battle(cues, _heard)
 	for u: SimUnit in sim.deaths:
 		if u.type.vehicle and _on_screen(u.pos) and (Viewer.owns(_units.view_side, u.side) or Viewer.cell_visible(sim.vision, _units.view_side, u.cell())):
-			sfx.play(&"vehicle_lost")
+			cues.append(_card_cue(&"vehicle_lost", u.pos))
+	sfx.play_battle(cues, _heard)
 	if sim.stats[me].cards_played > _cards_played:
 		sfx.play(&"deploy")
 	_cards_played = sim.stats[me].cards_played
@@ -859,8 +860,12 @@ func _heard(cue: BattleSounds.Cue) -> Vector2:
 	if not Viewer.owns(_units.view_side, cue.side) and not (map.in_bounds(cell) and Viewer.cell_visible(sim.vision, _units.view_side, cell)):
 		return Vector2(BattleSounds.SILENT_DB, 0.0)
 	var at: Vector2 = view.world_to_screen(cue.at_m / map.config.meters_per_cell * float(style.cell_px))
-	var close: float = inverse_lerp(log(HEARD_FAR_PX), log(HEARD_CLOSE_PX), log(maxf(view.screen_scale() * style.cell_px, 1.0)))
-	return BattleSounds.hearing(at, get_viewport().get_visible_rect().size, close)
+	return BattleSounds.hearing(at, get_viewport().get_visible_rect().size, _closeness())
+
+
+## 0 with a cell HEARD_FAR_PX wide on screen, 1 at HEARD_CLOSE_PX.
+func _closeness() -> float:
+	return clampf(inverse_lerp(log(HEARD_FAR_PX), log(HEARD_CLOSE_PX), log(maxf(view.screen_scale() * style.cell_px, 1.0))), 0.0, 1.0)
 
 
 ## A player unit (or the HQ) hit this tick out of sight: say so, ping the

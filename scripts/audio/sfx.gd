@@ -19,6 +19,10 @@ const BATTLE_BUSES: Array[StringName] = [&"BattleLeft", &"BattleMid", &"BattleRi
 const BATTLE_BUS: StringName = &"Battle"
 const PAN: float = 0.6
 const BUS_VOLUME_DB: float = -6.0
+## How fast a sound already playing follows the view, and the time (s) in
+## which the battle covers most of the way to a new zoom.
+const FADE_DB_PER_SEC: float = 80.0
+const ZOOM_SEC: float = 0.15
 
 ## Name -> [minimum gap between plays (s), volume dB].
 const SOUNDS: Dictionary[StringName, Array] = {
@@ -42,6 +46,9 @@ const SOUNDS: Dictionary[StringName, Array] = {
 }
 
 var muted: bool = false
+## How close the view is (0 the whole map, 1 right in); the battle follows.
+var closeness: float = 1.0
+var _heard_close: float = 1.0
 ## Sound -> its kinds, each an Array[AudioStream] of versions.
 var _streams: Dictionary[StringName, Array] = {}
 ## The one each sound played last.
@@ -54,6 +61,9 @@ var _players: Array[AudioStreamPlayer] = []
 var _next: int = 0
 var _battle_players: Array[AudioStreamPlayer] = []
 var _battle_next: int = 0
+## What each battle player is playing, and how it is heard (as play_battle).
+var _battle_cues: Array[BattleSounds.Cue] = []
+var _heard: Callable
 
 
 func _ready() -> void:
@@ -62,12 +72,25 @@ func _ready() -> void:
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
 		add_child(p)
 		(_players if i < VOICES else _battle_players).append(p)
+	_battle_cues.resize(BATTLE_VOICES)
 	for id: StringName in SOUNDS:
 		_streams[id] = load_all(id)
 
 
 func _process(delta: float) -> void:
 	_clock += delta
+	_heard_close = lerpf(closeness, _heard_close, exp(-delta / ZOOM_SEC))
+	var bus: int = AudioServer.get_bus_index(BATTLE_BUS)
+	AudioServer.set_bus_volume_db(bus, BattleSounds.zoom_db(_heard_close))
+	(AudioServer.get_bus_effect(bus, 0) as AudioEffectLowPassFilter).cutoff_hz = BattleSounds.zoom_cutoff(_heard_close)
+	for i: int in _battle_players.size():
+		var p: AudioStreamPlayer = _battle_players[i]
+		if p.playing and _battle_cues[i] != null:
+			p.volume_db = glide(p.volume_db, _level(_battle_cues[i], (_heard.call(_battle_cues[i]) as Vector2).x), delta)
+
+
+static func glide(from: float, to: float, delta: float) -> float:
+	return move_toward(from, to, FADE_DB_PER_SEC * delta)
 
 
 ## Plays `id` unless it played less than its gap ago.
@@ -76,7 +99,8 @@ func play(id: StringName) -> void:
 		return
 	var p: AudioStreamPlayer = _players[_next]
 	_next = (_next + 1) % _players.size()
-	_start(p, id, 0.0, 1.0, -1)
+	p.volume_db = float(SOUNDS[id][1]) + BUS_VOLUME_DB
+	_start(p, id, 1.0, -1)
 
 
 ## Plays the loudest of each sound among `cues`, heard as `heard` says:
@@ -84,19 +108,28 @@ func play(id: StringName) -> void:
 func play_battle(cues: Array[BattleSounds.Cue], heard: Callable) -> void:
 	if muted:
 		return
+	_heard = heard
 	var best: Dictionary[StringName, Array] = {}
 	for c: BattleSounds.Cue in cues:
 		var h: Vector2 = heard.call(c)
 		var db: float = h.x + c.db
 		if h.x > BattleSounds.SILENT_DB and (not best.has(c.id) or db > float(best[c.id][0])):
-			best[c.id] = [db, h.y, c.pitch, c.voice]
+			best[c.id] = [db, h, c]
 	for id: StringName in best:
 		if not _ready_for(id):
 			continue
-		var p: AudioStreamPlayer = _battle_player()
-		var pan: float = best[id][1]
-		p.bus = BATTLE_BUSES[0 if pan < -0.33 else (2 if pan > 0.33 else 1)]
-		_start(p, id, best[id][0], best[id][2], best[id][3])
+		var i: int = _battle_player()
+		var p: AudioStreamPlayer = _battle_players[i]
+		var h: Vector2 = best[id][1]
+		var cue: BattleSounds.Cue = best[id][2]
+		_battle_cues[i] = cue
+		p.bus = BATTLE_BUSES[0 if h.y < -0.33 else (2 if h.y > 0.33 else 1)]
+		p.volume_db = _level(cue, h.x)
+		_start(p, id, cue.pitch, cue.voice)
+
+
+static func _level(cue: BattleSounds.Cue, heard_db: float) -> float:
+	return float(SOUNDS[cue.id][1]) + BUS_VOLUME_DB + cue.db + heard_db
 
 
 func stream(id: StringName) -> AudioStream:
@@ -151,24 +184,23 @@ func _ready_for(id: StringName) -> bool:
 	return true
 
 
-func _start(p: AudioStreamPlayer, id: StringName, db: float, pitch: float, voice: int) -> void:
+func _start(p: AudioStreamPlayer, id: StringName, pitch: float, voice: int) -> void:
 	_played[id] = choose(_streams[id], voice, _played.get(id))
 	p.stream = _played[id]
-	p.volume_db = float(SOUNDS[id][1]) + BUS_VOLUME_DB + db
 	p.pitch_scale = pitch * (randf_range(0.96, 1.04) if BattleSounds.IDS.has(id) else 1.0)
 	p.play()
 
 
-## A battle player that is idle, else the one started longest ago.
-func _battle_player() -> AudioStreamPlayer:
+## A battle player (index) that is idle, else the one started longest ago.
+func _battle_player() -> int:
 	for i: int in _battle_players.size():
 		var at: int = (_battle_next + i) % _battle_players.size()
 		if not _battle_players[at].playing:
 			_battle_next = at
 			break
-	var p: AudioStreamPlayer = _battle_players[_battle_next]
+	var i: int = _battle_next
 	_battle_next = (_battle_next + 1) % _battle_players.size()
-	return p
+	return i
 
 
 ## Buses outlive the scene, so a rematch finds them there.
@@ -176,6 +208,7 @@ static func _make_buses() -> void:
 	if AudioServer.get_bus_index(BATTLE_BUS) >= 0:
 		return
 	_add_bus(BATTLE_BUS, &"Master")
+	AudioServer.add_bus_effect(AudioServer.get_bus_index(BATTLE_BUS), AudioEffectLowPassFilter.new())
 	var limiter: AudioEffectHardLimiter = AudioEffectHardLimiter.new()
 	limiter.ceiling_db = -3.0
 	AudioServer.add_bus_effect(AudioServer.get_bus_index(BATTLE_BUS), limiter)
