@@ -10,6 +10,7 @@
   },
   "cliffs": "ramps",
   "tileM": 20,
+  "sizeScale": 1.5,
   "tacticalM": 5,
   "coarseM": 40,
   "weightCap": 100,

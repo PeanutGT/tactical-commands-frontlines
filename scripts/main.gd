@@ -295,7 +295,7 @@ func _reload(opening: Opening) -> void:
 func _drift() -> void:
 	var turn: float = Time.get_ticks_msec() / 1000.0 * TAU / DRIFT_ROUND_SEC
 	var at: Vector2 = _drift_area.get_center() + Vector2(cos(turn), sin(turn)) * _drift_area.size * 0.22
-	view.frame(at * float(style.cell_px), DRIFT_VIEW_CELLS * float(style.cell_px))
+	view.frame(at * float(style.cell_px), map.std_cells(DRIFT_VIEW_CELLS) * float(style.cell_px))
 
 
 ## The last 編成, fitted to this map.
@@ -530,7 +530,7 @@ func next_fight() -> void:
 	if fights.is_empty():
 		return
 	_fight = (_fight + 1) % fights.size()
-	view.frame(fights[_fight] * float(style.cell_px), FIGHT_VIEW_CELLS * float(style.cell_px))
+	view.frame(fights[_fight] * float(style.cell_px), map.std_cells(FIGHT_VIEW_CELLS) * float(style.cell_px))
 
 
 func _new_sim() -> void:
@@ -688,8 +688,8 @@ func _frame_start() -> void:
 		return
 	for g: CellGroup in map.hqs:
 		if g.owner == GameMap.Side.PLAYER:
-			var ahead: Vector2 = ViewMath3D.screen_to_ground(Vector2.UP, _camera.turn) * START_AHEAD_CELLS
-			view.frame((g.center + ahead) * float(style.cell_px), START_VIEW_CELLS * float(style.cell_px))
+			var ahead: Vector2 = ViewMath3D.screen_to_ground(Vector2.UP, _camera.turn) * map.std_cells(START_AHEAD_CELLS)
+			view.frame((g.center + ahead) * float(style.cell_px), map.std_cells(START_VIEW_CELLS) * float(style.cell_px))
 
 
 func _process(delta: float) -> void:

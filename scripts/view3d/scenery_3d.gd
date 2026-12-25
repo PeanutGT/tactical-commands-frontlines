@@ -299,7 +299,7 @@ func _break_object(k: int) -> void:
 		var b: Batch = batches[at[n]]
 		b.set_custom(at[n + 1], 3, 1.0)
 		if n == 0:
-			var xf: Transform3D = _object_xform(o, o.pos / _map.config.meters_per_cell, o.length_m / float(spec[2]))
+			var xf: Transform3D = _object_xform(o, o.pos / _map.config.meters_per_cell, _map.std_cells(o.length_m / float(spec[2])))
 			_place(spec[1], spec[3], xf, _number(o), 0.0)
 			_puff(xf.origin, 0.5 if o.length_m > 6.0 else 0.35)
 
@@ -470,8 +470,8 @@ func _add_object(k: int) -> PackedInt32Array:
 	var names: Array = spec[0]
 	var model: String = names[k % names.size()]
 	var model_m: float = spec[2]
-	var parts: int = maxi(1, roundi(o.length_m / model_m))
-	if o.kind == CoverObject.Kind.HEDGE and o.length_m <= SHORT_HEDGE_M:
+	var parts: int = maxi(1, roundi(o.length_m / model_m / _stretched(o)))
+	if o.kind == CoverObject.Kind.HEDGE and o.length_m <= SHORT_HEDGE_M * o.tall:
 		model = SHORT_HEDGES[floori(_number(o) * 997.0) % SHORT_HEDGES.size()]
 		model_m = SHORT_HEDGE_MODEL_M
 		parts = 1
@@ -480,11 +480,11 @@ func _add_object(k: int) -> PackedInt32Array:
 	var at: PackedInt32Array = PackedInt32Array()
 	for n: int in parts:
 		var mid: Vector2 = (o.pos + along * piece * (n - (parts - 1) * 0.5)) / mpc
-		var xf: Transform3D = _object_xform(o, mid, piece / model_m)
+		var xf: Transform3D = _object_xform(o, mid, _map.std_cells(piece / model_m))
 		if o.kind == CoverObject.Kind.HEDGE:
-			var grown: float = clampf(_wood_noise.get_noise_2d(o.pos.x * 0.7, o.pos.y * 0.7) + _number(o) * 0.4 + 0.3, 0.0, 1.0)
+			var grown: float = clampf(_wood_noise.get_noise_2dv(o.pos / _map.config.size_scale * 0.7) + _number(o) * 0.4 + 0.3, 0.0, 1.0)
 			xf.basis.y *= lerpf(HEDGE_LOW, HEDGE_HIGH, grown)
-			xf.basis.z *= o.depth_m / HEDGE_MODEL_DEPTH_M
+			xf.basis.z *= o.depth_m / HEDGE_MODEL_DEPTH_M / o.tall
 		at.append_array(_place(model, spec[3], xf, _number(o)))
 	return at
 
@@ -497,12 +497,20 @@ func _object_xform(o: CoverObject, mid: Vector2, stretch: float) -> Transform3D:
 	var x: Vector3 = Vector3(along.x, rise, along.y).normalized()
 	var z: Vector3 = x.cross(Vector3.UP).normalized()
 	var spec: Array = OBJECTS[o.kind]
-	var wide: float = spec[4]
-	return Transform3D(Basis(x * stretch * wide, z.cross(x).normalized() * wide * float(spec[5]), z * wide), Vector3(mid.x, _field.ground_at(mid), mid.y))
+	# The models are made for cells of 20 m.
+	var wide: float = float(spec[4]) * _map.std_cells(o.tall)
+	return Transform3D(Basis(x * stretch * float(spec[4]), z.cross(x).normalized() * wide * float(spec[5]), z * wide), Vector3(mid.x, _field.ground_at(mid), mid.y))
 
 
-static func _number(o: CoverObject) -> float:
-	return fposmod(o.pos.x * 0.137 + o.pos.y * 0.311, 1.0)
+## How many times longer than drawn the map made `o`.
+func _stretched(o: CoverObject) -> float:
+	return 1.0 if CoverObject.GROWS[o.kind] == CoverObject.Grows.NOTHING else _map.config.size_scale
+
+
+## Picks the look of `o` from its place as drawn, whatever the map's scale.
+func _number(o: CoverObject) -> float:
+	var at: Vector2 = o.pos / _map.config.size_scale
+	return fposmod(at.x * 0.137 + at.y * 0.311, 1.0)
 
 
 ## Adds one instance of `model`; returns [batch index, instance].

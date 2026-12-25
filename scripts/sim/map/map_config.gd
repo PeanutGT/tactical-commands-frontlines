@@ -21,7 +21,7 @@ const LATEST_VERSION: int = 3
 const DEFAULT_TACTICAL_M: float = 5.0
 ## Coarse grid limits (metres); the default is two tiles, kept in range.
 const COARSE_MIN_M: float = 20.0
-const COARSE_MAX_M: float = 40.0
+const COARSE_MAX_M: float = 60.0
 ## PointSpec.home when the point belongs to neither side's half.
 const NO_HOME: int = -1
 const HOME_KEYS: Dictionary[String, int] = {"player": 0, "enemy": 1, "none": NO_HOME}
@@ -58,6 +58,11 @@ var tile_m: float:
 var tactical_m: float = DEFAULT_TACTICAL_M
 ## Grid supply, influence and control share (metres).
 var coarse_m: float = 40.0
+## map.json "sizeScale": the ground and what stands on it are this many times
+## larger than drawn, units are not. Tiles and what depends on them grow here,
+## cover objects when the map is loaded (CoverObject.grow), heights where they
+## are read. Everything in map.json, cover.json and tools/ stays as drawn.
+var size_scale: float = 1.0
 ## Playable-area mask PNG (version 3); empty = the whole map is in play.
 var mask_file: String = ""
 ## Cover objects JSON (version 3); empty = none.
@@ -95,8 +100,13 @@ static func from_dict(d: Dictionary) -> MapConfig:
 		c.works_file = str(files.get("works", "works.png"))
 	c.size = Vector2i(int(sz.get("w", 0)), int(sz.get("h", 0)))
 	c.meters_per_cell = float(d.get("tileM", d.get("metersPerCell", 20.0))) if c.version >= 3 else float(d.get("metersPerCell", 20.0))
+	c.size_scale = float(d.get("sizeScale", 1.0))
 	c.tactical_m = float(d.get("tacticalM", DEFAULT_TACTICAL_M)) if c.version >= 3 else DEFAULT_TACTICAL_M
 	c.coarse_m = float(d.get("coarseM", default_coarse_m(c.meters_per_cell))) if c.version >= 3 else default_coarse_m(c.meters_per_cell)
+	# A bad scale is left for errors() to report.
+	if c.size_scale > 0.0:
+		c.meters_per_cell *= c.size_scale
+		c.coarse_m = c.coarse_m * c.size_scale if c.version >= 3 and d.has("coarseM") else default_coarse_m(c.meters_per_cell)
 	if c.version >= 3:
 		c.mask_file = str(files.get("mask", "mask.png"))
 		c.cover_file = str(files.get("cover", "cover.json"))
@@ -109,7 +119,7 @@ static func from_dict(d: Dictionary) -> MapConfig:
 	c.start_points = int(d.get("startPoints", 0))
 	c.explicit_ramps = str(d.get("cliffs", "")) == "ramps"
 	if c.version >= 3:
-		c.point_value_radius_m = float(d.get("pointValueRadiusM", 0.0))
+		c.point_value_radius_m = float(d.get("pointValueRadiusM", 0.0)) * c.size_scale
 		c._read_points(d.get("points", []))
 	return c
 
@@ -139,7 +149,8 @@ func _read_points(items: Variant) -> void:
 		points.append(p)
 
 
-## Two tiles, kept inside the coarse range (40 m on a 20 m map).
+## Two tiles, kept inside the coarse range (40 m on a 20 m map, 60 m on one
+## grown to 30 m).
 static func default_coarse_m(p_tile_m: float) -> float:
 	return clampf(p_tile_m * 2.0, COARSE_MIN_M, COARSE_MAX_M)
 
@@ -149,6 +160,8 @@ func errors() -> PackedStringArray:
 	var out: PackedStringArray = PackedStringArray()
 	if version < 1 or version > LATEST_VERSION:
 		out.append("map version %d is not supported (1..%d)" % [version, LATEST_VERSION])
+	if size_scale <= 0.0:
+		out.append("sizeScale must be above 0")
 	if meters_per_cell <= 0.0:
 		out.append("tile size must be above 0 m")
 		return out

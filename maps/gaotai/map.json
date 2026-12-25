@@ -5,6 +5,7 @@
   "files": { "terrain": "terrain.png", "height": "height.png", "works": "works.png" },
   "cliffs": "ramps",
   "metersPerCell": 20,
+  "sizeScale": 1.5,
   "weightCap": 100,
   "deckSize": 8,
   "handSize": 4,

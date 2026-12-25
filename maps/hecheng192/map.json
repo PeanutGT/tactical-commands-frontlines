@@ -4,6 +4,7 @@
   "name": "河城（大）",
   "files": { "terrain": "terrain.png", "height": "height.png", "works": "works.png" },
   "metersPerCell": 20,
+  "sizeScale": 1.5,
   "weightCap": 100,
   "deckSize": 8,
   "handSize": 4,

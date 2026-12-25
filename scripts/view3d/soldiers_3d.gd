@@ -16,7 +16,7 @@ const MAN_SCALE: float = 6.0
 const CAR_SCALE: float = 4.4
 ## Vehicles of a card unit stand closer together than those of a section.
 const CARD_CAR_SCALE: float = 3.4
-## Below this many screen pixels per cell figures grow, at most by ZOOM_MAX.
+## Below this many screen pixels per standard cell (20 m) figures grow, at most by ZOOM_MAX.
 const ZOOM_REF_PPC: float = 26.0
 const ZOOM_MAX: float = 1.7
 ## Below this many the simpler models of soldiers and vehicles do.
@@ -112,7 +112,7 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	refresh()
 
 
-## Figures grow when the camera shows few pixels per cell.
+## Figures grow when the camera shows few pixels per standard cell.
 func set_zoom(px_per_cell: float) -> void:
 	_zoom = clampf(ZOOM_REF_PPC / maxf(px_per_cell, 0.001), 1.0, ZOOM_MAX)
 	_far_men = px_per_cell < NEAR_MEN_PPC
