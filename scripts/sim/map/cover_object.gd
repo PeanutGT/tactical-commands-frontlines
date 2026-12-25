@@ -23,8 +23,8 @@ const COVER: Array[float] = [0.45, 0.5, 0.25, 0.6, 0.55, 0.55, 0.4, 0.1, 0.4, 0.
 const BROKEN_COVER: Array[float] = [0.15, 0.3, 0.0, 0.6, 0.2, 0.55, 0.0, 0.0, 0.1, 0.0, 0.0, 0.35]
 ## Loose things are as large as they are drawn (Scenery3D.OBJECTS), which is
 ## larger than life, like the soldiers and vehicles beside them.
-const DEFAULT_LENGTH_M: Array[float] = [10.0, 14.0, 15.0, 10.0, 4.0, 7.0, 8.0, 10.0, 5.5, 5.5, 4.5, 15.0]
-const DEFAULT_DEPTH_M: Array[float] = [0.5, 11.0, 1.5, 1.5, 1.0, 4.5, 0.8, 0.3, 5.0, 4.5, 8.0, 6.5]
+const DEFAULT_LENGTH_M: Array[float] = [10.0, 14.0, 15.0, 10.0, 4.0, 7.0, 8.0, 10.0, 5.5, 5.5, 4.5, 20.0]
+const DEFAULT_DEPTH_M: Array[float] = [0.5, 11.0, 1.5, 1.5, 1.0, 4.5, 0.8, 0.3, 5.0, 4.5, 8.0, 8.7]
 
 ## What a larger map (MapConfig.size_scale) does to each kind. Growth (hedges,
 ## rocks, ruins) grows all round like the houses and trees. Long low things

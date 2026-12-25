@@ -70,7 +70,7 @@ const OBJECTS: Array[Array] = [
 	[["crates_a", "crates_b"], "crates_broken", 5.5, Family.CLUTTER, 1.0, 1.6],
 	[["fuel"], "fuel_broken", 5.5, Family.CLUTTER, 1.0, 1.7],
 	[["hay"], "hay_broken", 4.5, Family.CLUTTER, 1.25, 1.4],
-	[["car_a", "car_b"], "car_wreck", 15.0, Family.CLUTTER, 1.85, 1.0],
+	[["car_a", "car_b"], "car_wreck", 20.0, Family.CLUTTER, 2.4, 1.0],
 ]
 ## Houses turn to a road this near (cells), by how it runs along this much
 ## more of it; and by this much at the most (radians) for their cells, so that

@@ -203,6 +203,19 @@ func test_wire_turns_along_its_run() -> void:
 	check(is_equal_approx(Works3D.wire_angle(down, Vector2i(2, 1)), PI * 0.5), "up-down run")
 
 
+func test_every_object_has_a_model() -> void:
+	for id: StringName in FieldObject.ids():
+		if id == &"obj_wire":
+			continue  # turns into wire on the ground
+		check(Works3D.OBJECT_KIND.has(id) != Objects3D.MODEL_OF.has(id), "%s has one kind of model" % id)
+	for id: StringName in Objects3D.MODEL_OF:
+		var mesh: Mesh = Objects3D.mesh_of(id)
+		check(mesh != null, "%s is in objects.glb" % id)
+		if mesh != null:
+			var box: AABB = mesh.get_aabb()
+			check(box.size.x < 1.6 and box.size.z < 1.6 and box.position.y > -0.5, "%s fits between two objects: %s" % [id, box])
+
+
 func test_screen_steps_follow_the_turned_view() -> void:
 	for deg: float in [0.0, 45.0, 90.0, 180.0, -120.0]:
 		var yaw: float = deg_to_rad(deg)

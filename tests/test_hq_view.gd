@@ -34,7 +34,9 @@ func test_models_stay_on_the_blocked_cells() -> void:
 					var box: AABB = p.root.transform * part.transform * part.mesh.get_aabb()
 					var drawn: Rect2 = Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
 					var cells: Rect2 = Rect2(p.site.facilities[i].cells)
-					check(cells.grow(0.08).encloses(drawn), "%s at %.1f: %s stays in %s, is %s" % [dir, share, part.name, cells, drawn])
+					# On cells of 30 m one of 1.33 cells blocks one.
+					var over: float = 0.08 if i == 0 or map.std_cells(1.0) == 1.0 else 0.22
+					check(cells.grow(over).encloses(drawn), "%s at %.1f: %s stays in %s, is %s" % [dir, share, part.name, cells, drawn])
 		v.free()
 
 

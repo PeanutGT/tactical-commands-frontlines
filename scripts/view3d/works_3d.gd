@@ -123,7 +123,12 @@ func _set_instance(mm: MultiMesh, k: int, c: Vector2i, turn: float) -> void:
 	var y: float = 0.0
 	for corner: int in 4:
 		y += _field.corner(c, corner) * 0.25
-	mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, turn), Vector3(c.x + 0.5, y, c.y + 0.5)))
+	# Models for cells of 20 m, as large as the units beside them; a stretch of
+	# wire still reaches from cell to cell.
+	var size: Vector3 = Vector3.ONE * _map.std_cells(1.0)
+	if mm == _layers[Works.Type.WIRE].multimesh:
+		size.x = 1.0
+	mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(size), Vector3(c.x + 0.5, y, c.y + 0.5)))
 	mm.set_instance_color(k, Color.WHITE)
 	mm.set_instance_custom_data(k, Color(-1.0, 0.0, 0.5, 0.0))
 
