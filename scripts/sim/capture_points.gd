@@ -1,10 +1,12 @@
 class_name CapturePoints
 extends RefCounted
 ## Points of interest changing hands (section 6): a side whose units stand
-## alone on a point for 5 s takes it. Enemies there too pause the count;
+## alone on a point for CAPTURE_SEC takes it. Enemies there too pause the count;
 ## nobody there, or only the owner, resets it.
 
-const CAPTURE_TICKS: int = 5 * Simulation.TICK_RATE
+## 15 s is Peanut's number: at 5 s a point fell to whoever ran past it.
+const CAPTURE_SEC: int = 15
+const CAPTURE_TICKS: int = CAPTURE_SEC * Simulation.TICK_RATE
 ## Units this close to a point's centre count as on it (starting value).
 const RADIUS_M: float = 60.0
 

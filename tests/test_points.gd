@@ -31,14 +31,14 @@ func _dummy() -> UnitType:
 	return t
 
 
-func test_taken_after_five_seconds_alone() -> void:
+func test_taken_after_fifteen_seconds_alone() -> void:
 	var sim: Simulation = _sim()
 	sim.spawn(_dummy(), P, CENTRE)
-	_run(sim, Simulation.TICK_RATE * 5 - 1)
-	check_eq(sim.poi_owner[0], CellGroup.NO_OWNER, "not yet at 4.95 s")
+	_run(sim, CapturePoints.CAPTURE_TICKS - 1)
+	check_eq(sim.poi_owner[0], CellGroup.NO_OWNER, "not yet at 14.95 s")
 	check_eq(sim.points.taker[0], P, "being taken")
 	sim.step()
-	check_eq(sim.poi_owner[0], P, "taken at 5 s")
+	check_eq(sim.poi_owner[0], P, "taken at 15 s")
 	check_eq(sim.points_held(P), 1, "counts as held")
 
 
@@ -51,8 +51,8 @@ func test_enemies_on_the_point_pause_the_count() -> void:
 	check_eq(sim.poi_owner[0], CellGroup.NO_OWNER, "contested: nobody takes it")
 	check_eq(sim.points.progress[0], Simulation.TICK_RATE * 3, "count paused at 3 s")
 	foe.pos = Simulation.cell_center(Vector2i(17, 4))
-	_run(sim, Simulation.TICK_RATE * 2)
-	check_eq(sim.poi_owner[0], P, "resumes and finishes 2 s later")
+	_run(sim, CapturePoints.CAPTURE_TICKS - Simulation.TICK_RATE * 3)
+	check_eq(sim.poi_owner[0], P, "resumes and finishes 12 s later")
 
 
 func test_leaving_resets_the_count() -> void:
@@ -68,15 +68,15 @@ func test_enemy_point_can_be_taken_over() -> void:
 	var sim: Simulation = _sim()
 	sim.poi_owner[0] = E
 	sim.spawn(_dummy(), P, CENTRE + Vector2i(0, 2))
-	_run(sim, Simulation.TICK_RATE * 5)
-	check_eq(sim.poi_owner[0], P, "3 cells from the centre still counts; flipped in 5 s")
+	_run(sim, CapturePoints.CAPTURE_TICKS)
+	check_eq(sim.poi_owner[0], P, "3 cells from the centre still counts; flipped in 15 s")
 
 
 func test_routing_units_do_not_count() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = sim.spawn(_dummy(), P, CENTRE)
 	u.routing = true
-	_run(sim, Simulation.TICK_RATE * 6)
+	_run(sim, CapturePoints.CAPTURE_TICKS + Simulation.TICK_RATE)
 	check_eq(sim.poi_owner[0], CellGroup.NO_OWNER, "a routing unit takes nothing")
 
 
@@ -86,7 +86,7 @@ func test_held_points_add_supply_and_a_deploy_zone() -> void:
 	var before: float = sim.supply_rate(P)
 	check(not sim.deploy_cell_ok(P, CENTRE + Vector2i(0, 2), false), "not near an unheld point")
 	sim.spawn(_dummy(), P, CENTRE)
-	_run(sim, Simulation.TICK_RATE * 5)
+	_run(sim, CapturePoints.CAPTURE_TICKS)
 	check(absf(sim.supply_rate(P) - (before + Simulation.SUPPLY_PER_POINT)) < 0.02, "+0.15/s for the point")
 	# Section 11: deploying follows the control zone, which the point's
 	# influence turns into after 20 s.
