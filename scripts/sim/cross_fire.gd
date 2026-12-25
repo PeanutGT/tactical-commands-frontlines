@@ -136,7 +136,8 @@ func _squad_fire(w: SoldierWorld, sq: Squad) -> void:
 	for s: Soldier in sq.soldiers:
 		if not s.is_ok() or s.shaken or s.mounted or s.role == Soldier.Role.MEDIC or s.cooldown > 0.0:
 			continue
-		if _shoot_card_unit(s.weapon, sq.mods, s.ground_pos(), SoldierWorld._muzzle(s), s.suppression, sq.side, t, at, sq.fire_scale):
+		if _shoot_card_unit(s.weapon, sq.mods, s.ground_pos(), SoldierWorld._muzzle(s), s.suppression, sq.side, t, at, sq.fire_scale * GeneralSkills.ambush_mult(sq, _sim.tick)):
+			GeneralSkills.fired(sq, _sim.tick)
 			s.cooldown = s.weapon.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
 
 
@@ -148,9 +149,11 @@ func _vehicle_fire(v: CombatVehicle) -> void:
 		return
 	var at: Vector2 = _aims[v.id]
 	_sim.soldier_world.rounds.shooter = v.id
-	if v.weapon != null and v.cooldown <= 0.0 and _shoot_card_unit(v.weapon, v.mods, v.ground_pos(), Gunnery.CAR_MUZZLE, 0.0, v.side, t, at, v.fire_scale):
+	if v.weapon != null and v.cooldown <= 0.0 and _shoot_card_unit(v.weapon, v.mods, v.ground_pos(), Gunnery.CAR_MUZZLE, 0.0, v.side, t, at, v.fire_scale * GeneralSkills.ambush_mult(v, _sim.tick)):
+		GeneralSkills.fired(v, _sim.tick)
 		v.cooldown = v.weapon.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
-	if v.mg != null and v.mg_cooldown <= 0.0 and _shoot_card_unit(v.mg, v.mods, v.ground_pos(), Gunnery.CAR_MUZZLE, 0.0, v.side, t, at, v.fire_scale):
+	if v.mg != null and v.mg_cooldown <= 0.0 and _shoot_card_unit(v.mg, v.mods, v.ground_pos(), Gunnery.CAR_MUZZLE, 0.0, v.side, t, at, v.fire_scale * GeneralSkills.ambush_mult(v, _sim.tick)):
+		GeneralSkills.fired(v, _sim.tick)
 		v.mg_cooldown = v.mg.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
 
 

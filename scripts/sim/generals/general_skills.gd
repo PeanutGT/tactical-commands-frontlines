@@ -29,17 +29,21 @@ static func use(sim: Simulation, side: int, g: int) -> bool:
 	if a == null or not a.start_skill(g, sim.tick):
 		return false
 	var skill: CommandSkill = a.generals[g].skill
-	var members: Array[SimUnit] = []
-	for gu: GroupUnit in a.members(g, sim.group_units()):
-		if gu is SimUnit:
-			members.append(gu as SimUnit)
+	var members: Array[GroupUnit] = a.members(g, sim.group_units())
 	match skill.id:
 		AMBUSH:
-			for u: SimUnit in members:
+			for u: GroupUnit in members:
 				u.ambush_armed = true
 		AIRDROP:
-			for u: SimUnit in members:
-				u.hp = minf(u.max_hp(), u.hp + u.max_hp() * AIRDROP_SHARE)
+			for m: GroupUnit in members:
+				if m is Squad:
+					Support.mend_squad(sim.soldier_world, m as Squad, AIRDROP_SHARE)
+				elif m is CombatVehicle:
+					var v: CombatVehicle = m as CombatVehicle
+					v.hp = minf(v.max_hp, v.hp + v.max_hp * AIRDROP_SHARE)
+				else:
+					var u: SimUnit = m as SimUnit
+					u.hp = minf(u.max_hp(), u.hp + u.max_hp() * AIRDROP_SHARE)
 		DECRYPT:
 			var e: SupportEffect = SupportEffect.new()
 			e.card = DECRYPT_EFFECT
@@ -54,14 +58,14 @@ static func use(sim: Simulation, side: int, g: int) -> bool:
 
 
 ## Damage multiplier of `u`'s shot at `tick` from 伏擊.
-static func ambush_mult(u: SimUnit, tick: int) -> float:
+static func ambush_mult(u: GroupUnit, tick: int) -> float:
 	if u.ambush_armed or tick - u.ambush_tick <= AMBUSH_VOLLEY_TICKS:
 		return 1.0 + AMBUSH_BONUS
 	return 1.0
 
 
 ## `u` fires at `tick`: an armed ambush turns into its first volley.
-static func fired(u: SimUnit, tick: int) -> void:
+static func fired(u: GroupUnit, tick: int) -> void:
 	if u.ambush_armed:
 		u.ambush_armed = false
 		u.ambush_tick = tick

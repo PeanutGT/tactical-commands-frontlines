@@ -716,9 +716,9 @@ func state_hash() -> int:
 		d.append_array([s.pos.x, s.pos.y, s.pos.z, s.hp, s.suppression, s.state, s.stance, s.morale, s.weapon.ammo])
 	for v: CombatVehicle in vehicles:
 		d.append_array([v.pos.x, v.pos.y, v.facing.x, v.facing.y, v.turret.x, v.turret.y, v.hp, v.weapon.ammo if v.weapon != null else 0, v.mg.ammo if v.mg != null else 0,
-			v.shield, v.boost_until, v.rapid_until, v.aps_until])
+			v.shield, v.boost_until, v.rapid_until, v.aps_until, v.ambush_armed, v.ambush_tick])
 	for sq: Squad in squads:
-		d.append_array([sq.boost_until, sq.rapid_until])
+		d.append_array([sq.boost_until, sq.rapid_until, sq.ambush_armed, sq.ambush_tick])
 		for b: Scenery.Building in [sq.housed, sq.house_target]:
 			d.append(map.index_of(b.rect.position) if b != null else -1)
 	var parts: Array = [d]
@@ -1655,13 +1655,15 @@ func _soldier_fire(s: Soldier) -> void:
 	if veh == null and w.vs_soldiers:
 		var man: Soldier = pick_target(s, sq.contact_squads)
 		if man != null:
-			_shoot_soldier(w, sq.mods, here, s.suppression, s.side, man, sq.fire_scale, s.moving, _muzzle(s))
+			_shoot_soldier(w, sq.mods, here, s.suppression, s.side, man, sq.fire_scale * GeneralSkills.ambush_mult(sq, tick), s.moving, _muzzle(s))
+			GeneralSkills.fired(sq, tick)
 			s.cooldown = _reload(w, sq) * _pace(s)
 			return
 	if veh == null and w.vs_vehicles:
 		veh = _pick_vehicle(w, here, reach, sq.contact_vehicles, tactics[s.side])
 	if veh != null:
-		_shoot_vehicle(w, sq.mods, here, s.suppression, veh, sq.fire_scale, s.moving, _muzzle(s))
+		_shoot_vehicle(w, sq.mods, here, s.suppression, veh, sq.fire_scale * GeneralSkills.ambush_mult(sq, tick), s.moving, _muzzle(s))
+		GeneralSkills.fired(sq, tick)
 		s.cooldown = _reload(w, sq) * _pace(s)
 	else:
 		s.cooldown = SoldierRules.THINK_SEC
@@ -1755,12 +1757,14 @@ func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> f
 		if man != null:
 			if not _laid(v, w, man.ground_pos()):
 				return SoldierRules.AIM_RETRY_SEC
-			_shoot_soldier(w, v.mods, here, 0.0, v.side, man, v.fire_scale, v.under_way(), Gunnery.CAR_MUZZLE)
+			_shoot_soldier(w, v.mods, here, 0.0, v.side, man, v.fire_scale * GeneralSkills.ambush_mult(v, tick), v.under_way(), Gunnery.CAR_MUZZLE)
+			GeneralSkills.fired(v, tick)
 			return _reload(w, v)
 	if veh != null:
 		if not _laid(v, w, veh.ground_pos()):
 			return SoldierRules.AIM_RETRY_SEC
-		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale, v.under_way(), Gunnery.CAR_MUZZLE)
+		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale * GeneralSkills.ambush_mult(v, tick), v.under_way(), Gunnery.CAR_MUZZLE)
+		GeneralSkills.fired(v, tick)
 		return _reload(w, v)
 	return SoldierRules.THINK_SEC
 

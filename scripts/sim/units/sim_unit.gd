@@ -110,9 +110,6 @@ var arrow_group: int = 0
 var speed_cap_mps: float = 0.0
 ## Last tick the unit moved on its own after being shot at.
 var react_tick: int = -100000
-## 伏擊 (GeneralSkills): waiting for its first shot, and the tick it fired it.
-var ambush_armed: bool = false
-var ambush_tick: int = -100000
 
 
 func cell() -> Vector2i:

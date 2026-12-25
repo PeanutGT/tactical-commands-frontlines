@@ -454,16 +454,16 @@ static func _per_vehicle(v: CombatVehicle, card_amount: float) -> float:
 	return card_amount * SoldierRules.CARD_DAMAGE_SCALE / maxi(1, v.type.figures)
 
 
-## 戰地急救 on a squad: MEND_SHARE of its men (at least one) who are down
-## get back up, and the rest heal MEND_SHARE of their health.
-static func mend_squad(w: SoldierWorld, sq: Squad) -> void:
-	var up: int = maxi(1, ceili(sq.soldiers.size() * MEND_SHARE))
+## 戰地修復 and 空投補給 on a squad: `share` of its men (at least one) who are
+## down get back up, and the rest heal `share` of their health.
+static func mend_squad(w: SoldierWorld, sq: Squad, share: float = MEND_SHARE) -> void:
+	var up: int = maxi(1, ceili(sq.soldiers.size() * share))
 	for s: Soldier in sq.soldiers:
 		if s.state == Soldier.State.WOUNDED and up > 0:
-			w.revive(s, SoldierRules.SOLDIER_HP * MEND_SHARE)
+			w.revive(s, SoldierRules.SOLDIER_HP * share)
 			up -= 1
 		elif s.is_ok():
-			s.hp = minf(SoldierRules.SOLDIER_HP, s.hp + SoldierRules.SOLDIER_HP * MEND_SHARE)
+			s.hp = minf(SoldierRules.SOLDIER_HP, s.hp + SoldierRules.SOLDIER_HP * share)
 
 
 static func _standing_bridge(sim: Simulation, cell: Vector2i) -> int:

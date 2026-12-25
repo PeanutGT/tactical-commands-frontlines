@@ -158,6 +158,64 @@ func test_ambush_boosts_the_first_volley_only() -> void:
 	check(is_equal_approx(sim.shot_damage(u, t), plain), "later shots: normal")
 
 
+## A squad and a tank section of group `g`.
+func _world_group(sim: Simulation, g: int) -> Array:
+	sim.map.config.weight_cap = 100
+	sim.armies[P].caps[g] = 60
+	return [sim.field_card(&"infantry", P, Vector2i(10, 10), g) as Squad, sim.field_card(&"tank", P, Vector2i(10, 14), g) as CombatVehicle]
+
+
+func test_airdrop_mends_squads_and_vehicles() -> void:
+	var sim: Simulation = _sim()
+	var l: Array = _world_group(sim, QI)
+	var sq: Squad = l[0]
+	var tank: CombatVehicle = l[1]
+	for s: Soldier in sq.soldiers:
+		s.hp = SoldierRules.SOLDIER_HP * 0.5
+	tank.hp = tank.max_hp * 0.5
+	check(GeneralSkills.use(sim, P, QI), "空投補給 used")
+	for s: Soldier in sq.soldiers:
+		check(is_equal_approx(s.hp, SoldierRules.SOLDIER_HP * 0.7), "man +20%%: %s" % s.hp)
+	check(is_equal_approx(tank.hp, tank.max_hp * 0.7), "vehicle +20%%: %s" % tank.hp)
+
+
+func test_ambush_arms_squads_and_vehicles_for_one_volley() -> void:
+	var sim: Simulation = _sim()
+	var l: Array = _world_group(sim, ELENA)
+	check(GeneralSkills.use(sim, P, ELENA), "伏擊 used")
+	for e: GroupUnit in l:
+		check(e.ambush_armed, "%s armed" % e.type.id)
+	sim.field_card(&"infantry", E, Vector2i(18, 12))
+	var fired: Dictionary[int, bool] = {}
+	for i: int in 30 * Simulation.TICK_RATE:
+		sim.step()
+		for e: GroupUnit in l:
+			if not e.ambush_armed and not fired.has(e.id):
+				fired[e.id] = true
+				check(is_equal_approx(GeneralSkills.ambush_mult(e, sim.tick), 1.5), "%s: its first volley +50%%" % e.type.id)
+	check_eq(fired.size(), 2, "both fired")
+	for e: GroupUnit in l:
+		check(is_equal_approx(GeneralSkills.ambush_mult(e, e.ambush_tick + GeneralSkills.AMBUSH_VOLLEY_TICKS + 1), 1.0), "%s: later shots normal" % e.type.id)
+
+
+func test_a_round_fired_from_ambush_hits_harder() -> void:
+	var worst: Array[float] = []
+	for armed: bool in [false, true]:
+		var sim: Simulation = _sim()
+		_world_group(sim, ELENA)
+		sim.field_card(&"tank", E, Vector2i(22, 14))
+		if armed:
+			GeneralSkills.use(sim, P, ELENA)
+		var hit: float = 0.0
+		for i: int in 8 * Simulation.TICK_RATE:
+			sim.step()
+			for v: CombatVehicle in sim.vehicles_of(E):
+				hit = maxf(hit, v.max_hp - v.hp)
+				v.hp = v.max_hp
+		worst.append(hit)
+	check(worst[0] > 0.0 and is_equal_approx(worst[1], worst[0] * 1.5), "hardest hit %s plain, %s from ambush" % worst)
+
+
 func test_decrypt_reveals_the_enemy_for_a_while_and_dims_own_sight() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _member(sim, UnitType.infantry(), Vector2i(10, 10), DORA)
