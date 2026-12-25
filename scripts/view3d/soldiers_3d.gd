@@ -6,8 +6,7 @@ extends Node3D
 ## cells (1 3D unit = 1 cell).
 ##
 ## A soldier's model follows his weapon and stance; he glides between ticks,
-## swings his legs when he moves, looks where he runs and at the threat when
-## he stands. Wounded are dark and lie down, the dead are not drawn. The
+## swings his legs when he moves, and turns as the simulation turns him. Wounded are dark and lie down, the dead are not drawn. The
 ## selected ones stand in a ring. Real sizes are a few hundredths of a cell,
 ## so figures are drawn MAN_SCALE / CAR_SCALE times bigger than life, and a
 ## little bigger still when zoomed out (set_zoom).
@@ -37,8 +36,6 @@ const RING_LIFT: float = 0.04
 ## second (per second), and the jump beyond which they do not glide (metres).
 const GLIDE: float = 14.0
 const GLIDE_MAX_M: float = 30.0
-## A soldier this far behind his place looks where he is going.
-const RUN_LOOK_M: float = 0.25
 ## Room a batch starts with; it doubles when full.
 const BATCH_START: int = 32
 
@@ -89,6 +86,9 @@ var _rings: Batch
 var _frames: Batch
 ## Soldier or vehicle id -> where it was drawn last, metres.
 var _drawn_at: Dictionary[int, Vector2] = {}
+## The same -> which way he, or its hull, and its turret were drawn last.
+var _drawn_way: Dictionary[int, Vector2] = {}
+var _drawn_turret: Dictionary[int, Vector2] = {}
 var _drawn: int = 0
 ## Where soldiers and vehicles were drawn this frame (cells).
 var men_at: PackedVector2Array = PackedVector2Array()
@@ -100,6 +100,8 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	_field = field
 	_mpc = world.map.config.meters_per_cell
 	_drawn_at.clear()
+	_drawn_way.clear()
+	_drawn_turret.clear()
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = preload("res://shaders/unit_model.gdshader")
@@ -160,7 +162,6 @@ func _add_men(follow: float) -> void:
 			# Behind the walls; the frame says who is in there.
 			if _field.is_building(_world.map.cell_of_m(at)):
 				continue
-			var way: Vector2 = sq.facing
 			var running: bool = false
 			var pose: UnitModels.Pose = UnitModels.Pose.STAND
 			if s.state == Soldier.State.WOUNDED or s.stance == Soldier.Stance.PRONE:
@@ -169,11 +170,7 @@ func _add_men(follow: float) -> void:
 				running = s.moving
 				if s.stance == Soldier.Stance.CROUCH and not running:
 					pose = UnitModels.Pose.CROUCH
-			if running and at.distance_squared_to(want) > RUN_LOOK_M * RUN_LOOK_M:
-				way = want - at
-			elif sq.in_contact:
-				way = sq.threat - at
-			var xf: Transform3D = _xform(at, way, k)
+			var xf: Transform3D = _xform(at, _swing(_drawn_way, s.id, s.facing, follow), k)
 			side.a = 0.05 + fposmod(s.id * 0.37, 0.9) if running else 0.0
 			var shade: Color = WOUNDED_SHADE if s.state == Soldier.State.WOUNDED else Color.WHITE
 			_batch(UnitModels.man(UnitModels.man_of(s), pose, _far_men)).add(xf, shade, side)
@@ -193,10 +190,10 @@ func _add_cars(follow: float) -> void:
 		var shade: Color = WRECK_SHADE if v.dead else Color.WHITE
 		var side: Color = WRECK_SIDE if v.dead else SIDE_COLORS[v.side]
 		side.a = 0.0
-		var xf: Transform3D = _xform(at, v.facing, k)
+		var xf: Transform3D = _xform(at, _swing(_drawn_way, v.id, v.facing, follow), k)
 		_batch(model.hull).add(xf, shade, side)
 		if model.turret != null:
-			var top: Transform3D = _xform(at, v.turret, k)
+			var top: Transform3D = _xform(at, _swing(_drawn_turret, v.id, v.turret, follow), k)
 			top.origin = xf * model.mount
 			_batch(model.turret).add(top, shade, side)
 		_drawn += 1
@@ -230,6 +227,17 @@ func _glide(id: int, want: Vector2, follow: float) -> Vector2:
 			at = last.lerp(want, follow)
 	_drawn_at[id] = at
 	return at
+
+
+## Which way to draw `id` now that the simulation has it look along `want`:
+## the short way round from where `last` has it.
+static func _swing(last: Dictionary[int, Vector2], id: int, want: Vector2, follow: float) -> Vector2:
+	var way: Vector2 = want
+	if follow < 1.0:
+		var from: Vector2 = last.get(id, want)
+		way = from.rotated(from.angle_to(want) * follow)
+	last[id] = way
+	return way
 
 
 ## A model standing on the ground at `at_m` metres, its front along `facing`,

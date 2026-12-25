@@ -2,7 +2,8 @@ extends SceneTree
 ## One whole AI match, for comparing versions of the fighting rules:
 ##   godot --headless --path . --script res://tools/measure_match.gd -- res://maps/hegu 11 15
 ## Arguments: map, seed, minutes at most. Prints how long it took, who won,
-## what each side lost, the time per tick, and when the HQs lost their shield.
+## how (End), what each side lost, the time per tick, when the HQs lost their
+## shield and how often a point changed hands.
 
 
 func _initialize() -> void:
@@ -20,6 +21,9 @@ func _initialize() -> void:
 	var men: Array[int] = [0, 0]
 	var cars: Array[int] = [0, 0]
 	var open_at: float = -1.0
+	var owner: Array[int] = sim.points.owner.duplicate()
+	var flips: int = 0
+	var flips_late: int = 0
 	while sim.tick < minutes * 60.0 * Simulation.TICK_RATE and sim.winner == Simulation.NO_WINNER:
 		var t0: int = Time.get_ticks_usec()
 		sim.step()
@@ -28,6 +32,11 @@ func _initialize() -> void:
 			open_at = sim.tick / 1200.0
 		for a: AiPlayer in ai:
 			a.update()
+		for i: int in owner.size():
+			if sim.points.owner[i] != owner[i]:
+				owner[i] = sim.points.owner[i]
+				flips += 1
+				flips_late += 1 if sim.tick > 6 * 1200 else 0
 	var w: SoldierWorld = sim.soldier_world
 	var all_men: Array[int] = [0, 0]
 	var all_cars: Array[int] = [0, 0]
@@ -47,6 +56,7 @@ func _initialize() -> void:
 		dir.get_file(), seed_value, sim.tick / 1200.0, sim.winner, men[0], all_men[0], men[1], all_men[1],
 		cars[0], all_cars[0], cars[1], all_cars[1], w.shots_fired, w.hits, sum / 1000.0 / times.size(),
 		times[int(times.size() * 0.99)] / 1000.0, 100.0 * over / times.size()])
-	print("HQ shields down at %.1f min, HQ health %.0f and %.0f" % [open_at, sim.hq_hp(0), sim.hq_hp(1)])
+	print("ended by %s; HQ shields down at %.1f min, HQ health %.0f and %.0f; points changed hands %d times, %d after minute 6; index %.0f" % [
+		Simulation.End.keys()[sim.end_reason], open_at, sim.hq_hp(0), sim.hq_hp(1), flips, flips_late, sim.battle.index.total])
 	sim.dispose()
 	quit()

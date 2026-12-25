@@ -63,10 +63,10 @@ func _draw() -> void:
 		return
 	var w: float = PANEL_SIZE.x
 	var battle: Battle = _sim.battle
-	# Clock, phase and shields.
+	# Clock (time left, or time gone by without a limit), phase and shields.
 	var t: float = _sim.time_left_sec()
 	var urgent: bool = t >= 0.0 and t < 60.0
-	draw_string(UiTheme.stencil(800), Vector2(0.0, 28.0), BattleText.clock(t) if t >= 0.0 else "--:--", HORIZONTAL_ALIGNMENT_CENTER, w, 26, UiTheme.UNKNOWN if urgent else UiTheme.TEXT)
+	draw_string(UiTheme.stencil(800), Vector2(0.0, 28.0), BattleText.clock(t if t >= 0.0 else floorf(float(_sim.tick) / Simulation.TICK_RATE)), HORIZONTAL_ALIGNMENT_CENTER, w, 26, UiTheme.UNKNOWN if urgent else UiTheme.TEXT)
 	var deploy_left: float = float(battle.deploy_ticks - _sim.tick) / Simulation.TICK_RATE
 	var index: BattleIndex = battle.index
 	if index.leader != BattleIndex.NO_SIDE:

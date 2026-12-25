@@ -11,6 +11,11 @@ var facing: Vector2 = Vector2.RIGHT
 ## Where the turret points, and where the gunner wants it (zero: ahead).
 var turret: Vector2 = Vector2.RIGHT
 var aim: Vector2 = Vector2.ZERO
+## The same for its machine gun, and until which tick both stay on their
+## target once out of contact.
+var mg_way: Vector2 = Vector2.RIGHT
+var mg_aim: Vector2 = Vector2.ZERO
+var aim_until: int = 0
 ## Where the last anti-armour shot came from, faced until tick `face_until`.
 var threat: Vector2 = Vector2.ZERO
 var face_until: int = 0

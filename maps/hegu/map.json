@@ -19,7 +19,7 @@
   "handSize": 4,
   "startSupply": 5,
   "supplyCap": 10,
-  "timeLimitSec": 1200,
+  "timeLimitSec": 0,
   "startPoints": 4,
   "pointValueRadiusM": 100,
   "points": [
