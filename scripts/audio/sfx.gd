@@ -1,9 +1,11 @@
 class_name Sfx
 extends Node
 ## Sound effects. Each sound has a name; a file `res://audio/sfx/<name>.ogg`
-## (or .wav), or several called <name>_1, <name>_2 ..., replaces the built-in
-## placeholder, which is synthesised at start-up, so real sounds can be
-## dropped in without touching code. Several versions take turns.
+## (or .wav), or several called <name>_a_1, <name>_a_2, <name>_b_1 ...,
+## replaces the built-in placeholder, which is synthesised at start-up, so real
+## sounds can be dropped in without touching code. The letters are different
+## recordings of the same kind of sound, the numbers versions of one. All are
+## mixed, but a gun keeps to one letter (BattleSounds.Cue.voice).
 ## The sounds of the fighting have players of their own, behind a limiter, so
 ## that a volley neither cuts off an alert nor overloads the speakers; each
 ## sound has a minimum gap so that it does not stack into noise.
@@ -25,7 +27,9 @@ const SOUNDS: Dictionary[StringName, Array] = {
 	&"cannon": [0.1, 2.0],
 	&"explosion": [0.1, 3.0],
 	&"near_miss": [0.25, -5.0],
-	&"armor_hit": [0.08, -3.0],
+	&"armor_ping": [0.08, -7.0],
+	&"armor_bounce": [0.08, 0.0],
+	&"armor_pierce": [0.08, 2.0],
 	&"vehicle_lost": [0.25, -4.0],
 	&"deploy": [0.15, -8.0],
 	&"order": [0.08, -12.0],
@@ -38,9 +42,10 @@ const SOUNDS: Dictionary[StringName, Array] = {
 }
 
 var muted: bool = false
-## Sound -> its versions (Array[AudioStream]), and the one played last.
+## Sound -> its kinds, each an Array[AudioStream] of versions.
 var _streams: Dictionary[StringName, Array] = {}
-var _version: Dictionary[StringName, int] = {}
+## The one each sound played last.
+var _played: Dictionary[StringName, AudioStream] = {}
 var _last: Dictionary[StringName, float] = {}
 ## Seconds of frames shown, not of the wall clock, so that a film made with
 ## --write-movie sounds like the game.
@@ -71,7 +76,7 @@ func play(id: StringName) -> void:
 		return
 	var p: AudioStreamPlayer = _players[_next]
 	_next = (_next + 1) % _players.size()
-	_start(p, id, 0.0, 1.0)
+	_start(p, id, 0.0, 1.0, -1)
 
 
 ## Plays the loudest of each sound among `cues`, heard as `heard` says:
@@ -84,44 +89,57 @@ func play_battle(cues: Array[BattleSounds.Cue], heard: Callable) -> void:
 		var h: Vector2 = heard.call(c)
 		var db: float = h.x + c.db
 		if h.x > BattleSounds.SILENT_DB and (not best.has(c.id) or db > float(best[c.id][0])):
-			best[c.id] = [db, h.y, c.pitch]
+			best[c.id] = [db, h.y, c.pitch, c.voice]
 	for id: StringName in best:
 		if not _ready_for(id):
 			continue
 		var p: AudioStreamPlayer = _battle_player()
 		var pan: float = best[id][1]
 		p.bus = BATTLE_BUSES[0 if pan < -0.33 else (2 if pan > 0.33 else 1)]
-		_start(p, id, best[id][0], best[id][2])
+		_start(p, id, best[id][0], best[id][2], best[id][3])
 
 
 func stream(id: StringName) -> AudioStream:
-	return _streams[id][0] if _streams.has(id) else null
+	return _streams[id][0][0] if _streams.has(id) else null
 
 
-## Every version of `id` there is a file for, else its placeholder.
-static func load_all(id: StringName) -> Array[AudioStream]:
-	var out: Array[AudioStream] = []
-	var names: Array[String] = [String(id)]
-	for i: int in range(1, 10):
-		names.append("%s_%d" % [id, i])
-	for file: String in names:
-		for ext: String in ["ogg", "wav"]:
-			var path: String = "%s/%s.%s" % [DIR, file, ext]
-			if ResourceLoader.exists(path):
-				out.append(load(path) as AudioStream)
-				break
+## Every kind of `id` there are files for, each an Array[AudioStream] of its
+## versions; else one kind with the placeholder.
+static func load_all(id: StringName) -> Array[Array]:
+	var out: Array[Array] = []
+	for letter: String in ["", "_a", "_b", "_c", "_d", "_e", "_f"]:
+		var names: Array[String] = []
+		if letter == "":
+			names.append(String(id))
+		for i: int in range(1, 10):
+			names.append("%s%s_%d" % [id, letter, i])
+		var kind: Array[AudioStream] = []
+		for file: String in names:
+			for ext: String in ["ogg", "wav"]:
+				var path: String = "%s/%s.%s" % [DIR, file, ext]
+				if ResourceLoader.exists(path):
+					kind.append(load(path) as AudioStream)
+					break
+		if not kind.is_empty():
+			out.append(kind)
 	if out.is_empty():
-		out.append(placeholder(id))
+		var made: Array[AudioStream] = [placeholder(id)]
+		out.append(made)
 	return out
 
 
-## Any of `count` versions but the `last` one.
-static func next_version(count: int, last: int) -> int:
-	if count <= 1:
-		return 0
-	if last < 0:
-		return randi_range(0, count - 1)
-	return (last + randi_range(1, count - 1)) % count
+## A version other than `last` from the kind `voice` stands for, or from all
+## the `kinds` when it is -1.
+static func choose(kinds: Array[Array], voice: int, last: AudioStream) -> AudioStream:
+	var from: Array[AudioStream] = []
+	if voice >= 0:
+		from.assign(kinds[voice % kinds.size()])
+	else:
+		for kind: Array in kinds:
+			from.append_array(kind)
+	if from.size() > 1:
+		from.erase(last)
+	return from.pick_random()
 
 
 func _ready_for(id: StringName) -> bool:
@@ -133,9 +151,9 @@ func _ready_for(id: StringName) -> bool:
 	return true
 
 
-func _start(p: AudioStreamPlayer, id: StringName, db: float, pitch: float) -> void:
-	_version[id] = next_version(_streams[id].size(), _version.get(id, -1))
-	p.stream = _streams[id][_version[id]]
+func _start(p: AudioStreamPlayer, id: StringName, db: float, pitch: float, voice: int) -> void:
+	_played[id] = choose(_streams[id], voice, _played.get(id))
+	p.stream = _played[id]
 	p.volume_db = float(SOUNDS[id][1]) + BUS_VOLUME_DB + db
 	p.pitch_scale = pitch * (randf_range(0.96, 1.04) if BattleSounds.IDS.has(id) else 1.0)
 	p.play()
@@ -180,7 +198,7 @@ static func placeholder(id: StringName) -> AudioStreamWAV:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash(id)
 	match id:
-		&"rifle", &"mg", &"near_miss", &"armor_hit":
+		&"rifle", &"mg", &"near_miss", &"armor_ping", &"armor_bounce", &"armor_pierce":
 			return _make(0.09, func(t: float) -> float: return rng.randf_range(-1, 1) * exp(-t * 60.0) * 0.7)
 		&"cannon":
 			return _make(0.35, func(t: float) -> float:

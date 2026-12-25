@@ -1,0 +1,97 @@
+{
+ "name": "armor_ping",
+ "seed": 7,
+ "count": 3,
+ "level_db": -17,
+ "vary": {
+  "pitch": [
+   0.95,
+   1.05
+  ]
+ },
+ "candidates": [
+  {
+   "id": "a",
+   "note": "hard knock on plate",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs267893.mp3",
+     "at": 0.24,
+     "len": 0.28,
+     "gain_db": 0,
+     "highpass": 300,
+     "pitch": 1.2,
+     "fade": 0.2
+    },
+    {
+     "role": "body",
+     "synth": "ring",
+     "hz": 980,
+     "decay": 16,
+     "len": 0.3,
+     "gain_db": -7,
+     "fade": 0.15
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "bullets on sheet steel",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs182263.mp3",
+     "at": [
+      4.42,
+      7.25,
+      10.52
+     ],
+     "len": 0.32,
+     "gain_db": 0,
+     "highpass": 350,
+     "fade": 0.2
+    },
+    {
+     "role": "body",
+     "file": "metal/hammer_04.ogg",
+     "at": 0,
+     "len": 0.3,
+     "gain_db": -3,
+     "highpass": 350,
+     "fade": 0.2
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "tick and a short whine away",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs116645.mp3",
+     "at": [
+      8.4,
+      6.28,
+      9.0
+     ],
+     "len": 0.3,
+     "gain_db": 0,
+     "highpass": 500,
+     "fade": 0.2
+    },
+    {
+     "role": "debris",
+     "file": "fs30932.mp3",
+     "at": 1.55,
+     "len": 0.45,
+     "gain_db": -13,
+     "highpass": 1500,
+     "look": 0.2,
+     "delay_ms": 25,
+     "fade": 0.3
+    }
+   ]
+  }
+ ]
+}

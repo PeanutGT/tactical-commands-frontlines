@@ -47,10 +47,14 @@ def fade_out(x, sec):
     return x
 
 
-def recorded(layer):
-    """`len` seconds of a recording from the attack found at or after `at`."""
+def recorded(layer, index):
+    """`len` seconds of a recording from the attack found at or after `at`.
+    A list of times gives each version a strike of its own."""
     x = decode(HERE / "raw" / layer["file"])
-    x = x[int(layer.get("at", 0.0) * RATE):]
+    at = layer.get("at", 0.0)
+    if isinstance(at, list):
+        at = at[index % len(at)]
+    x = x[int(at * RATE):]
     look = np.abs(x[:int(layer.get("look", 0.12) * RATE)])
     start = max(0, int(np.argmax(look > 0.25 * look.max())) - RATE // 1000)
     x = x[start:start + int(layer["len"] * RATE)].copy()
@@ -120,7 +124,7 @@ def render(recipe, cand, index):
     used = {"pitch": round(body, 4), "layers": []}
     parts = []
     for layer in cand["layers"]:
-        x = recorded(layer) if "file" in layer else made(layer, rng)
+        x = recorded(layer, index) if "file" in layer else made(layer, rng)
         x = passes(x, layer)
         late = layer["role"] in ("tail", "debris")
         x = pitched(x, layer.get("pitch", 1.0) * (1.0 if late else body))
@@ -153,11 +157,12 @@ def encode(x, path):
 def main(args):
     out = HERE / "out"
     if "--install" in args:
-        for sound, cand in json.loads((HERE / "picked.json").read_text()).items():
-            for old in (HERE.parent / "audio/sfx").glob(f"{sound}_[0-9].ogg"):
+        for sound, wanted in json.loads((HERE / "picked.json").read_text()).items():
+            for old in (HERE.parent / "audio/sfx").glob(f"{sound}_*.ogg"):
                 old.unlink()
-            for f in sorted(out.glob(f"{sound}_{cand}_*.ogg")):
-                shutil.copy(f, HERE.parent / "audio/sfx" / f"{sound}_{f.stem[-1]}.ogg")
+            for part in wanted:  # "a": every version of a; "c_1": that one only
+                for f in sorted(out.glob(f"{sound}_{part}*.ogg")):
+                    shutil.copy(f, HERE.parent / "audio/sfx" / f.name)
         return
     out.mkdir(exist_ok=True)
     (HERE / "work").mkdir(exist_ok=True)

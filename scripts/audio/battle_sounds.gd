@@ -8,7 +8,12 @@ extends RefCounted
 ## SHORTCUT: what a bullet does where it ends is heard at once, not after its
 ## flight (under half a second); queue the cue by ShotEvent.seconds if it shows.
 
-const IDS: Array[StringName] = [&"rifle", &"mg", &"cannon", &"explosion", &"near_miss", &"armor_hit"]
+const IDS: Array[StringName] = [&"rifle", &"mg", &"cannon", &"explosion", &"near_miss",
+	&"armor_ping", &"armor_bounce", &"armor_pierce"]
+## These keep one voice per gun; the others take any recording each time.
+const GUNS: Array[StringName] = [&"rifle", &"mg", &"cannon"]
+## A gun is known by where it stands, to this many metres.
+const VOICE_M: float = 8.0
 ## At or below this a sound is not worth playing.
 const SILENT_DB: float = -40.0
 ## Quieter at the edge of the screen, and gone this many half screens out.
@@ -28,6 +33,8 @@ class Cue:
 	var side: int
 	var db: float
 	var pitch: float
+	## Which kind of recording a gun has (modulo how many there are); -1 any.
+	var voice: int = -1
 
 	func _init(p_id: StringName, at: Vector3, p_side: int, p_db: float = 0.0, p_pitch: float = 1.0) -> void:
 		id = p_id
@@ -35,6 +42,8 @@ class Cue:
 		side = p_side
 		db = p_db
 		pitch = p_pitch
+		if GUNS.has(id):
+			voice = absi(hash(Vector2i((at_m / VOICE_M).floor())))
 
 
 static var _rifle_size: float = RoundFlight._caliber(SoldierWeapon.rifle())
@@ -63,17 +72,23 @@ static func cues_of(e: ShotEvent) -> Array[Cue]:
 			if int(e.extra) == 1:
 				out.append(Cue.new(&"near_miss", e.to, e.side))
 			elif int(e.extra) == 2:
-				out.append(Cue.new(&"armor_hit", e.to, e.side, -8.0, 1.35))
+				out.append(Cue.new(&"armor_ping", e.to, e.side))
 			return out
 		ShotEvent.Kind.MUZZLE:
-			var big: float = clampf(inverse_lerp(0.3, 1.4, e.size), 0.0, 1.0)
-			return [Cue.new(&"cannon", e.at, e.side, lerpf(-8.0, 0.0, big), lerpf(1.3, 0.95, big))]
+			return [_sized(&"cannon", e, inverse_lerp(0.3, 1.4, e.size))]
 		ShotEvent.Kind.BURST:
-			var big: float = clampf(e.size / BIG_BURST_M, 0.0, 1.0)
-			return [Cue.new(&"explosion", e.at, e.side, lerpf(-8.0, 0.0, big), lerpf(1.3, 0.95, big))]
-		ShotEvent.Kind.SPARK, ShotEvent.Kind.PIERCE:
-			return [Cue.new(&"armor_hit", e.at, e.side)]
+			return [_sized(&"explosion", e, e.size / BIG_BURST_M)]
+		ShotEvent.Kind.SPARK:
+			return [_sized(&"armor_bounce", e, inverse_lerp(0.3, 1.4, e.size))]
+		ShotEvent.Kind.PIERCE:
+			return [_sized(&"armor_pierce", e, inverse_lerp(0.3, 1.4, e.size))]
 	return []
+
+
+## A small shell (`big` 0) is quieter and higher than a big one (1).
+static func _sized(id: StringName, e: ShotEvent, big: float) -> Cue:
+	var b: float = clampf(big, 0.0, 1.0)
+	return Cue.new(id, e.at, e.side, lerpf(-8.0, 0.0, b), lerpf(1.3, 0.95, b))
 
 
 ## Loudness (dB, x) and side (-1 left to 1 right, y) of something at

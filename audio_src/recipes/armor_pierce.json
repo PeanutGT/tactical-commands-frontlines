@@ -1,0 +1,151 @@
+{
+ "name": "armor_pierce",
+ "seed": 9,
+ "count": 3,
+ "level_db": -13,
+ "vary": {
+  "pitch": [
+   0.94,
+   1.05
+  ]
+ },
+ "candidates": [
+  {
+   "id": "a",
+   "note": "punch through and crumple",
+   "layers": [
+    {
+     "role": "attack",
+     "file": "fs399550.mp3",
+     "at": [
+      0.08,
+      1.7,
+      3.62
+     ],
+     "len": 0.3,
+     "gain_db": 0,
+     "lowpass": 6000,
+     "pitch": 0.8,
+     "fade": 0.2
+    },
+    {
+     "role": "body",
+     "file": "fs344592.mp3",
+     "at": 0.62,
+     "len": 0.8,
+     "gain_db": -3,
+     "pitch": 0.8,
+     "highpass": 60,
+     "fade": 0.5
+    },
+    {
+     "role": "debris",
+     "file": "fs530209.mp3",
+     "at": 0.95,
+     "len": 0.5,
+     "gain_db": -13,
+     "highpass": 700,
+     "delay_ms": 90,
+     "fade": 0.35
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 140,
+     "to": 42,
+     "decay": 11,
+     "len": 0.45,
+     "drive_db": 10,
+     "lowpass": 700,
+     "gain_db": -2
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "blast shut in a steel box",
+   "layers": [
+    {
+     "role": "attack",
+     "file": "metal/metal_hit_01.ogg",
+     "at": 0,
+     "len": 0.15,
+     "gain_db": -5,
+     "highpass": 900,
+     "fade": 0.08
+    },
+    {
+     "role": "body",
+     "file": "fs587887.mp3",
+     "at": 0,
+     "len": 1.0,
+     "gain_db": 0,
+     "highpass": 45,
+     "look": 0.4,
+     "fade": 0.6
+    },
+    {
+     "role": "tail",
+     "file": "metal/metal_slam_01.ogg",
+     "at": 0,
+     "len": 0.5,
+     "gain_db": -7,
+     "pitch": 0.75,
+     "delay_ms": 15,
+     "fade": 0.3
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 130,
+     "to": 40,
+     "decay": 11,
+     "len": 0.45,
+     "drive_db": 10,
+     "lowpass": 700,
+     "gain_db": -3
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "hollow hull booms",
+   "layers": [
+    {
+     "role": "attack",
+     "file": "fs267893.mp3",
+     "at": 0.24,
+     "len": 0.25,
+     "gain_db": 0,
+     "lowpass": 7000,
+     "pitch": 0.85,
+     "fade": 0.16
+    },
+    {
+     "role": "body",
+     "file": "fs506274.mp3",
+     "at": [
+      2.78,
+      11.9,
+      2.78
+     ],
+     "len": 0.8,
+     "gain_db": -3,
+     "pitch": 0.75,
+     "fade": 0.5
+    },
+    {
+     "role": "sub",
+     "synth": "sine_drop",
+     "from": 135,
+     "to": 42,
+     "decay": 12,
+     "len": 0.45,
+     "drive_db": 10,
+     "lowpass": 700,
+     "gain_db": -3
+    }
+   ]
+  }
+ ]
+}

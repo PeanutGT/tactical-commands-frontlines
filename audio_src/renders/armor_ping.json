@@ -1,0 +1,149 @@
+{
+ "ffmpeg": "9.0.2-full_build-www.gyan.dev",
+ "files": [
+  {
+   "output": "armor_ping_a_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -7,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_ping_a_2.ogg",
+   "pitch": 0.9755,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -7,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_ping_a_3.ogg",
+   "pitch": 1.0427,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -7,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_ping_b_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -3,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_ping_b_2.ogg",
+   "pitch": 1.0199,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -3,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_ping_b_3.ogg",
+   "pitch": 1.0328,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -3,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "armor_ping_c_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "debris",
+     "gain_db": -13,
+     "delay_ms": 25
+    }
+   ]
+  },
+  {
+   "output": "armor_ping_c_2.ogg",
+   "pitch": 1.0258,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "debris",
+     "gain_db": -12.29,
+     "delay_ms": 27.28
+    }
+   ]
+  },
+  {
+   "output": "armor_ping_c_3.ogg",
+   "pitch": 0.9553,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "debris",
+     "gain_db": -13.2,
+     "delay_ms": 26.8
+    }
+   ]
+  }
+ ]
+}
