@@ -43,8 +43,16 @@ def blend(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
+def on_wall(x, z, side):
+    """(along the wall, up, out from it) -> a point, for a wall facing `side`."""
+    return {0: lambda u, v, o: (x + u, v, z + o), 1: lambda u, v, o: (x + o, v, z - u), 2: lambda u, v, o: (x - u, v, z - o), 3: lambda u, v, o: (x - o, v, z + u)}[side]
+
+
 class Big(Model):
     """A model drawn in map cells."""
+
+    # Sides whose windows and doors get bars, sills and steps close up.
+    fine = (0, 1, 2, 3)
 
     def __init__(self, name, seed, size):
         super().__init__(name, seed)
@@ -90,6 +98,33 @@ class Big(Model):
             q = {0: lambda u, v: (x + u, v, z + off), 1: lambda u, v: (x + off, v, z - u),
                  2: lambda u, v: (x - u, v, z - off), 3: lambda u, v: (x - off, v, z + u)}[side]
             self.face([q(u, v) for u, v in p], c, jit=0.1 if c is col else 0.02)
+        if frame and side in self.fine and not ms.FAR:
+            keep, self.casts = self.casts, False
+            self.trim(x, y, z, w, h, side, col, frame)
+            self.casts = keep
+
+    def trim(self, x, y, z, w, h, side, col, frame):
+        at = on_wall(x, z, side)
+
+        def bar(u, v, a, b, o, c):
+            self.face([at(u - a, v - b, o), at(u + a, v - b, o), at(u + a, v + b, o), at(u - a, v + b, o)], c, jit=0.02)
+
+        def shelf(lo, hi, a, o, c):
+            self.face([at(-a, lo, o), at(a, lo, o), at(a, hi, o), at(-a, hi, o)], c, jit=0.02)
+            self.face([at(-a, hi, o), at(a, hi, o), at(a, hi, 0), at(-a, hi, 0)], c, jit=0.02)
+
+        if col in (GLASS, GLASS_L):
+            for k in range(1, max(2, round(w / 0.09))):
+                bar((k / max(2, round(w / 0.09)) - 0.5) * w, y + h / 2, 0.007, h / 2, 0.024, frame)
+            bar(0, y + h * 0.62, w / 2, 0.007, 0.024, frame)
+            shelf(y - 0.045, y - 0.015, w / 2 + 0.04, 0.045, STONE_L)
+            shelf(y + h + 0.02, y + h + 0.045, w / 2 + 0.035, 0.032, STONE_L)
+        elif y < 0.1:
+            shelf(0.0, 0.03, w / 2 + 0.05, 0.09, STONE)
+            shelf(y + h + 0.02, y + h + 0.05, w / 2 + 0.06, 0.06, STONE_L)
+            for s in (-1, 1):
+                for v in (0.27, 0.7):
+                    bar(s * w * 0.23, y + h * v, w * 0.16, h * 0.15, 0.024, blend(col, WHITE, 0.14))
 
     def wall_of(self, x, z, lx, lz, side):
         """Middle of a box's side, its length and the way along it."""

@@ -66,6 +66,10 @@ class Model:
         self.name = name
         self.v, self.f = [], []  # f: (indices, colour, part, sway per corner)
         self.rng = random.Random(seed)
+        # While False, new faces throw no shade: thin trim over the corner of a
+        # large wall would otherwise darken all of it.
+        self.casts = True
+        self.thin = set()
         self.m = Matrix.Identity(4)
 
     # -- basics --
@@ -81,6 +85,8 @@ class Model:
         for p in pts:
             q = self.m @ Vector(p)
             self.v.append(P(q.x, q.y, q.z))
+        if not self.casts:
+            self.thin.add(len(self.f))
         sw = sway if isinstance(sway, (list, tuple)) else [sway] * len(pts)
         self.f.append((list(range(i0, i0 + len(pts))), tuple(min(1.0, c * k) for c in col), part, sw))
 
@@ -300,7 +306,7 @@ class Model:
 
     def occlusion(self, rays=40, reach=0.4):
         """How open to the sky each corner is, the ground plane included."""
-        tree = BVHTree.FromPolygons(self.v, [f[0] for f in self.f])
+        tree = BVHTree.FromPolygons(self.v, [f[0] for k, f in enumerate(self.f) if k not in self.thin])
         rng = random.Random(5)
         dirs = []
         while len(dirs) < rays:

@@ -18,7 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bpy
 import make_scenery as ms
 import make_buildings as mb
-from make_buildings import FLOOR, GLASS_L, GRASS, PAVING, ROOFING, SHEET, SHEET_D, STEEL, TAR, WHITE, YARD, blend, rgb
+import detail as dt
+from make_buildings import on_wall, FLOOR, GLASS_L, GRASS, PAVING, ROOFING, SHEET, SHEET_D, STEEL, TAR, WHITE, YARD, blend, rgb
 from make_scenery import BRICK, BRICK_D, CONCRETE, CONCRETE_D, DARK, METAL, PLAIN, ROOF, ROOF_C, ROOF_D, ROOT, RUST, STONE, STONE_D, STONE_L, WALL, WOOD, WOOD_D
 
 OUT = ROOT / "art" / "models" / "landmarks.glb"
@@ -67,11 +68,6 @@ def arch(m, x, y, z, w, h, side=0, col=DARK, frame=STONE_L):
         pts = [(-q, y), (q, y)] + [(q * math.cos(math.pi * k / n), y + h - r + q * math.sin(math.pi * k / n)) for k in range(n + 1)]
         f = {0: lambda u, v: (x + u, v, z + off), 1: lambda u, v: (x + off, v, z - u), 2: lambda u, v: (x - u, v, z - off), 3: lambda u, v: (x - off, v, z + u)}[side]
         m.face([f(u, v) for u, v in pts], c, jit=0.02)
-
-
-def on_wall(x, z, side):
-    """(along the wall, up, out from it) -> a point, for a wall facing `side`."""
-    return {0: lambda u, v, o: (x + u, v, z + o), 1: lambda u, v, o: (x + o, v, z - u), 2: lambda u, v, o: (x - u, v, z - o), 3: lambda u, v, o: (x - o, v, z + u)}[side]
 
 
 def clock(m, x, y, z, r, side, hands=(300, 60), glass=WHITE):
@@ -142,6 +138,31 @@ def merlons(m, x0, x1, z, y, col=FORT, gaps=()):
     m.box((x0 + x1) / 2, y, z, x1 - x0, 0.05, 0.12, col, top=STONE_L)
 
 
+def bank(m, x0, x1, top, foot, n=12, rows=4):
+    """Grass slope falling north, (height, z) at its top and foot."""
+    n, rows = (1, 1) if ms.FAR else (n, rows)
+    for k in range(n):
+        for r in range(rows):
+            a, b = x0 + (x1 - x0) * k / n, x0 + (x1 - x0) * (k + 1) / n
+            (y0, z0), (y1, z1) = [tuple(p + (q - p) * t / rows for p, q in zip(top, foot)) for t in (r, r + 1)]
+            m.face([(a, y0, z0), (b, y0, z0), (b, y1, z1), (a, y1, z1)], dt.TURF[0], jit=0.05)
+
+
+def turf(m, y, n=9):
+    """Grass in small patches over the flat top of the bastion."""
+    if ms.FAR:
+        return
+    step = 3.0 / n
+    m.casts = False
+    for i in range(n):
+        for j in range(n):
+            x, z = -1.5 + i * step, -1.5 + j * step
+            # Clear of the cut corner in the north-west.
+            if x + z > -1.75:
+                m.face([(x, y, z + step), (x + step, y, z + step), (x + step, y, z), (x, y, z)], dt.TURF[0], jit=0.05)
+    m.casts = True
+
+
 def rampart_b(m):
     # Brick outside, the walk on top, an earth bank with grass behind.
     m.stands_on(0, 0, 3.0, 2.0)
@@ -149,7 +170,10 @@ def rampart_b(m):
     m.box(0, 0, 0.97, 3.0, 0.12, 0.06, STONE_D)
     m.box(0, WALL_H - 0.12, 0.96, 3.0, 0.06, 0.05, STONE_L)
     merlons(m, -1.5, 1.5, 0.86, WALL_H, gaps=(5,))
-    m.face([(-1.5, WALL_H - 0.02, 0.0), (1.5, WALL_H - 0.02, 0.0), (1.5, 0.02, -0.97), (-1.5, 0.02, -0.97)], GRASS)
+    bank(m, -1.5, 1.5, (WALL_H - 0.02, 0.0), (0.02, -0.97))
+    dt.bricks(m, 0, 0.475, 3.0, 0.95, WALL_H - 0.1, FORT, sides=(0,), thick=16)
+    for x in (-0.5, 0.5):
+        dt.lamp(m, x, 0.5, 0.95)
     for x in (-1.5, 1.5):
         q = [(x, 0, -0.97), (x, 0, 0.0), (x, WALL_H - 0.02, 0.0)]
         m.face(q if x < 0 else q[::-1], ms.EARTH)
@@ -171,6 +195,10 @@ def gate_b(m):
         m.block(s * 1.05, 0.37, 0.8, 1.2, 1.35, FORT)
         m.box(s * 1.05, 1.27, 0.37, 0.88, 0.07, 1.25, STONE_L, bottom=True)
         m.flat(s * 1.05, 1.35, 0.37, 0.84, 1.2, PAVING, FORT)
+        dt.quoins(m, s * 1.05, 0.37, 0.8, 1.2, 1.26, y=0.13)
+        dt.bricks(m, s * 1.05, 0.37, 0.8, 1.2, 1.25, FORT, y=0.13, thick=12)
+        dt.crates(m, (s * 1.2, 0.0), (s * 1.02, 0.02), y=1.36)
+        dt.barrels(m, (s * 0.85, 0.72), y=1.36)
         for side in (0, 1, 2, 3):
             cx, cz, _l, _a, _b = m.wall_of(s * 1.05, 0.37, 0.8, 1.2, side)
             arch(m, cx, 0.98, cz, 0.13, 0.22, side)
@@ -185,6 +213,10 @@ def bastion_c(m):
     m.stands_on(0, 0, 3.0, 3.0)
     out = [(-1.5, -0.35), (-0.35, -1.5), (1.45, -1.5), (1.47, 1.47), (-1.5, 1.45)]
     solid(m, out, 0, WALL_H, FORT, GRASS)
+    turf(m, WALL_H + 0.004)
+    dt.bricks(m, 0, 0, 2.94, 2.94, WALL_H - 0.12, FORT, y=0.13, sides=(0, 1), thick=14)
+    for x, z in ((-0.9, 0.6), (0.7, -0.9), (-0.2, 0.9)):
+        dt.bush(m, x, z, 0.08, WALL_H)
     # Cordon and breastwork along the two outer faces.
     m.box(1.46, WALL_H - 0.12, 0, 0.05, 0.06, 2.95, STONE_L)
     m.box(0, WALL_H - 0.12, 1.46, 2.95, 0.06, 0.05, STONE_L)
