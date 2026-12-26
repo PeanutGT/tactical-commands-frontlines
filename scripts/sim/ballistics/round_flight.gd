@@ -550,7 +550,7 @@ func _look(t: Soldier, from: Vector2, muzzle: float, side: int) -> Rect2:
 		else:
 			low = maxf(low, muzzle + (high - muzzle) / maxf(f, 0.05))
 	for v: CombatVehicle in _world.vehicles:
-		if not v.dead and v.side == side:
+		if v.flat or (not v.dead and v.side == side):
 			continue
 		var rel: Vector2 = v.ground_pos() - from
 		var along: float = rel.dot(at - from) / d
@@ -694,7 +694,7 @@ func _fly(r: Round) -> bool:
 	# The first thing in its way.
 	var car: CombatVehicle = null
 	for v: CombatVehicle in _world.vehicles:
-		if not v.dead and v.side == r.side and not r.everyone:
+		if v.flat or (not v.dead and v.side == r.side and not r.everyone):
 			continue
 		var f: float = _meets_car(r, next, v, run)
 		if f >= 0.0 and f < end:
@@ -847,6 +847,7 @@ func _hit_car(r: Round, v: CombatVehicle) -> bool:
 	if v.dead:
 		_note(ShotEvent.Kind.SPARK, r.side, r.pos, r.pos, _caliber(r.weapon))
 		if r.explosive:
+			Wrecks.wear(v, r.weapon.damage * r.scale)
 			burst(r)
 		return false
 	var short: float = Gunnery.short_by(r.weapon, v, face, cosine, r.flown) if v.armor >= 0 else 0.0

@@ -1,5 +1,10 @@
 # Progress
 
+## 單位碰撞範圍與殘骸（2026-12-26，本機分支 `claude/unit-collision`，從 80d8cfe 開出，未推送）
+- Peanut：每個單位都有碰撞範圍，不互相穿模，並處理殘骸。規則、起始值與量測見 `docs/collision.md`
+- 人、車、殘骸都有自己的範圍；人會讓路、等車過、繞過殘骸；車會讓位；殘骸可推開、壓扁，4 分鐘後垮成碎片
+- 共用規則：掩體後兩人間距 1.5 → 2.2 m
+
 ## 合議城地圖（2026-12-26，本機分支 `claude/project-thread-9siol7`，從 639e1a0 開出，未推送）
 - Peanut 畫的對戰區、七個渡口、15 個據點，八組獨特模型；做法見 `tools/real_map/make_heyi.py` 檔頭
 - 2026-12-26 道路照 Peanut 的圖重畫：`tools/real_map/heyi_roads.json` 是全部路線，分主幹道、街道、土路；`map.json` 的 `roads` 決定畫成哪一種（沒寫的地圖照舊自動判斷）；之後又把線條修順、路口對齊、三個圓環改成正圓

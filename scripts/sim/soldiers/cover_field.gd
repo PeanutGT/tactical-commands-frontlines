@@ -8,8 +8,9 @@ extends RefCounted
 ## one side, which is what shots and soldiers looking for cover use.
 
 ## Tried in a map cell when its nearest point is taken (metres).
-const ELBOW_STEPS: Array[Vector2] = [Vector2.ZERO, Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2),
-	Vector2(4, 0), Vector2(-4, 0), Vector2(0, 4), Vector2(0, -4)]
+const ELBOW_STEPS: Array[Vector2] = [Vector2.ZERO, Vector2(2.3, 0), Vector2(-2.3, 0), Vector2(0, 2.3), Vector2(0, -2.3),
+	Vector2(4.6, 0), Vector2(-4.6, 0), Vector2(0, 4.6), Vector2(0, -4.6),
+	Vector2(6.9, 0), Vector2(-6.9, 0), Vector2(0, 6.9), Vector2(0, -6.9), Vector2(9.2, 0), Vector2(-9.2, 0), Vector2(0, 9.2), Vector2(0, -9.2)]
 
 var map: GameMap
 ## Per map cell, from terrain and field works.

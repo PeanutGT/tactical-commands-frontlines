@@ -24,6 +24,10 @@ const NEAR_CARS_PPC: float = 20.0
 const SIDE_COLORS: Array[Color] = [Color(0.42, 0.62, 0.92), Color(0.92, 0.4, 0.34)]
 const WOUNDED_SHADE: Color = Color(0.45, 0.45, 0.45)
 const WRECK_SHADE: Color = Color(0.42, 0.39, 0.36)
+const SCRAP_SHADE: Color = Color(0.55, 0.5, 0.45)
+## A crushed wreck keeps this share of its height, and sinks to it this fast.
+const SCRAP_HIGH: float = 0.24
+const SCRAP_RATE: float = 2.5
 const WRECK_SIDE: Color = Color(0.6, 0.55, 0.5)
 const RING: Color = Color(1.0, 1.0, 1.0)
 const RING_FOCUS: Color = Color(1.0, 0.85, 0.2)
@@ -89,6 +93,8 @@ var _drawn_at: Dictionary[int, Vector2] = {}
 ## The same -> which way he, or its hull, and its turret were drawn last.
 var _drawn_way: Dictionary[int, Vector2] = {}
 var _drawn_turret: Dictionary[int, Vector2] = {}
+## Height of each crushed wreck as drawn, share of the whole one.
+var _scrap: Dictionary[int, float] = {}
 var _drawn: int = 0
 ## Where soldiers and vehicles were drawn this frame (cells).
 var men_at: PackedVector2Array = PackedVector2Array()
@@ -102,6 +108,7 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	_drawn_at.clear()
 	_drawn_way.clear()
 	_drawn_turret.clear()
+	_scrap.clear()
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = preload("res://shaders/unit_model.gdshader")
@@ -135,7 +142,7 @@ func refresh(delta: float = 0.0) -> void:
 	cars_at.clear()
 	var follow: float = 1.0 - exp(-GLIDE * delta) if delta > 0.0 else 1.0
 	_add_men(follow)
-	_add_cars(follow)
+	_add_cars(follow, delta)
 	if cards != null:
 		_add_card_vehicles()
 	for b: Batch in _batches.values():
@@ -180,7 +187,7 @@ func _add_men(follow: float) -> void:
 				_add_ring(xf.origin, MAN_RING_M * k / _mpc, RING_FOCUS if s.id == focused else RING)
 
 
-func _add_cars(follow: float) -> void:
+func _add_cars(follow: float, delta: float) -> void:
 	var k: float = CAR_SCALE * _zoom
 	for v: CombatVehicle in _world.vehicles:
 		if shown.is_valid() and not shown.call(v.id, v.side):
@@ -191,9 +198,16 @@ func _add_cars(follow: float) -> void:
 		var side: Color = WRECK_SIDE if v.dead else SIDE_COLORS[v.side]
 		side.a = 0.0
 		var xf: Transform3D = _xform(at, _swing(_drawn_way, v.id, v.facing, follow), k)
+		var high: float = 1.0
+		if v.flat:
+			high = lerpf(_scrap.get(v.id, 1.0), SCRAP_HIGH, 1.0 - exp(-SCRAP_RATE * delta)) if delta > 0.0 else SCRAP_HIGH
+			_scrap[v.id] = high
+			shade = SCRAP_SHADE.lerp(WRECK_SHADE, inverse_lerp(SCRAP_HIGH, 1.0, high))
+			xf.basis.y *= high
 		_batch(model.hull).add(xf, shade, side)
 		if model.turret != null:
 			var top: Transform3D = _xform(at, _swing(_drawn_turret, v.id, v.turret, follow), k)
+			top.basis.y *= high
 			top.origin = xf * model.mount
 			_batch(model.turret).add(top, shade, side)
 		_drawn += 1

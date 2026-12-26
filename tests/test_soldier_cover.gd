@@ -77,7 +77,7 @@ func test_squad_changes_side_of_the_wall_when_flanked() -> void:
 func test_wrecks_and_friendly_vehicles_give_cover() -> void:
 	var w: SoldierWorld = SoldierWorld.new(SquadsTest.open_map(), 5)
 	var v: CombatVehicle = w.add_vehicle(P, Vector2(200.0, 200.0))
-	var behind: Vector2 = Vector2(196.0, 200.0)
+	var behind: Vector2 = Vector2(183.0, 200.0)
 	var east: Vector2 = Vector2(400.0, 200.0)
 	check(is_equal_approx(w.cover_against(behind, east, P), SoldierRules.COVER_VEHICLE), "behind a friendly vehicle")
 	check_eq(w.cover_against(behind, Vector2(0.0, 200.0), P), 0.0, "not from the other side")
