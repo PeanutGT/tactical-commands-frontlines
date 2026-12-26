@@ -62,17 +62,23 @@ func can_join_group() -> bool:
 	return is_alive()
 
 
-## What it counts as against GeneralRules.MAX_UNITS: one card on the field
+## What it counts as: one card on the field
 ## (a section's vehicles share one key).
 func section_key() -> int:
 	return id
 
 
-## Share of full fighting strength left, 0..1 (the general card's bar).
+## Share of full fighting strength left, 0..1 (the group card's bar).
 func strength() -> float:
 	return 1.0
 
 
-## Weight against the map's cap before the general's additions.
+## Weight against the map's cap before the generals' additions.
 func base_weight() -> int:
 	return type.weight
+
+
+## Whether what the generals add to its card's weight counts on this one: on
+## one vehicle of a section, not on each.
+func carries_extra_weight() -> bool:
+	return true

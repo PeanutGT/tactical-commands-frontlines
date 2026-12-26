@@ -61,7 +61,7 @@ func test_defending_squads_dig_in_where_they_stand_and_stay_there() -> void:
 	check(_trenches(sim) >= 5, "%d cells dug" % _trenches(sim))
 	check(_in_trench(sim, squads) >= 0.8, "%.2f of the men in it" % _in_trench(sim, squads))
 	for sq: Squad in squads:
-		check(sim.armies[P].under_general(sq.id), "still under the general")
+		check(sim.armies[P].under_orders(sq.id), "still under the general")
 		check(not sim.squad_works.busy(sq.id), "done digging")
 
 

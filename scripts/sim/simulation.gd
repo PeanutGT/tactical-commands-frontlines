@@ -134,14 +134,13 @@ const BURST_SUPPRESS: float = 50.0
 ## change_cells: leave this part of the cell as it is.
 const KEEP: int = -1
 ## Commands about generals and groups rather than unit orders.
-const ARMY_COMMANDS: Array[SimCommand.Kind] = [SimCommand.Kind.ASSIGN, SimCommand.Kind.RECRUIT,
+const ARMY_COMMANDS: Array[SimCommand.Kind] = [SimCommand.Kind.ASSIGN,
 	SimCommand.Kind.GROUP_ORDER, SimCommand.Kind.SET_PLAN, SimCommand.Kind.RELEASE, SimCommand.Kind.GENERAL_SKILL]
 
 ## Why a DEPLOY was refused. BAD_UNIT: a deploy order naming a unit type its
-## class does not have or its side did not bring, or no such group. GROUP_FULL: the group
-## already has GeneralRules.MAX_UNITS units.
+## class does not have or its side did not bring, or no such group.
 ## POINT_FULL: the point already trains as many units as it can (Training).
-enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE, BAD_UNIT, GROUP_FULL, POINT_FULL }
+enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE, BAD_UNIT, POINT_FULL }
 ## How the match was decided (docs/core_redesign.md section 2).
 enum End { NONE, HQ_DESTROYED, INDEX, TIME }
 
@@ -360,12 +359,6 @@ func setup_army(side: int, general_ids: Array[StringName],
 	return err
 
 
-## Whether `side` can take general `id` on now, for GeneralRules.RECRUIT_COST
-## supply.
-func can_recruit(side: int, id: StringName) -> bool:
-	return armies[side] != null and sides[side].supply >= GeneralRules.RECRUIT_COST and armies[side].recruits().has(id)
-
-
 func spawn(type: UnitType, side: int, cell: Vector2i) -> SimUnit:
 	var u: SimUnit = SimUnit.new()
 	u.id = _next_id
@@ -547,9 +540,9 @@ func field_card(id: StringName, side: int, cell: Vector2i, g: int = Army.IDLE) -
 		su.card = id
 		members.append(su)
 	var a: Army = armies[side]
-	if a != null and g != Army.IDLE:
+	if a != null:
 		for m: GroupUnit in members:
-			a.assign(m, g, tick, group_units())
+			a.assign(m, g, tick)
 		a.refresh(group_units(), tick)
 	return members[0]
 
@@ -646,7 +639,7 @@ func world_supplied(e: GroupUnit) -> bool:
 	var at: Vector2i = Vector2i(world_cells(e).floor())
 	if e is Squad and (e as Squad).housed != null:
 		at = (e as Squad).door
-	return supply.in_supply(e.side, at)
+	return supply.in_supply(e.side, at) or _in_stretch(e, Vector2(at) + Vector2(0.5, 0.5))
 
 
 ## Squads (not riding) and vehicles as sight sees them.
@@ -1166,7 +1159,7 @@ func committed_weight(side: int) -> int:
 	return field_weight(side) + Training.weight_of(self, side)
 
 
-## A unit's weight against the cap: its card's, plus what its general adds.
+## A unit's weight against the cap: its card's, plus what the generals add.
 func unit_weight(u: SimUnit) -> int:
 	return armies[u.side].unit_weight(u) if armies[u.side] != null else u.type.weight
 
@@ -1205,7 +1198,7 @@ func can_deploy(side: int, slot: int, card: StringName, cell: Vector2i, cell2: V
 		return _can_deploy_order(side, card, cell, unit_type, group)
 	if card == SideState.EMPTY or slot < 0 or slot >= s.hand.size() or s.hand[slot] != card:
 		return Deploy.NOT_IN_HAND
-	if s.supply < support_cost(side, card, cell):
+	if s.supply < support_cost(side, card):
 		return Deploy.NO_SUPPLY
 	if not Card.is_unit(card):
 		if not Support.can_aim(self, side, card, cell):
@@ -1227,41 +1220,27 @@ func _can_deploy_order(side: int, card: StringName, cell: Vector2i, unit_type: S
 	var g: int = group if a != null and a.valid_group(group) else Army.IDLE
 	if group != Army.IDLE and g == Army.IDLE:
 		return Deploy.BAD_UNIT
-	if sides[side].supply < DeployOrder.cost(card, a, g):
+	if sides[side].supply < DeployOrder.cost(card, a):
 		return Deploy.NO_SUPPLY
 	if unit_type == &"":
 		return Training.check_place(self, side, cell, false)
 	if not DeployOrder.choices(card, a, g, sides[side].roster).has(unit_type):
 		return Deploy.BAD_UNIT
 	var t: UnitType = UnitType.of(unit_type)
-	var w: int = _order_weight(side, t, g)
-	if a != null and g != Army.IDLE:
-		var list: Array[GroupUnit] = group_units()
-		if a.card_count(g, list) + Training.count_for(self, side, g) >= GeneralRules.MAX_UNITS:
-			return Deploy.GROUP_FULL
+	var w: int = a.weight_of(t) if a != null else t.weight
 	if committed_weight(side) + w > map.config.weight_cap:
 		return Deploy.OVER_WEIGHT
 	return Training.check_place(self, side, cell, t.vehicle)
 
 
-## Weight a unit of type `t` will have in group `g`.
-func _order_weight(side: int, t: UnitType, g: int) -> int:
-	var a: Army = armies[side]
-	return t.weight + (roundi(a.generals[g].bonus(UnitMods.Stat.WEIGHT, t)) if a != null and g != Army.IDLE else 0)
-
-
-## Supply support card `card` costs dropped at `cell`: a buff card also pays
-## the most any general of the units it reaches adds (手續繁多), at least 1.
-func support_cost(side: int, card: StringName, cell: Vector2i) -> int:
+## Supply support card `card` costs: a buff card also pays what the side's
+## generals add (手續繁多), at least 1.
+func support_cost(side: int, card: StringName) -> int:
 	var c: int = Card.cost(card)
 	var a: Army = armies[side]
 	if a == null or not Card.is_buff(card):
 		return c
-	var extra: int = 0
-	for u: SimUnit in Support.own_units_within(self, side, cell, Support.BUFF_RADIUS):
-		var g: int = a.group(u.id)
-		if g != Army.IDLE:
-			extra = maxi(extra, a.generals[g].card_cost_delta())
+	var extra: int = a.card_cost_delta()
 	return maxi(1, c + extra) if extra != 0 else c
 
 
@@ -1356,7 +1335,7 @@ func _run_deploy(cmd: SimCommand) -> void:
 		_run_deploy_order(cmd)
 		return
 	var s: SideState = sides[cmd.side]
-	var cost: int = support_cost(cmd.side, cmd.card, cmd.target)
+	var cost: int = support_cost(cmd.side, cmd.card)
 	s.play(cmd.slot)
 	s.supply -= cost
 	stats[cmd.side].cards_played += 1
@@ -1390,11 +1369,13 @@ func _run_deploy_order(cmd: SimCommand) -> void:
 	var s: SideState = sides[cmd.side]
 	var a: Army = armies[cmd.side]
 	var g: int = cmd.group if a != null and a.valid_group(cmd.group) else Army.IDLE
-	var paid: int = DeployOrder.cost(cmd.card, a, g)
+	var paid: int = DeployOrder.cost(cmd.card, a)
 	s.supply -= paid
 	stats[cmd.side].cards_played += 1
 	stats[cmd.side].supply_spent += paid
-	Training.start(self, cmd, g, paid, _order_weight(cmd.side, UnitType.of(cmd.unit_type), g))
+	var t: UnitType = UnitType.of(cmd.unit_type)
+	_open_group(cmd.side, g)
+	Training.start(self, cmd, g, paid, a.weight_of(t) if a != null else t.weight)
 
 
 # --- 運補車隊 ------------------------------------------------------------------
@@ -1526,11 +1507,13 @@ func _gather_home_sources() -> Array[SupplySource]:
 
 
 ## Whether `u` stands within its side's supply range; buildings always are.
-## A unit whose group stretches supply range (補給 plan, logistics) also is
-## within the extra range of a supplied cell.
 func unit_supplied(u: SimUnit) -> bool:
-	if u.type.structure or supply.in_supply(u.side, u.cell()):
-		return true
+	return u.type.structure or supply.in_supply(u.side, u.cell()) or _in_stretch(u, Vector2(u.pos) / SUBCELL)
+
+
+## Whether `u` at `at` (cells) is within the extra range of a supplied cell
+## that its bonuses give it (補給 plan, logistics generals).
+func _in_stretch(u: GroupUnit, at: Vector2) -> bool:
 	var extra: float = u.mods.mult(UnitMods.Stat.SUPPLY_RANGE) - 1.0
 	if extra <= 0.0:
 		return false
@@ -1538,7 +1521,6 @@ func unit_supplied(u: SimUnit) -> bool:
 	# and half of it, each reached in a straight line over ground infantry
 	# can cross (no reaching over a river); cheaper than a flood fill per group.
 	var r: float = MapScale.meters_to_cells(SupplyRules.STRETCH_BASE_M * extra, map.config.meters_per_cell)
-	var at: Vector2 = Vector2(u.pos) / SUBCELL
 	for ring: float in [r * 0.5, r]:
 		for i: int in SUPPLY_PROBES:
 			var dir: Vector2 = Vector2.from_angle(TAU * i / SUPPLY_PROBES)
@@ -1784,22 +1766,19 @@ func _run(cmd: SimCommand) -> void:
 
 
 ## Section 6: moving units between groups and the idle slot (any unit of the
-## side, routing ones too, in the order given; each one that does not fit is
-## left where it is), recruiting a general, changing a group's plan or its
-## general's order, or handing units back to their general. Unit orders are kept,
-## except that a new general's order is carried out at once.
+## side, routing ones too; the first ones in an empty group start it afresh),
+## changing a group's plan or order, using a general's skill, or handing units
+## back to their group. Unit orders are kept, except that a group's new order
+## is carried out at once.
 func _run_army(cmd: SimCommand) -> void:
 	var a: Army = armies[cmd.side]
 	if a == null:
 		return
 	match cmd.kind:
-		SimCommand.Kind.RECRUIT:
-			if can_recruit(cmd.side, cmd.general) and a.recruit(cmd.general, tick):
-				sides[cmd.side].supply -= GeneralRules.RECRUIT_COST
 		SimCommand.Kind.SET_PLAN:
 			a.set_plan(cmd.group, cmd.plan, tick)
 		SimCommand.Kind.GENERAL_SKILL:
-			GeneralSkills.use(self, cmd.side, cmd.group)
+			GeneralSkills.use(self, cmd.side, cmd.general)
 		SimCommand.Kind.GROUP_ORDER:
 			if cmd.order >= 0 and cmd.order < GroupOrder.KIND_COUNT and a.set_order(cmd.group, cmd.order as GroupOrder.Kind, cmd.target, tick, _stroke(cmd.path)):
 				GroupLeader.dispatch(self, a, cmd.group)
@@ -1809,9 +1788,21 @@ func _run_army(cmd: SimCommand) -> void:
 			for id: int in cmd.unit_ids:
 				a.release(id)
 		SimCommand.Kind.ASSIGN:
-			var list: Array[GroupUnit] = group_units()
+			_open_group(cmd.side, cmd.group)
 			for id: int in cmd.unit_ids:
-				a.assign(any_unit(id), cmd.group, tick, list)
+				a.assign(any_unit(id), cmd.group, tick)
+
+
+## Group `g` of `side` has units on the field or in training.
+func group_in_use(side: int, g: int) -> bool:
+	var a: Army = armies[side]
+	return a != null and a.valid_group(g) and (not a.is_empty(g, group_units()) or Training.count_for(self, side, g) > 0)
+
+
+## Units are about to join group `g`: when nobody is in it, it starts afresh.
+func _open_group(side: int, g: int) -> void:
+	if armies[side] != null and armies[side].valid_group(g) and not group_in_use(side, g):
+		armies[side].clear_group(g, tick)
 
 
 ## A drawn order's points, none when any is off the map or there are too many.

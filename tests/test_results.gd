@@ -272,11 +272,13 @@ func test_map_lines_tie_the_map_to_the_story() -> void:
 func test_results_screen_shows_the_chart_events_and_groups() -> void:
 	var sim: Simulation = Orders.make_sim(true)
 	sim.battle.deploy_ticks = 2 * SEC
+	Orders.grouped(sim, [UnitType.infantry()], 0)
+	Orders.grouped(sim, [UnitType.infantry()], 4, Vector2i(8, 30))
 	Orders.run(sim, 20.0)
 	var menu: MatchMenu = MatchMenu.new()
 	menu._ready()
 	menu.show_result("勝利", ResultSummary.from_sim(sim, Simulation.End.INDEX, P), UiTheme.FRIEND, sim.stats)
 	check(menu.visible, "shown")
 	check(menu.chart.timeline.size() > 0, "the chart has the timeline")
-	check_eq(menu.group_rows(), sim.armies[P].group_count(), "a row per general")
+	check_eq(menu.group_rows(), 2, "a row per group that was used")
 	menu.free()

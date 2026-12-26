@@ -47,7 +47,6 @@ const DEPLOY_REFUSED: Dictionary[Simulation.Deploy, String] = {
 	Simulation.Deploy.BAD_PLACE: "要拖到己方據點附近（沒有據點時用總部）",
 	Simulation.Deploy.POINT_FULL: "這個據點已經在訓練 %d 支部隊" % Training.MAX_PER_PLACE,
 	Simulation.Deploy.BAD_UNIT: "這個編組不能出這個兵種",
-	Simulation.Deploy.GROUP_FULL: "編組已滿（最多 10 支）",
 }
 ## Why a skill card could not be dropped there, per Card.Aim.
 const AIM_REFUSED: Array[String] = [
@@ -57,7 +56,7 @@ const AIM_REFUSED: Array[String] = [
 	"要點在看得到的敵方單位或橋上",
 	"要點在己方裝甲單位上",
 	"200 m 內要有己方單位",
-	"200 m 內要有將領帶的部隊",
+	"200 m 內要有群組裡的部隊",
 	"沒有訓練中的部隊",
 ]
 const CONVOY_PROMPT: String = "運補車隊：點另一個己方據點或總部當終點（右鍵取消）"
@@ -216,7 +215,11 @@ func _ready() -> void:
 		Opening.WATCH_SETUP:
 			show_watch_setup()
 		Opening.REMATCH:
-			start_match(_saved_loadout(), MapCatalog.saved_difficulty())
+			var again: Loadout = _saved_loadout()
+			if again.problem(map.config.deck_size, GeneralCatalog.shared()) == "":
+				start_match(again, MapCatalog.saved_difficulty())
+			else:
+				show_formation()
 		Opening.WATCH:
 			start_watch(WatchPlan.load_saved())
 
@@ -463,8 +466,8 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_hud.group_bar.order_pressed.connect(_selection.arm_group_order)
 	_hud.group_bar.plan_pressed.connect(_selection.set_group_plan)
 	_hud.group_bar.assign_pressed.connect(_selection.assign_selection)
-	_hud.group_bar.skill_pressed.connect(_selection.use_group_skill)
-	_hud.group_bar.recruit_pressed.connect(_selection.recruit_general)
+	_hud.group_bar.skill_pressed.connect(_selection.use_general_skill)
+	_hud.group_bar.new_group_pressed.connect(_selection.group_selection)
 	_hud.group_bar.member_pressed.connect(_selection.select_ids)
 	_selection.active_group_changed.connect(_hud.group_bar.set_active)
 	_hud.unit_actions.action_pressed.connect(_selection.do_action)
@@ -1005,7 +1008,7 @@ func _spent_while_paused(slot: int, card: StringName, cell: Vector2i, group: int
 	if not Card.is_deploy(card) and PendingOrders.slot_played(sim, me, slot):
 		_hand.flash("這張牌已經打出，繼續後生效", true)
 		return true
-	if sim.sides[me].supply < PendingOrders.supply(sim, me) + PendingOrders.cost(sim, me, card, cell, group):
+	if sim.sides[me].supply < PendingOrders.supply(sim, me) + PendingOrders.cost(sim, me, card):
 		_hand.flash("補給不足（先前下的牌還沒扣）", true)
 		return true
 	return false

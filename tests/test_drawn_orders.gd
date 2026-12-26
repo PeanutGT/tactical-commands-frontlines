@@ -6,7 +6,7 @@ const P: int = GameMap.Side.PLAYER
 const SEC: int = SoldierRules.TICK_RATE
 const W: int = 80
 const H: int = 50
-const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
+const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin"]
 
 var world: SoldierWorld
 
@@ -141,6 +141,10 @@ func test_a_stroke_becomes_the_order_and_a_click_still_works() -> void:
 	var sim: Simulation = Orders.make_sim()
 	var ctl: SelectionController = _ctl(sim)
 	ctl.arm_group_order(0, GroupOrder.Kind.DEFEND)
+	check(not ctl.busy(), "nobody in that group yet")
+	for g: int in 3:
+		sim.armies[P].assign(sim.spawn(UnitType.infantry(), P, Vector2i(5 + g * 3, 45)), g, 0)
+	ctl.arm_group_order(0, GroupOrder.Kind.DEFEND)
 	check(ctl.busy(), "waits for the map")
 	check_eq(ctl._taken_over_note(0), "", "nobody taken over")
 	_drag(ctl, [Vector2(20.5, 10.5), Vector2(20.5, 30.5)] as Array[Vector2])
@@ -198,5 +202,5 @@ func test_marks_show_the_way_left_and_the_line_held() -> void:
 	var a: Army = sim.armies[P]
 	var seen: Dictionary[Color, bool] = {}
 	for g: int in a.group_count():
-		seen[GeneralCard.colour_of(a, g)] = true
-	check_eq(seen.size(), a.group_count(), "every general has his own colour")
+		seen[GroupCard.colour_of(g)] = true
+	check_eq(seen.size(), a.group_count(), "every group has its own colour")

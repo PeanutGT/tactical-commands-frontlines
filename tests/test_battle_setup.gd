@@ -1,7 +1,7 @@
 extends TestCase
 ## Pre-battle deployment (布陣): free units up to half the map's weight cap,
-## inside the side's own supply range, under a general or in
-## the idle slot; taken back freely; closed once the battle starts.
+## inside the side's own supply range, in a group or the
+## idle slot; taken back freely; closed once the battle starts.
 
 const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
@@ -13,7 +13,7 @@ const ROWS: Array[String] = [
 	"ppp..................................eee",
 	"ppp..................................eee",
 ]
-const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
+const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin"]
 
 
 func _sim() -> Simulation:
@@ -103,7 +103,7 @@ func test_the_ais_generals_start_at_different_points() -> void:
 	BattleSetup.auto(sim, E, 3)
 	var at: Dictionary[bool, int] = {true: 0, false: 0}
 	for u: GroupUnit in sim.group_units():
-		if u.side == E and not u.type.structure:
+		if u.side == E and not u is SimUnit:
 			at[sim.world_cells(u).y < 25.0] += 1
 	check(at[true] >= 2 and at[false] >= 2, "units at the north and the south point: %d, %d" % [at[true], at[false]])
 

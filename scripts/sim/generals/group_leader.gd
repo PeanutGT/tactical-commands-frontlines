@@ -147,7 +147,7 @@ static func _fall_back(sim: Simulation, army: Army, u: SimUnit) -> bool:
 static func _controlled(sim: Simulation, army: Army, g: int) -> Array[SimUnit]:
 	var out: Array[SimUnit] = []
 	for u: SimUnit in sim.group_members(army.side, g):
-		if army.under_general(u.id) and u.on_map() and not u.routing and not u.retreating:
+		if army.under_orders(u.id) and u.on_map() and not u.routing and not u.retreating:
 			out.append(u)
 	return out
 

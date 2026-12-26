@@ -36,7 +36,7 @@ func update(reserved: Dictionary[int, bool]) -> void:
 		return
 	_release(a)
 	if ai.sim.tick % EVERY_TICKS == 0:
-		for g: int in a.group_count():
+		for g: int in ai.groups.count:
 			_man(a, g, reserved)
 	for id: int in sent:
 		reserved[id] = true
@@ -75,7 +75,7 @@ func _man(a: Army, g: int, reserved: Dictionary[int, bool]) -> void:
 		all += 1
 		if sent.has(sq.id) or sq.housed != null:
 			away += 1
-		elif sq.type.can_dig() and sq.riding == null and not sq.in_contact and a.under_general(sq.id) and not reserved.has(sq.id) \
+		elif sq.type.can_dig() and sq.riding == null and not sq.in_contact and a.under_orders(sq.id) and not reserved.has(sq.id) \
 				and _far(sq, o) <= THERE_CELLS and (best == null or _far(sq, o) < _far(best, o)):
 			best = sq
 	if best == null or away + 1 > ceili(all * SHARE):

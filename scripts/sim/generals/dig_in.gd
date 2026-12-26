@@ -35,12 +35,12 @@ static func update(sim: Simulation) -> void:
 
 
 static func _still(a: Army, order: GroupOrder, sq: Squad) -> bool:
-	return sq.digging_for == order and a.under_general(sq.id) and not a.falling_back.has(sq.id)
+	return sq.digging_for == order and a.under_orders(sq.id) and not a.falling_back.has(sq.id)
 
 
 ## In its place and with nothing else to do.
 static func _ready(sim: Simulation, a: Army, order: GroupOrder, sq: Squad) -> bool:
-	return sq.type.can_dig() and a.under_general(sq.id) and not a.falling_back.has(sq.id) and SquadLeader.idle(sq) \
+	return sq.type.can_dig() and a.under_orders(sq.id) and not a.falling_back.has(sq.id) and SquadLeader.idle(sq) \
 		and sq.housed == null and not sq.in_contact and not sim.squad_works.busy(sq.id) \
 		and order.dug_in.has(sq.id) and sq.anchor.distance_to(order.dug_in[sq.id][1]) <= SoldierRules.GROUP_ARRIVE_M
 

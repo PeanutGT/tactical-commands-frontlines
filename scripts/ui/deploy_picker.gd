@@ -1,8 +1,8 @@
 class_name DeployPicker
 extends PanelContainer
 ## Pops up when a deploy order (docs/core_redesign.md section 7) is dropped
-## on the map: the groups (every general and 閒置) and the unit
-## types the side brought for that order and the chosen group may have, with weight.
+## on the map: the groups in use, 新群組 and 閒置 and the unit
+## types the side brought for that order, with weight.
 ## Picking a type plays the order (`chosen`), which trains it at the point; right-click, Esc or 取消 calls
 ## it off (`cancelled`). Reads the simulation, never changes it.
 
@@ -45,8 +45,7 @@ func open(sim: Simulation, slot: int, card: StringName, cell: Vector2i, g: int, 
 	_slot = slot
 	_card = card
 	_cell = cell
-	var a: Army = sim.armies[side]
-	group = g if a != null and a.valid_group(g) else Army.IDLE
+	group = g if PendingOrders.groups_in_use(sim, side).has(g) else Army.IDLE
 	_rebuild()
 	visible = true
 	reset_size()
@@ -77,8 +76,11 @@ func _rebuild() -> void:
 	_title.text = "%s：在%s訓練 %d 秒" % [Card.display_name(_card),
 		TrainingList.place_name(_sim, Training.place_at(_sim, side, _cell)), roundi(Training.seconds(_card))]
 	if a != null:
-		for g: int in a.group_count():
-			_groups.add_child(_group_button(a.generals[g].display_name, g))
+		for g: int in PendingOrders.groups_in_use(_sim, side):
+			_groups.add_child(_group_button(Army.group_name(g), g))
+		var free: int = PendingOrders.free_group(_sim, side)
+		if free >= 0:
+			_groups.add_child(_group_button("＋ 新群組", free))
 	_groups.add_child(_group_button("閒置", Army.IDLE))
 	var opts: Array = options(_sim, side, _slot, _card, _cell, group)
 	if opts.is_empty():
@@ -87,7 +89,7 @@ func _rebuild() -> void:
 		_types.add_child(none)
 	for o: Array in opts:
 		var t: UnitType = UnitType.of(o[0])
-		var b: UnitButton = UnitButton.make(o[0], "%s　權重 %d　維護 %s" % [t.display_name, t.weight, Upkeep.text(o[0])])
+		var b: UnitButton = UnitButton.make(o[0], "%s　權重 %d　維護 %s" % [t.display_name, a.weight_of(t) if a != null else t.weight, Upkeep.text(o[0])])
 		b.tooltip_text = FormationScreen.card_details(o[0])
 		if o[1] != Simulation.Deploy.OK:
 			b.disabled = true
@@ -105,7 +107,6 @@ func _rebuild() -> void:
 const REFUSED: Dictionary = {
 	Simulation.Deploy.NO_SUPPLY: "補給不足",
 	Simulation.Deploy.OVER_WEIGHT: "超過權重上限",
-	Simulation.Deploy.GROUP_FULL: "編組已滿",
 	Simulation.Deploy.BAD_PLACE: "這裡不能出",
 	Simulation.Deploy.POINT_FULL: "這裡訓練已滿",
 }

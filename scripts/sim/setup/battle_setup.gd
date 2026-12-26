@@ -2,12 +2,22 @@ class_name BattleSetup
 extends RefCounted
 ## Pre-battle deployment (布陣), in the manner of tabletop wargames: before
 ## the first tick each side puts units on the map for free, up to SHARE of
-## the map's weight cap, anywhere inside its own supply range, under any of
-## its generals (unit types the side brought, within his unit limit) or in the idle
-## slot. Units can be taken back while setting up. The match starts when
+## the map's weight cap, anywhere inside its own supply range, in any of its
+## groups or in none, and only unit types the side brought.
+## Units can be taken back while setting up. The match starts when
 ## the simulation takes its first step; after that nothing here applies.
 
-enum Result { OK, STARTED, BAD_UNIT, OVER_WEIGHT, GROUP_FULL, BAD_PLACE }
+## What each of the groups set up here is for (the AI's groups keep to it):
+## armour assaults, guerrillas hold, recon screens ahead with the guns, then
+## another assault and a rear guard, and round again.
+const GROUP_JOBS: Array[General.Specialty] = [
+	General.Specialty.ARMOR, General.Specialty.GUERRILLA, General.Specialty.RECON,
+	General.Specialty.ARMOR, General.Specialty.LOGISTICS,
+]
+## Groups an army is set up in; the AI makes more as it grows (AiGroups).
+const START_GROUPS: int = 3
+
+enum Result { OK, STARTED, BAD_UNIT, OVER_WEIGHT, BAD_PLACE }
 
 ## Share of the map's weight cap that may be placed before the battle.
 const SHARE: float = 0.5
@@ -51,13 +61,9 @@ static func check(sim: Simulation, side: int, unit_type: StringName, group: int,
 	if t == null or t.structure or not unit_ids().has(unit_type) or not sim.sides[side].brings(unit_type):
 		return Result.BAD_UNIT
 	var a: Army = sim.armies[side]
-	var w: int = t.weight
-	if a != null and group != Army.IDLE:
-		if not a.valid_group(group):
-			return Result.BAD_UNIT
-		w = maxi(0, w + roundi(a.generals[group].bonus(UnitMods.Stat.WEIGHT, t)))
-		if a.is_full(group, sim.group_units()):
-			return Result.GROUP_FULL
+	if a != null and group != Army.IDLE and not a.valid_group(group):
+		return Result.BAD_UNIT
+	var w: int = a.weight_of(t) if a != null else t.weight
 	if sim.field_weight(side) + w > limit(sim):
 		return Result.OVER_WEIGHT
 	if not cell_ok(sim, side, cell, t.vehicle):
@@ -97,7 +103,7 @@ static func remove(sim: Simulation, side: int, unit_id: int) -> bool:
 	var a: Army = sim.armies[side]
 	for g: GroupUnit in gone:
 		if a != null:
-			a.assign(g, Army.IDLE, sim.tick, sim.group_units())
+			a.assign(g, Army.IDLE, sim.tick)
 		if g is Squad:
 			sim.soldier_world.remove_squad(g as Squad)
 		elif g is CombatVehicle:
@@ -109,8 +115,19 @@ static func remove(sim: Simulation, side: int, unit_id: int) -> bool:
 	return true
 
 
-## The AI's setup: an infantry squad kept idle to build, then each general's
-## usual types in turn (any it brought when it has none of them), cheapest types first, until the weight runs out.
+## Moves the units `ids` into `group` (Army.IDLE for the idle slot) at once.
+static func regroup(sim: Simulation, side: int, ids: PackedInt32Array, group: int) -> void:
+	var a: Army = sim.armies[side]
+	if a == null or not open(sim):
+		return
+	for id: int in ids:
+		a.assign(sim.any_unit(id), group, sim.tick)
+	a.refresh(sim.group_units(), sim.tick)
+
+
+## The AI's setup (and the player's 自動布陣): an infantry squad kept idle to
+## build, then the usual types for each group's job (GROUP_JOBS) in turn (any
+## it brought when it has none of them), until the weight runs out.
 ## Placed around the side's held points nearest the enemy, apart from each
 ## other (its HQ when it holds none), spread over the cells in supply.
 static func auto(sim: Simulation, side: int, seed_value: int) -> void:
@@ -135,12 +152,12 @@ static func auto(sim: Simulation, side: int, seed_value: int) -> void:
 				if place(sim, side, &"infantry", Army.IDLE, posts[0][(k[0] + c) % posts[0].size()]) != null:
 					k[0] += c + 1
 					break
-	var groups: Array = range(a.group_count()) if a != null else [Army.IDLE]
+	var groups: Array = range(START_GROUPS) if a != null else [Army.IDLE]
 	var progress: bool = true
 	while progress:
 		progress = false
 		for g: int in groups:
-			var options: Array[StringName] = (a.generals[g].units if a != null else unit_ids()).filter(may)
+			var options: Array[StringName] = (job_units(g) if a != null else unit_ids()).filter(may)
 			if options.is_empty():
 				options = unit_ids().filter(may)
 			if options.is_empty():
@@ -152,6 +169,19 @@ static func auto(sim: Simulation, side: int, seed_value: int) -> void:
 					k[p] += c + 1
 					progress = true
 					break
+
+
+## The job of group `g`, as the specialty that suits it.
+static func job_of(g: int) -> General.Specialty:
+	return GROUP_JOBS[g % GROUP_JOBS.size()]
+
+
+## The usual unit types for group `g`'s job.
+static func job_units(g: int) -> Array[StringName]:
+	for gen: General in GeneralCatalog.shared().generals:
+		if gen.specialty == job_of(g):
+			return gen.units
+	return unit_ids()
 
 
 ## Where the AI's groups start: its held points nearest the enemy first, each

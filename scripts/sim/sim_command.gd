@@ -17,20 +17,20 @@ extends RefCounted
 ## `attack_move` it is an attack-move. STANCE sets the fire stance `stance`
 ## (a SimUnit.Stance) and leaves every other order alone.
 ## ASSIGN moves units to `group` (Army.IDLE for the idle slot), keeping their
-## orders. RECRUIT takes on general `general` for GeneralRules.RECRUIT_COST.
-## GROUP_ORDER gives `group`'s general the order `order` (a GroupOrder.Kind)
+## orders.
+## GROUP_ORDER gives `group` the order `order` (a GroupOrder.Kind)
 ## at `target`; SET_PLAN switches `group` to `plan` (a BattlePlan.Plan);
-## RELEASE hands the given units back to their generals (H). Any other order
+## RELEASE hands the given units back to their group (H). Any other order
 ## naming a group member takes it over for the player.
 ## A deploy order's DEPLOY (Card.is_deploy) also names the unit type to field
 ## in `unit_type` and the group it joins in `group` (Army.IDLE for idle).
 ## GARRISON sends squads into the building on cell `target`, the ones it has
 ## no room for into others close by.
-## GENERAL_SKILL uses `group`'s general's command skill (GeneralSkills).
+## GENERAL_SKILL uses the side's general `general`'s command skill (GeneralSkills).
 ## BUILD_OBJECT puts a blueprint of field object `object_id` on cell `target`
 ## for its supply cost and sends the infantry given there to build it.
 ## CANCEL_TRAINING calls off the unit in training with id `training`.
-enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, FIELD_JOB, BUILD, STANCE, ASSIGN, RECRUIT, GROUP_ORDER, SET_PLAN, RELEASE,
+enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, FIELD_JOB, BUILD, STANCE, ASSIGN, GROUP_ORDER, SET_PLAN, RELEASE,
 	GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION, GARRISON, BUILD_OBJECT, CANCEL_TRAINING }
 
 var kind: Kind = Kind.STOP
@@ -61,8 +61,8 @@ var line: bool = false
 var path: Array[Vector2i] = []
 ## ASSIGN: group index (Army.IDLE for idle).
 var group: int = -1
-## RECRUIT: GeneralCatalog id.
-var general: StringName = &""
+## GENERAL_SKILL: index of the general in Army.generals.
+var general: int = -1
 ## GROUP_ORDER: GroupOrder.Kind. SET_PLAN: BattlePlan.Plan.
 var order: int = 0
 var plan: int = 0
@@ -204,12 +204,6 @@ static func assign(p_side: int, ids: PackedInt32Array, p_group: int) -> SimComma
 	return c
 
 
-static func recruit(p_side: int, p_general: StringName) -> SimCommand:
-	var c: SimCommand = _make(Kind.RECRUIT, p_side, PackedInt32Array())
-	c.general = p_general
-	return c
-
-
 static func group_order(p_side: int, p_group: int, p_order: int, cell: Vector2i = Vector2i(-1, -1),
 		p_path: Array[Vector2i] = []) -> SimCommand:
 	var c: SimCommand = _make(Kind.GROUP_ORDER, p_side, PackedInt32Array())
@@ -227,9 +221,9 @@ static func set_plan(p_side: int, p_group: int, p_plan: int) -> SimCommand:
 	return c
 
 
-static func general_skill(p_side: int, p_group: int) -> SimCommand:
+static func general_skill(p_side: int, p_general: int) -> SimCommand:
 	var c: SimCommand = _make(Kind.GENERAL_SKILL, p_side, PackedInt32Array())
-	c.group = p_group
+	c.general = p_general
 	return c
 
 

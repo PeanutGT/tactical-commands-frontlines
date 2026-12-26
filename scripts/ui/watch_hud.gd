@@ -60,7 +60,7 @@ func setup(sim: Simulation, levels: Array[String], speeds: Array[float]) -> void
 		var edge: Color = UiTheme.TEXT if VIEWS[i] == Viewer.ALL else UiTheme.side_color(VIEWS[i])
 		var b: Button = _button(row, "%d %s" % [i + 1, name_text], func() -> void: view_picked.emit(VIEWS[i]), edge)
 		b.button_group = eyes
-		b.tooltip_text = "看得到雙方所有部隊" if VIEWS[i] == Viewer.ALL else "只看%s看得到的，並顯示它的將領命令與戰報" % name_text
+		b.tooltip_text = "看得到雙方所有部隊" if VIEWS[i] == Viewer.ALL else "只看%s看得到的，並顯示它的群組命令與戰報" % name_text
 		_views.append(b)
 	_caption(row, "　速度")
 	_pause = _button(row, "暫停 P", pause_pressed.emit, UiTheme.UNKNOWN)

@@ -9,14 +9,14 @@ const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
 const SEC: int = SoldierRules.TICK_RATE
 ## 賀蘭策 (armour: armour +10% speed; 冒進 +15% speed, +10% damage taken),
-## 岑無咎 (guerrilla, carries infantry; +1 weight per member),
-## 祁雲舒 (logistics, carries infantry), 嚴懷瑾 (recon), 蘇霽月 (armour).
-const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
+## 卡西米爾 (guerrilla), 穆爾塔 (logistics), 嚴懷瑾 (recon).
+const LINEUP: Array[StringName] = [&"helan_ce", &"casimir_lerot", &"murtagh_hard", &"yan_huaijin"]
+## The same with 岑無咎 (+1 weight per card) as the guerrilla general.
+const HEAVY: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"murtagh_hard", &"yan_huaijin"]
+## Group numbers.
 const HELAN: int = 0
 const CEN: int = 1
 const QI: int = 2
-const YAN: int = 3
-const SU: int = 4
 ## Infantry and infantry squads weigh 3; a tank (card weight 8 for a
 ## platoon of 4) weighs 2 on its own.
 const TOTAL_CAP: int = 40
@@ -68,17 +68,17 @@ func test_moving_squads_is_free_and_restarts_the_settling_wait() -> void:
 	var inf2: Squad = _squad()
 	var a: Army = world.armies[P]
 	_join([inf, inf2, eng] as Array[GroupUnit], CEN)
-	check_eq(a.group_weight(CEN, world.group_units()), 3 * 4, "岑無咎 adds 1 to each member: 4 + 4 + 4")
 	world.step()
+	var before: float = inf.mods.total(UnitMods.Stat.DAMAGE_TAKEN)
 	check_eq(a.formations(CEN, world.group_units(), world.tick), [] as Array[FormationBonus.Kind], "just joined: no 守備 yet")
 	_run(5 * SEC)
 	check_eq(a.formations(CEN, world.group_units(), world.tick), [FormationBonus.Kind.DEFENSE] as Array[FormationBonus.Kind], "two infantry squads and a third squad settled 5 s: 守備")
-	check(is_equal_approx(inf.mods.total(UnitMods.Stat.DAMAGE_TAKEN), -0.10), "守備: −10% damage taken on the squad")
+	check(is_equal_approx(inf.mods.total(UnitMods.Stat.DAMAGE_TAKEN), before - 0.10), "守備: −10% damage taken on the squad")
 	check(world.assign(P, inf2.id, Army.IDLE), "back to idle, free")
 	check(world.assign(P, inf2.id, CEN), "and in again")
 	world.step()
 	check_eq(a.formations(CEN, world.group_units(), world.tick), [] as Array[FormationBonus.Kind], "the squad that came back counts again only after 5 s")
-	check(inf2.mods.total(UnitMods.Stat.DAMAGE_TAKEN) == 0.0, "and gets no formation bonus meanwhile")
+	check(is_equal_approx(inf2.mods.total(UnitMods.Stat.DAMAGE_TAKEN), before), "and gets no formation bonus meanwhile")
 	_run(5 * SEC)
 	check_eq(a.formations(CEN, world.group_units(), world.tick), [FormationBonus.Kind.DEFENSE] as Array[FormationBonus.Kind], "settled again")
 
@@ -96,21 +96,32 @@ func test_assault_counts_single_vehicles_and_bonuses_stack() -> void:
 	check(is_equal_approx(inf.mods.mult(UnitMods.Stat.SPEED), 1.25), "the squad: +25%, the armour passive is not for it")
 	check(is_equal_approx(inf.mods.mult(UnitMods.Stat.DAMAGE_TAKEN), 1.10), "冒進's trade-off: +10% damage taken")
 	var idle: Squad = _squad()
-	world.step()
-	check(idle.mods.is_empty(), "an idle squad gets nothing")
+	_run(SEC)
+	check(is_equal_approx(idle.mods.mult(UnitMods.Stat.SPEED), 1.15), "an idle squad: the generals only")
 
 
-func test_group_bonuses_move_soldiers_faster() -> void:
-	_setup()
-	var fast: Squad = _squad(&"infantry", Vector2(100, 100))
-	var slow: Squad = _squad(&"infantry", Vector2(100, 300))
-	world.assign(P, fast.id, HELAN)
-	world.order_move(fast, Vector2(900, 100))
-	world.order_move(slow, Vector2(900, 300))
-	_run(20 * SEC)
-	var gained: float = fast.anchor.x - 100.0
-	var idle_gained: float = slow.anchor.x - 100.0
-	check(gained > idle_gained * 1.1, "賀蘭策's 冒進 (+15%%) squad walks further: %.0f m vs %.0f m" % [gained, idle_gained])
+func test_generals_bonuses_move_soldiers_faster() -> void:
+	var gone: Array[float] = []
+	for led: bool in [true, false]:
+		_setup()
+		if not led:
+			world.armies[P] = null
+		var sq: Squad = _squad(&"infantry", Vector2(100, 100))
+		world.order_move(sq, Vector2(900, 100))
+		_run(20 * SEC)
+		gone.append(sq.anchor.x - 100.0)
+	check(gone[0] > gone[1] * 1.1, "賀蘭策's 冒進 (+15%%) squad walks further, group or not: %.0f m vs %.0f m" % gone)
+
+
+func test_extra_weight_counts_once_a_card() -> void:
+	var sim: Simulation = Simulation.new(preload("res://tests/test_group_orders.gd").make_sim().map, 3)
+	sim.setup_army(P, HEAVY)
+	sim.map.config.weight_cap = 40
+	sim.field_card(&"infantry", P, Vector2i(5, 5))
+	check_eq(sim.field_weight(P), 3 + 1, "a squad")
+	sim.field_card(&"tank", P, Vector2i(10, 10))
+	check_eq(sim.field_weight(P), 4 + 8 + 1, "a section of four tanks: one more, not four")
+	check_eq(sim.armies[P].weight_of(UnitType.of(&"tank")), 9, "what the deploy screen says")
 
 
 func test_groups_are_part_of_the_state_hash() -> void:

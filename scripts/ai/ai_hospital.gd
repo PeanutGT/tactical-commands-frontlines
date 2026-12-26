@@ -72,7 +72,7 @@ func _admit(a: Army, h: SimUnit, reserved: Dictionary[int, bool]) -> void:
 	for sq: Squad in ai.sim.squads_of(ai.side):
 		var d: float = ai.sim.world_cells(sq).distance_to(at)
 		if d <= best_d and hurt(sq) and sq.riding == null and not sq.in_contact and not reserved.has(sq.id) and not sent.has(sq.id) \
-				and a.under_general(sq.id):
+				and a.under_orders(sq.id):
 			best = sq
 			best_d = d
 	if best != null:

@@ -82,7 +82,7 @@ static func vehicle_harm(w: SoldierWeapon, from: Vector2, v: CombatVehicle) -> f
 
 
 static func _led(world: SoldierWorld, e: GroupUnit) -> bool:
-	return world.armies[e.side] != null and world.armies[e.side].under_general(e.id)
+	return world.armies[e.side] != null and world.armies[e.side].under_orders(e.id)
 
 
 # --- Squads ---

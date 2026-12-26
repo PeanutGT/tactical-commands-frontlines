@@ -1,11 +1,12 @@
 class_name AiGenerals
 extends RefCounted
-## The AI's generals (docs/core_redesign.md sections 6 and 8): once a second
-## it reads what its side may know (the battle index, which points it holds,
-## enemies it sees now, its generals' reports) and gives each group an order
-## and a battle plan, through commands only.
+## How the AI leads its groups (docs/core_redesign.md sections 6 and 8): once
+## a second it reads what its side may know (the battle index, which points it
+## holds, enemies it sees now, its groups' reports), gives each group an order
+## and a battle plan and uses its generals' command skills, through commands
+## only.
 ##
-## Each group's job follows its general's specialty (AiPlayer.Role):
+## Each group has a job (AiPlayer.role_of):
 ## assault groups attack the next point (or flank a defended one, as the
 ## difficulty allows) and throw themselves at the HQ for the final push; the
 ## hold group defends the front point; the recon group screens ahead of it;
@@ -13,7 +14,7 @@ extends RefCounted
 ## (_post_for) until it is lost or lies far behind the front. A point or the HQ under
 ## attack pulls the nearest group that is not assaulting back to it. Orders
 ## and plans are only sent when they change, and a plan is kept for at least
-## PLAN_MIN_SEC, so generals are not jerked around.
+## PLAN_MIN_SEC, so groups are not jerked around.
 
 ## A new order for the same group waits this long after the last one,
 ## unless it answers a threat.
@@ -44,11 +45,11 @@ const POST_KEEP: float = 40.0
 ## (cells), when the side holds only one point.
 const BEHIND_CELLS: float = 6.0
 
-## An armour group this near its target (cells) charges it.
+## An assault group this near its target (cells) charges it.
 const CHARGE_CELLS: float = 14.0
-## Share of its strength left below which a group gets supplies dropped.
+## Share of its strength left below which the army gets supplies dropped.
 const MEND_BELOW: float = 0.75
-## A guerrilla group with a seen enemy this near (cells) lays its ambush.
+## With a seen enemy this near a group (cells) the ambush is laid.
 const AMBUSH_CELLS: float = 16.0
 
 var ai: AiPlayer
@@ -74,15 +75,15 @@ func think() -> void:
 	var wants: Dictionary[int, Array] = desired_orders()
 	for g: int in wants.keys():
 		_give(g, wants[g])
-	for g: int in a.group_count():
+	for g: int in ai.groups.count:
 		_plan(g)
-		use_skill(g)
+	use_skills()
 
 
 ## How well unit type `t` suits group `g`'s job, as a bonus to its score.
 func type_fit(g: int, t: UnitType) -> float:
 	var role: FormationBonus.Role = FormationBonus.role_of(t)
-	match AiPlayer.role_of(ai.sim.armies[ai.side].generals[g]):
+	match AiPlayer.role_of(g):
 		AiPlayer.Role.ASSAULT:
 			return 4.0 if role == FormationBonus.Role.ARMOR else (1.0 if role == FormationBonus.Role.INFANTRY else 0.0)
 		AiPlayer.Role.HOLD:
@@ -95,57 +96,65 @@ func type_fit(g: int, t: UnitType) -> float:
 	return 0.0
 
 
-## The command skill of group `g`'s general when it is worth it: 突破
-## (charge), 空投補給 once the group is worn down to MEND_BELOW, 伏擊 with an
-## enemy seen within AMBUSH_CELLS. 破譯 shows what the AI makes no use of.
-func use_skill(g: int) -> void:
+## The command skills when they are worth it, each on the whole army: 突破 as
+## an assault goes in (charging), 空投補給 once the army is worn down to
+## MEND_BELOW, 伏擊 with an enemy seen near a group. 破譯 shows what the AI
+## makes no use of.
+func use_skills() -> void:
 	var a: Army = ai.sim.armies[ai.side]
-	if a.skill_cooldown_left(g, ai.sim.tick) > 0.0:
-		return
-	match a.generals[g].skill.id:
-		GeneralSkills.BREAKTHROUGH:
-			charge(g)
-		GeneralSkills.AIRDROP:
-			var sum: float = 0.0
-			var full: float = 0.0
-			for e: GroupUnit in a.members(g, ai.sim.group_units()):
-				sum += e.base_weight() * e.strength()
-				full += e.base_weight()
-			if full > 0.0 and sum <= full * MEND_BELOW:
-				ai.send(SimCommand.general_skill(ai.side, g))
-		GeneralSkills.AMBUSH:
-			var at: Vector2 = centre(g)
-			if at.x >= 0.0 and ai.enemy_spots().any(func(p: Vector2) -> bool: return p.distance_to(at) <= AMBUSH_CELLS):
-				ai.send(SimCommand.general_skill(ai.side, g))
+	for i: int in a.generals.size():
+		if a.skill_cooldown_left(i, ai.sim.tick) > 0.0:
+			continue
+		var now: bool = false
+		match a.generals[i].skill.id:
+			GeneralSkills.BREAKTHROUGH:
+				now = range(ai.groups.count).any(charging)
+			GeneralSkills.AIRDROP:
+				now = _is_worn(a)
+			GeneralSkills.AMBUSH:
+				now = range(ai.groups.count).any(_foe_near)
+		if now:
+			ai.send(SimCommand.general_skill(ai.side, i))
 
 
-## 突破 for group `g`: on an assault, within CHARGE_CELLS of its target and
-## with the enemy seen there.
-func charge(g: int) -> void:
-	var a: Army = ai.sim.armies[ai.side]
-	var o: GroupOrder = a.orders[g]
-	if a.generals[g].skill.id != GeneralSkills.BREAKTHROUGH or a.skill_cooldown_left(g, ai.sim.tick) > 0.0 \
-			or (o.kind != GroupOrder.Kind.ATTACK and o.kind != GroupOrder.Kind.FLANK):
-		return
+## The army's men and vehicles are down to MEND_BELOW of their strength.
+func _is_worn(a: Army) -> bool:
+	var sum: float = 0.0
+	var full: float = 0.0
+	for e: GroupUnit in ai.sim.group_units():
+		if a.eligible(e):
+			sum += e.base_weight() * e.strength()
+			full += e.base_weight()
+	return full > 0.0 and sum <= full * MEND_BELOW
+
+
+## An enemy is seen within AMBUSH_CELLS of group `g`.
+func _foe_near(g: int) -> bool:
+	var at: Vector2 = centre(g)
+	return at.x >= 0.0 and ai.enemy_spots().any(func(p: Vector2) -> bool: return p.distance_to(at) <= AMBUSH_CELLS)
+
+
+## Group `g` is on an assault, within CHARGE_CELLS of its target and with the
+## enemy seen there: time for 突破.
+func charging(g: int) -> bool:
+	var o: GroupOrder = ai.sim.armies[ai.side].orders[g]
+	if o.kind != GroupOrder.Kind.ATTACK and o.kind != GroupOrder.Kind.FLANK:
+		return false
 	var at: Vector2 = centre(g)
 	var goal: Vector2 = Vector2(o.target)
-	if at.x < 0.0 or at.distance_to(goal) > CHARGE_CELLS:
-		return
-	if ai.enemy_spots().any(func(p: Vector2) -> bool: return p.distance_to(goal) <= AiPlayer.THREAT_CELLS):
-		ai.send(SimCommand.general_skill(ai.side, g))
+	return at.x >= 0.0 and at.distance_to(goal) <= CHARGE_CELLS \
+		and ai.enemy_spots().any(func(p: Vector2) -> bool: return p.distance_to(goal) <= AiPlayer.THREAT_CELLS)
 
 
 # --- Orders -------------------------------------------------------------------
 
 ## Group -> [GroupOrder.Kind, target cell, urgent] for every group with
-## members under its general.
+## members following its orders.
 func desired_orders() -> Dictionary[int, Array]:
-	var sim: Simulation = ai.sim
-	var a: Army = sim.armies[ai.side]
 	var out: Dictionary[int, Array] = {}
 	var groups: Array[int] = []
 	var centres: Dictionary[int, Vector2] = {}
-	for g: int in a.group_count():
+	for g: int in ai.groups.count:
 		var c: Vector2 = centre(g)
 		if c.x >= 0.0:
 			groups.append(g)
@@ -236,24 +245,24 @@ func desired_orders() -> Dictionary[int, Array]:
 	return out
 
 
-## Middle of group `g`'s members under its general, (-1, -1) for none.
+## Middle of group `g`'s members following its orders, (-1, -1) for none.
 func centre(g: int) -> Vector2:
 	var sum: Vector2 = Vector2.ZERO
 	var n: int = 0
 	var a: Army = ai.sim.armies[ai.side]
 	for u: SimUnit in ai.sim.group_members(ai.side, g):
-		if u.on_map() and a.under_general(u.id) and not u.retreating:
+		if u.on_map() and a.under_orders(u.id) and not u.retreating:
 			sum += Vector2(u.pos) / Simulation.SUBCELL
 			n += 1
 	for e: GroupUnit in ai.sim.world_members(ai.side, g):
-		if a.under_general(e.id) and not (e is Squad and (e as Squad).riding != null):
+		if a.under_orders(e.id) and not (e is Squad and (e as Squad).riding != null):
 			sum += ai.sim.world_cells(e)
 			n += 1
 	return sum / float(n) if n > 0 else Vector2(-1, -1)
 
 
 func _role(g: int) -> AiPlayer.Role:
-	return AiPlayer.role_of(ai.sim.armies[ai.side].generals[g])
+	return AiPlayer.role_of(g)
 
 
 ## The point of `held` group `g` holds: near it, near the front and nobody

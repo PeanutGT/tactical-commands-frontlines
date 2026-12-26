@@ -8,7 +8,7 @@ extends CanvasLayer
 const TERRAIN_NAMES: Array[String] = [
 	"平地", "樹林", "道路", "水域", "建築", "據點", "敵方出兵區", "我方出兵區", "總部", "橋梁", "淺灘", "瓦礫", "倒木", "沼澤", "高作物田", "泥地", "沙地",
 ]
-const WATCH_HELP: String = """視野　1 全部　2 藍軍　3 紅軍（單看一方時，顯示它的迷霧、將領命令與戰報）
+const WATCH_HELP: String = """視野　1 全部　2 藍軍　3 紅軍（單看一方時，顯示它的迷霧、群組命令與戰報）
 時間　P 暫停　－／＋ 遊戲速度（0.5～3 倍）
 鏡頭　滾輪縮放；中鍵或空白鍵＋左鍵拖曳；WASD／方向鍵／邊緣捲動；點小地圖跳過去
 　　　旋轉（3D）：按住逗號「,」或句號「.」；Alt＋中鍵拖曳；Alt＋滾輪；斜線「/」轉回我方在下
@@ -73,7 +73,7 @@ func setup_watch(sim: Simulation, units: UnitLayer, view: WorldView, style: Styl
 	_help.text = WATCH_HELP
 
 
-## Both sides' panels grow as their generals do; what lies below them follows.
+## Both sides' panels grow with their groups; what lies below them follows.
 func keep_below(panels: Array[SideStatus]) -> void:
 	var follow: Callable = func() -> void:
 		var top: float = 0.0

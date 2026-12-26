@@ -286,24 +286,22 @@ static func _finish(sim: Simulation, e: SupportEffect) -> void:
 
 
 ## Damage and suppression multiplier of shells landing at `at` (cells):
-## each group whose general raises artillery cards (塞巴斯蒂安・洛克伍德, +15%)
-## adds its bonus while one of its recon units sees that spot.
+## a general who raises artillery cards (塞巴斯蒂安・洛克伍德, +15%) adds his
+## bonus while one of the side's recon units sees that spot.
 static func artillery_mult(sim: Simulation, side: int, at: Vector2) -> float:
 	var a: Army = sim.armies[side]
 	if a == null:
 		return 1.0
-	var m: UnitMods = UnitMods.new()
-	for g: int in a.group_count():
-		var bonus: float = a.generals[g].side_bonus(UnitMods.Stat.ARTILLERY_CARD)
-		if bonus == 0.0:
-			continue
-		for gu: GroupUnit in a.members(g, sim.group_units()):
-			var u: SimUnit = gu as SimUnit
-			if u != null and FormationBonus.role_of(u.type) == FormationBonus.Role.RECON and u.on_map() \
-					and (Vector2(u.pos) / Simulation.SUBCELL).distance_to(at) <= sim.vision.sight_cells(u):
-				m.add(UnitMods.Stat.ARTILLERY_CARD, bonus)
-				break
-	return m.mult(UnitMods.Stat.ARTILLERY_CARD)
+	var bonus: float = 0.0
+	for gen: General in a.generals:
+		bonus += gen.side_bonus(UnitMods.Stat.ARTILLERY_CARD)
+	if bonus == 0.0:
+		return 1.0
+	for u: SimUnit in sim.units:
+		if a.eligible(u) and FormationBonus.role_of(u.type) == FormationBonus.Role.RECON and u.on_map() \
+				and (Vector2(u.pos) / Simulation.SUBCELL).distance_to(at) <= sim.vision.sight_cells(u):
+			return 1.0 + bonus
+	return 1.0
 
 
 ## Distance from `p` to the segment of half-length `half` through `at` along `dir`.

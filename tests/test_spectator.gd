@@ -82,11 +82,13 @@ func test_words_name_the_sides_by_colour_while_watching() -> void:
 	check_eq(SideNames.of(P), "我方", "back to the player's words")
 
 
-func test_result_lists_the_generals_of_both_sides_while_watching() -> void:
+func test_result_lists_the_groups_of_both_sides_while_watching() -> void:
 	var sim: Simulation = Simulation.new(map_from_rows(Battles.ROWS), 4)
 	for side: int in 2:
 		AiPlayer.setup(sim, side, 5 + side)
-	var n: int = GeneralRules.START_GENERALS
+		for g: int in BattleSetup.START_GROUPS:
+			sim.armies[side].assign(sim.spawn(UnitType.infantry(), side, Vector2i(2 + g, 2 + side)), g, 0)
+	var n: int = BattleSetup.START_GROUPS
 	check_eq(ResultSummary.from_sim(sim, Simulation.End.TIME, P).group_rows.size(), n, "a player sees his own")
 	SideNames.watching = true
 	var both: ResultSummary = ResultSummary.from_sim(sim, Simulation.End.TIME, P)
@@ -144,7 +146,7 @@ func test_the_setup_screen_sets_each_side_on_its_own() -> void:
 	s.reroll(P)
 	check(s.general_names(P) != blue, "other generals for blue")
 	check_eq(s.general_names(E), red, "red keeps his")
-	check_eq(blue.size(), GeneralRules.START_GENERALS, "all listed")
+	check_eq(blue.size(), GeneralRules.GENERALS, "all listed")
 	s.free()
 
 

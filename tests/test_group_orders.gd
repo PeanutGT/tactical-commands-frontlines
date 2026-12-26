@@ -7,7 +7,7 @@ const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
 const W: int = 70
 const H: int = 50
-const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
+const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin"]
 const START: Vector2i = Vector2i(8, 25)
 const TARGET: Vector2i = Vector2i(40, 25)
 

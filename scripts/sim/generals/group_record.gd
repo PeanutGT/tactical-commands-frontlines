@@ -6,6 +6,8 @@ extends RefCounted
 ## its general reported supply cut. Counted by the simulation; the rules never
 ## read it back.
 
+## Somebody has been in it.
+var used: bool = false
 ## Enemy units destroyed by a member of this group (buildings not counted).
 var kills: int = 0
 ## Members destroyed while in this group.

@@ -54,31 +54,20 @@ func test_switching_again_starts_over_but_the_same_plan_does_not() -> void:
 func test_each_plan_and_the_specialty_match() -> void:
 	var cases: Array = [
 		# plan, stat, amount for a non-matching general, amount for the matching one
-		[BattlePlan.Plan.ASSAULT, UnitMods.Stat.SPEED, 0.15, 0.18],
-		[BattlePlan.Plan.ASSAULT, UnitMods.Stat.DAMAGE_VS_STRUCTURE, 0.20, 0.24],
-		[BattlePlan.Plan.HOLD, UnitMods.Stat.DAMAGE_TAKEN, -0.20, -0.24],
-		[BattlePlan.Plan.HOLD, UnitMods.Stat.SPEED, -0.15, -0.15],
-		[BattlePlan.Plan.FLANK, UnitMods.Stat.VISION, 0.15, 0.18],
-		[BattlePlan.Plan.FLANK, UnitMods.Stat.FIREPOWER, -0.10, -0.10],
-		[BattlePlan.Plan.SUPPLY, UnitMods.Stat.SUPPLY_RANGE, 0.40, 0.48],
-		[BattlePlan.Plan.SUPPLY, UnitMods.Stat.SPEED, -0.10, -0.10],
+		[BattlePlan.Plan.ASSAULT, UnitMods.Stat.SPEED, 0.15],
+		[BattlePlan.Plan.ASSAULT, UnitMods.Stat.DAMAGE_VS_STRUCTURE, 0.20],
+		[BattlePlan.Plan.HOLD, UnitMods.Stat.DAMAGE_TAKEN, -0.20],
+		[BattlePlan.Plan.HOLD, UnitMods.Stat.SPEED, -0.15],
+		[BattlePlan.Plan.FLANK, UnitMods.Stat.VISION, 0.15],
+		[BattlePlan.Plan.FLANK, UnitMods.Stat.FIREPOWER, -0.10],
+		[BattlePlan.Plan.SUPPLY, UnitMods.Stat.SUPPLY_RANGE, 0.40],
+		[BattlePlan.Plan.SUPPLY, UnitMods.Stat.SPEED, -0.10],
 	]
-	var match_of: Dictionary = {
-		BattlePlan.Plan.ASSAULT: General.Specialty.ARMOR, BattlePlan.Plan.HOLD: General.Specialty.GUERRILLA,
-		BattlePlan.Plan.FLANK: General.Specialty.RECON, BattlePlan.Plan.SUPPLY: General.Specialty.LOGISTICS,
-	}
 	for c: Array in cases:
-		var plan: BattlePlan.Plan = c[0]
-		var other: General.Specialty = General.Specialty.ARMOR if match_of[plan] != General.Specialty.ARMOR else General.Specialty.RECON
-		check(is_equal_approx(_sum(plan, other, c[1]), c[2]), "%s %s plain" % [BattlePlan.NAMES[plan], UnitMods.NAMES[c[1]]])
-		check(is_equal_approx(_sum(plan, match_of[plan], c[1]), c[3]), "%s %s matching" % [BattlePlan.NAMES[plan], UnitMods.NAMES[c[1]]])
-
-
-func _sum(plan: BattlePlan.Plan, spec: General.Specialty, stat: UnitMods.Stat) -> float:
-	var m: UnitMods = UnitMods.new()
-	for e: GeneralEffect in BattlePlan.effects(plan, spec):
-		e.apply(m, UnitType.infantry())
-	return m.total(stat)
+		var m: UnitMods = UnitMods.new()
+		for e: GeneralEffect in BattlePlan.effects(c[0]):
+			e.apply(m, UnitType.infantry())
+		check(is_equal_approx(m.total(c[1]), c[2]), "%s %s" % [BattlePlan.NAMES[c[0]], UnitMods.NAMES[c[1]]])
 
 
 func test_plans_reach_units_taken_over_but_not_idle_ones() -> void:
@@ -89,8 +78,7 @@ func test_plans_reach_units_taken_over_but_not_idle_ones() -> void:
 	sim.issue(SimCommand.set_plan(P, GUERRILLA, BattlePlan.Plan.HOLD))
 	Orders.run(sim, 11.0)
 	check(sim.armies[P].is_manual(u.id), "taken over")
-	check(u.mods.total(UnitMods.Stat.DAMAGE_TAKEN) < -0.19, "still gets its group's plan")
-	check(idle.mods.is_empty(), "idle units get nothing")
+	check(is_equal_approx(u.mods.total(UnitMods.Stat.DAMAGE_TAKEN), idle.mods.total(UnitMods.Stat.DAMAGE_TAKEN) - 0.2), "still gets its group's plan, which idle units do not")
 
 
 func test_supply_plan_stretches_supply_range() -> void:

@@ -71,7 +71,7 @@ func _process(_delta: float) -> void:
 		b.theme_type_variation = &"SmallButton"
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = "選取這個編組並跳過去"
+		b.tooltip_text = "選取這個群組並跳過去"
 		b.add_theme_color_override("font_color", UiTheme.HOSTILE if r.kind == GroupReport.Kind.CONTACT else UiTheme.UNKNOWN)
 		b.pressed.connect(func() -> void: report_pressed.emit(r))
 		_list.add_child(b)

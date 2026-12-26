@@ -21,7 +21,7 @@ const ROWS: Array[String] = [
 	"..........................................",
 ]
 const NEAR: Vector2i = Vector2i(11, 5)
-const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
+const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin"]
 
 
 func _sim(held: bool = true, army: bool = false) -> Simulation:

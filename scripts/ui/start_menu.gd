@@ -50,7 +50,7 @@ func _ready() -> void:
 		l.add_theme_font_override("font", UiTheme.stencil(800))
 		l.add_theme_constant_override("line_spacing", 0)
 	_space(box, 72.0)
-	_first = _row(box, "開始作戰", "選將領、排牌組，指揮藍軍對抗 AI", UiTheme.FRIEND, play_requested)
+	_first = _row(box, "開始作戰", "選四位將領、排牌組，指揮藍軍對抗 AI", UiTheme.FRIEND, play_requested)
 	_row(box, "觀看 AI 對戰", "挑地圖與雙方難度，看兩個 AI 交手", UiTheme.UNKNOWN, watch_requested)
 	_row(box, "離開遊戲", "回到桌面", UiTheme.HOSTILE, quit_requested)
 	var gap: Control = Control.new()

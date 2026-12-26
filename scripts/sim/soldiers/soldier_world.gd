@@ -338,7 +338,7 @@ func assign(side: int, id: int, g: int) -> bool:
 	if a == null:
 		return false
 	var list: Array[GroupUnit] = group_units()
-	if not a.assign(group_unit(id), g, tick, list):
+	if not a.assign(group_unit(id), g, tick):
 		return false
 	a.refresh(list, tick)
 	return true
@@ -1575,7 +1575,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 	var sq: Squad = s.squad
 	s.suppression = maxf(0.0, s.suppression - SoldierRules.SUPPRESS_DECAY_PER_SEC * dt)
 	if s.suppression <= 0.0:
-		var calm: float = SoldierRules.MORALE_RECOVER_PER_SEC * (1.0 if sq.leader != null else SoldierRules.LEADERLESS_RECOVER)
+		var calm: float = SoldierRules.MORALE_RECOVER_PER_SEC * (1.0 if sq.leader != null else SoldierRules.LEADERLESS_RECOVER) * sq.mods.mult(UnitMods.Stat.ORG_REGEN)
 		s.morale = minf(SoldierRules.MORALE_START, s.morale + calm * dt)
 	elif s.suppression >= SoldierRules.PINNED_AT:
 		s.morale = maxf(0.0, s.morale - SoldierRules.MORALE_PINNED_PER_SEC * dt)

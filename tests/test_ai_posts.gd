@@ -65,7 +65,7 @@ func test_it_comes_back_when_its_group_goes_elsewhere() -> void:
 	_run(h, 5.0)
 	check_eq(_housed(h), 0, "out again")
 	for q: Squad in h[2]:
-		check(h[0].armies[E].under_general(q.id), "under its general")
+		check(h[0].armies[E].under_orders(q.id), "under its general")
 
 
 func test_without_a_house_they_dig_in_at_the_point() -> void:
@@ -74,7 +74,7 @@ func test_without_a_house_they_dig_in_at_the_point() -> void:
 	var sim: Simulation = h[0]
 	check(Array(sim.map.works).count(Works.Type.TRENCH) >= 5, "trenches at the point")
 	check(h[1].posts.sent.is_empty(), "nobody sent away")
-	check(h[2].all(func(q: Squad) -> bool: return sim.armies[E].under_general(q.id)), "all under their general")
+	check(h[2].all(func(q: Squad) -> bool: return sim.armies[E].under_orders(q.id)), "all under their general")
 
 
 func test_nobody_leaves_a_point_that_is_not_its_own() -> void:

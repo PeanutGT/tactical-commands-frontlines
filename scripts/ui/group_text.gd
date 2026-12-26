@@ -5,11 +5,9 @@ extends RefCounted
 ## what the enemy has.
 
 
-## "賀蘭策部在西北遭遇敵軍" and the like.
+## "第 1 組在西北遭遇敵軍" and the like.
 static func report_text(r: GroupReport, army: Army, map: GameMap) -> String:
-	var who: String = "某部"
-	if army.valid_group(r.group):
-		who = army.generals[r.group].display_name + "部"
+	var who: String = Army.group_name(r.group) if army.valid_group(r.group) else "某組"
 	var where: String = BattleText.compass(r.at, map)
 	if where == "中":
 		where = "中央"

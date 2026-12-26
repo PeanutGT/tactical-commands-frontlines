@@ -65,7 +65,7 @@ const SUPPORT_TEXT: Dictionary[StringName, String] = {
 	&"deploy_heavy": "在選定的己方據點訓練賽前選好的一種重型單位，{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
 	&"artillery": "3 秒後落彈，半徑 80 m、200 傷害；要落在己方視野內",
 	&"line_barrage": "4 秒後沿一條 300 m 的線落彈（橫過己方到目標的方向），180 傷害；要落在己方視野內",
-	&"emergency_withdraw": "點一支部隊，它所屬的整個將領編組改為待命、速度 +70% 20 秒，補給範圍外的成員撤回最近的己方據點或總部",
+	&"emergency_withdraw": "點一支部隊，它所屬的整個群組改為待命、速度 +70% 20 秒，補給範圍外的成員撤回最近的己方據點或總部",
 	&"airborne_reinforce": "在己方視野內空降四個步兵班（進閒置欄位，受權重上限限制）",
 	&"drone_recon": "指定區域開視野 40 秒，半徑 320 m",
 	&"precision_missile": "視野內單一目標 500 傷害（也能打橋）",

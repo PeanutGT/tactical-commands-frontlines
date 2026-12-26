@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "docs/core_redesign.md section 5 and docs/generals_roster.md. pct is a percentage, add a flat amount; scope armor = only armoured units of the group. units = the types his group usually has (the AI sets these up; any type may join any group); a general can override it with his own units list.",
+  "note": "docs/core_redesign.md section 5 and docs/generals_roster.md. pct is a percentage, add a flat amount; scope armor = only armoured units. A general works on the whole army. units = the types an AI group with this specialty's job usually has; any type may join any group.",
   "specialties": {
     "armor": {
       "name": "裝甲",
@@ -77,7 +77,7 @@
     ]},
     {"id": "qi_yunshu", "name": "祁雲舒", "specialty": "logistics", "traits": [
       {"id": "spare_lives", "name": "愛惜兵力", "kind": "upside", "text": "傷亡扣分 −30%", "effects": [{"stat": "casualty_loss", "pct": -30}]},
-      {"id": "red_tape", "name": "手續繁多", "kind": "trade_off", "text": "出牌費用 +1（僅限本編組）", "effects": [{"stat": "card_cost", "add": 1}]}
+      {"id": "red_tape", "name": "手續繁多", "kind": "trade_off", "text": "部署令與增益牌費用 +1", "effects": [{"stat": "card_cost", "add": 1}]}
     ]},
     {"id": "augusta_black", "name": "奧古斯塔・布萊克", "specialty": "logistics", "traits": [
       {"id": "field_repair", "name": "戰地修繕", "kind": "upside", "text": "維修與架橋速度 +40%", "effects": [{"stat": "repair_speed", "pct": 40}]},

@@ -1,27 +1,29 @@
 class_name Army
 extends RefCounted
-## One side's generals and groups (docs/core_redesign.md sections 5, 6 and
-## 10). Groups hold GroupUnits: squads and single vehicles in the soldier
-## world (SoldierWorld), card units in the older unit simulation
-## (Simulation). Each general leads one group of up to GeneralRules.MAX_UNITS
-## units; only the map's weight cap for the whole side limits their weight.
-## A side starts with GeneralRules.START_GENERALS generals and can recruit
-## any number more in the battle (Simulation.can_recruit). A unit not in any
-## group sits in the idle slot: no group, no bonuses.
+## One side's generals and groups. The generals are picked before the match
+## and never change in it (Peanut, 2026-12-27: one of each specialty,
+## Loadout.army_problem); each one's passive, traits and command skill work on
+## the whole army, whatever group a unit is in or none.
+## Units are led in groups of the player's own making: GeneralRules.MAX_GROUPS
+## numbered groups, all there from the start and empty until units join, with
+## any number of units each. Groups hold GroupUnits: squads and single
+## vehicles in the soldier world (SoldierWorld), card units in the older unit
+## simulation (Simulation). A unit not in any group sits in the idle slot:
+## the generals' bonuses, but no plan, no formation bonus and nobody leading it.
 ## Units move between groups and the idle slot freely; one that just joined
 ## a group gets no formation bonus (and does not count towards one) for
 ## GeneralRules.SETTLE_SEC. New units start idle.
 ##
-## Each group also has its general's order (GroupOrder, carried out by
-## GroupLeader) and battle plan (BattlePlan). A group member given an order
+## Each group also has an order (GroupOrder, carried out by GroupLeader and
+## SquadLeader) and battle plan (BattlePlan). A group member given an order
 ## of its own is taken over by the player (manual) until handed back; the
-## general leaves it alone meanwhile. Reports (GroupReport) pile up here.
+## group leaves it alone meanwhile. Reports (GroupReport) pile up here.
 ## Each general's command skill (CommandSkill) can be used once its cooldown
 ## is over; what it does is in GeneralSkills.
 
 enum Setup {
 	OK,
-	## No general at all (Loadout asks for GeneralRules.START_GENERALS).
+	## No general at all (Loadout asks for GeneralRules.GENERALS).
 	NO_GENERALS,
 	UNKNOWN_GENERAL,
 	DUPLICATE_GENERAL,
@@ -30,10 +32,7 @@ enum Setup {
 const IDLE: int = -1
 
 var side: int = GameMap.Side.PLAYER
-## Group i is led by generals[i].
 var generals: Array[General] = []
-## Where new generals come from.
-var catalog: GeneralCatalog
 ## The map's weight cap.
 var total_cap: int = 0
 ## Unit id -> group; units not in it are idle.
@@ -47,7 +46,7 @@ var plans: PackedInt32Array = PackedInt32Array()
 var plan_ticks: PackedInt32Array = PackedInt32Array()
 ## Group members under the player's own orders (taken over).
 var manual: Dictionary[int, bool] = {}
-## Group members their general is pulling back to recover.
+## Group members falling back to recover.
 var falling_back: Dictionary[int, bool] = {}
 ## Newest last, at most GeneralRules.REPORTS_KEPT.
 var reports: Array[GroupReport] = []
@@ -57,7 +56,7 @@ var records: Array[GroupRecord] = []
 ## last such report, and whether the condition held at the last check.
 var report_ticks: PackedInt32Array = PackedInt32Array()
 var report_state: PackedByteArray = PackedByteArray()
-## Group i's command skill: tick it can be used again, and tick its lasting
+## General i's command skill: tick it can be used again, and tick its lasting
 ## effects (CommandSkill.effects) end.
 var skill_ready_tick: PackedInt32Array = PackedInt32Array()
 var skill_until_tick: PackedInt32Array = PackedInt32Array()
@@ -82,70 +81,40 @@ static func create(p_side: int, ids: Array[StringName], p_total_cap: int, p_cata
 		return null
 	var a: Army = Army.new()
 	a.side = p_side
-	a.catalog = p_catalog
 	a.total_cap = p_total_cap
 	for id: StringName in ids:
-		a._add(p_catalog.find(id), 0)
+		a.generals.append(p_catalog.find(id))
+		a.skill_ready_tick.append(0)
+		a.skill_until_tick.append(0)
+	for g: int in GeneralRules.MAX_GROUPS:
+		a.orders.append(GroupOrder.make(GroupOrder.Kind.STANDBY, GroupOrder.NO_CELL, 0))
+		a.plans.append(BattlePlan.Plan.NONE)
+		a.plan_ticks.append(-GeneralRules.PLAN_TRANSITION_TICKS)
+		a.records.append(GroupRecord.new())
+		for k: int in GroupReport.KIND_COUNT:
+			a.report_ticks.append(-GeneralRules.REPORT_COOLDOWN_TICKS)
+			a.report_state.append(0)
 	return a
 
 
-## One more group, led by `g`, on standby from `tick`.
-func _add(g: General, tick: int) -> void:
-	generals.append(g)
-	orders.append(GroupOrder.make(GroupOrder.Kind.STANDBY, GroupOrder.NO_CELL, tick))
-	plans.append(BattlePlan.Plan.NONE)
-	plan_ticks.append(tick - GeneralRules.PLAN_TRANSITION_TICKS)
-	records.append(GroupRecord.new())
-	for k: int in GroupReport.KIND_COUNT:
-		report_ticks.append(tick - GeneralRules.REPORT_COOLDOWN_TICKS)
-		report_state.append(0)
-	skill_ready_tick.append(tick)
-	skill_until_tick.append(tick)
-
-
-## How many of this side's groups general `id` leads.
-func times_serving(id: StringName) -> int:
-	return generals.filter(func(g: General) -> bool: return g.id == id).size()
-
-
-## The generals who can be recruited now, in catalog order: those not serving
-## yet. Once the whole roster serves, everyone can lead another group, so
-## the roster never runs out.
-func recruits() -> Array[StringName]:
-	var least: int = 1 << 20
-	for id: StringName in catalog.ids():
-		least = mini(least, times_serving(id))
-	var out: Array[StringName] = []
-	for id: StringName in catalog.ids():
-		if times_serving(id) == least:
-			out.append(id)
-	return out
-
-
-## Adds general `id` with an empty group; false when he is not in recruits().
-func recruit(id: StringName, tick: int) -> bool:
-	if not recruits().has(id):
-		return false
-	var before: int = times_serving(id)
-	var g: General = catalog.find(id)
-	_add(g if before == 0 else g.numbered(before + 1), tick)
-	return true
+## What the player calls group `g`: "第 3 組".
+static func group_name(g: int) -> String:
+	return "第 %d 組" % (g + 1)
 
 
 ## A line-up for a side with no 編成 screen yet: the catalog's first general
-## of each specialty, then the next ones in catalog order, up to
-## START_GENERALS.
+## of each specialty, then the next ones in catalog order, up to GENERALS.
 static func default_lineup(p_catalog: GeneralCatalog) -> Array[StringName]:
 	var all: Array[StringName] = p_catalog.ids()
 	var out: Array[StringName] = []
 	var seen: Dictionary[int, bool] = {}
 	for id: StringName in all:
 		var spec: int = p_catalog.find(id).specialty
-		if not seen.has(spec) and out.size() < GeneralRules.START_GENERALS:
+		if not seen.has(spec) and out.size() < GeneralRules.GENERALS:
 			seen[spec] = true
 			out.append(id)
 	for id: StringName in all:
-		if out.size() >= GeneralRules.START_GENERALS:
+		if out.size() >= GeneralRules.GENERALS:
 			break
 		if not out.has(id):
 			out.append(id)
@@ -153,7 +122,29 @@ static func default_lineup(p_catalog: GeneralCatalog) -> Array[StringName]:
 
 
 func group_count() -> int:
-	return generals.size()
+	return GeneralRules.MAX_GROUPS
+
+
+## Total of `stat` from every general for a unit of `type`.
+func bonus(stat: UnitMods.Stat, type: UnitType) -> float:
+	var sum: float = 0.0
+	for gen: General in generals:
+		sum += gen.bonus(stat, type)
+	return sum
+
+
+## Weight a unit of `type` counts for: its card's, plus any the generals add
+## (buildings and the like weigh nothing, whoever leads).
+func weight_of(type: UnitType) -> int:
+	return maxi(0, type.weight + roundi(bonus(UnitMods.Stat.WEIGHT, type))) if type.weight > 0 else type.weight
+
+
+## Supply the generals add to every deploy order and buff card (手續繁多).
+func card_cost_delta() -> int:
+	var sum: int = 0
+	for gen: General in generals:
+		sum += gen.card_cost_delta()
+	return sum
 
 
 ## Group of unit `id`, IDLE when it is in none.
@@ -166,17 +157,9 @@ func is_settled(id: int, tick: int) -> bool:
 	return group_of.has(id) and tick - joined_tick[id] >= GeneralRules.SETTLE_TICKS
 
 
-## Weight `u` would count for in group `g` (its card's weight, plus any the
-## general adds).
-func weight_in(u: GroupUnit, g: int) -> int:
-	var w: int = u.base_weight()
-	if g != IDLE:
-		w += roundi(generals[g].bonus(UnitMods.Stat.WEIGHT, u.type))
-	return w
-
-
 func unit_weight(u: GroupUnit) -> int:
-	return weight_in(u, group(u.id))
+	var w: int = u.base_weight()
+	return maxi(0, w + roundi(bonus(UnitMods.Stat.WEIGHT, u.type))) if w > 0 and u.carries_extra_weight() else w
 
 
 ## Live units of this side that can be put in groups.
@@ -215,26 +198,22 @@ func card_count(g: int, units: Array[GroupUnit]) -> int:
 	return keys.size()
 
 
-## Group `g` already has GeneralRules.MAX_UNITS cards on the field (the
-## vehicles of one card count once); never for `joining` when a vehicle of
-## its section is already in.
-func is_full(g: int, units: Array[GroupUnit], joining: GroupUnit = null) -> bool:
-	var keys: Dictionary[int, bool] = {}
-	for u: GroupUnit in members(g, units):
-		keys[u.section_key()] = true
-	if joining != null and keys.has(joining.section_key()):
-		return false
-	return keys.size() >= GeneralRules.MAX_UNITS
+## Nobody is in group `g`.
+func is_empty(g: int, units: Array[GroupUnit]) -> bool:
+	for u: GroupUnit in units:
+		if u.side == side and group_of.get(u.id, IDLE) == g and u.can_join_group():
+			return false
+	return true
 
 
 func group_weight(g: int, units: Array[GroupUnit]) -> int:
 	var w: int = 0
 	for u: GroupUnit in members(g, units):
-		w += weight_in(u, g)
+		w += unit_weight(u)
 	return w
 
 
-## Weight of this side's units on the field, group extras included.
+## Weight of this side's units on the field, the generals' extras included.
 func field_weight(units: Array[GroupUnit]) -> int:
 	var w: int = 0
 	for u: GroupUnit in units:
@@ -243,25 +222,15 @@ func field_weight(units: Array[GroupUnit]) -> int:
 	return w
 
 
-## Whether `u` may move to group `g` (or IDLE): the group must have fewer
-## than GeneralRules.MAX_UNITS units, and the side must stay under the map's
-## cap.
-func can_assign(u: GroupUnit, g: int, units: Array[GroupUnit]) -> bool:
-	if not eligible(u) or g < IDLE or g >= group_count():
-		return false
-	var from: int = group(u.id)
-	if g == from or g == IDLE:
-		return true
-	if is_full(g, units, u):
-		return false
-	var grows: int = weight_in(u, g) - weight_in(u, from)
-	return grows <= 0 or field_weight(units) + grows <= total_cap
+## Whether `u` may move to group `g` (or IDLE); groups hold any number.
+func can_assign(u: GroupUnit, g: int) -> bool:
+	return eligible(u) and (g == IDLE or valid_group(g))
 
 
 ## Moves `u` to group `g` (or IDLE) on `tick`; false when not allowed.
 ## Moving to the group it is already in changes nothing.
-func assign(u: GroupUnit, g: int, tick: int, units: Array[GroupUnit]) -> bool:
-	if not can_assign(u, g, units):
+func assign(u: GroupUnit, g: int, tick: int) -> bool:
+	if not can_assign(u, g):
 		return false
 	if g == group(u.id):
 		return true
@@ -271,7 +240,8 @@ func assign(u: GroupUnit, g: int, tick: int, units: Array[GroupUnit]) -> bool:
 	else:
 		group_of[u.id] = g
 		joined_tick[u.id] = tick
-	# A unit moved to another group starts under that group's general.
+		records[g].used = true
+	# A unit moved to another group starts under that group's orders.
 	manual.erase(u.id)
 	falling_back.erase(u.id)
 	return true
@@ -279,6 +249,18 @@ func assign(u: GroupUnit, g: int, tick: int, units: Array[GroupUnit]) -> bool:
 
 func valid_group(g: int) -> bool:
 	return g >= 0 and g < group_count()
+
+
+func valid_general(i: int) -> bool:
+	return i >= 0 and i < generals.size()
+
+
+## A new group starts under number `g`: what the last one there was told no
+## longer counts.
+func clear_group(g: int, tick: int) -> void:
+	orders[g] = GroupOrder.make(GroupOrder.Kind.STANDBY, GroupOrder.NO_CELL, tick)
+	plans[g] = BattlePlan.Plan.NONE
+	plan_ticks[g] = tick - GeneralRules.PLAN_TRANSITION_TICKS
 
 
 ## Gives group `g` a new order; false for a bad group or a missing target.
@@ -312,24 +294,24 @@ func plan_transition_left(g: int, tick: int) -> float:
 	return maxf(0.0, float(GeneralRules.PLAN_TRANSITION_TICKS - (tick - plan_ticks[g])) / Simulation.TICK_RATE)
 
 
-## Seconds until group `g`'s command skill can be used again (0: ready).
-func skill_cooldown_left(g: int, tick: int) -> float:
-	return maxf(0.0, float(skill_ready_tick[g] - tick) / Simulation.TICK_RATE)
+## Seconds until general `i`'s command skill can be used again (0: ready).
+func skill_cooldown_left(i: int, tick: int) -> float:
+	return maxf(0.0, float(skill_ready_tick[i] - tick) / Simulation.TICK_RATE)
 
 
-## Group `g`'s command skill is running (only skills that last).
-func skill_active(g: int, tick: int) -> bool:
-	return tick < skill_until_tick[g]
+## General `i`'s command skill is running (only skills that last).
+func skill_active(i: int, tick: int) -> bool:
+	return tick < skill_until_tick[i]
 
 
-## Starts group `g`'s command skill and its cooldown; false (nothing changed)
-## while it cools down.
-func start_skill(g: int, tick: int) -> bool:
-	if not valid_group(g) or tick < skill_ready_tick[g]:
+## Starts general `i`'s command skill and its cooldown; false (nothing
+## changed) while it cools down.
+func start_skill(i: int, tick: int) -> bool:
+	if not valid_general(i) or tick < skill_ready_tick[i]:
 		return false
-	var gen: General = generals[g]
-	skill_ready_tick[g] = tick + roundi(gen.skill_cooldown_sec() * Simulation.TICK_RATE)
-	skill_until_tick[g] = tick + roundi(gen.skill.duration_sec * Simulation.TICK_RATE)
+	var gen: General = generals[i]
+	skill_ready_tick[i] = tick + roundi(gen.skill_cooldown_sec() * Simulation.TICK_RATE)
+	skill_until_tick[i] = tick + roundi(gen.skill.duration_sec * Simulation.TICK_RATE)
 	return true
 
 
@@ -340,7 +322,7 @@ func take_over(id: int) -> void:
 		falling_back.erase(id)
 
 
-## Hands unit `id` back to its general (H).
+## Hands unit `id` back to its group (H).
 func release(id: int) -> void:
 	manual.erase(id)
 
@@ -349,8 +331,8 @@ func is_manual(id: int) -> bool:
 	return manual.has(id)
 
 
-## In a group and following its general.
-func under_general(id: int) -> bool:
+## In a group and following its orders.
+func under_orders(id: int) -> bool:
 	return group_of.has(id) and not manual.has(id)
 
 
@@ -390,8 +372,8 @@ func formations(g: int, units: Array[GroupUnit], tick: int) -> Array[FormationBo
 	return FormationBonus.active(role_counts(g, units, tick))
 
 
-## Bonuses on `u`: its general's passive and traits from the moment it joins,
-## and its group's formation bonuses once it has settled.
+## Bonuses on `u`: every general's passive, traits and running skill, its
+## group's plan, and the group's formation bonuses once it has settled.
 func mods_for(u: GroupUnit, units: Array[GroupUnit], tick: int) -> UnitMods:
 	var active: Array[FormationBonus.Kind] = []
 	if group(u.id) != IDLE:
@@ -401,18 +383,19 @@ func mods_for(u: GroupUnit, units: Array[GroupUnit], tick: int) -> UnitMods:
 
 func _mods(u: GroupUnit, active: Array[FormationBonus.Kind], tick: int) -> UnitMods:
 	var m: UnitMods = UnitMods.new()
+	for i: int in generals.size():
+		var gen: General = generals[i]
+		gen.apply(m, u.type)
+		if skill_active(i, tick):
+			for e: GeneralEffect in gen.skill.effects:
+				e.apply(m, u.type)
+			if gen.skill.id == GeneralSkills.DECRYPT:
+				m.add(UnitMods.Stat.VISION, gen.bonus(UnitMods.Stat.DECRYPT_SELF_VISION, u.type))
 	var g: int = group(u.id)
 	if g == IDLE:
 		return m
-	generals[g].apply(m, u.type)
-	for e: GeneralEffect in BattlePlan.effects(active_plan(g, tick), generals[g].specialty):
+	for e: GeneralEffect in BattlePlan.effects(active_plan(g, tick)):
 		e.apply(m, u.type)
-	if skill_active(g, tick):
-		var gen: General = generals[g]
-		for e: GeneralEffect in gen.skill.effects:
-			e.apply(m, u.type)
-		if gen.skill.id == GeneralSkills.DECRYPT:
-			m.add(UnitMods.Stat.VISION, gen.bonus(UnitMods.Stat.DECRYPT_SELF_VISION, u.type))
 	if is_settled(u.id, tick):
 		for k: FormationBonus.Kind in active:
 			for e: GeneralEffect in FormationBonus.effects(k):
@@ -423,8 +406,9 @@ func _mods(u: GroupUnit, active: Array[FormationBonus.Kind], tick: int) -> UnitM
 ## Sets `mods` on every unit of this side and forgets units that are gone.
 ## One pass counts the settled roles of each group; members of a group then
 ## share one UnitMods per (armour or not, settled or not), since that is all
-## the bonuses depend on. Idle units share an empty one. Nobody writes to
-## a unit's `mods`, so sharing is safe.
+## the bonuses depend on, and so do the idle units. Buildings and supply
+## trucks share an empty one. Nobody writes to a unit's `mods`, so sharing is
+## safe.
 func refresh(units: Array[GroupUnit], tick: int) -> void:
 	var alive: Dictionary[int, bool] = {}
 	for u: GroupUnit in units:
@@ -454,7 +438,7 @@ func refresh(units: Array[GroupUnit], tick: int) -> void:
 		if u.side != side:
 			continue
 		var g: int = group(u.id)
-		if g == IDLE:
+		if not u.can_join_group():
 			u.set_mods(empty)
 			continue
 		var armor: bool = u.type.kind == UnitType.Kind.ARMOR
@@ -462,7 +446,8 @@ func refresh(units: Array[GroupUnit], tick: int) -> void:
 		var key: int = g * 4 + (2 if armor else 0) + (1 if settled else 0)
 		if not shared.has(key):
 			var list: Array[FormationBonus.Kind] = []
-			list.assign(active[g])
+			if g != IDLE:
+				list.assign(active[g])
 			shared[key] = _mods(u, list, tick)
 		u.set_mods(shared[key])
 

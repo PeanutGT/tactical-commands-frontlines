@@ -37,7 +37,7 @@ func show_card(id: StringName) -> void:
 	box.border_color = UiTheme.faction_color(Card.faction(id))
 	add_theme_stylebox_override("panel", box)
 	if Card.is_deploy(id):
-		tooltip_text = Card.text(id) + "\n一直可用；打出後選兵種與編組"
+		tooltip_text = Card.text(id) + "\n一直可用；打出後選兵種與群組"
 	else:
 		tooltip_text = FormationScreen.card_details(id)
 

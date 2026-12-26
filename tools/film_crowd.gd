@@ -29,7 +29,7 @@ func _initialize() -> void:
 func _begin() -> void:
 	var map: GameMap = _main.map
 	(_main._formation as Control).visible = false
-	_main.start_match(Loadout.starter(map.config.deck_size, map.config.weight_cap, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
+	_main.start_match(Loadout.starter(map.config.deck_size, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
 	_main._end_setup()
 	_main._after_setup_change()
 	(_main._hud as CanvasLayer).visible = false

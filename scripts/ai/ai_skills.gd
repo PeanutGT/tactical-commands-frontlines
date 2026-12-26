@@ -55,7 +55,7 @@ func _cut_off_group(enemies: Array[Vector2]) -> int:
 	var a: Army = ai.sim.armies[ai.side]
 	if a == null:
 		return -1
-	for g: int in a.group_count():
+	for g: int in ai.groups.count:
 		if ai.generals.cut_off_share(g) < AiGenerals.CUT_SHARE:
 			continue
 		var c: Vector2 = ai.generals.centre(g)

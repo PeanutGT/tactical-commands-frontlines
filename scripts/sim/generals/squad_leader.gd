@@ -240,7 +240,7 @@ static func average_morale(sq: Squad) -> float:
 static func _controlled(army: Army, members: Array[GroupUnit]) -> Array[GroupUnit]:
 	var out: Array[GroupUnit] = []
 	for e: GroupUnit in members:
-		if army.under_general(e.id) and not (e is Squad and (e as Squad).riding != null):
+		if army.under_orders(e.id) and not (e is Squad and (e as Squad).riding != null):
 			out.append(e)
 	return out
 

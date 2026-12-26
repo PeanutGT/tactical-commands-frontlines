@@ -36,7 +36,7 @@ func test_seeing_an_enemy_reports_contact_once() -> void:
 	Orders.run(sim, 1.5)
 	check_eq(_kinds(sim), [GroupReport.Kind.CONTACT], "contact reported")
 	var r: GroupReport = sim.armies[P].reports[0]
-	check_eq(r.group, 1, "by the group's general")
+	check_eq(r.group, 1, "by the group")
 	check(r.at.distance_to(Vector2(HOME)) < 3.0, "where the group is")
 	Orders.run(sim, 5.0)
 	check_eq(_kinds(sim).count(GroupReport.Kind.CONTACT), 1, "not again while it lasts")
@@ -77,7 +77,7 @@ func test_out_of_supply_reports_supply_cut() -> void:
 	Orders.grouped(sim, [UnitType.infantry()], 2, Vector2i(60, 5))
 	Orders.run(sim, 1.5)
 	check_eq(_kinds(sim), [GroupReport.Kind.SUPPLY_CUT], "far from any point")
-	check_eq(sim.armies[P].reports[0].group, 2, "by the group's general")
+	check_eq(sim.armies[P].reports[0].group, 2, "by the group")
 
 
 func test_only_the_newest_reports_are_kept() -> void:
@@ -89,19 +89,19 @@ func test_only_the_newest_reports_are_kept() -> void:
 	check_eq(a.reports[0].tick, 5, "oldest dropped")
 
 
-func test_report_text_names_the_general_and_a_rough_place_only() -> void:
+func test_report_text_names_the_group_and_a_rough_place_only() -> void:
 	var sim: Simulation = Orders.make_sim()
 	var a: Army = sim.armies[P]
-	var name: String = a.generals[0].display_name
+	var name: String = Army.group_name(0)
 	var nw: String = GroupText.report_text(GroupReport.make(GroupReport.Kind.CONTACT, 0, 0, Vector2(3, 3)), a, sim.map)
-	check_eq(nw, name + "部在西北遭遇敵軍", "contact")
+	check_eq(nw, name + "在西北遭遇敵軍", "contact")
 	var mid: String = GroupText.report_text(GroupReport.make(GroupReport.Kind.PINNED, 0, 0, Vector2(35, 25)), a, sim.map)
-	check_eq(mid, name + "部在中央受困", "pinned")
+	check_eq(mid, name + "在中央受困", "pinned")
 	var se: String = GroupText.report_text(GroupReport.make(GroupReport.Kind.SUPPLY_CUT, 0, 0, Vector2(65, 45)), a, sim.map)
-	check_eq(se, name + "部在東南補給中斷", "supply cut")
+	check_eq(se, name + "在東南補給中斷", "supply cut")
 	var digits: RegEx = RegEx.create_from_string("[0-9]")
 	for s: String in [nw, mid, se]:
-		check(digits.search(s) == null, "no numbers in: " + s)
+		check(digits.search(s.trim_prefix(name)) == null, "no numbers in: " + s)
 
 
 func test_plan_text_shows_the_switch() -> void:

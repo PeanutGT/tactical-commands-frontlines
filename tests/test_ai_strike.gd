@@ -20,7 +20,7 @@ func _front() -> Array:
 	var all: Array[int] = []
 	for g: int in 4:
 		var u: SimUnit = sim.spawn(UnitType.of(&"tank"), E, Vector2i(43 + g * 2, 5))
-		sim.armies[E].assign(u, g, sim.tick, sim.group_units())
+		sim.armies[E].assign(u, g, sim.tick)
 		# Said to be far from anywhere they could gather.
 		centres[g] = Vector2(43 + g * 2, 60)
 		all.append(g)

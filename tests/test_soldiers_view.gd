@@ -109,11 +109,11 @@ func test_groups_sorted_out_at_once_match_one_by_one() -> void:
 	var w: SoldierWorld = SoldierWorld.new(preload("res://tests/test_squads.gd").open_map(), 1)
 	var a: Army = Army.create(GameMap.Side.PLAYER, Army.default_lineup(GeneralCatalog.shared()), 200, GeneralCatalog.shared())
 	for i: int in 5:
-		a.assign(w.add_squad(GameMap.Side.PLAYER, Vector2(100.0 + 40.0 * i, 100.0)), i % 3 - 1, 0, w.group_units())
+		a.assign(w.add_squad(GameMap.Side.PLAYER, Vector2(100.0 + 40.0 * i, 100.0)), i % 3 - 1, 0)
 	w.add_squad(GameMap.Side.ENEMY, Vector2(400.0, 400.0))
 	var groups: Array[Array] = a.by_group(w.group_units())
-	check_eq(groups.size(), a.group_count(), "an entry a general")
+	check_eq(groups.size(), a.group_count(), "an entry a group")
 	for g: int in a.group_count():
 		check(groups[g] == a.members(g, w.group_units()), "group %d" % g)
-	check_eq(groups[0].size(), 2, "two squads under the first")
+	check_eq(groups[0].size(), 2, "two squads in the first")
 	w.dispose()

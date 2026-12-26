@@ -8,16 +8,16 @@ const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
 const W: int = 60
 const H: int = 40
-## 瓦萊里安・索恩 (armour, org +20%), 伊蓮娜・維斯 (guerrilla, infantry,
-## health −10%), 祁雲舒 (logistics, losses −30%, cards +1), 朵拉・凡恩 (recon,
-## decrypt cooldown −25%, sight −10% while decrypting), 塞巴斯蒂安・洛克伍德
-## (recon, artillery cards +15%).
-const LINEUP: Array[StringName] = [&"valerian_thorne", &"elena_weiss", &"qi_yunshu", &"dora_vane", &"sebastian_lockwood"]
+## 瓦萊里安・索恩 (armour, org +20%), 伊蓮娜・維斯 (guerrilla, health −10%),
+## 祁雲舒 (logistics, losses −30%, cards +1), 朵拉・凡恩 (recon, decrypt
+## cooldown −25%, sight −10% while decrypting). All of it for the whole army.
+const LINEUP: Array[StringName] = [&"valerian_thorne", &"elena_weiss", &"qi_yunshu", &"dora_vane"]
 const VALERIAN: int = 0
 const ELENA: int = 1
 const QI: int = 2
 const DORA: int = 3
-const SEBASTIAN: int = 4
+## With 塞巴斯蒂安・洛克伍德 (artillery cards +15%) as the recon general.
+const GUNS: Array[StringName] = [&"valerian_thorne", &"elena_weiss", &"qi_yunshu", &"sebastian_lockwood"]
 
 
 static func _rows(water_x: int = -1) -> Array[String]:
@@ -37,20 +37,20 @@ static func _rows(water_x: int = -1) -> Array[String]:
 	return out
 
 
-static func _sim(water_x: int = -1) -> Simulation:
+static func _sim(water_x: int = -1, lineup: Array[StringName] = LINEUP) -> Simulation:
 	var map: GameMap = map_from_rows(_rows(water_x))
 	map.config.weight_cap = 40
 	map.config.hand_size = 4
 	map.config.supply_cap = 20
 	var sim: Simulation = Simulation.new(map, 5)
-	sim.setup_army(P, LINEUP)
+	sim.setup_army(P, lineup)
 	return sim
 
 
 ## A unit of `type` at `cell`, put in group `g` and refreshed.
 static func _member(sim: Simulation, type: UnitType, cell: Vector2i, g: int) -> SimUnit:
 	var u: SimUnit = sim.spawn(type, P, cell)
-	sim.armies[P].assign(u, g, sim.tick, sim.group_units())
+	sim.armies[P].assign(u, g, sim.tick)
 	sim.armies[P].refresh(sim.group_units(), sim.tick)
 	return u
 
@@ -62,19 +62,19 @@ static func _run(sim: Simulation, sec: float) -> void:
 
 # --- Health, organization, losses --------------------------------------------
 
-func test_health_cap_follows_the_group_and_keeps_the_share() -> void:
+func test_health_cap_is_the_same_in_and_out_of_a_group() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _member(sim, UnitType.infantry(), Vector2i(10, 10), ELENA)
 	check(is_equal_approx(u.max_hp(), u.type.max_hp * 0.9), "防護單薄: health cap −10%")
 	check(is_equal_approx(u.hp, u.max_hp()), "a full unit stays full")
 	check_eq(u.figures(), u.type.figures, "and keeps all its figures")
 	u.hp = u.max_hp() * 0.5
-	sim.armies[P].assign(u, Army.IDLE, sim.tick, sim.group_units())
+	sim.armies[P].assign(u, Army.IDLE, sim.tick)
 	sim.armies[P].refresh(sim.group_units(), sim.tick)
-	check(is_equal_approx(u.hp, u.type.max_hp * 0.5), "leaving keeps half its health: %s" % u.hp)
+	check(is_equal_approx(u.hp, u.type.max_hp * 0.9 * 0.5), "leaving its group changes nothing: %s" % u.hp)
 
 
-func test_organization_cap_follows_the_group() -> void:
+func test_organization_cap() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _member(sim, UnitType.tank(), Vector2i(10, 10), VALERIAN)
 	check(is_equal_approx(u.max_org(), u.type.max_org * 1.2), "嚴格紀律: organization cap +20%")
@@ -85,38 +85,37 @@ func test_organization_cap_follows_the_group() -> void:
 func test_casualty_trait_cuts_the_counted_loss() -> void:
 	var sim: Simulation = _sim()
 	var qi: SimUnit = _member(sim, UnitType.infantry(), Vector2i(10, 10), QI)
-	var idle: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(12, 10))
+	var other: SimUnit = sim.spawn(UnitType.infantry(), E, Vector2i(50, 30))
+	other.mods = UnitMods.new()
 	check(is_equal_approx(Battle.soldier_value(qi), Battle.unit_value(qi) / qi.type.figures * 0.7), "愛惜兵力: −30%")
-	check(is_equal_approx(Battle.soldier_value(idle), Battle.unit_value(idle) / idle.type.figures), "idle: full value")
+	check(is_equal_approx(Battle.soldier_value(other), Battle.unit_value(other) / other.type.figures), "the other side: full value")
 
 
 # --- Cards ---------------------------------------------------------------------
 
 func test_artillery_cards_hit_harder_with_the_spotters_recon_in_sight() -> void:
-	var sim: Simulation = _sim()
+	var sim: Simulation = _sim(-1, GUNS)
 	var at: Vector2 = Vector2(30.5, 20.5)
 	check(is_equal_approx(Support.artillery_mult(sim, P, at), 1.0), "no recon: no bonus")
-	var scout: SimUnit = _member(sim, UnitType.of(&"scout_car"), Vector2i(28, 20), SEBASTIAN)
+	var scout: SimUnit = _member(sim, UnitType.of(&"scout_car"), Vector2i(28, 20), 0)
 	check(is_equal_approx(Support.artillery_mult(sim, P, at), 1.15), "砲兵觀測: +15% with a scout car seeing it")
 	var far: Vector2 = Vector2(28.5, 20.5) + Vector2(sim.vision.sight_cells(scout) + 2.0, 0.0)
 	check(is_equal_approx(Support.artillery_mult(sim, P, far), 1.0), "out of its sight: none")
-	_member(sim, UnitType.infantry(), Vector2i(29, 20), DORA)
+	_member(sim, UnitType.infantry(), Vector2i(29, 20), 1)
 	check(is_equal_approx(Support.artillery_mult(sim, E, at), 1.0), "the other side gets nothing")
 
 
-func test_red_tape_costs_buff_cards_one_more_in_that_group() -> void:
+func test_red_tape_costs_deploy_orders_and_buff_cards_one_more() -> void:
 	var sim: Simulation = _sim()
-	var base: int = Card.cost(&"forced_march")
-	_member(sim, UnitType.infantry(), Vector2i(10, 10), QI)
-	_member(sim, UnitType.infantry(), Vector2i(30, 10), ELENA)
-	check_eq(sim.support_cost(P, &"forced_march", Vector2i(10, 10)), base + 1, "手續繁多: +1 on 祁雲舒's group")
-	check_eq(sim.support_cost(P, &"forced_march", Vector2i(30, 10)), base, "another group: base cost")
-	check_eq(sim.support_cost(P, &"artillery", Vector2i(10, 10)), Card.cost(&"artillery"), "not a buff card: base cost")
+	check_eq(sim.support_cost(P, &"forced_march"), Card.cost(&"forced_march") + 1, "手續繁多: +1")
+	check_eq(sim.support_cost(E, &"forced_march"), Card.cost(&"forced_march"), "not for the other side")
+	check_eq(sim.support_cost(P, &"artillery"), Card.cost(&"artillery"), "not a buff card: base cost")
+	check_eq(DeployOrder.cost(&"deploy_light", sim.armies[P]), DeployOrder.cost(&"deploy_light", null) + 1, "deploy orders too")
 
 
 # --- Command skills --------------------------------------------------------------
 
-func test_breakthrough_speeds_the_group_then_cools_down() -> void:
+func test_breakthrough_speeds_the_army_then_cools_down() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _member(sim, UnitType.tank(), Vector2i(10, 10), VALERIAN)
 	var before: float = u.mods.mult(UnitMods.Stat.SPEED)
@@ -132,7 +131,7 @@ func test_breakthrough_speeds_the_group_then_cools_down() -> void:
 	check(a.skill_cooldown_left(VALERIAN, sim.tick) > 70.0, "cooling down: %s" % a.skill_cooldown_left(VALERIAN, sim.tick))
 
 
-func test_airdrop_heals_the_group() -> void:
+func test_airdrop_heals_the_army() -> void:
 	var sim: Simulation = _sim()
 	var u: SimUnit = _member(sim, UnitType.infantry(), Vector2i(10, 10), QI)
 	var idle: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(14, 10))
@@ -140,7 +139,7 @@ func test_airdrop_heals_the_group() -> void:
 	idle.hp = idle.max_hp() * 0.5
 	check(GeneralSkills.use(sim, P, QI), "空投補給 used")
 	check(is_equal_approx(u.hp, u.max_hp() * 0.7), "member +20%%: %s" % u.hp)
-	check(is_equal_approx(idle.hp, idle.max_hp() * 0.5), "idle unit untouched")
+	check(is_equal_approx(idle.hp, idle.max_hp() * 0.7), "idle units too: %s" % idle.hp)
 
 
 func test_ambush_boosts_the_first_volley_only() -> void:
@@ -240,7 +239,7 @@ func test_group_bar_texts() -> void:
 	var a: Army = sim.armies[P]
 	check_eq(GroupBar.skill_text(a, VALERIAN, sim.tick), "突破", "ready: its name")
 	GeneralSkills.use(sim, P, VALERIAN)
-	check_eq(GroupBar.skill_text(a, VALERIAN, sim.tick), "突破 生效中 10 秒", "running")
+	check_eq(GroupBar.skill_text(a, VALERIAN, sim.tick), "突破 生效 10", "running")
 
 
 # --- 迂迴 ---------------------------------------------------------------------------

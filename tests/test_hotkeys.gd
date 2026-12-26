@@ -1,6 +1,6 @@
 extends TestCase
-## v1.1 keys (docs/core_redesign.md section 12): 1–5 generals' groups, 0 the
-## idle slot, F1–F4 hand, F5–F7 deploy orders, Z/X/C/V/B the general's
+## v1.1 keys (docs/core_redesign.md section 12): 1–9 groups, 0 the idle
+## slot, F1–F4 hand, F5–F7 deploy orders, Z/X/C/V/B the group's
 ## orders, H, Tab. No key does two jobs.
 
 const P: int = GameMap.Side.PLAYER
@@ -8,17 +8,11 @@ const Orders = preload("res://tests/test_group_orders.gd")
 const MainScript = preload("res://scripts/main.gd")
 
 
-func test_number_keys_pick_generals_and_the_idle_slot() -> void:
-	check_eq(Hotkeys.general_group(KEY_1), 0, "1 is the first general")
-	check_eq(Hotkeys.general_group(KEY_5), 4, "5 is the fifth")
-	check_eq(Hotkeys.general_group(KEY_1, true), 5, "Alt+1 is the sixth")
-	check_eq(Hotkeys.general_group(KEY_6, true), -1, "Alt+6 is nobody")
-	check_eq([Hotkeys.general_key_text(2), Hotkeys.general_key_text(6), Hotkeys.general_key_text(10)], ["3", "Alt＋2", ""], "as shown on the cards")
-	check_eq(Hotkeys.general_group(KEY_6), -1, "6 is no general")
-	check_eq(Hotkeys.general_group(KEY_0), -1, "0 is the idle slot, not a general")
+func test_number_keys_pick_groups_and_the_idle_slot() -> void:
+	check_eq(Hotkeys.group(KEY_1), 0, "1 is the first group")
+	check_eq(Hotkeys.group(KEY_9), GeneralRules.MAX_GROUPS - 1, "9 the last")
+	check_eq(Hotkeys.group(KEY_0), -1, "0 is the idle slot, not a group")
 	check_eq(Hotkeys.IDLE_KEY, KEY_0, "0 is the idle slot")
-	check_eq(Hotkeys.control_group(KEY_6), 5, "6-9 stay the player's own control groups")
-	check_eq(Hotkeys.control_group(KEY_3), -1, "3 belongs to a general")
 
 
 func test_order_keys_match_section_12() -> void:
@@ -27,7 +21,7 @@ func test_order_keys_match_section_12() -> void:
 	check_eq(Hotkeys.order_kind(KEY_C), GroupOrder.Kind.SCREEN, "C screen")
 	check_eq(Hotkeys.order_kind(KEY_V), GroupOrder.Kind.FLANK, "V flank")
 	check_eq(Hotkeys.order_kind(KEY_B), GroupOrder.Kind.STANDBY, "B standby")
-	check_eq(Hotkeys.order_kind(KEY_Q), -1, "Q is no general's order")
+	check_eq(Hotkeys.order_kind(KEY_Q), -1, "Q is no order")
 
 
 func test_orders_go_to_the_selected_group_else_the_current_one() -> void:
@@ -37,15 +31,17 @@ func test_orders_go_to_the_selected_group_else_the_current_one() -> void:
 	var loose: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(3, 3))
 	var ids: PackedInt32Array = PackedInt32Array([units[0].id, units[1].id])
 	check_eq(Hotkeys.order_group(army, ids, 3), 0, "selection all in group 0")
-	check_eq(Hotkeys.order_group(army, PackedInt32Array(), 3), 3, "nothing selected: the current general")
-	check_eq(Hotkeys.order_group(army, PackedInt32Array([units[0].id, loose.id]), 2), 2, "mixed selection: the current general")
+	check_eq(Hotkeys.order_group(army, PackedInt32Array(), 3), 3, "nothing selected: the current group")
+	check_eq(Hotkeys.order_group(army, PackedInt32Array([units[0].id, loose.id]), 2), 2, "mixed selection: the current group")
 	check_eq(Hotkeys.order_group(null, ids, 2), -1, "no army, no orders")
 
 
-func test_tab_cycles_the_generals() -> void:
-	check_eq(Hotkeys.next_general(0, 5), 1, "next")
-	check_eq(Hotkeys.next_general(4, 5), 0, "wraps round")
-	check_eq(Hotkeys.next_general(2, 0), -1, "no generals")
+func test_tab_goes_round_the_groups_in_use() -> void:
+	var used: Array[int] = [0, 2, 5]
+	check_eq(Hotkeys.next_group(0, used), 2, "skips the empty one")
+	check_eq(Hotkeys.next_group(5, used), 0, "wraps round")
+	check_eq(Hotkeys.next_group(1, used), 2, "from an empty one")
+	check_eq(Hotkeys.next_group(2, [] as Array[int]), -1, "no groups")
 
 
 func test_no_key_does_two_jobs() -> void:

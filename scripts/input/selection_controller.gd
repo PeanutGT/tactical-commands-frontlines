@@ -1,22 +1,22 @@
 class_name SelectionController
 extends Node2D
 ## PC unit control (section 3): left-click selects the squad or vehicle
-## section (again: the one soldier or vehicle, then its general's whole
+## section (again: the one soldier or vehicle, then its whole
 ## group), left-drag box-selects,
 ## Shift adds, right-click moves (dragged: the selection lines up along the
 ## drag, facing its left-hand side; or attacks the enemy under the cursor),
 ## Ctrl+right-click force-attacks any unit, right-click on an own transport
 ## boards the selected infantry. Keys (section 12, listed in Hotkeys):
-## 1–5 select a general's group and make it the current one (twice quickly
-## also centres the camera; Ctrl puts the selection in that group, Shift
-## adds the group to the selection), 0 selects the idle units (Ctrl+0 takes
-## the selection out of its group), 6–9 are the player's own control groups
-## (Ctrl stores, Shift adds), Tab moves on to the next general. Z / X / C /
-## V / B give a general's order (攻擊 / 防守 / 掩護 / 迂迴 / 待命) to the
-## selection's group, or the current general when the selection is not all
-## in one group; every order but 待命 then waits for a left click on the map
-## as its target (right-click or Esc calls it off). H hands group members
-## back to their general (section 6) and toggles hold position for the
+## 1–9 select a group and make it the current one (twice quickly also
+## centres the camera; Ctrl puts the selection in that group, which makes a
+## new one when it is empty, Shift adds the group to the selection), 0
+## selects the idle units (Ctrl+0 takes the selection out of its group), Tab
+## moves on to the next group. Z / X / C / V / B give a group's order (攻擊 /
+## 防守 / 掩護 / 迂迴 / 待命) to the selection's group, or the current one when
+## the selection is not all in one group; every order but 待命 then waits for a
+## left click on the map as its target (right-click or Esc calls it off). H
+## hands group members back to their group (section 6) and toggles hold
+## position for the
 ## rest. K stops, R retreats, U unloads, Q then a click attack-moves there,
 ## Shift+right-click (or Shift with Q) queues the move after the current
 ## ones, E cycles the fire stance (free / return fire / hold fire),
@@ -35,9 +35,9 @@ signal selection_changed(count: int)
 signal order_note(text: String)
 ## An order went out from a mouse click (for the acknowledgement sound).
 signal ordered
-## Ask the camera to centre on a world point (double-tapped control group).
+## Ask the camera to centre on a world point (double-tapped group).
 signal focus_requested(world: Vector2)
-## 1–5, Tab or the group bar made general `group` the current one.
+## 1–9, Tab or the group bar made `group` the current one.
 signal active_group_changed(group: int)
 ## Field object `id` now waits for a click on its place (SideState.EMPTY: none).
 signal object_armed(id: StringName)
@@ -80,7 +80,7 @@ var _boxing: bool = false
 var _drag_screen: Vector2 = Vector2.ZERO
 var _marker_pos: Vector2 = Vector2.ZERO
 var _marker_left: float = 0.0
-var _groups: ControlGroups = ControlGroups.new()
+var _taps: DoubleTap = DoubleTap.new()
 ## Unit id -> Formation.Shape it moves in; missing = free.
 var _formation: Dictionary = {}
 ## Works.Type the next left drag lays out, NONE when not placing works.
@@ -104,16 +104,16 @@ var _held_attack: bool = false
 var _lining: bool = false
 ## The left press under way was a double-click.
 var _double: bool = false
-## A general's order waiting for its target click: [group, GroupOrder.Kind].
+## A group's order waiting for its target click: [group, GroupOrder.Kind].
 var _group_order: Array = []
 ## The stroke that order is being drawn with (cells), empty before the press,
 ## and how far it has gone on screen.
 var _stroke: PackedVector2Array = PackedVector2Array()
 var _stroke_px: float = 0.0
-## Draws the generals' orders on the map; shows the stroke meanwhile.
+## Draws the groups' orders on the map; shows the stroke meanwhile.
 var marks: OrderMarks
 var _marker_attack: bool = false
-## The current general (1–5, Tab, the group bar): order keys go to it when
+## The current group (1–9, Tab, the group bar): order keys go to it when
 ## the selection is not all in one group.
 var active_group: int = 0
 ## The one soldier picked at the second click level (his squad is what is
@@ -121,7 +121,7 @@ var active_group: int = 0
 var focus_soldier: int = 0
 ## Pick radius around a soldier or vehicle, in cells.
 const WORLD_PICK_CELLS: float = 0.6
-## Drawing a general's order: pixels between the points kept, how far (cells)
+## Drawing a group's order: pixels between the points kept, how far (cells)
 ## the hand may stray from a straight line, and how near the troops an arrow
 ## starts from them.
 const STROKE_STEP_PX: float = 6.0
@@ -157,7 +157,7 @@ func cursor_mode(screen: Vector2) -> int:
 
 
 ## In an order mode that Esc calls off (placing works, attack-move armed, a
-## general's order waiting for its target).
+## group's order waiting for its target).
 func busy() -> bool:
 	return _placing() or _attack_armed or _move_armed or _held_button != 0 \
 		or not _group_order.is_empty()
@@ -175,21 +175,21 @@ func setup(sim: Simulation, layer: UnitLayer, style: StylePack, p_view: WorldVie
 	view = p_view
 
 
-## Control group (0-based) unit `id` belongs to, or -1.
+## Group (0-based) unit `id` belongs to, or -1.
 func group_of(id: int) -> int:
-	return _groups.group_of(id)
+	return _sim.armies[side].group(id) if _sim.armies[side] != null else Army.IDLE
 
 
-## Selects general `g`'s group; `focus` also centres the camera on it.
+## Selects group `g`; `focus` also centres the camera on it.
 ## Returns whether the group has anyone to select.
 func select_group(g: int, focus: bool) -> bool:
 	var army: Army = _sim.armies[side]
 	if army == null or not army.valid_group(g):
 		return false
-	return _select_general(g, focus, false)
+	return _pick_group(g, focus, false)
 
 
-func _select_general(g: int, focus: bool, add: bool) -> bool:
+func _pick_group(g: int, focus: bool, add: bool) -> bool:
 	var army: Army = _sim.armies[side]
 	set_active_group(g)
 	if not add:
@@ -206,8 +206,8 @@ func _select_general(g: int, focus: bool, add: bool) -> bool:
 	return not _layer.selected.is_empty()
 
 
-## Makes general `g` the current one (order keys without a one-group
-## selection go to it).
+## Makes group `g` the current one (order keys without a one-group selection
+## go to it).
 func set_active_group(g: int) -> void:
 	if g != active_group:
 		active_group = g
@@ -231,18 +231,18 @@ func select_idle(add: bool) -> void:
 ## Standby goes out at once; any other order waits for a click on the map.
 func arm_group_order(g: int, kind: GroupOrder.Kind) -> void:
 	var army: Army = _sim.armies[side]
-	if army == null or not army.valid_group(g):
-		order_note.emit("這場沒有將領")
+	if army == null or not PendingOrders.groups_in_use(_sim, side).has(g):
+		order_note.emit("還沒有群組：選取部隊後按 Ctrl＋數字或「＋ 群組」" if army != null else "這場不能編組")
 		return
 	_end_stroke()
 	if not GroupOrder.needs_target(kind):
 		_group_order = []
 		_sim.issue(SimCommand.group_order(side, g, kind))
-		order_note.emit("%s部：待命" % _general_name(g))
+		order_note.emit("%s：待命" % Army.group_name(g))
 		ordered.emit()
 		return
 	_group_order = [g, kind]
-	order_note.emit("%s部%s：%s（右鍵或 Esc 取消）" % [_general_name(g), GroupOrder.NAMES[kind],
+	order_note.emit("%s%s：%s（右鍵或 Esc 取消）" % [Army.group_name(g), GroupOrder.NAMES[kind],
 		"點位置，或按住左鍵畫一條線" if GroupOrder.is_line_kind(kind) else "點目標，或按住左鍵畫箭頭"])
 
 
@@ -250,55 +250,55 @@ func set_group_plan(g: int, plan: BattlePlan.Plan) -> void:
 	_sim.issue(SimCommand.set_plan(side, g, plan))
 	var army: Army = _sim.armies[side]
 	if army != null and army.valid_group(g) and army.plans[g] != plan:
-		order_note.emit("%s部改為%s，%d 秒後生效" % [_general_name(g), BattlePlan.NAMES[plan], GeneralRules.PLAN_TRANSITION_SEC])
+		order_note.emit("%s改為%s，%d 秒後生效" % [Army.group_name(g), BattlePlan.NAMES[plan], GeneralRules.PLAN_TRANSITION_SEC])
 
 
-## Uses group `g`'s general's command skill.
-func use_group_skill(g: int) -> void:
+## Uses the side's general `i`'s command skill, on the whole army.
+func use_general_skill(i: int) -> void:
 	var army: Army = _sim.armies[side]
-	if army == null or not army.valid_group(g):
+	if army == null or not army.valid_general(i):
 		return
-	if army.skill_cooldown_left(g, _sim.tick) > 0.0:
-		order_note.emit("%s還在冷卻" % army.generals[g].skill.display_name)
+	if army.skill_cooldown_left(i, _sim.tick) > 0.0:
+		order_note.emit("%s還在冷卻" % army.generals[i].skill.display_name)
 		return
-	_sim.issue(SimCommand.general_skill(side, g))
-	order_note.emit("%s部：%s" % [_general_name(g), army.generals[g].skill.display_name])
+	_sim.issue(SimCommand.general_skill(side, i))
+	order_note.emit("%s：全軍%s" % [army.generals[i].display_name, army.generals[i].skill.display_name])
 
 
-## Takes on general `id` for GeneralRules.RECRUIT_COST supply.
-func recruit_general(id: StringName) -> void:
-	var army: Army = _sim.armies[side]
-	if army == null or PendingOrders.recruiting(_sim, side):
+## Makes a new group of the selection, under the first free number.
+func group_selection() -> void:
+	var g: int = PendingOrders.free_group(_sim, side)
+	if g < 0:
+		order_note.emit("%d 個群組都用掉了，請編入現有的群組" % GeneralRules.MAX_GROUPS)
 		return
-	if not _sim.can_recruit(side, id):
-		order_note.emit("補給不足，招募將領要 %d" % GeneralRules.RECRUIT_COST)
-		return
-	_sim.issue(SimCommand.recruit(side, id))
-	order_note.emit("%s就任，成為第 %d 部；選部隊後右鍵他的卡編入" % [army.catalog.find(id).display_name, army.group_count() + 1])
+	assign_selection(g)
 
 
-## Puts the selection in group `g` (Army.IDLE takes it out of its group).
+## Puts the selection in group `g` (Army.IDLE takes it out of its group);
+## when nobody is in it yet, that makes a new group.
 func assign_selection(g: int) -> void:
 	var ids: PackedInt32Array = selected_ids()
 	if ids.is_empty():
-		order_note.emit("先選取要編入的單位")
+		order_note.emit("先選取要編組的部隊")
 		return
-	_sim.issue(SimCommand.assign(side, ids, g))
-	order_note.emit("移出編組" if g == Army.IDLE else "編入%s部" % _general_name(g))
+	var fresh: bool = g != Army.IDLE and not PendingOrders.groups_in_use(_sim, side).has(g)
+	if BattleSetup.open(_sim):
+		# Nothing waits for the clock while setting up.
+		BattleSetup.regroup(_sim, side, ids, g)
+	else:
+		_sim.issue(SimCommand.assign(side, ids, g))
+	if g != Army.IDLE:
+		set_active_group(g)
+	order_note.emit("移出群組" if g == Army.IDLE else ("編成%s" if fresh else "編入%s") % Army.group_name(g))
 
 
-func _general_name(g: int) -> String:
-	var army: Army = _sim.armies[side]
-	return army.generals[g].display_name if army != null and army.valid_group(g) else ""
-
-
-## Units the player took over do not follow their general's order.
+## Units the player took over do not follow their group's order.
 func _taken_over_note(g: int) -> String:
 	var army: Army = _sim.armies[side]
 	var n: int = 0
 	for u: GroupUnit in army.members(g, _sim.group_units()):
 		n += 1 if army.is_manual(u.id) else 0
-	return "" if n == 0 else "。有 %d 支由你直接指揮，不會跟著走；選取後按 H 交還將領" % n
+	return "" if n == 0 else "。有 %d 支由你直接指揮，不會跟著走；選取後按 H 交還群組" % n
 
 
 ## Left button down: the order's stroke starts here.
@@ -352,7 +352,7 @@ func _cells_under(screen: Vector2) -> Vector2:
 	return _to_world(screen) / float(_style.cell_px)
 
 
-## Left button up (or right down): gives the general's order, clicked or
+## Left button up (or right down): gives the group's order, clicked or
 ## drawn, or calls it off.
 func _group_target_click(mb: InputEventMouseButton) -> void:
 	if mb.button_index == MOUSE_BUTTON_LEFT:
@@ -367,7 +367,7 @@ func _group_target_click(mb: InputEventMouseButton) -> void:
 			_marker_pos = (Vector2(cell) + Vector2(0.5, 0.5)) * float(_style.cell_px)
 			_marker_attack = _group_order[1] != GroupOrder.Kind.SCREEN and _group_order[1] != GroupOrder.Kind.DEFEND
 			_marker_left = MARKER_SEC
-			order_note.emit("%s部：%s，目標已指定" % [_general_name(_group_order[0]), GroupOrder.NAMES[_group_order[1]]] + _taken_over_note(_group_order[0]))
+			order_note.emit("%s：%s，目標已指定" % [Army.group_name(_group_order[0]), GroupOrder.NAMES[_group_order[1]]] + _taken_over_note(_group_order[0]))
 			ordered.emit()
 	else:
 		order_note.emit("取消命令")
@@ -517,12 +517,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		match key.physical_keycode:
-			Hotkeys.NEXT_GENERAL_KEY:
-				var army: Army = _sim.armies[side]
-				if army != null:
-					var next: int = Hotkeys.next_general(active_group, army.group_count())
-					_select_general(next, true, false)
-					order_note.emit("%s部" % _general_name(next))
+			Hotkeys.NEXT_GROUP_KEY:
+				var next: int = Hotkeys.next_group(active_group, PendingOrders.groups_in_use(_sim, side))
+				if next >= 0:
+					_pick_group(next, true, false)
+					order_note.emit(Army.group_name(next))
 				get_viewport().set_input_as_handled()
 			Hotkeys.STOP_KEY:
 				do_action(&"stop")
@@ -579,7 +578,7 @@ func do_action(action: StringName) -> void:
 			var parts: Array[PackedInt32Array] = split_hand_back(_sim.armies[side], ids)
 			if not parts[0].is_empty():
 				_sim.issue(SimCommand.release(side, parts[0]))
-				order_note.emit("交還將領指揮")
+				order_note.emit("交還群組指揮")
 			if not parts[1].is_empty():
 				_sim.issue(SimCommand.hold(side, parts[1]))
 		&"stop":
@@ -649,9 +648,9 @@ func action_state(action: StringName) -> Array:
 			var led: bool = army != null
 			var member: bool = false
 			for id: int in ids:
-				led = led and army.under_general(id)
+				led = led and army.under_orders(id)
 				member = member or (army != null and army.group(id) != Army.IDLE)
-			return ["已經由將領指揮" if led else "", false, "" if member else "駐守"]
+			return ["已經照群組命令行動" if led else "", false, "" if member else "駐守"]
 	return ["", false, ""]
 
 
@@ -671,7 +670,7 @@ static func job_site(sim: Simulation, ids: PackedInt32Array) -> SquadWorks.Site:
 	return best
 
 
-## H: [group members, which go back to their general; everyone else, who
+## H: [group members, which go back to their group; everyone else, who
 ## toggle hold position]. With no army every unit holds.
 static func split_hand_back(army: Army, ids: PackedInt32Array) -> Array[PackedInt32Array]:
 	var back: PackedInt32Array = PackedInt32Array()
@@ -807,57 +806,26 @@ func _select_type(id: StringName, screen: Rect2, add: bool) -> void:
 	selection_changed.emit(_layer.selected.size())
 
 
-## 1–5 (Alt: 6th to 10th general), 0 and 6–9; true when `key` was one of them.
+## 1–9 and 0; true when `key` was one of them.
 func _on_number_key(key: InputEventKey) -> bool:
 	var code: Key = key.physical_keycode
-	var g: int = Hotkeys.general_group(code, key.alt_pressed)
+	var g: int = Hotkeys.group(code)
+	if g < 0 and code != Hotkeys.IDLE_KEY:
+		return false
 	var army: Army = _sim.armies[side]
-	if g >= 0:
-		if army == null:
-			order_note.emit("這場沒有將領")
-		elif not army.valid_group(g):
-			order_note.emit("還沒有第 %d 位將領" % (g + 1))
-		elif key.is_command_or_control_pressed():
-			assign_selection(g)
-		else:
-			var again: bool = _groups.tap(100 + g, Time.get_ticks_msec())
-			_select_general(g, again and not key.shift_pressed, key.shift_pressed)
-		return true
-	if code == Hotkeys.IDLE_KEY:
-		if key.is_command_or_control_pressed():
-			if army != null:
-				assign_selection(Army.IDLE)
-		else:
-			select_idle(key.shift_pressed)
-			if _groups.tap(100 + Army.IDLE, Time.get_ticks_msec()) and not key.shift_pressed:
-				_focus_selection()
-		return true
-	var n: int = Hotkeys.control_group(code)
-	if n >= 0:
-		_on_group_key(n, key)
-		return true
-	return false
-
-
-func _on_group_key(group: int, key: InputEventKey) -> void:
-	var label: String = str(group + 1)
 	if key.is_command_or_control_pressed():
-		var ids: PackedInt32Array = selected_ids()
-		_groups.store(group, ids)
-		order_note.emit("編組 %s：%d 個單位" % [label, ids.size()] if not ids.is_empty() else "編組 %s 已清除" % label)
-		return
-	var members: PackedInt32Array = _groups.members(group, func(id: int) -> bool:
-		var e: GroupUnit = _sim.any_unit(id)
-		return e != null and e.is_alive())
-	if not key.shift_pressed:
-		_layer.selected.clear()
-	for id: int in members:
-		var u: SimUnit = _sim.unit(id)
-		if u == null or _selectable(u):
-			_layer.selected[id] = true
-	selection_changed.emit(_layer.selected.size())
-	if _groups.tap(group, Time.get_ticks_msec()) and not key.shift_pressed:
-		_focus_selection()
+		if army != null:
+			assign_selection(g)
+	elif g == Army.IDLE:
+		select_idle(key.shift_pressed)
+		if _taps.tap(g, Time.get_ticks_msec()) and not key.shift_pressed:
+			_focus_selection()
+	elif army != null and not PendingOrders.groups_in_use(_sim, side).has(g):
+		order_note.emit("%s還沒有部隊：選取部隊後按 Ctrl＋%d 編組" % [Army.group_name(g), g + 1])
+	elif army != null:
+		var again: bool = _taps.tap(g, Time.get_ticks_msec())
+		_pick_group(g, again and not key.shift_pressed, key.shift_pressed)
+	return true
 
 
 ## Infantry among the selected units.
@@ -1193,7 +1161,7 @@ func _soldier_at(world: Vector2, e: GroupUnit) -> Soldier:
 
 ## The levels a click on `e` steps through, each [ids, one soldier]: its
 ## squad or section (the card), the single soldier (his squad stays what
-## takes orders) or vehicle, then its general's whole group. Repeats dropped.
+## takes orders) or vehicle, then its whole group. Repeats dropped.
 func world_levels(e: GroupUnit) -> Array[Array]:
 	var levels: Array[Array] = []
 	_add_level(levels, _card_ids(e), false)
@@ -1270,7 +1238,7 @@ func _card_ids(e: GroupUnit) -> PackedInt32Array:
 	return card
 
 
-## Selects exactly `ids` (a line of the general bar's member list).
+## Selects exactly `ids` (a line of the group bar's member list).
 func select_ids(ids: PackedInt32Array) -> void:
 	_layer.selected.clear()
 	focus_soldier = 0

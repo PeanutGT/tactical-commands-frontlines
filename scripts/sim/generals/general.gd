@@ -11,7 +11,7 @@ var display_name: String = ""
 var specialty: Specialty = Specialty.ARMOR
 var specialty_name: String = ""
 var passive_text: String = ""
-## Specialty passive, for the general's own group.
+## Specialty passive, for the whole army.
 var passive: Array[GeneralEffect] = []
 var skill: CommandSkill
 ## Upside first, then the trade-off.
@@ -23,21 +23,6 @@ var units: Array[StringName] = []
 var _bonuses: Dictionary[Vector2i, float] = {}
 
 
-## The same general leading his `n`th group: only the name differs.
-func numbered(n: int) -> General:
-	var g: General = General.new()
-	g.id = id
-	g.display_name = "%s %d" % [display_name, n]
-	g.specialty = specialty
-	g.specialty_name = specialty_name
-	g.passive_text = passive_text
-	g.passive = passive
-	g.skill = skill
-	g.traits = traits
-	g.units = units
-	return g
-
-
 ## Passive and trait effects, in that order.
 func effects() -> Array[GeneralEffect]:
 	var out: Array[GeneralEffect] = passive.duplicate()
@@ -46,7 +31,7 @@ func effects() -> Array[GeneralEffect]:
 	return out
 
 
-## Adds the passive and traits to `mods` for a unit of `type` in the group.
+## Adds the passive and traits to `mods` for a unit of `type`.
 func apply(mods: UnitMods, type: UnitType) -> void:
 	for e: GeneralEffect in effects():
 		e.apply(mods, type)
@@ -82,7 +67,7 @@ func skill_cooldown_sec() -> float:
 	return skill.cooldown_sec * m.mult(UnitMods.Stat.SKILL_COOLDOWN)
 
 
-## Supply added to each card played into this general's group.
+## Supply added to each deploy order and buff card.
 func card_cost_delta() -> int:
 	var m: UnitMods = UnitMods.new()
 	for e: GeneralEffect in effects():

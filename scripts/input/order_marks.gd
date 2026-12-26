@@ -1,9 +1,9 @@
 class_name OrderMarks
 extends Node2D
-## Every general's order, kept on the map in his colour (GeneralCard.colour_of):
+## Every group's order, kept on the map in its colour (GroupCard.colour_of):
 ## an arrow from his group along the way it will go for 攻擊 and 迂迴, a line
 ## with ticks towards the enemy for 防守 and 掩護 (dashed), each with a label
-## such as "1 攻擊". The current general's is stronger than the others. Orders
+## such as "1 攻擊". The current group's is stronger than the others. Orders
 ## given while the clock stands still show too, and so does the stroke being
 ## drawn (`preview`). Reads the simulation, changes nothing; works in both
 ## views, since everything is placed through WorldView.
@@ -51,7 +51,7 @@ static func order_of(sim: Simulation, p_side: int, g: int) -> GroupOrder:
 	return PendingOrders.group_orders(sim, p_side).get(g, sim.armies[p_side].orders[g])
 
 
-## The middle of the units general `g` leads himself, in cells; Vector2.INF
+## The middle of the units following group `g`'s orders, in cells; Vector2.INF
 ## when he leads none.
 static func centre_of(sim: Simulation, p_side: int, g: int) -> Vector2:
 	return _middle(places(sim, p_side, g))
@@ -64,7 +64,7 @@ static func _middle(at: Array[Vector2]) -> Vector2:
 	return sum / at.size() if not at.is_empty() else Vector2.INF
 
 
-## Where the units general `g` leads himself are, in cells.
+## Where the units following group `g`'s orders are, in cells.
 static func places(sim: Simulation, p_side: int, g: int) -> Array[Vector2]:
 	var army: Army = sim.armies[p_side]
 	return _places_of(sim, army, army.members(g, sim.group_units()))
@@ -73,7 +73,7 @@ static func places(sim: Simulation, p_side: int, g: int) -> Array[Vector2]:
 static func _places_of(sim: Simulation, army: Army, members: Array[GroupUnit]) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for e: GroupUnit in members:
-		if not army.under_general(e.id):
+		if not army.under_orders(e.id):
 			continue
 		if e is SimUnit:
 			if (e as SimUnit).on_map():
@@ -132,7 +132,7 @@ static func smooth(pts: PackedVector2Array) -> PackedVector2Array:
 	return out
 
 
-## Every general's units, sorted out once a frame.
+## Every group's units, sorted out once a frame.
 var _groups: Array[Array] = []
 
 
@@ -160,7 +160,7 @@ func _draw_order(army: Army, g: int, o: GroupOrder, alpha: float) -> void:
 	var at: Array[Vector2] = _places_of(_sim, army, _groups[g])
 	if at.is_empty():
 		return
-	var c: Color = Color(GeneralCard.colour_of(army, g), alpha)
+	var c: Color = Color(GroupCard.colour_of(g), alpha)
 	var title: String = "%d %s" % [g + 1, GroupOrder.NAMES[o.kind]]
 	if GroupOrder.is_line_kind(o.kind):
 		_draw_line_kind(o, at.size(), c, title)

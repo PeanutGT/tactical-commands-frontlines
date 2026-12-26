@@ -31,16 +31,14 @@ func _sim(seed_value: int = 4, rows: Array[String] = ROWS) -> Simulation:
 	var sim: Simulation = Simulation.new(map, seed_value)
 	sim.setup_side(P, DeckStore.starter(8))
 	check(AiPlayer.setup(sim, E, seed_value).is_empty(), "the AI's 編成 is legal")
-	# The two it takes on first in a battle, so there is every kind of group.
-	for id: StringName in [&"su_jiyue", &"helan_ce", &"valerian_thorne"]:
-		if sim.armies[E].group_count() == 3 and sim.armies[E].recruits().has(id):
-			sim.armies[E].recruit(id, 0)
-	sim.armies[E].recruit(&"qi_yunshu", 0)
 	return sim
 
 
 func _ai(sim: Simulation, d: AiPlayer.Difficulty = AiPlayer.Difficulty.HARD) -> AiPlayer:
-	return AiPlayer.new(sim, E, d, 4)
+	var ai: AiPlayer = AiPlayer.new(sim, E, d, 4)
+	# Every kind of group from the start.
+	ai.groups.count = 5
+	return ai
 
 
 func _play(sim: Simulation, ai: AiPlayer, sec: float) -> void:
@@ -55,9 +53,8 @@ func _hold(sim: Simulation, poi: int, side: int) -> void:
 
 
 func _group_of(sim: Simulation, role: AiPlayer.Role) -> int:
-	var a: Army = sim.armies[E]
-	for g: int in a.group_count():
-		if AiPlayer.role_of(a.generals[g]) == role:
+	for g: int in sim.armies[E].group_count():
+		if AiPlayer.role_of(g) == role:
 			return g
 	return -1
 
@@ -65,7 +62,7 @@ func _group_of(sim: Simulation, role: AiPlayer.Role) -> int:
 ## Spawns `id` for E at `cell` straight into group `g`.
 func _member(sim: Simulation, id: StringName, cell: Vector2i, g: int) -> SimUnit:
 	var u: SimUnit = sim.spawn(UnitType.of(id), E, cell)
-	sim.armies[E].assign(u, g, sim.tick, sim.group_units())
+	sim.armies[E].assign(u, g, sim.tick)
 	return u
 
 
@@ -116,10 +113,13 @@ func test_its_decks_bring_support_and_differ_between_matches() -> void:
 func test_setup_gives_the_side_generals_and_unit_types() -> void:
 	var sim: Simulation = _sim()
 	check(sim.armies[E] != null, "the AI has an army")
-	check_eq(sim.armies[E].group_count(), 5, "three at the start and two recruited (_sim)")
+	var specs: Dictionary[int, bool] = {}
+	for g: General in sim.armies[E].generals:
+		specs[g.specialty] = true
+	check_eq(specs.size(), GeneralRules.GENERALS, "one general of each specialty")
 	check_eq(DeployOrder.validate_roster(sim.sides[E].roster), "", "and its unit types")
 	for r: AiPlayer.Role in [AiPlayer.Role.ASSAULT, AiPlayer.Role.HOLD, AiPlayer.Role.RECON, AiPlayer.Role.SUPPORT]:
-		check(_group_of(sim, r) >= 0, "a group for role %d" % r)
+		check(_group_of(sim, r) >= 0, "a group number for role %d" % r)
 
 
 func test_deploy_orders_join_groups() -> void:
@@ -369,7 +369,7 @@ func test_a_second_assault_group_joins_an_attack_that_is_too_weak() -> void:
 	_hold(sim, RIGHT, E)
 	var assault: Array[int] = []
 	for g: int in sim.armies[E].group_count():
-		if AiPlayer.role_of(sim.armies[E].generals[g]) == AiPlayer.Role.ASSAULT:
+		if AiPlayer.role_of(g) == AiPlayer.Role.ASSAULT:
 			assault.append(g)
 	_member(sim, &"tank", Vector2i(36, 5), assault[0])
 	_member(sim, &"tank", Vector2i(36, 6), assault[1])
@@ -391,7 +391,7 @@ func _lanes() -> Array:
 	var sim: Simulation = _sim(4, rows)
 	var assault: Array[int] = []
 	for g: int in sim.armies[E].group_count():
-		if AiPlayer.role_of(sim.armies[E].generals[g]) == AiPlayer.Role.ASSAULT:
+		if AiPlayer.role_of(g) == AiPlayer.Role.ASSAULT:
 			assault.append(g)
 	_member(sim, &"tank", Vector2i(44, 47), assault[0])
 	_member(sim, &"tank", Vector2i(44, 49), assault[1])
@@ -402,49 +402,45 @@ func test_armour_charges_the_last_stretch_and_not_before() -> void:
 	var l: Array = _lanes()
 	var sim: Simulation = l[0]
 	var a: Army = sim.armies[E]
-	var g: int = -1
-	for i: int in l[1]:
-		if a.generals[i].skill.id == GeneralSkills.BREAKTHROUGH:
-			g = i
-	check(g >= 0, "an armour general with 突破")
+	var g: int = l[1][0]
+	var i_skill: int = _with_skill(sim, GeneralSkills.BREAKTHROUGH)
+	check(i_skill >= 0, "an armour general with 突破")
 	var ai: AiPlayer = _ai(sim)
 	sim.issue(SimCommand.group_order(E, g, GroupOrder.Kind.ATTACK, Vector2i(28, 45)))
 	sim.step()
-	ai.generals.charge(g)
-	check(_commands(sim, SimCommand.Kind.GENERAL_SKILL).is_empty(), "still 16 cells off and nobody met")
+	check(not ai.generals.charging(g), "still 16 cells off and nobody met")
 	sim.issue(SimCommand.group_order(E, g, GroupOrder.Kind.ATTACK, Vector2i(38, 48)))
 	sim.step()
-	ai.generals.charge(g)
-	check(_commands(sim, SimCommand.Kind.GENERAL_SKILL).is_empty(), "close, but nobody there to charge")
+	check(not ai.generals.charging(g), "close, but nobody there to charge")
 	sim.spawn(UnitType.tank(), P, Vector2i(38, 48))
 	for i: int in 25:
 		sim.step()
-	ai.generals.charge(g)
+	ai.generals.use_skills()
 	for i: int in 25:
 		sim.step()
-	check(a.skill_active(g, sim.tick), "charging")
+	check(a.skill_active(i_skill, sim.tick), "charging")
 
 
 func _with_skill(sim: Simulation, id: StringName) -> int:
-	for g: int in sim.armies[E].group_count():
+	for g: int in sim.armies[E].generals.size():
 		if sim.armies[E].generals[g].skill.id == id:
 			return g
 	return -1
 
 
-func test_supplies_are_dropped_on_a_worn_group_only() -> void:
+func test_supplies_are_dropped_on_a_worn_army_only() -> void:
 	var sim: Simulation = _sim()
 	var g: int = _with_skill(sim, GeneralSkills.AIRDROP)
 	check(g >= 0, "a logistics general")
 	var u: SimUnit = _member(sim, &"infantry", Vector2i(48, 5), g)
 	var ai: AiPlayer = _ai(sim)
 	sim.step()
-	ai.generals.use_skill(g)
+	ai.generals.use_skills()
 	for i: int in 25:
 		sim.step()
 	check(_commands(sim, SimCommand.Kind.GENERAL_SKILL).is_empty(), "nothing to mend yet")
 	u.hp = u.max_hp() * 0.6
-	ai.generals.use_skill(g)
+	ai.generals.use_skills()
 	for i: int in 25:
 		sim.step()
 	check_eq(_commands(sim, SimCommand.Kind.GENERAL_SKILL).size(), 1, "dropped")
@@ -458,15 +454,15 @@ func test_an_ambush_is_laid_when_the_enemy_comes_near() -> void:
 	_member(sim, &"infantry", Vector2i(48, 5), g)
 	var ai: AiPlayer = _ai(sim)
 	sim.step()
-	ai.generals.use_skill(g)
+	ai.generals.use_skills()
 	check(_commands(sim, SimCommand.Kind.GENERAL_SKILL).is_empty(), "nobody near")
 	sim.spawn(UnitType.tank(), P, Vector2i(40, 5))
 	for i: int in 2:
 		sim.step()
-	ai.generals.use_skill(g)
+	ai.generals.use_skills()
 	for i: int in 25:
 		sim.step()
-	check_eq(_commands(sim, SimCommand.Kind.GENERAL_SKILL).size(), 1, "laid")
+	check(_commands(sim, SimCommand.Kind.GENERAL_SKILL).any(func(c: SimCommand) -> bool: return c.general == g), "laid")
 
 
 func test_assault_groups_go_for_different_parts_of_the_front() -> void:
@@ -964,42 +960,24 @@ func test_ai_against_ai_replays() -> void:
 	check_eq(hashes[0], hashes[1], "same seed, same match")
 
 
-# --- More generals --------------------------------------------------------------
+# --- More groups ----------------------------------------------------------------
 
-func _start_sim(supply_cap: float = 15.0) -> Simulation:
-	var map: GameMap = map_from_rows(ROWS)
-	map.config.weight_cap = 200
-	map.config.hand_size = 4
-	map.config.deck_size = 8
-	map.config.supply_cap = supply_cap
-	var sim: Simulation = Simulation.new(map, 4)
-	AiPlayer.setup(sim, E, 4)
-	return sim
-
-
-func test_it_recruits_once_its_generals_have_enough_units_and_shares_them_out() -> void:
-	var sim: Simulation = _start_sim()
+func test_it_makes_another_group_once_the_others_have_enough_units() -> void:
+	var sim: Simulation = _sim()
+	sim.map.config.weight_cap = 200
 	var a: Army = sim.armies[E]
-	check_eq(a.group_count(), GeneralRules.START_GENERALS, "starts like a player")
 	var ai: AiPlayer = _ai(sim)
-	check_eq(ai.recruit.think({}), 0.0, "nothing to save for with no units")
-	for i: int in 12:
-		_member(sim, &"light_tank", Vector2i(34 + i % 6, 4 + i / 6), i % 3)
-	sim.sides[E].supply = 5.0
-	check_eq(ai.recruit.think({}), float(GeneralRules.RECRUIT_COST), "saves up")
-	sim.sides[E].supply = 12.0
-	ai.recruit.think({})
+	var start: int = BattleSetup.START_GROUPS
+	ai.groups.count = start
+	ai.groups.think({})
+	check_eq(ai.groups.count, start, "no units, no more groups")
+	var units: int = AiGroups.CARDS_PER_GROUP * start
+	for i: int in units:
+		_member(sim, &"light_tank", Vector2i(34 + i % 6, 4 + i / 6), i % start)
+	ai.groups.think({})
 	for i: int in 2 * Simulation.TICK_RATE:
 		sim.step()
-		ai.update()
-	check_eq(a.group_count(), 4, "one more")
-	check_eq(_commands(sim, SimCommand.Kind.RECRUIT).size(), 1, "asked once")
-	check_eq(a.generals[3].specialty, General.Specialty.ARMOR, "a second armour general")
-	check_eq(a.card_count(3, sim.group_units()), 3, "with a quarter of the units")
-
-
-func test_it_does_not_save_for_what_the_map_cannot_hold() -> void:
-	var sim: Simulation = _start_sim(10.0)
-	for i: int in 12:
-		_member(sim, &"light_tank", Vector2i(34 + i % 6, 4 + i / 6), i % 3)
-	check_eq(_ai(sim).recruit.think({}), 0.0, "a supply cap under 12")
+	check_eq(ai.groups.count, start + 1, "one more")
+	check_eq(a.card_count(start, sim.group_units()), units / (start + 1), "with an even share of the units")
+	check(ai.groups.count <= GeneralRules.MAX_GROUPS, "within nine")
+	check_eq(a.generals.size(), GeneralRules.GENERALS, "and still four generals")

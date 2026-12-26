@@ -22,14 +22,14 @@ const AMBUSH_VOLLEY_TICKS: int = int(AMBUSH_VOLLEY_SEC * Simulation.TICK_RATE)
 const AIRDROP_SHARE: float = 0.2
 
 
-## Uses group `g`'s command skill for `side`; false (nothing happens) with no
-## such group or while it cools down.
-static func use(sim: Simulation, side: int, g: int) -> bool:
+## Uses general `i`'s command skill on the whole army of `side`; false
+## (nothing happens) with no such general or while it cools down.
+static func use(sim: Simulation, side: int, i: int) -> bool:
 	var a: Army = sim.armies[side]
-	if a == null or not a.start_skill(g, sim.tick):
+	if a == null or not a.start_skill(i, sim.tick):
 		return false
-	var skill: CommandSkill = a.generals[g].skill
-	var members: Array[GroupUnit] = a.members(g, sim.group_units())
+	var skill: CommandSkill = a.generals[i].skill
+	var members: Array[GroupUnit] = sim.group_units().filter(func(u: GroupUnit) -> bool: return a.eligible(u))
 	match skill.id:
 		AMBUSH:
 			for u: GroupUnit in members:

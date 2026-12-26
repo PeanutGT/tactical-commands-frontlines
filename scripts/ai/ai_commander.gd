@@ -161,7 +161,7 @@ func danger(t: Vector2i) -> float:
 	return minf(LOSS_PULL_MAX, sum * LOSS_PULL) + (STALL_PULL if stuck else 0.0)
 
 
-## Strength of group `g` under its general.
+## Strength of group `g`'s members following its orders.
 func group_strength(g: int) -> float:
 	var sum: float = 0.0
 	for e: GroupUnit in _members(g):
@@ -373,9 +373,9 @@ func _members(g: int) -> Array[GroupUnit]:
 	var out: Array[GroupUnit] = []
 	var a: Army = ai.sim.armies[ai.side]
 	for u: SimUnit in ai.sim.group_members(ai.side, g):
-		if u.on_map() and a.under_general(u.id) and not u.retreating:
+		if u.on_map() and a.under_orders(u.id) and not u.retreating:
 			out.append(u)
 	for e: GroupUnit in ai.sim.world_members(ai.side, g):
-		if a.under_general(e.id):
+		if a.under_orders(e.id):
 			out.append(e)
 	return out

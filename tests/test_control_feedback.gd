@@ -155,3 +155,48 @@ func test_only_the_current_general_is_lit() -> void:
 			lit.append(i)
 	check_eq(lit, [2] as Array[int], "one card")
 	bar.free()
+
+
+# --- Making groups ------------------------------------------------------------
+
+func test_the_player_makes_groups_of_what_is_selected() -> void:
+	var sim: Simulation = Match.new()._sim()
+	var notes: Array[String] = []
+	var ctl: SelectionController = _ctl(sim, notes)
+	var a: Army = sim.armies[P]
+	var first: Squad = _squad(sim, Vector2i(3, 3), P, Army.IDLE)
+	var second: Squad = _squad(sim, Vector2i(6, 3), P, Army.IDLE)
+	sim.step()
+	ctl.group_selection()
+	check(notes[-1].contains("先選取"), "nothing selected: %s" % notes[-1])
+	var key: InputEventKey = InputEventKey.new()
+	key.physical_keycode = KEY_2
+	ctl._on_number_key(key)
+	check(notes[-1].contains("還沒有部隊"), "no such group yet: %s" % notes[-1])
+	ctl.select_ids(PackedInt32Array([first.id]))
+	ctl.group_selection()
+	check_eq(notes[-1], "編成第 1 組", "says so")
+	ctl.select_ids(PackedInt32Array([second.id]))
+	ctl.group_selection()
+	check_eq(notes[-1], "編成第 2 組", "the first is taken though its order still waits")
+	sim.step()
+	check_eq([a.group(first.id), a.group(second.id)], [0, 1], "two groups")
+	ctl.assign_selection(0)
+	check_eq(notes[-1], "編入第 1 組", "joins one that is there")
+	sim.step()
+	check_eq(a.group(second.id), 0, "together")
+	check_eq(PendingOrders.groups_in_use(sim, P), [0] as Array[int], "the emptied group is gone")
+	check_eq(PendingOrders.free_group(sim, P), 1, "its number is free again")
+	ctl.free()
+
+
+func test_groups_made_before_the_battle_are_there_at_once() -> void:
+	var sim: Simulation = Match.new()._sim()
+	var ctl: SelectionController = _ctl(sim)
+	var sq: Squad = _squad(sim, Vector2i(3, 3), P, Army.IDLE)
+	check(BattleSetup.open(sim), "setting up")
+	ctl.select_ids(PackedInt32Array([sq.id]))
+	ctl.assign_selection(6)
+	check_eq(sim.armies[P].group(sq.id), 6, "no waiting for the clock")
+	check(sim.pending(P).is_empty(), "no command left over")
+	ctl.free()

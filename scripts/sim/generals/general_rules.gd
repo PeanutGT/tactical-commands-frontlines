@@ -3,14 +3,12 @@ extends RefCounted
 ## Starting values for generals and groups (docs/core_redesign.md sections 5
 ## and 6).
 
-## Generals each side starts with; each leads one group.
-const START_GENERALS: int = 3
-## Supply one more general costs during the battle; there is no limit on how
-## many a side takes on.
-const RECRUIT_COST: int = 12
-## A general commands at most this many units. Their weight is only held to
-## the map's cap for the whole side.
-const MAX_UNITS: int = 10
+## Generals each side has for the whole match, each of another specialty
+## (Peanut, 2026-12-27); they work on the whole army.
+const GENERALS: int = 4
+## Groups a side can have, one per number key 1-9; any number of units each
+## (Peanut, 2026-12-27), only the map's weight cap limits the army.
+const MAX_GROUPS: int = 9
 ## A unit that just joined a group gets no formation bonus, and does not count
 ## towards one, for this long.
 const SETTLE_SEC: float = 5.0
@@ -55,8 +53,6 @@ const FALLBACK_M: float = 200.0
 ## 作戰計畫: switching takes this long, with no plan in effect meanwhile.
 const PLAN_TRANSITION_SEC: float = 10.0
 const PLAN_TRANSITION_TICKS: int = int(PLAN_TRANSITION_SEC * Simulation.TICK_RATE)
-## A plan matching the general's specialty: its upsides are this much stronger.
-const PLAN_SPECIALTY_BONUS: float = 0.20
 const PLAN_ASSAULT_SPEED: float = 0.15
 const PLAN_ASSAULT_VS_STRUCTURE: float = 0.20
 const PLAN_HOLD_DAMAGE_TAKEN: float = -0.20

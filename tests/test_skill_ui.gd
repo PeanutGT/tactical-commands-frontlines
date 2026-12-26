@@ -3,7 +3,7 @@ extends TestCase
 ## always-there orders on F5–F7 and the deploy order's unit picker.
 
 const P: int = GameMap.Side.PLAYER
-const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
+const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin"]
 
 
 func _sim() -> Simulation:
@@ -48,14 +48,13 @@ func test_picker_lists_what_was_brought() -> void:
 	s.supply = 20.0
 	var opts: Array = DeployPicker.options(sim, P, 0, &"deploy_heavy", Vector2i(1, 1), 0)
 	var ids: Array = opts.map(func(o: Array) -> StringName: return o[0])
-	check_eq(ids.size(), DeployOrder.PICKS, "all four heavy units for 賀蘭策")
+	check_eq(ids.size(), DeployOrder.PICKS, "all four heavy units")
 	var light: Array = DeployPicker.options(sim, P, 0, &"deploy_light", Vector2i(1, 1), Army.IDLE).map(func(o: Array) -> StringName: return o[0])
 	check_eq(light.size(), DeployOrder.PICKS, "the idle slot: the four that were brought")
 	for o: Array in opts:
 		if o[0] == &"breakthrough_tank":
 			check_eq(o[1], Simulation.Deploy.OK, "a breakthrough tank fits")
-	for i: int in GeneralRules.MAX_UNITS:
-		sim.armies[P].assign(sim.spawn(UnitType.of(&"light_tank"), P, Vector2i(2, 2)), 4, 0, sim.group_units())
-	var full: Array = DeployPicker.options(sim, P, 0, &"deploy_heavy", Vector2i(1, 1), 4)
-	for o: Array in full:
-		check_eq(o[1], Simulation.Deploy.GROUP_FULL, "蘇霽月 has ten units: no room for %s" % o[0])
+	for i: int in 12:
+		sim.armies[P].assign(sim.spawn(UnitType.of(&"scout_car"), P, Vector2i(2, 2)), 4, 0)
+	for o: Array in DeployPicker.options(sim, P, 0, &"deploy_heavy", Vector2i(1, 1), 4):
+		check(o[1] != Simulation.Deploy.BAD_UNIT, "a group of twelve still takes %s" % o[0])

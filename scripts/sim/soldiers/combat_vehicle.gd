@@ -119,6 +119,10 @@ func base_weight() -> int:
 	return type.weight / n + (type.weight % n if slot == 0 else 0)
 
 
+func carries_extra_weight() -> bool:
+	return section == 0 or slot == 0
+
+
 func section_key() -> int:
 	return section if section != 0 else id
 

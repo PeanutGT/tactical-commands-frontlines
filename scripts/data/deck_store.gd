@@ -31,9 +31,10 @@ static func load_deck(size: int) -> Array[StringName]:
 	return mended(saved, size)
 
 
-## The saved 編成 for a map with this deck size; each part
-## that does not fit (another map, a changed roster) falls back as repaired()
-## says.
+## The saved 編成 for a map with this deck size. Unit types and cards that do
+## not fit (another map, a changed roster) are replaced as in repaired();
+## generals who do not fit are left out for the player to pick again
+## (Loadout.drop_misfits). The starter line-up when nothing was saved.
 static func load_loadout(deck_size: int, catalog: GeneralCatalog) -> Loadout:
 	var saved: Loadout = Loadout.new()
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(LOADOUT_PATH)) \
@@ -41,8 +42,18 @@ static func load_loadout(deck_size: int, catalog: GeneralCatalog) -> Loadout:
 	if data is Dictionary:
 		saved = Loadout.from_dict(data)
 	else:
+		saved.generals = Army.default_lineup(catalog)
 		saved.deck = load_deck(deck_size)
-	return repaired(saved, deck_size, catalog)
+	return fitted(saved, deck_size, catalog)
+
+
+## `l` as the 編成 screen opens with it: see load_loadout.
+static func fitted(l: Loadout, deck_size: int, catalog: GeneralCatalog) -> Loadout:
+	var out: Loadout = l.copy()
+	out.drop_misfits(catalog)
+	out.roster = DeployOrder.mended_roster(out.roster)
+	out.deck = mended(out.deck, deck_size)
+	return out
 
 
 static func save_loadout(l: Loadout) -> void:
@@ -51,16 +62,13 @@ static func save_loadout(l: Loadout) -> void:
 		f.store_string(JSON.stringify(l.to_dict()))
 
 
-## `l` with each illegal part replaced: more generals than a side starts with
-## (an older save) are cut to the first ones, any other wrong line-up is the
-## default one; the unit types and the deck have what is not legal replaced.
+## `l` made fit to start a match: fitted(), and the default general for each
+## specialty it has none of.
 static func repaired(l: Loadout, deck_size: int, catalog: GeneralCatalog) -> Loadout:
-	var out: Loadout = l.copy()
-	out.generals = out.generals.slice(0, GeneralRules.START_GENERALS)
-	if out.army_problem(catalog) != "":
-		out.generals = Army.default_lineup(catalog)
-	out.roster = DeployOrder.mended_roster(out.roster)
-	out.deck = mended(out.deck, deck_size)
+	var out: Loadout = fitted(l, deck_size, catalog)
+	for id: StringName in Army.default_lineup(catalog):
+		if out.general_of(catalog.find(id).specialty, catalog) == null:
+			out.toggle_general(id, catalog)
 	return out
 
 

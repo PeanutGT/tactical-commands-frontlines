@@ -10,7 +10,7 @@ const E: int = GameMap.Side.ENEMY
 const SEC: int = SoldierRules.TICK_RATE
 const W: int = 80
 const H: int = 50
-const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
+const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin"]
 ## Map is W×H cells of 20 m: 1600 m × 1000 m.
 const START_M: Vector2 = Vector2(200, 500)
 const TARGET: Vector2i = Vector2i(40, 25)
@@ -244,7 +244,7 @@ func test_generals_report_contact_and_being_pinned() -> void:
 	check_eq(pinned, 1, "pinned down reported once")
 	check(_army().reports.size() > before, "new report")
 	var text: String = GroupText.report_text(_army().reports[-1], _army(), world.map)
-	check(text.begins_with(_army().generals[0].display_name), "vague line names the general: %s" % text)
+	check(text.begins_with(Army.group_name(0)), "vague line names the group: %s" % text)
 
 
 func test_same_orders_give_the_same_battle() -> void:

@@ -55,6 +55,14 @@ func find(id: StringName) -> General:
 	return null
 
 
+## "裝甲" for General.Specialty `spec`; "" when nobody has it.
+func specialty_name(spec: int) -> String:
+	for g: General in generals:
+		if g.specialty == spec:
+			return g.specialty_name
+	return ""
+
+
 func ids() -> Array[StringName]:
 	var out: Array[StringName] = []
 	for g: General in generals:

@@ -90,10 +90,10 @@ static func mended_roster(roster: Dictionary[StringName, Array]) -> Dictionary[S
 	return out
 
 
-## Supply `order` costs played for group `g`: the card's cost plus what the
-## group's general adds to every card played into it (at least 0).
-static func cost(order: StringName, army: Army, g: int) -> int:
+## Supply `order` costs: the card's cost plus what the side's generals add to
+## every card (at least 0).
+static func cost(order: StringName, army: Army) -> int:
 	var c: int = Card.cost(order)
-	if army != null and army.valid_group(g):
-		c += army.generals[g].card_cost_delta()
+	if army != null:
+		c += army.card_cost_delta()
 	return maxi(0, c)

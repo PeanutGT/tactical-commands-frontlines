@@ -47,4 +47,4 @@ func test_a_card_is_only_played_once() -> void:
 	sim.issue(SimCommand.deploy(P, 0, card, Vector2i(3, 3)))
 	check(PendingOrders.slot_played(sim, P, 0), "on its way")
 	check(not PendingOrders.slot_played(sim, P, 1), "the next one is not")
-	check_eq(PendingOrders.supply(sim, P), PendingOrders.cost(sim, P, card, Vector2i(3, 3), Army.IDLE), "its supply is spoken for")
+	check_eq(PendingOrders.supply(sim, P), PendingOrders.cost(sim, P, card), "its supply is spoken for")

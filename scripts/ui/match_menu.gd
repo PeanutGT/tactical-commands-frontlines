@@ -18,7 +18,7 @@ signal button_pressed
 const WIDTH: float = 560.0
 const RESULT_WIDTH: float = 1120.0
 const CHART_HEIGHT: float = 226.0
-const GROUP_HEADERS: Array[String] = ["將領", "殺傷", "損失", "控制", "補給斷"]
+const GROUP_HEADERS: Array[String] = ["群組", "殺傷", "損失", "控制", "補給斷"]
 const STAT_ROWS: Array = [
 	["出場單位", "deployed"],
 	["擊毀敵軍", "kills"],

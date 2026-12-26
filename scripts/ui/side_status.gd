@@ -1,13 +1,13 @@
 class_name SideStatus
 extends Control
 ## One side at a glance for somebody watching: its AI's difficulty, men and
-## vehicles still fighting, points held, supply and kills, then each general
-## with his order and his troops as map symbols over strength bars. Drawn in
+## vehicles still fighting, points held, supply and kills, its generals, then
+## each group in use with its order and its troops as map symbols over strength bars. Drawn in
 ## code twice a second; reads the simulation.
 
 const PANEL_W: float = 430.0
 const PAD: float = 12.0
-const ROW_Y: float = 72.0
+const ROW_Y: float = 90.0
 const ROW_H: float = 24.0
 const SYMBOL_H: float = 10.0
 const SYMBOL_GAP: float = 17.0
@@ -19,16 +19,18 @@ var side: int = GameMap.Side.PLAYER
 var _sim: Simulation
 var _level: String = ""
 var _numbers: Dictionary = {}
+## The groups in use, and each one's troops.
+var _groups: Array[int] = []
 var _troops: Array[Array] = []
 var _wait: float = 0.0
 
 
 func _init() -> void:
-	_fit(GeneralRules.START_GENERALS)
+	_fit(BattleSetup.START_GROUPS)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## Room for `count` generals' rows.
+## Room for `count` groups' rows.
 func _fit(count: int) -> void:
 	custom_minimum_size = Vector2(PANEL_W, ROW_Y + count * ROW_H + 4.0)
 	size = custom_minimum_size
@@ -51,8 +53,8 @@ func refresh() -> void:
 	_wait = REFRESH_SEC
 	_numbers = numbers(_sim, side)
 	_troops.clear()
-	var army: Army = _sim.armies[side]
-	for g: int in army.group_count() if army != null else 0:
+	_groups = PendingOrders.groups_in_use(_sim, side)
+	for g: int in _groups:
 		var units: Array[GroupUnit] = _sim.world_members(side, g)
 		for u: SimUnit in _sim.group_members(side, g):
 			units.append(u)
@@ -77,7 +79,7 @@ static func numbers(sim: Simulation, p_side: int) -> Dictionary:
 		"淨收入/分": "%+.1f" % (sim.supply_rate(p_side) * 60.0), "擊毀": wrecks}
 
 
-## "攻擊", or "" for a general with no order out.
+## "攻擊" and the like.
 static func order_text(army: Army, g: int) -> String:
 	return GroupOrder.NAMES[army.orders[g].kind]
 
@@ -98,13 +100,17 @@ func _draw() -> void:
 		draw_string(font, Vector2(x, 52.0), key, HORIZONTAL_ALIGNMENT_CENTER, w, 12, UiTheme.TEXT_DIM)
 		x += w
 	var army: Army = _sim.armies[side]
-	for g: int in _troops.size():
-		var y: float = ROW_Y + g * ROW_H
-		var c: Color = GeneralCard.colour_of(army, g)
+	if army != null:
+		var names: PackedStringArray = PackedStringArray(army.generals.map(func(g: General) -> String: return g.display_name))
+		draw_string(font, Vector2(PAD, 74.0), "將領　" + "、".join(names), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - PAD * 2.0, 13, UiTheme.TEXT_DIM)
+	for i: int in _troops.size():
+		var g: int = _groups[i]
+		var y: float = ROW_Y + i * ROW_H
+		var c: Color = GroupCard.colour_of(g)
 		draw_string(UiTheme.stencil(800), Vector2(PAD, y + 15.0), str(g + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, c)
-		draw_string(font, Vector2(PAD + 16.0, y + 14.0), army.generals[g].display_name, HORIZONTAL_ALIGNMENT_LEFT, 92.0, 13, UiTheme.TEXT)
+		draw_string(font, Vector2(PAD + 16.0, y + 14.0), Army.group_name(g), HORIZONTAL_ALIGNMENT_LEFT, 92.0, 13, UiTheme.TEXT)
 		draw_string(font, Vector2(PAD + 112.0, y + 14.0), order_text(army, g), HORIZONTAL_ALIGNMENT_LEFT, 50.0, 13, c)
-		_draw_troops(_troops[g], y)
+		_draw_troops(_troops[i], y)
 
 
 func _draw_troops(list: Array, y: float) -> void:

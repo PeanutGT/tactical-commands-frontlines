@@ -61,7 +61,7 @@ func _map(houses: bool) -> GameMap:
 	var config: MapConfig = MapConfig.new()
 	config.id = "measure"
 	config.size = SIZE
-	config.weight_cap = CombatLab.GROUP_CAP * GeneralRules.START_GENERALS
+	config.weight_cap = CombatLab.GROUP_CAP * BattleSetup.START_GROUPS
 	var px: PackedByteArray = PackedByteArray()
 	for y: int in SIZE.y:
 		for x: int in SIZE.x:

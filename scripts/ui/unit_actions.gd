@@ -28,7 +28,7 @@ const BUTTONS: Array[Array] = [
 	[&"unload", "下車", "U", "運兵車上的步兵下車；在建築裡的步兵出來"],
 	[&"field_job", "炸橋", "", "步兵：在橋上或橋頭炸橋，斷橋旁修橋，其他地方剪身邊的鐵絲網"],
 	[BUILD, "建造", "", "步兵：蓋戰壕、陣地與野戰設施，不用卡牌"],
-	[&"hand_back", "交還將領", "H", "編組裡的交還將領指揮；閒置的原地駐守"],
+	[&"hand_back", "交還群組", "H", "群組裡的交還群組命令；閒置的原地駐守"],
 ]
 
 ## The 建造 page: the trench, the field objects in this order with these
@@ -64,7 +64,7 @@ const ICONS: Dictionary[StringName, Array] = {
 	&"obj_hospital": [[4, 4, 20, 4, 20, 20, 4, 20, 4, 4], [12, 8, 12, 16], [8, 12, 16, 12]],
 	&"obj_comm": [[7, 22, 12, 9, 17, 22], [9, 17, 15, 17], [8, 9, 6, 6, 8, 3], [16, 9, 18, 6, 16, 3]],
 	&"trench": [[2, 8, 7, 8, 9, 16, 15, 16, 17, 8, 22, 8]],
-	# The generals' orders (GroupBar).
+	# The groups' orders (GroupBar).
 	&"order_attack": [[3, 21, 17, 7], [9, 5, 19, 5, 19, 15]],
 	&"order_defend": [[12, 2, 20, 5, 20, 12, 12, 22, 4, 12, 4, 5, 12, 2]],
 	&"order_screen": [[2, 12, 7, 6, 17, 6, 22, 12, 17, 18, 7, 18, 2, 12], [10, 10, 14, 10, 14, 14, 10, 14, 10, 10]],

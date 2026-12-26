@@ -54,7 +54,7 @@ static func grounds() -> Array[Ground]:
 			[[E, 0, attack, 64, 18]]),
 		Ground.new(&"anti_tank", "戰車遭伏擊", "停著的戰車與運兵車被樹林邊的標槍組攻擊，後方有房子可以倒車躲避。", Vector2(91, 18), 90.0, false,
 			[[&"tank", P, 88, 17, -1], [&"apc", P, 88, 21, -1], [&"javelin", E, 98, 15, -1], [&"javelin", E, 98, 21, -1]], []),
-		Ground.new(&"assault", "攻擊陣地", "將領帶四班步兵、一組戰車和標槍組，攻擊三班步兵守的沙包線。", Vector2(29, 53), 240.0, false,
+		Ground.new(&"assault", "攻擊陣地", "一個群組帶四班步兵、一組戰車和標槍組，攻擊三班步兵守的沙包線。", Vector2(29, 53), 240.0, false,
 			[[&"infantry", P, 13, 47, 0], [&"infantry", P, 13, 51, 0], [&"infantry", P, 13, 55, 0], [&"infantry", P, 13, 59, 0],
 			[&"tank", P, 10, 53, 0], [&"javelin", P, 10, 57, 0],
 			[&"infantry", E, 37, 50, 0], [&"infantry", E, 37, 53, 0], [&"infantry", E, 37, 57, 0], [&"javelin", E, 39, 53, 0]],
@@ -87,7 +87,7 @@ static func _both(half: Array, middle: int) -> Array:
 
 
 ## Puts `g`'s units into `sim` (a match on MAP_DIR with nothing fielded) and
-## gives their generals their orders. Both sides get the same generals.
+## gives the groups their orders. Both sides get the same generals.
 static func place(sim: Simulation, g: Ground) -> void:
 	var catalog: GeneralCatalog = GeneralCatalog.shared()
 	for side: int in 2:

@@ -9,12 +9,20 @@ func _catalog() -> GeneralCatalog:
 	return GeneralCatalog.shared()
 
 
-## Catalog ids of the guerrilla and logistics generals, or of the others.
-func _ids(rear: bool) -> Array[StringName]:
+## Catalog ids of the generals of specialty `spec`.
+func _of(spec: General.Specialty) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for g: General in _catalog().generals:
-		if (g.specialty in [General.Specialty.GUERRILLA, General.Specialty.LOGISTICS]) == rear:
+		if g.specialty == spec:
 			out.append(g.id)
+	return out
+
+
+## The third general of each specialty.
+func _last_of_each() -> Array[StringName]:
+	var out: Array[StringName] = []
+	for spec: int in General.Specialty.size():
+		out.append(_of(spec as General.Specialty)[2])
 	return out
 
 
@@ -31,20 +39,21 @@ func test_starter_loadout_can_start_every_map_size() -> void:
 	check_eq(l.roster.size(), 3, "unit types for three orders")
 
 
-func test_three_generals_at_most_and_any_mix() -> void:
-	var picks: Array[StringName] = _ids(false)
-	var l: Loadout = _picked(picks.slice(0, 3))
-	check_eq(l.generals.size(), 3, "three picked")
-	check(not l.toggle_general(picks[3]), "a fourth is refused")
-	check_eq(l.generals.size(), 3, "still three")
-	check(l.toggle_general(picks[0]), "clicking a picked one takes it out")
-	check_eq(l.generals, picks.slice(1, 3), "the rest keep their order")
-	check_eq(l.army_problem(_catalog()), "將領要 3 位，目前 2 位", "one short")
-	var armour: Array[StringName] = []
-	for g: General in _catalog().generals:
-		if g.specialty == General.Specialty.ARMOR:
-			armour.append(g.id)
-	check_eq(_picked(armour).army_problem(_catalog()), "", "three of one specialty is fine")
+func test_one_general_of_each_specialty() -> void:
+	var armour: Array[StringName] = _of(General.Specialty.ARMOR)
+	var l: Loadout = _picked(armour)
+	check_eq(l.generals, [armour[2]] as Array[StringName], "the last armour general picked replaces the others")
+	check(l.army_problem(_catalog()).begins_with("四種專長各要一位將領，還缺："), "three missing: %s" % l.army_problem(_catalog()))
+	check(not l.army_problem(_catalog()).contains("裝甲"), "but not armour")
+	check(not l.toggle_general(&"nobody"), "nobody by that name")
+	check(l.toggle_general(armour[2]), "clicking a picked one takes it out")
+	check(l.generals.is_empty(), "gone")
+	var four: Array[StringName] = _last_of_each()
+	var back: Array[StringName] = four.duplicate()
+	back.reverse()
+	l = _picked(back)
+	check_eq(l.army_problem(_catalog()), "", "one of each")
+	check_eq(l.generals, four, "in order of specialty")
 
 
 func test_unit_types_and_skill_cards() -> void:
@@ -69,7 +78,7 @@ func test_unit_types_and_skill_cards() -> void:
 
 
 func test_save_round_trip_and_repair() -> void:
-	var l: Loadout = _picked(_ids(true).slice(0, 3))
+	var l: Loadout = _picked(_last_of_each())
 	l.deck = DeckStore.starter(SIZE)
 	l.roster = DeployOrder.default_roster()
 	l.toggle_unit(&"apc")
@@ -77,10 +86,6 @@ func test_save_round_trip_and_repair() -> void:
 	var back: Loadout = Loadout.from_dict(JSON.parse_string(JSON.stringify(l.to_dict())))
 	check_eq(back.to_dict(), l.to_dict(), "round trip")
 	check_eq(DeckStore.repaired(back, SIZE, _catalog()).to_dict(), l.to_dict(), "a legal one is kept")
-	var old: Dictionary = l.to_dict()
-	old["generals"] = _ids(true).slice(0, 5)
-	old["caps"] = [20, 20, 20, 20, 20]
-	check_eq(DeckStore.repaired(Loadout.from_dict(old), SIZE, _catalog()).to_dict(), l.to_dict(), "a save from when a side had five keeps the first three")
 	var broken: Loadout = Loadout.from_dict({"generals": ["nobody"], "deck": ["tank"], "roster": {"deploy_light": ["tank", "infantry"], "x": 3}})
 	var fixed: Loadout = DeckStore.repaired(broken, SIZE, _catalog())
 	check_eq(fixed.problem(SIZE, _catalog()), "", "broken save repaired")
@@ -89,7 +94,7 @@ func test_save_round_trip_and_repair() -> void:
 
 
 func test_a_save_from_before_the_three_orders_is_converted() -> void:
-	var generals: Array[StringName] = _ids(false).slice(0, 3)
+	var generals: Array[StringName] = _last_of_each()
 	var old: Dictionary = {
 		"generals": generals,
 		"deck": ["deploy_light", "deploy_light", "deploy_medium", "deploy_heavy", "smoke", "artillery", "barrage", "field_mend"],
@@ -103,10 +108,13 @@ func test_a_save_from_before_the_three_orders_is_converted() -> void:
 	check_eq(l.roster, DeployOrder.default_roster(), "default unit types")
 
 
-func test_move_group_up_swaps_generals() -> void:
+func test_an_older_line_up_keeps_one_of_each_and_leaves_gaps() -> void:
+	var armour: Array[StringName] = _of(General.Specialty.ARMOR)
+	var recon: Array[StringName] = _of(General.Specialty.RECON)
 	var l: Loadout = Loadout.starter(SIZE, _catalog())
-	var before: Array[StringName] = l.generals.duplicate()
-	check(l.move_up(2), "moved")
-	check_eq(l.generals, [before[0], before[2], before[1]] as Array[StringName], "swapped with the one above")
-	check(not l.move_up(0), "the first stays first")
-	check(not l.move_up(3), "out of range")
+	l.generals = [recon[1], armour[1], armour[0], &"nobody"]
+	l.drop_misfits(_catalog())
+	check_eq(l.generals.size(), 2, "one armour, one recon, nobody filled in")
+	check(l.generals.has(armour[1]) and l.generals.has(recon[1]), "the first of each")
+	check(l.problem(SIZE, _catalog()) != "", "so the player has to pick the rest")
+	check_eq(DeckStore.repaired(l, SIZE, _catalog()).problem(SIZE, _catalog()), "", "filled only where a match must start without asking")

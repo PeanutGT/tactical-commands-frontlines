@@ -38,7 +38,7 @@ func _initialize() -> void:
 				continue
 			var u: SimUnit = sim.spawn(type, side, c)
 			if side == GameMap.Side.PLAYER:
-				army.assign(u, placed % army.group_count(), 0, sim.units)
+				army.assign(u, placed % army.group_count(), 0)
 			placed += 1
 	var target: Vector2i = Vector2i(sim.home_centre(GameMap.Side.ENEMY).round())
 	var mid: Vector2i = Vector2i(((sim.home_centre(0) + sim.home_centre(1)) * 0.5).round())

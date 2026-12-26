@@ -16,9 +16,8 @@ const ROWS: Array[String] = [
 	"..........................eeee",
 	"..........................eeee",
 ]
-## 賀蘭策 (armour), 岑無咎 (guerrilla, infantry, +1 weight), 祁雲舒
-## (logistics, infantry, cards into his group +1), 嚴懷瑾 (recon), 蘇霽月.
-const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
+const LINEUP: Array[StringName] = [&"helan_ce", &"casimir_lerot", &"murtagh_hard", &"yan_huaijin"]
+## Group numbers.
 const HELAN: int = 0
 const QI: int = 2
 const SU: int = 4
@@ -125,7 +124,7 @@ func test_only_brought_types_can_be_fielded() -> void:
 	check_eq(idle.size(), DeployOrder.PICKS, "the idle slot takes all four")
 	var idle_heavy: Array[StringName] = DeployOrder.choices(&"deploy_heavy", sim.armies[P], Army.IDLE, r)
 	var heavy: Array[StringName] = DeployOrder.choices(&"deploy_heavy", sim.armies[P], HELAN, r)
-	check_eq(heavy, idle_heavy, "a general takes the same as the idle slot")
+	check_eq(heavy, idle_heavy, "a group takes the same as the idle slot")
 	check_eq(BattleSetup.check(sim, P, &"sniper", Army.IDLE, c), BattleSetup.Result.BAD_UNIT, "nor set up before the battle")
 	check_eq(BattleSetup.check(sim, P, &"infantry", Army.IDLE, c), BattleSetup.Result.OK, "a brought one is")
 
@@ -154,7 +153,7 @@ func test_unit_types_fall_into_light_medium_heavy() -> void:
 	check_eq(DeployOrder.order_for(&"attack_heli"), &"", "air units wait")
 
 
-func test_any_type_may_join_any_general() -> void:
+func test_any_type_may_join_any_group() -> void:
 	var sim: Simulation = _sim()
 	var a: Army = sim.armies[P]
 	for order: StringName in Card.deploy_ids():
@@ -164,7 +163,7 @@ func test_any_type_may_join_any_general() -> void:
 	_hand(sim, &"smoke")
 	sim.issue(SimCommand.deploy_order(P, -1, &"deploy_heavy", Vector2i(1, 1), &"mrl", QI))
 	sim.step()
-	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "rocket launchers for the logistics general")
+	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "rocket launchers in any group")
 
 
 func test_deploy_order_fields_the_unit_into_the_group() -> void:
@@ -181,7 +180,7 @@ func test_deploy_order_fields_the_unit_into_the_group() -> void:
 	if tanks.is_empty():
 		return
 	for u: CombatVehicle in tanks:
-		check_eq(sim.armies[P].group(u.id), HELAN, "in 賀蘭策's group")
+		check_eq(sim.armies[P].group(u.id), HELAN, "in the first group")
 		check_eq(u.type.id, &"tank", "worth a tank card")
 
 
@@ -205,26 +204,28 @@ func test_deploy_order_refusals() -> void:
 	_hand(sim, &"deploy_heavy")
 	var c: Vector2i = Vector2i(1, 1)
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"infantry", HELAN), Simulation.Deploy.BAD_UNIT, "infantry is not heavy")
-	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"mrl", HELAN), Simulation.Deploy.OK, "an MRL under the armour general")
+	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"mrl", HELAN), Simulation.Deploy.OK, "an MRL in a group")
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", Vector2i(15, 5), Vector2i(-1, -1), &"tank", HELAN), Simulation.Deploy.BAD_PLACE, "not near the HQ")
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"tank", 9), Simulation.Deploy.BAD_UNIT, "no such group")
 	sim.issue(SimCommand.deploy(P, 0, &"deploy_heavy", c))
 	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.BAD_UNIT, "playing it needs a unit type")
+	_hand(sim, &"deploy_light", 1.0)
+	check_eq(sim.can_deploy(P, 0, &"deploy_light", c, Vector2i(-1, -1), &"infantry", QI), Simulation.Deploy.NO_SUPPLY, "costs 2")
 	_hand(sim, &"deploy_light", 2.0)
-	check_eq(sim.can_deploy(P, 0, &"deploy_light", c, Vector2i(-1, -1), &"infantry", QI), Simulation.Deploy.NO_SUPPLY, "祁雲舒's red tape: 2 + 1")
-	check_eq(sim.can_deploy(P, 0, &"deploy_light", c, Vector2i(-1, -1), &"infantry", HELAN), Simulation.Deploy.OK, "2 is enough elsewhere")
+	check_eq(sim.can_deploy(P, 0, &"deploy_light", c, Vector2i(-1, -1), &"infantry", HELAN), Simulation.Deploy.OK, "2 is enough")
 	sim.map.config.weight_cap = 2
 	check_eq(sim.can_deploy(P, 0, &"deploy_light", c, Vector2i(-1, -1), &"infantry", Army.IDLE), Simulation.Deploy.OVER_WEIGHT, "map cap")
 
 
-func test_red_tape_adds_to_the_order_played_into_his_group() -> void:
-	var sim: Simulation = _sim()
+func test_red_tape_adds_to_every_deploy_order() -> void:
+	var sim: Simulation = _sim(false)
+	sim.setup_army(P, [&"helan_ce", &"casimir_lerot", &"qi_yunshu", &"yan_huaijin"])
 	var s: SideState = _hand(sim, &"deploy_light", 10.0)
-	sim.issue(SimCommand.deploy_order(P, 0, &"deploy_light", Vector2i(1, 1), &"infantry", QI))
+	sim.issue(SimCommand.deploy_order(P, 0, &"deploy_light", Vector2i(1, 1), &"infantry", Army.IDLE))
 	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "played")
-	check(absf(s.supply - 7.0) < 0.1, "paid 3")
+	check(absf(s.supply - 7.0) < 0.1, "paid 2 + 1")
 
 
 # --- 增益卡 --------------------------------------------------------------------
@@ -337,7 +338,7 @@ func test_emergency_withdraw_pulls_the_group_back_into_supply() -> void:
 	_hand(sim, &"emergency_withdraw")
 	var out: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(20, 5))
 	var other: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(21, 5))
-	check_eq(sim.can_deploy(P, 0, &"emergency_withdraw", Vector2i(20, 5)), Simulation.Deploy.BAD_PLACE, "nobody there has a general")
+	check_eq(sim.can_deploy(P, 0, &"emergency_withdraw", Vector2i(20, 5)), Simulation.Deploy.BAD_PLACE, "nobody there is in a group")
 	sim.issue(SimCommand.assign(P, PackedInt32Array([out.id]), HELAN))
 	sim.step()
 	sim.issue(SimCommand.group_order(P, HELAN, GroupOrder.Kind.ATTACK, Vector2i(28, 8)))
@@ -349,7 +350,7 @@ func test_emergency_withdraw_pulls_the_group_back_into_supply() -> void:
 	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "played")
 	check_eq(a.orders[HELAN].kind, GroupOrder.Kind.STANDBY, "group on standby")
-	check(not a.is_manual(out.id), "handed back to its general")
+	check(not a.is_manual(out.id), "handed back to its group")
 	check(out.boost_ticks > 0, "running faster")
 	check_eq(other.boost_ticks, 0, "only the group")
 	if not sim.unit_supplied(out):

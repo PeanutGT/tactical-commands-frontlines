@@ -35,6 +35,7 @@ mouse_filter = 2
 theme_override_constants/separation = 2
 
 [node name="PlanLine" type="HBoxContainer" parent="Actions/Box/Settings"]
+unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
@@ -52,6 +53,7 @@ mouse_filter = 2
 theme_override_constants/separation = 2
 
 [node name="SkillLine" type="HBoxContainer" parent="Actions/Box/Settings"]
+unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
@@ -62,13 +64,14 @@ layout_mode = 2
 theme_type_variation = &"Dim"
 text = "指揮技"
 
-[node name="Skill" type="Button" parent="Actions/Box/Settings/SkillLine"]
+[node name="Skills" type="HBoxContainer" parent="Actions/Box/Settings/SkillLine"]
 unique_name_in_owner = true
 layout_mode = 2
-focus_mode = 0
-theme_type_variation = &"SmallButton"
+mouse_filter = 2
+theme_override_constants/separation = 2
 
 [node name="UnitLine" type="HBoxContainer" parent="Actions/Box/Settings"]
+unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
@@ -84,7 +87,7 @@ unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"SmallButton"
-tooltip_text = "把選取的單位編入這個編組"
+tooltip_text = "把選取的單位編入這個群組"
 text = "編入"
 
 [node name="Unassign" type="Button" parent="Actions/Box/Settings/UnitLine"]
@@ -92,10 +95,15 @@ unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"SmallButton"
-tooltip_text = "把選取的單位移出編組（回到閒置）"
+tooltip_text = "把選取的單位移出群組（回到閒置）"
 text = "移出"
 
-[node name="Members" type="HFlowContainer" parent="Actions/Box"]
+[node name="MemberScroll" type="ScrollContainer" parent="Actions/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Members" type="HFlowContainer" parent="Actions/Box/MemberScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2

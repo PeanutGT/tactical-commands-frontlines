@@ -1,7 +1,7 @@
 class_name WatchSetup
 extends Control
 ## Before watching two AIs: the map in the middle, blue's commander on the
-## left and red's on the right, each with a difficulty and the five generals
+## left and red's on the right, each with a difficulty and the four generals
 ## it brings (換一組 draws others). Edits a WatchPlan; built in code.
 
 signal back_requested

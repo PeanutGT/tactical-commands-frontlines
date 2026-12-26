@@ -39,7 +39,7 @@ func test_a_hurt_squad_is_treated_and_goes_back_to_its_general() -> void:
 	check(h[1].hospital.sent.has(h[2].id), "on its way")
 	_run(h, 100.0)
 	check(AiHospital.health(h[2]) >= AiHospital.WELL, "well again: %.2f" % AiHospital.health(h[2]))
-	check(h[1].hospital.sent.is_empty() and h[0].armies[E].under_general(h[2].id), "back under its general")
+	check(h[1].hospital.sent.is_empty() and h[0].armies[E].under_orders(h[2].id), "back under its general")
 
 
 func test_a_fit_squad_stays_where_it_is() -> void:
@@ -53,4 +53,4 @@ func test_nobody_goes_once_the_hospital_is_gone() -> void:
 	_run(h, 6.0)
 	ObjectWorks.built(h[0], E, &"obj_hospital")[0].hp = 0.0
 	_run(h, 5.0)
-	check(h[1].hospital.sent.is_empty() and h[0].armies[E].under_general(h[2].id), "released")
+	check(h[1].hospital.sent.is_empty() and h[0].armies[E].under_orders(h[2].id), "released")

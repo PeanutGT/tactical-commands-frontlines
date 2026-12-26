@@ -1,7 +1,7 @@
 class_name FormationScreen
 extends Control
 ## Pre-match 編成 screen (docs/core_redesign.md section 2): pick the
-## generals to start with (any mix), the unit types each deploy order may
+## generals (one of each specialty), the unit types each deploy order may
 ## field (section 7: DeployOrder.PICKS for each) and the map's deck size of
 ## skill cards (any mix of factions, each once). Three pages switched by the step buttons on
 ## top. Also picks the AI's difficulty and the map. Edits a Loadout; the
@@ -17,8 +17,8 @@ signal map_changed(map_dir: String, loadout: Loadout, difficulty: AiPlayer.Diffi
 enum Page { GENERALS, UNITS, SKILLS }
 
 const PAGE_HINTS: Array[String] = [
-	"點將領加入或移除（開場 %d 位，開戰後可再招募）；欄位標題是專長，名字下是兩個特質。右邊的組號就是對局裡的數字鍵，按 ↑ 調整順序。",
-	"輕、中、重三張部署令一直可用，各帶 %d 種兵種；開戰後和布陣時只能出這裡選的。每種都能編入任何將領。",
+	"四種專長各選一位將領，共 %d 位，整場就這幾位；同一欄點另一位就換人。專長、特質和指揮技都作用於全軍。",
+	"輕、中、重三張部署令一直可用，各帶 %d 種兵種；開戰後和布陣時只能出這裡選的。每種都能編入任何群組。",
 	"挑 %d 張技能牌組成牌庫，手牌 4 張輪替，用過回牌庫底部再抽；可跨勢力混搭，每張限一張。",
 ]
 ## Skill page column for cards outside Card.FACTIONS.
@@ -107,7 +107,7 @@ func show_page(p: Page) -> void:
 		_step_buttons[i].set_pressed_no_signal(i == p)
 	match p:
 		Page.GENERALS:
-			_hint.text = PAGE_HINTS[p] % GeneralRules.START_GENERALS
+			_hint.text = PAGE_HINTS[p] % GeneralRules.GENERALS
 		Page.UNITS:
 			_hint.text = PAGE_HINTS[p] % DeployOrder.PICKS
 		Page.SKILLS:
@@ -259,30 +259,18 @@ func _toggle_button(border: Color) -> Button:
 	return b
 
 
-## One row per picked general, in group order (the match's number keys):
-## number and name, ↑ (not on the first).
+## One row per specialty: who is picked for it, or that nobody is yet.
 func _rebuild_group_rows() -> void:
 	for c: Node in _group_rows.get_children():
 		_group_rows.remove_child(c)
 		c.queue_free()
-	for i: int in loadout.generals.size():
-		var g: General = _catalog.find(loadout.generals[i])
-		var row: HBoxContainer = HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		var name_label: Label = Label.new()
-		name_label.text = "%d %s" % [i + 1, str(loadout.generals[i]) if g == null else "%s・%s" % [g.display_name, g.specialty_name]]
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(name_label)
-		var up: Button = Button.new()
-		up.name = "Up"
-		up.text = "↑"
-		up.theme_type_variation = &"SmallButton"
-		up.custom_minimum_size = Vector2(32, 28)
-		up.tooltip_text = "往前移一組（對局中按 %d 選這組）" % i
-		up.visible = i > 0
-		up.pressed.connect(move_up.bind(i))
-		row.add_child(up)
-		_group_rows.add_child(row)
+	for spec: int in General.Specialty.size():
+		var g: General = loadout.general_of(spec, _catalog)
+		var line: Label = Label.new()
+		line.text = "%s　%s" % [_catalog.specialty_name(spec), "尚未選擇" if g == null else g.display_name]
+		if g == null:
+			line.add_theme_color_override("font_color", UiTheme.BAD)
+		_group_rows.add_child(line)
 	_refresh()
 
 
@@ -312,7 +300,7 @@ static func general_details(g: General) -> String:
 ## One-line stats for tooltips.
 static func card_details(id: StringName) -> String:
 	if Card.is_deploy(id):
-		return Card.text(id) + "\n一直可用；打出後選編組與兵種"
+		return Card.text(id) + "\n一直可用；打出後選群組與兵種"
 	if not Card.is_unit(id):
 		return Card.text(id) + "\n效果結束回牌庫底部"
 	var t: UnitType = UnitType.of(id)
@@ -332,14 +320,8 @@ static func _names(ids: Array[StringName], name_of: Callable) -> String:
 # --- Changes ------------------------------------------------------------------
 
 func _on_general(id: StringName) -> void:
-	loadout.toggle_general(id)
+	loadout.toggle_general(id, _catalog)
 	_rebuild_group_rows()
-
-
-## Moves group `i` one place up, rebuilding the rows.
-func move_up(i: int) -> void:
-	if loadout.move_up(i):
-		_rebuild_group_rows()
 
 
 func _on_card(id: StringName) -> void:
@@ -353,11 +335,8 @@ func _on_unit(id: StringName) -> void:
 
 
 func _refresh() -> void:
-	var full: bool = loadout.generals.size() >= GeneralRules.START_GENERALS
 	for id: StringName in _general_buttons:
-		var on: bool = loadout.generals.has(id)
-		_general_buttons[id].set_pressed_no_signal(on)
-		_general_buttons[id].disabled = not on and full
+		_general_buttons[id].set_pressed_no_signal(loadout.generals.has(id))
 	var full_deck: bool = loadout.deck.size() >= _deck_size
 	for id: StringName in _card_buttons:
 		var on: bool = loadout.deck.has(id)
@@ -371,7 +350,7 @@ func _refresh() -> void:
 		var picks: Array = loadout.roster.get(DeployOrder.order_for(id), [])
 		_unit_buttons[id].set_pressed_no_signal(picks.has(id))
 		_unit_buttons[id].disabled = not picks.has(id) and picks.size() >= DeployOrder.PICKS
-	_step_buttons[Page.GENERALS].text = "1 將領 %d/%d" % [loadout.generals.size(), GeneralRules.START_GENERALS]
+	_step_buttons[Page.GENERALS].text = "1 將領 %d/%d" % [loadout.generals.size(), GeneralRules.GENERALS]
 	_step_buttons[Page.UNITS].text = "2 部署令 %d/%d" % [units, DeployOrder.PICKS * Card.deploy_ids().size()]
 	_step_buttons[Page.SKILLS].text = "3 技能牌 %d/%d" % [loadout.deck.size(), _deck_size]
 	_list.text = "技能牌：" + _names(loadout.deck, Card.display_name)

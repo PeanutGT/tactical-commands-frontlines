@@ -16,8 +16,7 @@ const ROWS: Array[String] = [
 	"..........................eeee",
 	"..........................eeee",
 ]
-## 岑無咎 (guerrilla) carries infantry and infantry.
-const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
+const LINEUP: Array[StringName] = [&"helan_ce", &"casimir_lerot", &"murtagh_hard", &"yan_huaijin"]
 const CEN: int = 1
 
 
@@ -102,15 +101,14 @@ func test_tank_order_brings_in_one_vehicle_per_figure() -> void:
 	check_eq(sim.field_weight(P), t.weight, "and counts so against the cap")
 
 
-func test_a_section_counts_once_against_ten_cards() -> void:
+func test_a_section_joins_a_group_whole_and_counts_once() -> void:
 	var sim: Simulation = _sim()
 	var a: Army = sim.armies[P]
-	for i: int in GeneralRules.MAX_UNITS - 1:
-		sim.field_card(&"infantry", P, Vector2i(1, 1), 0)
+	sim.field_card(&"infantry", P, Vector2i(1, 1), 0)
 	var sec: GroupUnit = sim.field_card(&"tank", P, Vector2i(2, 2), 0)
 	for v: CombatVehicle in sim.soldier_world.section(sec.id):
-		check_eq(a.group(v.id), 0, "the whole tank section joined as the tenth card")
-	check(a.is_full(0, sim.group_units()), "now full")
+		check_eq(a.group(v.id), 0, "the whole tank section joined")
+	check_eq(a.card_count(0, sim.group_units()), 2, "two cards")
 
 
 func test_tank_gun_beats_rifles_on_armour() -> void:
@@ -408,7 +406,7 @@ func test_general_bar_lists_squads_with_their_state() -> void:
 	check((lines[0][1] as String).contains("彈 100%"), "and ammunition: %s" % lines[0][1])
 	check((lines[1][1] as String).contains("4/4輛"), "vehicles left: %s" % lines[1][1])
 	check_eq((lines[1][0] as PackedInt32Array).size(), 4, "the line picks the whole section")
-	check(GroupBar.card_text_for(sim.armies[P], sim.group_units(), 0, 0).contains("2/10支"), "the card counts cards, not vehicles")
+	check(GroupBar.card_text_for(sim.armies[P], sim.group_units(), 0, 0).contains("2 支"), "the card counts cards, not vehicles")
 
 
 # --- Support cards, skills, infantry and the AI (slice 7) -------------------------
@@ -538,7 +536,7 @@ func test_withdraw_skill_boosts_and_hands_back_squads() -> void:
 	sim.step()
 	check(sim.armies[P].is_manual(sq.id), "taken over first")
 	SkillPlay.withdraw(sim, P, CEN)
-	check(not sim.armies[P].is_manual(sq.id), "back with its general")
+	check(not sim.armies[P].is_manual(sq.id), "back with its group")
 	check(sq.boost_until > sim.tick, "and runs faster")
 
 

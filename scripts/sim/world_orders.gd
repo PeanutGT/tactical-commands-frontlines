@@ -190,7 +190,7 @@ func update() -> void:
 			continue
 		var j: Job = _jobs[id]
 		var army: Army = _sim.armies[e.side]
-		if army != null and army.under_general(id):
+		if army != null and army.under_orders(id):
 			# Handed back: the general leads it, but a retreat goes on.
 			if j.retreating:
 				_send(e, j.goal)

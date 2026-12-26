@@ -1,10 +1,9 @@
 class_name Loadout
 extends RefCounted
 ## What the player picks on the 編成 screen (docs/core_redesign.md section
-## 2): the generals it starts with (any mix), the unit types its deploy
+## 2): its generals (one of each specialty), the unit types its deploy
 ## orders may field (`roster`, DeployOrder) and the deck of skill cards.
-## The screen edits one of these; start_match reads it. Group i is led by
-## generals[i], in the order picked.
+## The screen edits one of these; start_match reads it.
 
 var generals: Array[StringName] = []
 var deck: Array[StringName] = []
@@ -32,21 +31,42 @@ func copy() -> Loadout:
 
 # --- Generals -----------------------------------------------------------------
 
-## Adds general `id` (when there is room) or takes it out. False when nothing
-## changed.
-func toggle_general(id: StringName) -> bool:
-	return _toggle(generals, id, GeneralRules.START_GENERALS)
-
-
-## Moves group `i` one place up, so it takes number key i. False for the
-## first group or an index out of range.
-func move_up(i: int) -> bool:
-	if i <= 0 or i >= generals.size():
+## Picks general `id` in place of the one of his specialty, or takes him out.
+## False when nothing changed. The generals stay in order of specialty.
+func toggle_general(id: StringName, catalog: GeneralCatalog = GeneralCatalog.shared()) -> bool:
+	var gen: General = catalog.find(id)
+	if gen == null:
 		return false
-	var g: StringName = generals[i]
-	generals[i] = generals[i - 1]
-	generals[i - 1] = g
+	if generals.has(id):
+		generals.erase(id)
+		return true
+	generals = generals.filter(func(o: StringName) -> bool: return catalog.find(o) != null and catalog.find(o).specialty != gen.specialty)
+	generals.append(id)
+	generals.sort_custom(func(x: StringName, y: StringName) -> bool: return catalog.find(x).specialty < catalog.find(y).specialty)
 	return true
+
+
+## The general picked for specialty `spec`, null for none.
+func general_of(spec: int, catalog: GeneralCatalog) -> General:
+	for id: StringName in generals:
+		var gen: General = catalog.find(id)
+		if gen != null and gen.specialty == spec:
+			return gen
+	return null
+
+
+## The generals with only the first one of each specialty kept, and unknown
+## ones gone: older saves held any mix of three (Peanut, 2026-12-27: the gaps
+## stay empty for the player to fill).
+func drop_misfits(catalog: GeneralCatalog) -> void:
+	var saved: Array[StringName] = generals
+	generals = []
+	for spec: int in General.Specialty.size():
+		for id: StringName in saved:
+			var gen: General = catalog.find(id)
+			if gen != null and gen.specialty == spec:
+				generals.append(id)
+				break
 
 
 # --- Unit types and cards -----------------------------------------------------
@@ -97,15 +117,20 @@ func problem(deck_size: int, catalog: GeneralCatalog) -> String:
 
 ## Generals only.
 func army_problem(catalog: GeneralCatalog) -> String:
-	if generals.size() != GeneralRules.START_GENERALS:
-		return "將領要 %d 位，目前 %d 位" % [GeneralRules.START_GENERALS, generals.size()]
 	match Army.check(generals, catalog):
-		Army.Setup.OK:
-			return ""
 		Army.Setup.UNKNOWN_GENERAL:
 			return "名單裡沒有這位將領"
-		_:
+		Army.Setup.DUPLICATE_GENERAL:
 			return "同一位將領選了兩次"
+	var missing: PackedStringArray = PackedStringArray()
+	for spec: int in General.Specialty.size():
+		if general_of(spec, catalog) == null:
+			missing.append(catalog.specialty_name(spec))
+	if not missing.is_empty():
+		return "四種專長各要一位將領，還缺：%s" % "、".join(missing)
+	if generals.size() != GeneralRules.GENERALS:
+		return "每種專長只能選一位將領"
+	return ""
 
 
 # --- Starting -----------------------------------------------------------------

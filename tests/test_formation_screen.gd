@@ -22,10 +22,11 @@ func _general_button(s: FormationScreen, id: StringName) -> Button:
 	return s._general_buttons[id]
 
 
-func _ids(rear: bool) -> Array[StringName]:
+## The generals of specialty `spec`.
+func _of(spec: General.Specialty) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for g: General in GeneralCatalog.shared().generals:
-		if (g.specialty in [General.Specialty.GUERRILLA, General.Specialty.LOGISTICS]) == rear:
+		if g.specialty == spec:
 			out.append(g.id)
 	return out
 
@@ -45,25 +46,28 @@ func test_roster_shows_every_general_with_specialty_and_traits() -> void:
 	s.free()
 
 
-func test_pick_any_three_generals() -> void:
+func test_pick_one_general_of_each_specialty() -> void:
 	var start: Loadout = Loadout.starter(SIZE, GeneralCatalog.shared())
 	start.generals.clear()
 	var s: FormationScreen = _screen(start)
 	var start_button: Button = s.get_node("%Start")
 	check(start_button.disabled, "no generals, no start")
-	check_eq(s.problem_text(), "將領要 3 位，目前 0 位", "says why")
-	var picks: Array[StringName] = _ids(false)
-	for id: StringName in picks.slice(0, 3):
-		_press(_general_button(s, id))
-	check_eq(s.loadout.generals, picks.slice(0, 3), "picked in click order")
-	check(_general_button(s, picks[3]).disabled, "others greyed out at three")
-	check_eq(s.problem_text(), "", "any three will do")
-	_press(_general_button(s, picks[2]))
-	check(not _general_button(s, picks[3]).disabled, "room again")
-	_press(_general_button(s, _ids(true)[0]))
-	check_eq(s.problem_text(), "", "legal")
+	check(s.problem_text().begins_with("四種專長各要一位將領"), "says why: %s" % s.problem_text())
+	var rows: Node = s.get_node("%GroupRows")
+	check_eq(rows.get_child_count(), 4, "a row per specialty")
+	check((rows.get_child(0) as Label).text.ends_with("尚未選擇"), "empty so far")
+	var armour: Array[StringName] = _of(General.Specialty.ARMOR)
+	_press(_general_button(s, armour[0]))
+	_press(_general_button(s, armour[1]))
+	check_eq(s.loadout.generals, [armour[1]] as Array[StringName], "another armour general takes his place")
+	check(not _general_button(s, armour[0]).button_pressed, "shown out")
+	check(not s.problem_text().contains("裝甲"), "armour is filled: %s" % s.problem_text())
+	for spec: General.Specialty in [General.Specialty.RECON, General.Specialty.LOGISTICS, General.Specialty.GUERRILLA]:
+		check(start_button.disabled, "not yet")
+		_press(_general_button(s, _of(spec)[2]))
+	check_eq(s.problem_text(), "", "four specialties")
 	check(not start_button.disabled, "start on")
-	check_eq(s.get_node("%GroupRows").get_child_count(), 3, "a row per general")
+	check((rows.get_child(0) as Label).text.contains(GeneralCatalog.shared().find(armour[1]).display_name), "row names him")
 	s.free()
 
 
@@ -110,8 +114,8 @@ func test_start_hands_over_the_picks() -> void:
 func test_start_side_uses_the_picks() -> void:
 	var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/gaotai"), 1)
 	var l: Loadout = Loadout.starter(sim.map.config.deck_size, GeneralCatalog.shared())
-	l.toggle_general(l.generals[0])
-	l.toggle_general(_ids(true)[2])
+	l.toggle_general(_of(General.Specialty.LOGISTICS)[2])
+	check_eq(l.generals.size(), 4, "swapped in")
 	l.toggle_unit(&"apc")
 	l.toggle_unit(&"sniper")
 	check_eq(l.start_side(sim, P), [] as Array[String], "nothing refused")
@@ -128,9 +132,9 @@ func test_start_side_uses_the_picks() -> void:
 func test_start_side_falls_back_when_the_picks_do_not_fit() -> void:
 	var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/gaotai"), 1)
 	var l: Loadout = Loadout.new()
-	l.generals = _ids(false).slice(0, 2)
+	l.generals = [_of(General.Specialty.ARMOR)[0]]
 	var refused: Array[String] = l.start_side(sim, P)
-	check_eq(refused, ["將領要 3 位，目前 2 位"] as Array[String], "says what was refused")
+	check(refused.size() == 1 and refused[0].begins_with("四種專長各要一位將領"), "says what was refused: %s" % [refused])
 	check(sim.armies[P] != null, "the side still gets generals")
 	check_eq(Array(sim.armies[P].generals.map(func(g: General) -> StringName: return g.id)),
 			Array(Army.default_lineup(GeneralCatalog.shared())), "the default line-up")
@@ -144,19 +148,6 @@ func test_specialty_column_says_passive_and_skill() -> void:
 	check_eq(header, "被動：裝甲單位速度 +10%、對步兵傷害 +10%\n指揮技：突破（冷卻 90 秒）", "passive, then skill")
 	var column: Node = s.get_node("%Roster").get_child(0)
 	check_eq((column.get_child(1) as Label).text, header, "the armour column shows it")
-	s.free()
-
-
-func test_groups_move_up_to_change_their_number_key() -> void:
-	var s: FormationScreen = _screen(Loadout.starter(SIZE, GeneralCatalog.shared()))
-	var before: Array[StringName] = s.loadout.generals.duplicate()
-	var rows: VBoxContainer = s.get_node("%GroupRows")
-	check(not (rows.get_child(0).get_node("Up") as Button).visible, "the first group cannot go up")
-	(rows.get_child(2).get_node("Up") as Button).pressed.emit()
-	check_eq(s.loadout.generals[1], before[2], "third general is now group 2")
-	check_eq(s.loadout.generals[2], before[1], "and the second one group 3")
-	var label: Label = s.get_node("%GroupRows").get_child(1).get_child(0)
-	check(label.text.begins_with("2 %s" % GeneralCatalog.shared().find(before[2]).display_name), "row 2 shows the moved general: %s" % label.text)
 	s.free()
 
 

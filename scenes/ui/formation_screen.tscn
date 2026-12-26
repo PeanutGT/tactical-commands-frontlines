@@ -60,7 +60,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Dim"
 theme_override_font_sizes/font_size = 14
-text = "點將領加入或移除；滑鼠停在將領上看被動與指揮技。"
+text = "四種專長各選一位將領；滑鼠停在將領上看被動與指揮技。"
 
 [node name="Pages" type="Control" parent="Root"]
 layout_mode = 2
@@ -95,7 +95,7 @@ theme_override_constants/separation = 8
 [node name="GroupsTitle" type="Label" parent="Root/Pages/GeneralsPage/Groups/Box"]
 layout_mode = 2
 theme_type_variation = &"FactionTitle"
-text = "開場將領"
+text = "四位將領"
 
 [node name="GroupRows" type="VBoxContainer" parent="Root/Pages/GeneralsPage/Groups/Box"]
 unique_name_in_owner = true
@@ -107,7 +107,7 @@ custom_minimum_size = Vector2(340, 0)
 layout_mode = 2
 theme_type_variation = &"Dim"
 autowrap_mode = 3
-text = "開戰後花 12 補給可再招募一位將領，人數不限。每位將領最多帶 10 支部隊，權重只看全軍總上限。"
+text = "將領不帶兵：開戰後由你把部隊編成最多 9 個群組，每組支數不限，權重只看全軍總上限。"
 
 [node name="UnitPage" type="VBoxContainer" parent="Root/Pages"]
 unique_name_in_owner = true

@@ -68,17 +68,14 @@ static func supply(sim: Simulation, side: int) -> float:
 	var sum: float = 0.0
 	for c: SimCommand in sim.pending(side):
 		if c.kind == SimCommand.Kind.DEPLOY:
-			sum += cost(sim, side, c.card, c.target, c.group)
+			sum += cost(sim, side, c.card)
 		elif c.kind == SimCommand.Kind.BUILD_OBJECT:
 			sum += FieldObject.cost(c.object_id)
 	return sum
 
 
-static func cost(sim: Simulation, side: int, card: StringName, cell: Vector2i, group: int) -> float:
-	if Card.is_deploy(card):
-		var a: Army = sim.armies[side]
-		return DeployOrder.cost(card, a, group if a != null and a.valid_group(group) else Army.IDLE)
-	return sim.support_cost(side, card, cell)
+static func cost(sim: Simulation, side: int, card: StringName) -> float:
+	return DeployOrder.cost(card, sim.armies[side]) if Card.is_deploy(card) else sim.support_cost(side, card)
 
 
 ## The last value a waiting `kind` order gives unit `id` (its `stance`), or `now`.
@@ -89,7 +86,7 @@ static func stance(sim: Simulation, side: int, kind: SimCommand.Kind, id: int, n
 	return now
 
 
-## Generals' orders waiting for the next tick: group -> its last one.
+## Groups' orders waiting for the next tick: group -> its last one.
 static func group_orders(sim: Simulation, side: int) -> Dictionary[int, GroupOrder]:
 	var out: Dictionary[int, GroupOrder] = {}
 	for c: SimCommand in sim.pending(side):
@@ -98,6 +95,33 @@ static func group_orders(sim: Simulation, side: int) -> Dictionary[int, GroupOrd
 	return out
 
 
-## A general `side` is recruiting has not arrived yet.
-static func recruiting(sim: Simulation, side: int) -> bool:
-	return sim.pending(side).any(func(c: SimCommand) -> bool: return c.kind == SimCommand.Kind.RECRUIT)
+## The groups of `side` with units on the field or in training, or about to
+## get some from a waiting order, lowest first.
+static func groups_in_use(sim: Simulation, side: int) -> Array[int]:
+	var out: Array[int] = []
+	var a: Army = sim.armies[side]
+	if a == null:
+		return out
+	var used: Dictionary[int, bool] = {}
+	for u: GroupUnit in sim.group_units():
+		if u.side == side and u.can_join_group():
+			used[a.group(u.id)] = true
+	for t: Training in sim.trainings:
+		if t.side == side:
+			used[t.group] = true
+	for c: SimCommand in sim.pending(side):
+		if c.kind == SimCommand.Kind.ASSIGN or (c.kind == SimCommand.Kind.DEPLOY and Card.is_deploy(c.card)):
+			used[c.group] = true
+	for g: int in a.group_count():
+		if used.has(g):
+			out.append(g)
+	return out
+
+
+## The first group nobody is in, for a new one; -1 when all are taken.
+static func free_group(sim: Simulation, side: int) -> int:
+	var used: Array[int] = groups_in_use(sim, side)
+	for g: int in sim.armies[side].group_count() if sim.armies[side] != null else 0:
+		if not used.has(g):
+			return g
+	return -1

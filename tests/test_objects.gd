@@ -19,7 +19,7 @@ const ROWS: Array[String] = [
 	"..........................eeee",
 	"..........................eeee",
 ]
-const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
+const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin"]
 
 
 func _sim(rows: Array[String] = ROWS) -> Simulation:
@@ -455,7 +455,7 @@ func test_comm_station_strengthens_group_bonuses_nearby() -> void:
 	check_eq(sim.setup_army(P, LINEUP), Army.Setup.OK, "line-up")
 	var tank: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(4, 3))
 	var a: Army = sim.armies[P]
-	a.assign(tank, 0, sim.tick, sim.group_units())
+	a.assign(tank, 0, sim.tick)
 	_run(sim, _sec(6.0))
 	var before: float = tank.mods.total(UnitMods.Stat.SPEED)
 	check(before > 0.0, "armour general speeds tanks up")
@@ -463,7 +463,7 @@ func test_comm_station_strengthens_group_bonuses_nearby() -> void:
 	_run(sim, 2)
 	_near(tank.mods.total(UnitMods.Stat.SPEED), before * (1.0 + FieldObject.COMM_BOOST), 0.0001, "+10% near the station")
 	var other: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(28, 0))
-	a.assign(other, 0, sim.tick, sim.group_units())
+	a.assign(other, 0, sim.tick)
 	_run(sim, _sec(6.0))
 	_near(other.mods.total(UnitMods.Stat.SPEED), before, 0.0001, "unchanged far away")
 

@@ -1,23 +1,20 @@
 class_name Hotkeys
 extends RefCounted
 ## The v1.1 keys (docs/core_redesign.md section 12) that the selection
-## controller reads: 1–5 the first five generals' groups and Alt+1–5 the
-## next five (any further ones: Tab or their cards; Ctrl puts the selection in,
-## Shift adds to the selection, a double tap jumps the camera), 0 the idle
-## slot, 6–9 the player's own control groups, Z/X/C/V/B the general's
-## orders, H hand back, Tab the next general, K stop. F1–F4 (hand)
-## and F5–F7 (deploy orders) live in HandBar, the screen keys in main.
+## controller reads: 1–9 the player's groups (Ctrl puts the selection in one,
+## Shift adds it to the selection, a double tap jumps the camera), 0 the idle
+## slot, Z/X/C/V/B a group's orders, H hand back, Tab the next group, K stop.
+## F1–F4 (hand) and F5–F7 (deploy orders) live in HandBar, the screen keys in
+## main.
 
-const GENERAL_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5]
+const GROUP_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9]
 const IDLE_KEY: Key = KEY_0
-## Free control groups; they keep their own number (6 is group index 5).
-const CONTROL_KEYS: Array[Key] = [KEY_6, KEY_7, KEY_8, KEY_9]
 const ORDER_KEYS: Dictionary[Key, GroupOrder.Kind] = {
 	KEY_Z: GroupOrder.Kind.ATTACK, KEY_X: GroupOrder.Kind.DEFEND, KEY_C: GroupOrder.Kind.SCREEN,
 	KEY_V: GroupOrder.Kind.FLANK, KEY_B: GroupOrder.Kind.STANDBY,
 }
 const HAND_BACK_KEY: Key = KEY_H
-const NEXT_GENERAL_KEY: Key = KEY_TAB
+const NEXT_GROUP_KEY: Key = KEY_TAB
 const STOP_KEY: Key = KEY_K
 const RETREAT_KEY: Key = KEY_R
 const UNLOAD_KEY: Key = KEY_U
@@ -29,23 +26,9 @@ const BUILD_KEYS: Dictionary[Key, int] = {
 }
 
 
-## General's group for a number key (with Alt: the next five), or -1.
-static func general_group(key: Key, alt: bool = false) -> int:
-	var i: int = GENERAL_KEYS.find(key)
-	return i + GENERAL_KEYS.size() if alt and i >= 0 else i
-
-
-## "3", "Alt＋2", or "" for a group no number key selects.
-static func general_key_text(g: int) -> String:
-	if g < GENERAL_KEYS.size():
-		return str(g + 1)
-	return "Alt＋%d" % (g + 1 - GENERAL_KEYS.size()) if g < GENERAL_KEYS.size() * 2 else ""
-
-
-## Free control group index for 6–9, or -1.
-static func control_group(key: Key) -> int:
-	var i: int = CONTROL_KEYS.find(key)
-	return -1 if i < 0 else i + GENERAL_KEYS.size()
+## Group for a number key, or -1.
+static func group(key: Key) -> int:
+	return GROUP_KEYS.find(key)
 
 
 ## GroupOrder.Kind for an order key, or -1.
@@ -54,7 +37,7 @@ static func order_kind(key: Key) -> int:
 
 
 ## Which group an order key commands: the selection's group when everything
-## selected is in the same one, else the current general `active`. -1 with
+## selected is in the same one, else the current group `active`. -1 with
 ## no army.
 static func order_group(army: Army, ids: PackedInt32Array, active: int) -> int:
 	if army == null:
@@ -68,19 +51,22 @@ static func order_group(army: Army, ids: PackedInt32Array, active: int) -> int:
 	return active if ids.is_empty() else g
 
 
-## Tab: the general after `active`, wrapping round; -1 with none.
-static func next_general(active: int, count: int) -> int:
-	return -1 if count <= 0 else (active + 1) % count
+## Tab: the one after `active` of the groups `used` (in order), wrapping
+## round; -1 with none.
+static func next_group(active: int, used: Array[int]) -> int:
+	for g: int in used:
+		if g > active:
+			return g
+	return -1 if used.is_empty() else used[0]
 
 
 ## Every key the selection controller uses, once each.
 static func all_keys() -> Array[Key]:
 	var out: Array[Key] = []
-	out.append_array(GENERAL_KEYS)
+	out.append_array(GROUP_KEYS)
 	out.append(IDLE_KEY)
-	out.append_array(CONTROL_KEYS)
 	out.append_array(ORDER_KEYS.keys())
-	out.append_array([HAND_BACK_KEY, NEXT_GENERAL_KEY, STOP_KEY, RETREAT_KEY, UNLOAD_KEY,
+	out.append_array([HAND_BACK_KEY, NEXT_GROUP_KEY, STOP_KEY, RETREAT_KEY, UNLOAD_KEY,
 		ATTACK_MOVE_KEY, FIRE_STANCE_KEY])
 	out.append_array(BUILD_KEYS.keys())
 	return out

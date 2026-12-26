@@ -93,9 +93,6 @@ func _start() -> void:
 	_sim.soldier_world.soldiers.clear()
 	_sim.soldier_world.squads.clear()
 	_sim.soldier_world.vehicles.clear()
-	for side: int in 2:
-		while _sim.armies[side].group_count() * GeneralRules.MAX_UNITS < _weight / 3:
-			_sim.armies[side].recruit(_sim.armies[side].recruits()[0], 0)
 	_top_up()
 	var view: WorldView = _main.view
 	view.center_on(Vector2(map.width, map.height) * 0.5 * float(_main.style.cell_px))

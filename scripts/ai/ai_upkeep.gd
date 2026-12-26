@@ -2,13 +2,10 @@ class_name AiUpkeep
 extends RefCounted
 ## What the AI can afford to keep (Upkeep): it counts what is still in
 ## training, fields only units that leave NET_FLOOR a minute to replace
-## losses with, and takes on another general only while there is income left
-## for his units. Sees nothing but its own side.
+## losses with. Sees nothing but its own side.
 
-## Supply a minute it wants left after paying for a new unit, and before it
-## saves up for another general (starting values).
+## Supply a minute it wants left after paying for a new unit (starting value).
 const NET_FLOOR: float = 2.0
-const RECRUIT_NET: float = 3.5
 
 
 ## Supply a minute `side` will have once all it has in training is out.
