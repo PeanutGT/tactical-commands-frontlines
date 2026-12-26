@@ -81,6 +81,7 @@ var side: int = GameMap.Side.ENEMY
 var difficulty: Difficulty = Difficulty.NORMAL
 var generals: AiGenerals
 var commander: AiCommander
+var strike: AiStrike
 ## Off: every assault group goes for the nearest target on its own, and one
 ## group answers each threat (to compare).
 var plans_attacks: bool = true
@@ -104,6 +105,7 @@ func _init(p_sim: Simulation, p_side: int, p_difficulty: Difficulty, seed_value:
 	difficulty = p_difficulty
 	generals = AiGenerals.new(self)
 	commander = AiCommander.new(self)
+	strike = AiStrike.new(self)
 	skills = AiSkills.new(self)
 	objects = AiObjects.new(self)
 	posts = AiPosts.new(self)

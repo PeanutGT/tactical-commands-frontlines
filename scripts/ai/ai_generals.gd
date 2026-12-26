@@ -157,12 +157,18 @@ func desired_orders() -> Dictionary[int, Array]:
 	var enemy_hq: Vector2i = ai.enemy_hq_cell()
 	var targets: Array[Vector2i] = ai.targets_or_hq()
 	var taken: Dictionary[Vector2i, int] = {}
+	if ai.plans_attacks and not ai.must_attack():
+		# The groups on a strike have no other job.
+		out = ai.strike.orders(groups, centres, targets)
+		for g: int in out:
+			groups.erase(g)
+			_posts.erase(g)
 	if ai.plans_attacks:
 		var assault: Array[int] = []
 		for g: int in groups:
 			if _role(g) == AiPlayer.Role.ASSAULT:
 				assault.append(g)
-		out = ai.commander.attack_orders(assault, centres, ([enemy_hq] as Array[Vector2i]) if push else targets)
+		out.merge(ai.commander.attack_orders(assault, centres, ([enemy_hq] as Array[Vector2i]) if push else targets))
 		for g: int in assault:
 			if _pinned(g):
 				out[g] = [GroupOrder.Kind.DEFEND, Vector2i(centres[g].floor()), true]
@@ -328,6 +334,8 @@ func desired_plan(g: int) -> BattlePlan.Plan:
 		return BattlePlan.Plan.SUPPLY
 	var last: Array = _given.get(g, [])
 	var defending: bool = not last.is_empty() and last[0] == GroupOrder.Kind.DEFEND
+	if ai.strike.groups.has(g):
+		return BattlePlan.Plan.ASSAULT
 	match _role(g):
 		AiPlayer.Role.ASSAULT:
 			return BattlePlan.Plan.HOLD if defending else BattlePlan.Plan.ASSAULT
