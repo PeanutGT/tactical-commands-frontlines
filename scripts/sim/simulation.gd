@@ -227,8 +227,6 @@ var trainings: Array[Training] = []
 var last_training_id: int = 0
 ## Result of each side's last DEPLOY command.
 var last_deploy: Array[Deploy] = [Deploy.OK, Deploy.OK]
-## Result of each side's last SKILL_PICK or SKILL_USE.
-var last_skill: Array[SkillPlay.Use] = [SkillPlay.Use.OK, SkillPlay.Use.OK]
 ## GameMap.Side that won, DRAW, or NO_WINNER while the match runs. Once set,
 ## step() does nothing more.
 var winner: int = NO_WINNER
@@ -345,11 +343,11 @@ func _claim_start_points() -> void:
 
 
 ## Shuffles `deck` (from the seeded PRNG) and deals `side` its opening hand
-## and supply; keeps its skill cards (SideState.skills). Call before the
-## first tick.
-func setup_side(side: int, deck: Array[StringName], skills: Array[StringName] = []) -> void:
+## and supply; `roster` is what its deploy orders may field (empty: any
+## type). Call before the first tick.
+func setup_side(side: int, deck: Array[StringName], roster: Dictionary[StringName, Array] = {}) -> void:
 	sides[side].setup(deck, map.config.hand_size, map.config.start_supply, rng)
-	sides[side].set_skills(skills)
+	sides[side].roster = roster.duplicate(true)
 
 
 ## Sets `side` up with these generals (GeneralCatalog ids). Refused (and
@@ -1120,7 +1118,7 @@ func state_hash() -> int:
 		bridges.hp, bridges.broken, bridges.fuses, scenery.hash_parts(), map.works, map.works_hp, influence.hash_parts(), supply.hash_parts(),
 		squad_works.hash_parts(), world_orders.hash_parts()]
 	for s: SideState in sides:
-		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns, s.active_skill, s.skill_switch, s.skill_cooldowns])
+		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns])
 	for e: SupportEffect in effects:
 		parts.append_array(e.hash_parts())
 	for st: MatchStats in stats:
@@ -1188,16 +1186,17 @@ func supply_rate(side: int) -> float:
 ## Whether `side` could play the card in hand slot `slot` at `cell` now.
 ## A support card must suit its aim (Card.Aim); 運補車隊 also needs `cell2`,
 ## another point the side holds or its HQ, unless it is left at (-1, -1) to
-## check the start only. A deploy order is checked for `unit_type` joining
+## check the start only. A deploy order is always at hand (`slot` does not
+## matter) and is checked for `unit_type` joining
 ## `group` (DeployOrder); with no type yet, only its supply and that a foot
 ## unit could be trained at `cell` (Training.check_place).
 func can_deploy(side: int, slot: int, card: StringName, cell: Vector2i, cell2: Vector2i = Vector2i(-1, -1),
 		unit_type: StringName = &"", group: int = Army.IDLE) -> Deploy:
 	var s: SideState = sides[side]
-	if card == SideState.EMPTY or slot < 0 or slot >= s.hand.size() or s.hand[slot] != card:
-		return Deploy.NOT_IN_HAND
 	if Card.is_deploy(card):
 		return _can_deploy_order(side, card, cell, unit_type, group)
+	if card == SideState.EMPTY or slot < 0 or slot >= s.hand.size() or s.hand[slot] != card:
+		return Deploy.NOT_IN_HAND
 	if s.supply < support_cost(side, card, cell):
 		return Deploy.NO_SUPPLY
 	if not Card.is_unit(card):
@@ -1205,6 +1204,8 @@ func can_deploy(side: int, slot: int, card: StringName, cell: Vector2i, cell2: V
 			return Deploy.BAD_PLACE
 		if card == &"supply_convoy" and cell2 != Vector2i(-1, -1) and convoy_goal_at(side, cell, cell2) == SimUnit.NOT_CONVOY:
 			return Deploy.BAD_PLACE
+		if card == &"airborne_reinforce" and committed_weight(side) + SkillPlay.airborne_weight() > map.config.weight_cap:
+			return Deploy.OVER_WEIGHT
 		return Deploy.OK
 	if committed_weight(side) + Card.weight(card) > map.config.weight_cap:
 		return Deploy.OVER_WEIGHT
@@ -1222,7 +1223,7 @@ func _can_deploy_order(side: int, card: StringName, cell: Vector2i, unit_type: S
 		return Deploy.NO_SUPPLY
 	if unit_type == &"":
 		return Training.check_place(self, side, cell, false)
-	if not DeployOrder.choices(card, a, g).has(unit_type):
+	if not DeployOrder.choices(card, a, g, sides[side].roster).has(unit_type):
 		return Deploy.BAD_UNIT
 	var t: UnitType = UnitType.of(unit_type)
 	var w: int = _order_weight(side, t, g)
@@ -1299,7 +1300,6 @@ func _update_cards(side: int) -> void:
 	var s: SideState = sides[side]
 	s.gain(supply_rate(side) * TICK_SEC, map.config.supply_cap)
 	s.tick_cooldowns()
-	s.tick_skills()
 
 
 ## Support cards in play; a finished one goes back to the bottom of the deck.
@@ -1375,8 +1375,7 @@ func _run_deploy(cmd: SimCommand) -> void:
 			s.return_card(cmd.card)
 
 
-## A deploy order (already checked): pays, cools down like a unit card, and
-## starts training the unit (Training), which joins the named group when it
+## A deploy order (already checked): pays and starts training the unit (Training), which joins the named group when it
 ## comes in. The unit carries its type's card id, so it is worth (and
 ## refunds) what that unit card costs.
 func _run_deploy_order(cmd: SimCommand) -> void:
@@ -1384,22 +1383,10 @@ func _run_deploy_order(cmd: SimCommand) -> void:
 	var a: Army = armies[cmd.side]
 	var g: int = cmd.group if a != null and a.valid_group(cmd.group) else Army.IDLE
 	var paid: int = DeployOrder.cost(cmd.card, a, g)
-	s.play(cmd.slot)
 	s.supply -= paid
 	stats[cmd.side].cards_played += 1
 	stats[cmd.side].supply_spent += paid
 	Training.start(self, cmd, g, paid, _order_weight(cmd.side, UnitType.of(cmd.unit_type), g))
-	s.start_cooldown(cmd.card, roundi(Card.cooldown_sec(cmd.card) * TICK_RATE))
-
-
-# --- Skill cards ---------------------------------------------------------------
-
-## SKILL_PICK and SKILL_USE (SkillPlay has the rules).
-func _run_skill(cmd: SimCommand) -> void:
-	if cmd.kind == SimCommand.Kind.SKILL_PICK:
-		last_skill[cmd.side] = SkillPlay.pick(self, cmd.side, cmd.slot)
-	else:
-		last_skill[cmd.side] = SkillPlay.use(self, cmd.side, cmd.target, cmd.group)
 
 
 # --- 運補車隊 ------------------------------------------------------------------
@@ -1718,9 +1705,6 @@ static func cell_center(cell: Vector2i) -> Vector2i:
 func _run(cmd: SimCommand) -> void:
 	if cmd.kind in ARMY_COMMANDS:
 		_run_army(cmd)
-		return
-	if cmd.kind == SimCommand.Kind.SKILL_PICK or cmd.kind == SimCommand.Kind.SKILL_USE:
-		_run_skill(cmd)
 		return
 	if cmd.kind == SimCommand.Kind.BUILD_OBJECT:
 		_run_build_object(cmd)

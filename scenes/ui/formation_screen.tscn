@@ -109,7 +109,7 @@ theme_type_variation = &"Dim"
 autowrap_mode = 3
 text = "開戰後花 12 補給可再招募一位將領，人數不限。每位將領最多帶 10 支部隊，權重只看全軍總上限。"
 
-[node name="DeckPage" type="VBoxContainer" parent="Root/Pages"]
+[node name="UnitPage" type="VBoxContainer" parent="Root/Pages"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
@@ -120,16 +120,16 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 12
 
-[node name="Columns" type="HBoxContainer" parent="Root/Pages/DeckPage"]
-unique_name_in_owner = true
+[node name="Scroll" type="ScrollContainer" parent="Root/Pages/UnitPage"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 16
+horizontal_scroll_mode = 0
 
-[node name="List" type="Label" parent="Root/Pages/DeckPage"]
+[node name="Orders" type="HBoxContainer" parent="Root/Pages/UnitPage/Scroll"]
 unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_constants/separation = 16
 
 [node name="SkillPage" type="VBoxContainer" parent="Root/Pages"]
 unique_name_in_owner = true
@@ -142,14 +142,18 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 12
 
-[node name="Skills" type="GridContainer" parent="Root/Pages/SkillPage"]
+[node name="Scroll" type="ScrollContainer" parent="Root/Pages/SkillPage"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Columns" type="HBoxContainer" parent="Root/Pages/SkillPage/Scroll"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 12
-theme_override_constants/v_separation = 12
-columns = 3
+size_flags_horizontal = 3
+theme_override_constants/separation = 16
 
-[node name="SkillList" type="Label" parent="Root/Pages/SkillPage"]
+[node name="List" type="Label" parent="Root/Pages/SkillPage"]
 unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 3

@@ -94,7 +94,7 @@ func test_a_saved_deck_with_object_cards_keeps_its_other_cards() -> void:
 	var now: Array[StringName] = DeckStore.mended(old, 8)
 	check_eq(Card.validate_deck(now, 8), "", "legal again")
 	for id: StringName in old:
-		check(FieldObject.is_object(id) != now.has(id), "%s" % id)
+		check(Card.is_support(id) == now.has(id), "%s" % id)
 	check_eq(DeckStore.mended(now, 8), now, "a legal deck stays as it is")
 
 

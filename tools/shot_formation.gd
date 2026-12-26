@@ -18,9 +18,6 @@ func _initialize() -> void:
 	root.add_child(_screen)
 	var l: Loadout = Loadout.starter(8, GeneralCatalog.shared())
 	_screen.setup(l, 8, AiPlayer.Difficulty.NORMAL, MapCatalog.list(), "res://maps/gaotai")
-	_screen.step_cap(0, 4)
-	_screen.step_cap(4, -6)
-	_screen.step_cap(0, 6)
 	_screen.show_page(_page as FormationScreen.Page)
 
 

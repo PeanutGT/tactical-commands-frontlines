@@ -81,6 +81,13 @@ func _commands(sim: Simulation, kind: SimCommand.Kind, side: int = E) -> Array[S
 	return out
 
 
+## The AI brings nothing its deploy orders could field, so only what a test
+## gives it is played.
+func _no_orders(sim: Simulation) -> void:
+	for order: StringName in Card.deploy_ids():
+		sim.sides[E].roster[order] = []
+
+
 # --- 編成 ---------------------------------------------------------------------
 
 func test_its_loadout_is_legal_and_replays() -> void:
@@ -89,9 +96,8 @@ func test_its_loadout_is_legal_and_replays() -> void:
 	for s: int in range(1, 9):
 		var l: Loadout = AiLoadout.make(catalog, 8, s)
 		check_eq(l.problem(8, catalog), "", "seed %d is a legal 編成" % s)
-		check_eq(l.skills.size(), SkillCard.SKILLS_PER_SIDE, "three skill cards")
-		for id: StringName in l.skills:
-			check(SkillCard.is_ready(id), "%s can be fired" % id)
+		check_eq(DeployOrder.validate_roster(l.roster), "", "four unit types for each order")
+		check_eq(AiLoadout.make(catalog, 8, s).roster, l.roster, "same seed, same unit types")
 		check(not l.deck.any(FieldObject.is_object), "its infantry builds without cards")
 		check_eq(AiLoadout.make(catalog, 8, s).generals, l.generals, "same seed, same generals")
 		seen[str(l.generals)] = true
@@ -102,17 +108,16 @@ func test_its_decks_bring_support_and_differ_between_matches() -> void:
 	var decks: Dictionary[String, bool] = {}
 	for sd: int in range(1, 13):
 		var d: Array[StringName] = AiLoadout.make(GeneralCatalog.shared(), 8, sd).deck
-		check_eq(d.filter(func(id: StringName) -> bool: return not Card.is_deploy(id)).size(), 2, "support cards, seed %d" % sd)
 		check(d.has(&"artillery"), "guns to call on, seed %d" % sd)
 		decks[str(d)] = true
 	check(decks.size() >= 2, "%d different decks in 12 matches" % decks.size())
 
 
-func test_setup_gives_the_side_generals_and_skills() -> void:
+func test_setup_gives_the_side_generals_and_unit_types() -> void:
 	var sim: Simulation = _sim()
 	check(sim.armies[E] != null, "the AI has an army")
 	check_eq(sim.armies[E].group_count(), 5, "three at the start and two recruited (_sim)")
-	check_eq(sim.sides[E].skills.size(), 3, "three skill cards")
+	check_eq(DeployOrder.validate_roster(sim.sides[E].roster), "", "and its unit types")
 	for r: AiPlayer.Role in [AiPlayer.Role.ASSAULT, AiPlayer.Role.HOLD, AiPlayer.Role.RECON, AiPlayer.Role.SUPPORT]:
 		check(_group_of(sim, r) >= 0, "a group for role %d" % r)
 
@@ -143,11 +148,7 @@ func test_deploy_orders_join_groups_from_their_establishment() -> void:
 		if g != Army.IDLE:
 			check(a.generals[g].units.has(u.type.id), "%s is in its general's establishment" % u.type.id)
 	check(fielded >= 3, "fielded units: %d" % fielded)
-	var infantry: int = 0
-	for u: GroupUnit in sim.group_units():
-		if u.side == E and u.type.id == &"infantry":
-			infantry += 1
-	check(infantry >= 1, "it fields infantry for its object cards")
+	check(sim.group_units().any(func(u: GroupUnit) -> bool: return u.side == E and u.type.can_dig()), "it fields infantry to build")
 
 
 func test_idle_units_join_groups() -> void:
@@ -627,8 +628,16 @@ func test_known_enemies_fade_and_a_hopeless_point_is_given_up() -> void:
 # --- Skill cards --------------------------------------------------------------
 
 func _skill_used(sim: Simulation, id: StringName) -> bool:
-	var slot: int = sim.sides[E].skills.find(id)
-	return slot >= 0 and sim.sides[E].skill_cooldowns[slot] > 0
+	return _commands(sim, SimCommand.Kind.DEPLOY).any(func(c: SimCommand) -> bool: return c.card == id)
+
+
+## Puts `card` alone in the AI's hand, so it goes to the one that is tested.
+func _only(sim: Simulation, card: StringName, supply: float = 10.0) -> void:
+	var s: SideState = sim.sides[E]
+	s.hand = [card, SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
+	s.deck = []
+	s.supply = supply
+	_no_orders(sim)
 
 
 func test_line_barrage_on_a_seen_cluster() -> void:
@@ -638,7 +647,7 @@ func test_line_barrage_on_a_seen_cluster() -> void:
 	for x: int in [33, 34, 35]:
 		sim.spawn(UnitType.infantry(), P, Vector2i(x, 5))
 	var ai: AiPlayer = _ai(sim)
-	sim.sides[E].supply = 10.0
+	_only(sim, &"line_barrage")
 	_play(sim, ai, 3.0)
 	check(_skill_used(sim, &"line_barrage"), "it shelled the cluster")
 
@@ -660,13 +669,13 @@ func test_no_barrage_on_enemies_it_cannot_see() -> void:
 	for x: int in [10, 11, 12, 13]:
 		sim.spawn(UnitType.infantry(), P, Vector2i(x, 5))
 	var ai: AiPlayer = _ai(sim)
-	sim.sides[E].supply = 10.0
+	_only(sim, &"line_barrage")
 	_play(sim, ai, 3.0)
 	check(not ai.seen_enemies().any(func(u: SimUnit) -> bool: return u.cell().x < 20), "out of its sight")
 	check(not _skill_used(sim, &"line_barrage"), "no barrage on what it cannot see")
 
 
-func test_emergency_withdraw_waits_for_the_switch() -> void:
+func test_emergency_withdraw_for_a_cut_off_group() -> void:
 	var sim: Simulation = _sim(4, widen_rows(ROWS, 26, 60))
 	var assault: int = _group_of(sim, AiPlayer.Role.ASSAULT)
 	# A player tank that takes the AI tank's fire and holds its own, so the
@@ -676,18 +685,9 @@ func test_emergency_withdraw_waits_for_the_switch() -> void:
 	p.hp = 1.0e6
 	p.stance = SimUnit.Stance.HOLD_FIRE
 	var ai: AiPlayer = _ai(sim)
-	var s: SideState = sim.sides[E]
-	s.pick_skill(s.skills.find(&"line_barrage"), 0)
-	s.hand = [SideState.EMPTY, SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
-	s.deck = []
-	s.supply = 10.0
+	_only(sim, &"emergency_withdraw")
 	_play(sim, ai, 25.0)
-	var picks: Array[SimCommand] = _commands(sim, SimCommand.Kind.SKILL_PICK)
-	var uses: Array[SimCommand] = _commands(sim, SimCommand.Kind.SKILL_USE)
 	check(_skill_used(sim, &"emergency_withdraw"), "it pulled the cut-off group out")
-	check(not picks.is_empty() and not uses.is_empty(), "switched to it, then fired it")
-	if not picks.is_empty() and not uses.is_empty():
-		check(uses[0].tick - picks[0].tick >= roundi(SkillCard.SWITCH_SEC * Simulation.TICK_RATE), "fired only after the 15 s switch")
 
 
 func test_paratroopers_on_hard_not_on_easy() -> void:
@@ -697,13 +697,52 @@ func test_paratroopers_on_hard_not_on_easy() -> void:
 		_hold(sim, RIGHT, E)
 		_member(sim, &"scout_car", Vector2i(40, 5), _group_of(sim, AiPlayer.Role.RECON))
 		var ai: AiPlayer = _ai(sim, d)
-		sim.sides[E].hand = [SideState.EMPTY, SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
-		sim.sides[E].deck = []
-		sim.sides[E].supply = 10.0
+		_only(sim, &"airborne_reinforce", 15.0)
 		_play(sim, ai, 25.0)
 		dropped.append(_skill_used(sim, &"airborne_reinforce"))
 	check(dropped[0], "hard drops paratroopers")
 	check(not dropped[1], "easy does not")
+
+
+func test_it_takes_turns_with_its_deploy_orders() -> void:
+	var sim: Simulation = _sim()
+	var ai: AiPlayer = _ai(sim)
+	sim.sides[E].hand.fill(SideState.EMPTY)
+	sim.sides[E].deck = []
+	for i: int in 4:
+		sim.sides[E].supply = 10.0
+		_play(sim, ai, 20.0)
+	var used: Dictionary[StringName, bool] = {}
+	for c: SimCommand in _commands(sim, SimCommand.Kind.DEPLOY):
+		used[c.card] = true
+	for order: StringName in Card.deploy_ids():
+		check(used.has(order), "%s played" % order)
+
+
+func test_it_saves_up_for_a_skill_it_wants() -> void:
+	var sim: Simulation = _sim()
+	_hold(sim, RIGHT, E)
+	_member(sim, &"infantry", Vector2i(42, 5), _group_of(sim, AiPlayer.Role.HOLD))
+	for x: int in [33, 34, 35]:
+		sim.spawn(UnitType.infantry(), P, Vector2i(x, 5))
+	var ai: AiPlayer = _ai(sim)
+	sim.sides[E].hand = [&"line_barrage", SideState.EMPTY] as Array[StringName]
+	sim.sides[E].deck = []
+	for i: int in ai.skill_every_ticks():
+		sim.step()
+	sim.sides[E].supply = Card.cost(&"line_barrage") - 1.0
+	ai.update()
+	check(ai._saving, "the barrage is worth waiting for")
+	check(not _commands(sim, SimCommand.Kind.DEPLOY).any(func(c: SimCommand) -> bool: return Card.is_deploy(c.card)), "no deploy order meanwhile")
+
+
+func test_objects_get_their_turn_between_deploy_orders() -> void:
+	var r: Array = _builder_setup()
+	var sim: Simulation = r[0]
+	sim.sides[E].roster = DeployOrder.default_roster()
+	_play(sim, r[2], 4.0)
+	check(_object(sim, &"obj_mg") != null, "the MG post went down although troops were on offer")
+	check(_commands(sim, SimCommand.Kind.DEPLOY).any(func(c: SimCommand) -> bool: return Card.is_deploy(c.card)), "and troops came too")
 
 
 # --- Objects and infantry ----------------------------------------------------
@@ -724,6 +763,7 @@ func _builder_setup(d: AiPlayer.Difficulty = AiPlayer.Difficulty.HARD) -> Array:
 	s.hand = [SideState.EMPTY, SideState.EMPTY, SideState.EMPTY, SideState.EMPTY] as Array[StringName]
 	s.deck = []
 	s.supply = 10.0
+	_no_orders(sim)
 	ObjectWorks.finish(sim, ObjectWorks.place(sim, E, &"obj_camp", Vector2i(51, 1)))
 	return [sim, eng, _ai(sim, d)]
 
@@ -842,11 +882,12 @@ func test_it_does_not_build_where_a_blueprint_was_just_shot_to_pieces() -> void:
 		return
 	var at: Vector2 = AiPlayer.cells_of(b)
 	b.hp = 0.0
+	var before: Array[SimUnit] = sim.units.duplicate()
 	for i: int in 40:
 		sim.sides[E].supply = 10.0
 		_play(sim, ai, 1.0)
 		for u: SimUnit in sim.units:
-			if u.side == E and u.type.is_object() and u.is_alive() and u.type.object_id != &"obj_camp":
+			if u.side == E and u.type.is_object() and u.is_alive() and not before.has(u):
 				check(AiPlayer.cells_of(u).distance_to(at) > AiObjects.LOST_CELLS, "%s goes elsewhere" % u.type.object_id)
 
 

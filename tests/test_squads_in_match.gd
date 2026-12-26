@@ -446,7 +446,7 @@ func test_mend_repair_and_addon_armor_on_squads_and_sections() -> void:
 	for s: Soldier in sq.soldiers:
 		if s.is_ok():
 			up += 1
-	check_eq(up, sq.soldiers.size() - 2 + maxi(1, ceili(sq.soldiers.size() * Support.MEND_SHARE)), "some of the wounded get up")
+	check_eq(up, mini(sq.soldiers.size(), sq.soldiers.size() - 2 + maxi(1, ceili(sq.soldiers.size() * Support.MEND_SHARE))), "some of the wounded get up")
 	tank.hp = tank.max_hp * 0.3
 	check(Support.can_aim(sim, P, &"field_repair", Vector2i(4, 4)), "a tank section is own armour")
 	Support.play(sim, P, &"field_repair", Vector2i(4, 4))
@@ -537,7 +537,7 @@ func test_withdraw_skill_boosts_and_hands_back_squads() -> void:
 	sim.issue(SimCommand.move(P, PackedInt32Array([sq.id]), Vector2i(10, 3)))
 	sim.step()
 	check(sim.armies[P].is_manual(sq.id), "taken over first")
-	SkillPlay._withdraw(sim, P, CEN)
+	SkillPlay.withdraw(sim, P, CEN)
 	check(not sim.armies[P].is_manual(sq.id), "back with its general")
 	check(sq.boost_until > sim.tick, "and runs faster")
 
@@ -547,7 +547,7 @@ func test_ai_sees_squads_for_its_shells() -> void:
 	for c: Vector2i in [Vector2i(12, 4), Vector2i(13, 4), Vector2i(12, 5)]:
 		sim.field_card(&"infantry", P, c)
 	# Its own squad spots from outside the shells' reach.
-	sim.field_card(&"infantry", E, Vector2i(18, 4))
+	sim.field_card(&"infantry", E, Vector2i(20, 4))
 	_step(sim, 1.0)
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.NORMAL, 3)
 	check_eq(ai.enemy_spots().size(), 3, "three squads seen")

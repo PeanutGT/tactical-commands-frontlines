@@ -59,13 +59,13 @@ func _card_unit(sim: Simulation, card: StringName, side: int, cell: Vector2i) ->
 
 func test_pool_and_deck_rules() -> void:
 	var pool: Array[StringName] = Card.pool()
-	check(pool.has(&"deploy_light") and pool.has(&"supply_convoy"), "pool has deploy orders and support cards")
+	check(pool.has(&"supply_convoy") and not pool.has(&"deploy_light"), "skill cards only")
 	check(not pool.has(&"infantry") and not pool.has(&"attack_heli"), "unit cards are not dealt any more (section 7)")
 	var legal: Array[StringName] = DeckStore.starter(8)
 	check_eq(Card.validate_deck(legal, 8), "", "legal deck")
 	check(Card.validate_deck(legal, 6) != "", "wrong size")
 	var dup: Array[StringName] = legal.duplicate()
-	dup[legal.find(&"supply_convoy")] = &"forced_march"
+	dup[0] = dup[1]
 	check(Card.validate_deck(dup, 8) != "", "duplicate card")
 	var unit: Array[StringName] = legal.duplicate()
 	unit[1] = &"infantry"
@@ -367,8 +367,8 @@ func test_replay_with_cards_is_deterministic() -> void:
 
 
 
-func test_ai_deck_brings_deploy_orders_and_the_barrage() -> void:
+func test_ai_deck_brings_the_barrages() -> void:
 	for size: int in [8, 10]:
 		var deck: Array[StringName] = DeckStore.ai_deck(size)
 		check_eq(Card.validate_deck(deck, size), "", "legal for %d" % size)
-		check(deck.has(&"deploy_light") and deck.has(&"deploy_heavy") and deck.has(&"barrage"), "has deploy orders and the barrage (%d)" % size)
+		check(deck.has(&"line_barrage") and deck.has(&"barrage"), "has the barrages (%d)" % size)

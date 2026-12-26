@@ -5,8 +5,8 @@ extends RefCounted
 ## next five (any further ones: Tab or their cards; Ctrl puts the selection in,
 ## Shift adds to the selection, a double tap jumps the camera), 0 the idle
 ## slot, 6–9 the player's own control groups, Z/X/C/V/B the general's
-## orders, H hand back, Tab the next general, F5–F7 pick a skill and Space
-## fires it, K stop. F1–F4 (hand) live in HandBar, the screen keys in main.
+## orders, H hand back, Tab the next general, K stop. F1–F4 (hand)
+## and F5–F7 (deploy orders) live in HandBar, the screen keys in main.
 
 const GENERAL_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5]
 const IDLE_KEY: Key = KEY_0
@@ -16,8 +16,6 @@ const ORDER_KEYS: Dictionary[Key, GroupOrder.Kind] = {
 	KEY_Z: GroupOrder.Kind.ATTACK, KEY_X: GroupOrder.Kind.DEFEND, KEY_C: GroupOrder.Kind.SCREEN,
 	KEY_V: GroupOrder.Kind.FLANK, KEY_B: GroupOrder.Kind.STANDBY,
 }
-const SKILL_KEYS: Array[Key] = [KEY_F5, KEY_F6, KEY_F7]
-const FIRE_SKILL_KEY: Key = KEY_SPACE
 const HAND_BACK_KEY: Key = KEY_H
 const NEXT_GENERAL_KEY: Key = KEY_TAB
 const STOP_KEY: Key = KEY_K
@@ -55,11 +53,6 @@ static func order_kind(key: Key) -> int:
 	return ORDER_KEYS.get(key, -1)
 
 
-## Skill slot for F5–F7, or -1.
-static func skill_slot(key: Key) -> int:
-	return SKILL_KEYS.find(key)
-
-
 ## Which group an order key commands: the selection's group when everything
 ## selected is in the same one, else the current general `active`. -1 with
 ## no army.
@@ -87,8 +80,7 @@ static func all_keys() -> Array[Key]:
 	out.append(IDLE_KEY)
 	out.append_array(CONTROL_KEYS)
 	out.append_array(ORDER_KEYS.keys())
-	out.append_array(SKILL_KEYS)
-	out.append_array([FIRE_SKILL_KEY, HAND_BACK_KEY, NEXT_GENERAL_KEY, STOP_KEY, RETREAT_KEY, UNLOAD_KEY,
+	out.append_array([HAND_BACK_KEY, NEXT_GENERAL_KEY, STOP_KEY, RETREAT_KEY, UNLOAD_KEY,
 		ATTACK_MOVE_KEY, FIRE_STANCE_KEY])
 	out.append_array(BUILD_KEYS.keys())
 	return out

@@ -1,12 +1,13 @@
 class_name Card
 extends RefCounted
-## The card pool (docs/core_redesign.md section 7). A deck holds deploy
-## orders (`DEPLOY` below: not tied to a unit type, the unit is picked from a
-## group's establishment when the order is played, DeployOrder) and support
-## cards (`SUPPORT`; the four `BUFFS` are the section 7 增益卡). Field objects
-## (FieldObject) are no cards: infantry builds them on order. Unit card ids
-## (`UnitType.CARDS`) still name unit types and may sit in a hand set up by
-## hand (tests, scenarios), but no longer go in a deck. Static data only.
+## The cards (docs/core_redesign.md section 7). The three deploy orders
+## (`DEPLOY`) are always at hand and never dealt: each fields one of the unit
+## types its side brought for it (DeployOrder). A deck holds skill cards only
+## (`SUPPORT`; the four `BUFFS` are the ones a general's red tape adds to),
+## each at most once, and they go round through the hand (SideState).
+## Field objects (FieldObject) are no cards: infantry builds them on order.
+## Unit card ids (`UnitType.CARDS`) name unit types and may sit in a hand set
+## up by hand (tests, scenarios), but never in a deck. Static data only.
 
 ## Where a support card must be dropped.
 ## ANYWHERE: any cell on the map. SEEN: a cell the side can see now.
@@ -14,7 +15,9 @@ extends RefCounted
 ## ENEMY: on or next to an enemy unit the side can see, or on a bridge.
 ## OWN_ARMOR: on or next to one of the side's own armoured units.
 ## OWN_UNITS: with one of the side's own units within Support.BUFF_RADIUS.
-enum Aim { ANYWHERE, SEEN, OWN_POINT, ENEMY, OWN_ARMOR, OWN_UNITS }
+## OWN_GROUP: the same, but a unit some general leads.
+## TRAINING: any cell, while the side has units in training.
+enum Aim { ANYWHERE, SEEN, OWN_POINT, ENEMY, OWN_ARMOR, OWN_UNITS, OWN_GROUP, TRAINING }
 ## What a card is, for the hand and the deck builder.
 enum Kind { UNIT, DEPLOY, BUFF, SUPPORT }
 
@@ -25,48 +28,53 @@ const DEPLOY: Array = [
 	[&"deploy_medium", "中型部署令", 4],
 	[&"deploy_heavy", "重型部署令", 7],
 ]
-## A deck may hold this many copies of each deploy order; any other card once.
-const DEPLOY_COPIES: int = 3
-## Section 7 增益卡 (in SUPPORT, faction common).
+## Buffs on the troops around the drop (in SUPPORT, faction common).
 const BUFFS: Array[StringName] = [&"forced_march", &"fire_suppression", &"field_mend", &"smoke"]
 
-## Section 8 support cards. Air strikes, minefields and jamming wait for M7.
+## The skill cards. Costs are starting values, well under the maps' supply cap
+## of 15 (Peanut, 2026-12-27: stronger and dearer than before).
 ## Columns: id, name, faction, cost, aim.
 const SUPPORT: Array = [
 	[&"supply_convoy", "運補車隊", &"common", 1, Aim.OWN_POINT],
-	[&"smoke", "煙幕掩護", &"common", 2, Aim.ANYWHERE],
-	[&"forced_march", "強行軍", &"common", 2, Aim.OWN_UNITS],
-	[&"fire_suppression", "火力壓制", &"common", 3, Aim.OWN_UNITS],
-	[&"field_mend", "戰地修復", &"common", 3, Aim.OWN_UNITS],
-	[&"artillery", "砲擊", &"common", 4, Aim.SEEN],
-	[&"drone_recon", "無人機偵察", &"alliance", 2, Aim.ANYWHERE],
-	[&"precision_missile", "精準飛彈", &"alliance", 3, Aim.ENEMY],
-	[&"aps", "主動防護系統", &"alliance", 3, Aim.ANYWHERE],
-	[&"call_reserves", "召集預備隊", &"federation", 2, Aim.ANYWHERE],
-	[&"barrage", "彈幕射擊", &"federation", 5, Aim.SEEN],
-	[&"armored_assault", "裝甲突擊", &"armor_corps", 3, Aim.ANYWHERE],
-	[&"field_repair", "戰場維修", &"armor_corps", 2, Aim.OWN_ARMOR],
-	[&"addon_armor", "附加裝甲", &"armor_corps", 3, Aim.OWN_ARMOR],
+	[&"smoke", "煙幕掩護", &"common", 4, Aim.ANYWHERE],
+	[&"forced_march", "強行軍", &"common", 5, Aim.OWN_UNITS],
+	[&"fire_suppression", "火力壓制", &"common", 6, Aim.OWN_UNITS],
+	[&"field_mend", "戰地修復", &"common", 6, Aim.OWN_UNITS],
+	[&"artillery", "砲擊", &"common", 7, Aim.SEEN],
+	[&"line_barrage", "線狀砲擊", &"common", 9, Aim.SEEN],
+	[&"emergency_withdraw", "緊急撤退", &"common", 6, Aim.OWN_GROUP],
+	[&"airborne_reinforce", "空降增援", &"common", 10, Aim.SEEN],
+	[&"drone_recon", "無人機偵察", &"alliance", 4, Aim.ANYWHERE],
+	[&"precision_missile", "精準飛彈", &"alliance", 6, Aim.ENEMY],
+	[&"aps", "主動防護系統", &"alliance", 5, Aim.ANYWHERE],
+	[&"call_reserves", "召集預備隊", &"federation", 5, Aim.TRAINING],
+	[&"barrage", "彈幕射擊", &"federation", 8, Aim.SEEN],
+	[&"armored_assault", "裝甲突擊", &"armor_corps", 6, Aim.ANYWHERE],
+	[&"field_repair", "戰場維修", &"armor_corps", 4, Aim.OWN_ARMOR],
+	[&"addon_armor", "附加裝甲", &"armor_corps", 6, Aim.OWN_ARMOR],
 ]
-## One-line effect per support card, for tooltips.
+## One-line effect per card.
 const SUPPORT_TEXT: Dictionary[StringName, String] = {
 	&"supply_convoy": "派一輛卡車從己方據點開到另一個己方據點或總部，抵達才給補給：每 10 格 +1（1～6）；被打掉就沒有",
-	&"smoke": "半徑 2 格（40 m）擋視線 20 秒",
-	&"forced_march": "半徑 200 m 內己方單位速度 +40%，10 秒；之後 5 秒組織度不回復",
-	&"fire_suppression": "半徑 200 m 內己方單位射速 +25%，12 秒",
-	&"field_mend": "半徑 200 m 內己方單位回復 15% 兵力",
-	&"deploy_light": "在選定的己方據點訓練一種輕型單位（費用 3 以下），{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
-	&"deploy_medium": "在選定的己方據點訓練一種中型單位（費用 4～5），{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
-	&"deploy_heavy": "在選定的己方據點訓練一種重型單位（費用 6 以上），{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
-	&"artillery": "3 秒後落彈，半徑 3 格、120 傷害；要落在己方視野內",
-	&"drone_recon": "指定區域開視野 15 秒，半徑 10 格",
-	&"precision_missile": "視野內單一目標 250 傷害（也能打橋）",
-	&"aps": "半徑 6 格友軍裝甲受反裝甲傷害 −50%，10 秒",
-	&"call_reserves": "所有冷卻中的卡剩餘冷卻減半",
-	&"barrage": "放下後再點第二點畫線（最長 10 格）；4 秒後沿線落彈，90 傷害",
-	&"armored_assault": "半徑 10 格友軍裝甲移速 +40%，10 秒",
-	&"field_repair": "指定友軍裝甲立即回 300 血",
-	&"addon_armor": "指定友軍裝甲獲得 200 護盾，打破或 30 秒後消失",
+	&"smoke": "半徑 80 m 擋視線 35 秒",
+	&"forced_march": "半徑 200 m 內己方單位速度 +70%，20 秒；之後 5 秒組織度不回復",
+	&"fire_suppression": "半徑 200 m 內己方單位射速 +60%，20 秒",
+	&"field_mend": "半徑 200 m 內己方單位回復 35% 兵力",
+	&"deploy_light": "在選定的己方據點訓練賽前選好的一種輕型單位，{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
+	&"deploy_medium": "在選定的己方據點訓練賽前選好的一種中型單位，{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
+	&"deploy_heavy": "在選定的己方據點訓練賽前選好的一種重型單位，{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
+	&"artillery": "3 秒後落彈，半徑 80 m、200 傷害；要落在己方視野內",
+	&"line_barrage": "4 秒後沿一條 300 m 的線落彈（橫過己方到目標的方向），180 傷害；要落在己方視野內",
+	&"emergency_withdraw": "點一支部隊，它所屬的整個將領編組改為待命、速度 +70% 20 秒，補給範圍外的成員撤回最近的己方據點或總部",
+	&"airborne_reinforce": "在己方視野內空降四個步兵班（進閒置欄位，受權重上限限制）",
+	&"drone_recon": "指定區域開視野 40 秒，半徑 320 m",
+	&"precision_missile": "視野內單一目標 500 傷害（也能打橋）",
+	&"aps": "半徑 200 m 友軍裝甲受反裝甲傷害 −75%，20 秒",
+	&"call_reserves": "所有訓練中的部隊立刻完成訓練（據點有敵人的要等敵人離開）",
+	&"barrage": "放下後再點第二點畫線（最長 10 格）；4 秒後沿線落彈，150 傷害",
+	&"armored_assault": "半徑 200 m 友軍裝甲移速 +70%，20 秒",
+	&"field_repair": "指定友軍裝甲立即回 700 血",
+	&"addon_armor": "指定友軍裝甲獲得 450 護盾，打破或 45 秒後消失",
 }
 
 const FACTIONS: Array[StringName] = [&"common", &"alliance", &"federation", &"armor_corps"]
@@ -75,9 +83,9 @@ const FACTION_NAMES: Dictionary[StringName, String] = {
 }
 
 
-## Every card a deck may hold: the deploy orders, then the support cards.
+## Every card a deck may hold: the skill cards.
 static func pool() -> Array[StringName]:
-	var out: Array[StringName] = deploy_ids()
+	var out: Array[StringName] = []
 	for row: Array in SUPPORT:
 		out.append(row[0])
 	return out
@@ -112,11 +120,6 @@ static func kind(id: StringName) -> Kind:
 	if is_buff(id):
 		return Kind.BUFF
 	return Kind.UNIT if is_unit(id) else Kind.SUPPORT
-
-
-## Copies of `id` a deck may hold.
-static func max_copies(id: StringName) -> int:
-	return DEPLOY_COPIES if is_deploy(id) else 1
 
 
 static func cost(id: StringName) -> int:
@@ -163,27 +166,24 @@ static func text(id: StringName) -> String:
 	return SUPPORT_TEXT.get(id, "").replace("{sec}", str(roundi(Training.seconds(id))))
 
 
-## A played unit card or deploy order waits cost × 3 s before going back to
-## the deck.
+## A played unit card waits cost × 3 s before going back to the deck.
 static func cooldown_sec(id: StringName) -> float:
 	return cost(id) * 3.0
 
 
-## "" when `deck` is a legal deck of `size` cards from the pool, else why
-## not. Any mix of factions; each deploy order at most DEPLOY_COPIES times,
-## every other card once.
+## "" when `deck` is a legal deck of `size` skill cards, each once and of any
+## mix of factions, else why not.
 static func validate_deck(deck: Array[StringName], size: int) -> String:
 	if deck.size() != size:
-		return "牌組要 %d 張，目前 %d 張" % [size, deck.size()]
+		return "技能牌要 %d 張，目前 %d 張" % [size, deck.size()]
 	var p: Array[StringName] = pool()
-	var seen: Dictionary[StringName, int] = {}
+	var seen: Dictionary[StringName, bool] = {}
 	for id: StringName in deck:
 		if not p.has(id):
-			return "卡池沒有 %s" % id
-		seen[id] = seen.get(id, 0) + 1
-		if seen[id] > max_copies(id):
-			return "%s 重複" % display_name(id) if max_copies(id) == 1 \
-					else "%s 最多 %d 張" % [display_name(id), max_copies(id)]
+			return "沒有技能牌 %s" % id
+		if seen.has(id):
+			return "%s 重複" % display_name(id)
+		seen[id] = true
 	return ""
 
 

@@ -53,7 +53,6 @@ func _begin() -> void:
 		sim.step()
 	var held: Array[int] = Training.places(sim, GameMap.Side.PLAYER)
 	for order: Array in [[&"deploy_heavy", &"tank", 0], [&"deploy_light", &"infantry", 0], [&"deploy_medium", &"ifv", 1], [&"deploy_light", &"infantry", 1]]:
-		sim.sides[0].hand[0] = order[0]
 		sim.sides[0].supply = 12.0
 		sim.issue(SimCommand.deploy_order(0, 0, order[0], Vector2i(sim.map.pois[held[mini(order[2], held.size() - 1)]].center), order[1]))
 		for i: int in 40:
@@ -61,7 +60,6 @@ func _begin() -> void:
 		print(order[1], " ", Simulation.Deploy.keys()[sim.last_deploy[0]])
 	if sim.trainings.size() > 1:
 		sim.trainings[1].paused = true
-	sim.sides[0].hand[0] = &"deploy_medium"
 	_main._units.capture_tick()
 	_main._battle3d.units.capture_tick()
 	_main._battle3d.refresh_ground()

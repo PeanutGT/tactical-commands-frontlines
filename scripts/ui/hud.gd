@@ -25,8 +25,6 @@ G 格線　F9 2D／3D　F10 收起說明　Esc 選單"""
 @onready var report_feed: ReportFeed = %ReportFeed
 @onready var unit_actions: UnitActions = %UnitActions
 
-## Where the skill bar's bottom right corner goes, from the screen's.
-var skill_corner: Vector2 = Vector2(-12, -220)
 ## How far the side panels of a watched match push down what is below them.
 var _watch_top: float = 0.0
 var _map: GameMap
@@ -99,13 +97,11 @@ func setup_match(sim: Simulation, units: UnitLayer, view: WorldView, style: Styl
 	report_feed.setup(sim)
 
 
-## A tall minimap has the skill cards beside it, not above, and pushes the
-## command panel up.
+## A tall minimap pushes the command panel up.
 func _make_room_for_minimap() -> void:
 	var box: Vector2 = minimap.box_size(minimap.shown_cells())
 	if box.y <= Minimap.MAX_SHORT_PX + Minimap.BORDER_PX:
 		return
-	skill_corner = Vector2(-Minimap.MARGIN_PX - box.x - 8.0, -Minimap.MARGIN_PX)
 	var up: float = -Minimap.MARGIN_PX - box.y - UnitActions.PAD - 8.0
 	unit_actions.offset_top = up
 	unit_actions.offset_bottom = up

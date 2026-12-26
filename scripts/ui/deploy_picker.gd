@@ -2,7 +2,7 @@ class_name DeployPicker
 extends PanelContainer
 ## Pops up when a deploy order (docs/core_redesign.md section 7) is dropped
 ## on the map: the groups (every general and 閒置) and the unit
-## types the chosen group's establishment allows for that order, with weight.
+## types the side brought for that order and the chosen group may have, with weight.
 ## Picking a type plays the order (`chosen`), which trains it at the point; right-click, Esc or 取消 calls
 ## it off (`cancelled`). Reads the simulation, never changes it.
 
@@ -63,7 +63,7 @@ func close() -> void:
 ## `g` at `cell` now.
 static func options(sim: Simulation, side: int, slot: int, card: StringName, cell: Vector2i, g: int) -> Array:
 	var out: Array = []
-	for id: StringName in DeployOrder.choices(card, sim.armies[side], g):
+	for id: StringName in DeployOrder.choices(card, sim.armies[side], g, sim.sides[side].roster):
 		out.append([id, sim.can_deploy(side, slot, card, cell, Vector2i(-1, -1), id, g)])
 	return out
 
@@ -83,7 +83,7 @@ func _rebuild() -> void:
 	var opts: Array = options(_sim, side, _slot, _card, _cell, group)
 	if opts.is_empty():
 		var none: Label = Label.new()
-		none.text = "這個編組的編制沒有這級兵種"
+		none.text = "你帶的這級兵種都不在他的編制內，可改選閒置"
 		_types.add_child(none)
 	for o: Array in opts:
 		var t: UnitType = UnitType.of(o[0])

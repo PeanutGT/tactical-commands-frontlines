@@ -2,21 +2,20 @@ class_name DeckStore
 extends RefCounted
 ## Remembers the player's last 編成 (Loadout) between runs, and supplies a
 ## starter deck. Older saves held only the deck (PATH); it is still read when
-## there is no loadout file yet.
+## there is no loadout file yet. Saves with deploy orders in the deck keep
+## their skill cards (mended()).
 
 const PATH: String = "user://deck.json"
 const LOADOUT_PATH: String = "user://loadout.json"
-## Starter picks, used in order until the deck is full: mostly deploy
-## orders (section 7), then buffs and support.
+## Starter picks, used in order until the deck is full.
 const STARTER: Array[StringName] = [
-	&"forced_march", &"deploy_light", &"deploy_light", &"deploy_medium", &"deploy_medium", &"deploy_heavy",
-	&"supply_convoy", &"field_mend", &"fire_suppression", &"smoke", &"deploy_light", &"artillery",
+	&"field_mend", &"fire_suppression", &"forced_march", &"smoke", &"artillery", &"line_barrage",
+	&"emergency_withdraw", &"supply_convoy", &"airborne_reinforce", &"drone_recon", &"precision_missile", &"field_repair",
 ]
-## The AI's picks: deploy orders, the barrage (lines) and a convoy in an
-## 8-card deck.
+## The AI's fallback picks: cards it knows how to play (AiPlayer).
 const AI_PICKS: Array[StringName] = [
-	&"deploy_light", &"deploy_light", &"deploy_medium", &"deploy_medium", &"deploy_heavy", &"barrage",
-	&"supply_convoy", &"fire_suppression", &"deploy_heavy", &"deploy_light", &"artillery", &"forced_march",
+	&"line_barrage", &"artillery", &"barrage", &"fire_suppression", &"field_mend", &"emergency_withdraw",
+	&"airborne_reinforce", &"precision_missile", &"supply_convoy", &"addon_armor", &"field_repair", &"aps",
 ]
 
 
@@ -54,33 +53,21 @@ static func save_loadout(l: Loadout) -> void:
 
 ## `l` with each illegal part replaced: more generals than a side starts with
 ## (an older save) are cut to the first ones, any other wrong line-up is the
-## default one; the deck by the starter deck, the skill cards by the
-## defaults.
+## default one; the unit types and the deck have what is not legal replaced.
 static func repaired(l: Loadout, deck_size: int, catalog: GeneralCatalog) -> Loadout:
 	var out: Loadout = l.copy()
 	out.generals = out.generals.slice(0, GeneralRules.START_GENERALS)
 	if out.army_problem(catalog) != "":
 		out.generals = Army.default_lineup(catalog)
+	out.roster = DeployOrder.mended_roster(out.roster)
 	out.deck = mended(out.deck, deck_size)
-	if SkillCard.validate(out.skills) != "":
-		out.skills = Loadout.default_skills()
 	return out
 
 
-## `deck` when it is legal for `size`; one that is only out of date (cards no
-## longer in the pool, such as the old object cards) has starter picks in
-## their place; any other the starter deck.
+## The skill cards of `deck` (each once, at most `size`), filled up with
+## starter picks: old saves held deploy orders and object cards too.
 static func mended(deck: Array[StringName], size: int) -> Array[StringName]:
-	var pool: Array[StringName] = Card.pool()
-	var out: Array[StringName] = []
-	for id: StringName in deck:
-		if pool.has(id):
-			out.append(id)
-	if out.size() < deck.size() and deck.size() == size:
-		for id: StringName in STARTER + pool:
-			if out.size() < size and out.count(id) < Card.max_copies(id):
-				out.append(id)
-	return out if Card.validate_deck(out, size) == "" else starter(size)
+	return _fill(deck + STARTER, size)
 
 
 static func save_deck(deck: Array[StringName]) -> void:
@@ -100,10 +87,9 @@ static func ai_deck(size: int) -> Array[StringName]:
 
 
 static func _fill(picks: Array[StringName], size: int) -> Array[StringName]:
+	var pool: Array[StringName] = Card.pool()
 	var out: Array[StringName] = []
-	for id: StringName in picks + Card.pool():
-		if out.size() == size:
-			break
-		if out.count(id) < (Card.max_copies(id) if picks.has(id) else 1):
+	for id: StringName in picks + pool:
+		if out.size() < size and pool.has(id) and not out.has(id):
 			out.append(id)
 	return out

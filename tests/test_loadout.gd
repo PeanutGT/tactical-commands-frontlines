@@ -1,6 +1,6 @@
 extends TestCase
-## The 編成 picks (Loadout, SkillCard, DeckStore.repaired): docs/core_redesign.md
-## section 2 and section 7's skill cards.
+## The 編成 picks (Loadout, DeckStore.repaired): docs/core_redesign.md
+## section 2 and section 7.
 
 const SIZE: int = 8
 
@@ -28,7 +28,7 @@ func _picked(ids: Array[StringName]) -> Loadout:
 func test_starter_loadout_can_start_every_map_size() -> void:
 	var l: Loadout = Loadout.starter(SIZE, _catalog())
 	check_eq(l.problem(SIZE, _catalog()), "", "starter is legal")
-	check_eq(l.skills.size(), SkillCard.SKILLS_PER_SIDE, "three skill cards")
+	check_eq(l.roster.size(), 3, "unit types for three orders")
 
 
 func test_three_generals_at_most_and_any_mix() -> void:
@@ -47,7 +47,7 @@ func test_three_generals_at_most_and_any_mix() -> void:
 	check_eq(_picked(armour).army_problem(_catalog()), "", "three of one specialty is fine")
 
 
-func test_deck_and_skill_cards() -> void:
+func test_unit_types_and_skill_cards() -> void:
 	var l: Loadout = Loadout.starter(SIZE, _catalog())
 	var extra: StringName = &""
 	for id: StringName in Card.pool():
@@ -56,31 +56,24 @@ func test_deck_and_skill_cards() -> void:
 			break
 	check(not l.toggle_card(extra, SIZE), "deck full")
 	l.toggle_card(l.deck[0], SIZE)
-	check_eq(l.problem(SIZE, _catalog()), "牌組要 8 張，目前 7 張", "deck short")
+	check_eq(l.problem(SIZE, _catalog()), "技能牌要 8 張，目前 7 張", "deck short")
 	check(l.toggle_card(extra, SIZE), "room again")
 	check_eq(l.problem(SIZE, _catalog()), "", "full deck")
-	var other: StringName = SkillCard.ids()[SkillCard.SKILLS_PER_SIDE]
-	check(not l.toggle_skill(other), "three skill cards at most")
-	l.toggle_skill(l.skills[0])
-	check_eq(l.problem(SIZE, _catalog()), "技能牌要 3 張，目前 2 張", "skill short")
-	check(l.toggle_skill(other), "swap one in")
+	check(not l.toggle_unit(&"sniper"), "four light types at most")
+	check(l.toggle_unit(&"apc"), "one stays at home")
+	check_eq(l.problem(SIZE, _catalog()), "輕型部署令要帶 4 種兵種，目前 3 種", "one short")
+	check(l.toggle_unit(&"sniper"), "another comes along")
 	check_eq(l.problem(SIZE, _catalog()), "", "legal again")
-
-
-func test_skill_card_data() -> void:
-	check_eq(SkillCard.ids().size(), 6, "the six from section 7")
-	for id: StringName in SkillCard.ids():
-		check(SkillCard.cost(id) >= 4 and SkillCard.cost(id) <= 7, "%s cost in 4–7" % id)
-		check(SkillCard.display_name(id) != "" and SkillCard.text(id) != "", "%s has a name and text" % id)
-	var dup: Array[StringName] = [&"blockade", &"blockade", &"surprise_attack"]
-	check_eq(SkillCard.validate(dup), "封鎖 重複", "duplicate refused")
-	check(SkillCard.validate([&"blockade", &"nope", &"surprise_attack"] as Array[StringName]) != "", "unknown refused")
+	check(not l.toggle_unit(&"attack_heli"), "no order fields helicopters")
+	check(Loadout.starter(SIZE, _catalog()).roster[&"deploy_light"].has(&"apc"), "the defaults are not touched")
 
 
 func test_save_round_trip_and_repair() -> void:
 	var l: Loadout = _picked(_ids(true).slice(0, 3))
 	l.deck = DeckStore.starter(SIZE)
-	l.skills = [&"blockade", &"surprise_attack", &"intel_decrypt"]
+	l.roster = DeployOrder.default_roster()
+	l.toggle_unit(&"apc")
+	l.toggle_unit(&"sniper")
 	var back: Loadout = Loadout.from_dict(JSON.parse_string(JSON.stringify(l.to_dict())))
 	check_eq(back.to_dict(), l.to_dict(), "round trip")
 	check_eq(DeckStore.repaired(back, SIZE, _catalog()).to_dict(), l.to_dict(), "a legal one is kept")
@@ -88,11 +81,26 @@ func test_save_round_trip_and_repair() -> void:
 	old["generals"] = _ids(true).slice(0, 5)
 	old["caps"] = [20, 20, 20, 20, 20]
 	check_eq(DeckStore.repaired(Loadout.from_dict(old), SIZE, _catalog()).to_dict(), l.to_dict(), "a save from when a side had five keeps the first three")
-	var broken: Loadout = Loadout.from_dict({"generals": ["nobody"], "deck": ["tank"], "skills": []})
+	var broken: Loadout = Loadout.from_dict({"generals": ["nobody"], "deck": ["tank"], "roster": {"deploy_light": ["tank", "infantry"], "x": 3}})
 	var fixed: Loadout = DeckStore.repaired(broken, SIZE, _catalog())
 	check_eq(fixed.problem(SIZE, _catalog()), "", "broken save repaired")
 	check_eq(fixed.generals, Army.default_lineup(_catalog()), "default line-up")
-	check_eq(fixed.skills, Loadout.default_skills(), "default skill cards")
+	check(fixed.roster[&"deploy_light"].has(&"infantry") and not fixed.roster[&"deploy_light"].has(&"tank"), "keeps what was legal")
+
+
+func test_a_save_from_before_the_three_orders_is_converted() -> void:
+	var generals: Array[StringName] = _ids(false).slice(0, 3)
+	var old: Dictionary = {
+		"generals": generals,
+		"deck": ["deploy_light", "deploy_light", "deploy_medium", "deploy_heavy", "smoke", "artillery", "barrage", "field_mend"],
+		"skills": ["line_barrage", "blockade", "airborne_reinforce"],
+	}
+	var l: Loadout = DeckStore.repaired(Loadout.from_dict(JSON.parse_string(JSON.stringify(old))), SIZE, _catalog())
+	check_eq(l.problem(SIZE, _catalog()), "", "it can start")
+	check_eq(l.generals, generals, "same generals")
+	for id: StringName in [&"line_barrage", &"airborne_reinforce", &"smoke", &"artillery", &"barrage", &"field_mend"]:
+		check(l.deck.has(id), "%s kept" % id)
+	check_eq(l.roster, DeployOrder.default_roster(), "default unit types")
 
 
 func test_move_group_up_swaps_generals() -> void:

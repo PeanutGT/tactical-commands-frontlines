@@ -17,11 +17,7 @@ extends Node2D
 ## in one group; every order but 待命 then waits for a left click on the map
 ## as its target (right-click or Esc calls it off). H hands group members
 ## back to their general (section 6) and toggles hold position for the
-## rest. F5–F7 make that skill card the active one (section 7; switching
-## takes 15 s) and get it ready; Space then fires it: at once for the
-## selection's group (or the current general's), or after a left click on
-## the map for a skill aimed at a place (right-click or Esc calls it off). K
-## stops, R retreats, U unloads, Q then a click attack-moves there,
+## rest. K stops, R retreats, U unloads, Q then a click attack-moves there,
 ## Shift+right-click (or Shift with Q) queues the move after the current
 ## ones, E cycles the fire stance (free / return fire / hold fire),
 ## Alt+right-click sends the selection forward as one attack arrow. Formation
@@ -120,8 +116,6 @@ var _marker_attack: bool = false
 ## The current general (1–5, Tab, the group bar): order keys go to it when
 ## the selection is not all in one group.
 var active_group: int = 0
-## Skill slot F5–F7 got ready for Space, -1 for none.
-var skill_slot: int = -1
 ## The one soldier picked at the second click level (his squad is what is
 ## selected and takes orders); 0 for none.
 var focus_soldier: int = 0
@@ -133,8 +127,6 @@ const WORLD_PICK_CELLS: float = 0.6
 const STROKE_STEP_PX: float = 6.0
 const STROKE_SLACK_CELLS: float = 1.2
 const STROKE_FROM_CELLS: float = 5.0
-## Space pressed on a skill aimed at a place: the next left click fires it.
-var _skill_aim: bool = false
 ## The clock stands still: draw where the orders given meanwhile will go.
 var show_pending: bool = false:
 	set(on):
@@ -148,7 +140,7 @@ func cursor_mode(screen: Vector2) -> int:
 		return Cursors.Mode.NORMAL
 	if _placing():
 		return Cursors.Mode.BUILD
-	if not _group_order.is_empty() or _skill_aim:
+	if not _group_order.is_empty():
 		return Cursors.Mode.TARGET
 	if _attack_armed:
 		return Cursors.Mode.ATTACK_MOVE
@@ -165,10 +157,10 @@ func cursor_mode(screen: Vector2) -> int:
 
 
 ## In an order mode that Esc calls off (placing works, attack-move armed, a
-## general's order waiting for its target, a skill picked).
+## general's order waiting for its target).
 func busy() -> bool:
 	return _placing() or _attack_armed or _move_armed or _held_button != 0 \
-		or not _group_order.is_empty() or skill_slot >= 0 or _skill_aim
+		or not _group_order.is_empty()
 
 
 ## Works or a field object wait for their place.
@@ -383,77 +375,6 @@ func _group_target_click(mb: InputEventMouseButton) -> void:
 	_end_stroke()
 
 
-# --- Skill cards (section 7) ---------------------------------------------------
-
-## F5–F7 or a skill bar row: makes skill slot `slot` the active one and gets
-## it ready for Space; the same slot again puts it away.
-func pick_skill(slot: int) -> void:
-	_skill_aim = false
-	var s: SideState = _sim.sides[side]
-	if slot < 0 or slot >= s.skills.size():
-		return
-	if slot == skill_slot:
-		skill_slot = -1
-		order_note.emit("收起技能")
-		return
-	var id: StringName = s.skills[slot]
-	if not SkillCard.is_ready(id):
-		order_note.emit(SkillText.refusal(SkillPlay.Use.NOT_READY, id, s))
-		return
-	if slot != s.active_skill and s.skill_switch > 0:
-		order_note.emit(SkillText.refusal(SkillPlay.Use.SWITCHING, id, s))
-		return
-	skill_slot = slot
-	if slot != s.active_skill:
-		_sim.issue(SimCommand.pick_skill(side, slot))
-		var wait: String = "" if s.active_skill < 0 else "，%d 秒後可發動" % roundi(SkillCard.SWITCH_SEC)
-		order_note.emit("啟用%s%s（Space 發動）" % [SkillCard.display_name(id), wait])
-	else:
-		order_note.emit("%s（Space 發動）" % SkillCard.display_name(id))
-
-
-## Space: fires the ready skill for the order group, or waits for a click
-## on the map when it is aimed at a place.
-func fire_skill() -> void:
-	var s: SideState = _sim.sides[side]
-	var id: StringName = s.active_skill_id()
-	var g: int = Hotkeys.order_group(_sim.armies[side], selected_ids(), active_group)
-	var r: SkillPlay.Use = SkillPlay.can_use(_sim, side, Vector2i(-1, -1), g)
-	var aimed: bool = id != &"" and SkillCard.target(id) == SkillCard.Target.SEEN_CELL
-	if aimed and r == SkillPlay.Use.BAD_TARGET:
-		r = SkillPlay.Use.OK  # the place comes with the click
-	if r != SkillPlay.Use.OK:
-		order_note.emit(SkillText.refusal(r, id, s))
-		return
-	if aimed:
-		_skill_aim = true
-		order_note.emit(SkillText.fire_prompt(id))
-		return
-	_sim.issue(SimCommand.use_skill(side, Vector2i(-1, -1), g))
-	order_note.emit("%s：%s部" % [SkillCard.display_name(id), _general_name(g)])
-	skill_slot = -1
-	ordered.emit()
-
-
-func _skill_target_click(mb: InputEventMouseButton) -> void:
-	_skill_aim = false
-	if mb.button_index != MOUSE_BUTTON_LEFT:
-		order_note.emit("取消技能")
-		return
-	var cell: Vector2i = _cell_at(mb.position)
-	var s: SideState = _sim.sides[side]
-	var r: SkillPlay.Use = SkillPlay.can_use(_sim, side, cell, -1)
-	if r != SkillPlay.Use.OK:
-		order_note.emit(SkillText.refusal(r, s.active_skill_id(), s))
-		return
-	_sim.issue(SimCommand.use_skill(side, cell))
-	_marker_pos = _to_world(mb.position)
-	_marker_attack = true
-	_marker_left = MARKER_SEC
-	skill_slot = -1
-	ordered.emit()
-
-
 func selected_ids() -> PackedInt32Array:
 	var ids: PackedInt32Array = PackedInt32Array()
 	for id: int in _layer.selected:
@@ -477,10 +398,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif mb.pressed:
 				_drop_held_order()
 				order_note.emit("取消命令")
-			get_viewport().set_input_as_handled()
-			return
-		if _skill_aim and mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT):
-			_skill_target_click(mb)
 			get_viewport().set_input_as_handled()
 			return
 		if not _group_order.is_empty() and mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT) \
@@ -578,11 +495,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			arm_group_order(Hotkeys.order_group(_sim.armies[side], ids, active_group), kind as GroupOrder.Kind)
 			get_viewport().set_input_as_handled()
 			return
-		var slot: int = Hotkeys.skill_slot(key.physical_keycode)
-		if slot >= 0:
-			pick_skill(slot)
-			get_viewport().set_input_as_handled()
-			return
 		if key.physical_keycode == KEY_ESCAPE and _placing():
 			end_build()
 			get_viewport().set_input_as_handled()
@@ -591,12 +503,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_group_order = []
 			_end_stroke()
 			order_note.emit("取消命令")
-			get_viewport().set_input_as_handled()
-			return
-		if key.physical_keycode == KEY_ESCAPE and (skill_slot >= 0 or _skill_aim):
-			skill_slot = -1
-			_skill_aim = false
-			order_note.emit("取消技能")
 			get_viewport().set_input_as_handled()
 			return
 		if key.physical_keycode == KEY_ESCAPE and (_attack_armed or _move_armed or _held_button != 0):
@@ -611,10 +517,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		match key.physical_keycode:
-			Hotkeys.FIRE_SKILL_KEY:
-				if skill_slot >= 0 and not _skill_aim:
-					fire_skill()
-					get_viewport().set_input_as_handled()
 			Hotkeys.NEXT_GENERAL_KEY:
 				var army: Army = _sim.armies[side]
 				if army != null:

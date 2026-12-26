@@ -3,7 +3,8 @@ extends RefCounted
 ## Pre-battle deployment (布陣), in the manner of tabletop wargames: before
 ## the first tick each side puts units on the map for free, up to SHARE of
 ## the map's weight cap, anywhere inside its own supply range, under any of
-## its generals (within his establishment and unit limit) or in the idle
+## its generals (unit types the side brought, within his establishment and
+## unit limit) or in the idle
 ## slot. Units can be taken back while setting up. The match starts when
 ## the simulation takes its first step; after that nothing here applies.
 
@@ -48,7 +49,7 @@ static func check(sim: Simulation, side: int, unit_type: StringName, group: int,
 	if not open(sim):
 		return Result.STARTED
 	var t: UnitType = UnitType.of(unit_type)
-	if t == null or t.structure or not unit_ids().has(unit_type):
+	if t == null or t.structure or not unit_ids().has(unit_type) or not sim.sides[side].brings(unit_type):
 		return Result.BAD_UNIT
 	var a: Army = sim.armies[side]
 	var w: int = t.weight
@@ -128,7 +129,8 @@ static func auto(sim: Simulation, side: int, seed_value: int) -> void:
 	var k: Array[int] = []
 	k.resize(posts.size())
 	k.fill(0)
-	if a != null:
+	var may: Callable = func(id: StringName) -> bool: return sim.sides[side].brings(id)
+	if a != null and may.call(&"infantry"):
 		for i: int in AI_BUILDERS:
 			for c: int in posts[0].size():
 				if place(sim, side, &"infantry", Army.IDLE, posts[0][(k[0] + c) % posts[0].size()]) != null:
@@ -139,7 +141,7 @@ static func auto(sim: Simulation, side: int, seed_value: int) -> void:
 	while progress:
 		progress = false
 		for g: int in groups:
-			var options: Array[StringName] = a.generals[g].units.duplicate() if a != null else unit_ids()
+			var options: Array[StringName] = (a.generals[g].units if a != null else unit_ids()).filter(may)
 			if options.is_empty():
 				continue
 			var id: StringName = options[rng.randi_range(0, options.size() - 1)]

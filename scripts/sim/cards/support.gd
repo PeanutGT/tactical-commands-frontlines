@@ -1,59 +1,60 @@
 class_name Support
 extends RefCounted
-## What each support card does (section 8 支援卡效果). Distances are standard
+## What each skill card does (SkillPlay has 線狀砲擊, 緊急撤退 and 空降增援).
+## Distances are standard
 ## cells (20 m) and scale with the map; damage takes the pacing ×0.7 in
 ## Simulation.support_strike. Durations, delays and penetration/suppression
-## are the doc's starting values; LINE_HALF_WIDTH and the pick distances are
+## are starting values (raised with the costs on 2026-12-27); LINE_HALF_WIDTH and the pick distances are
 ## invented starting values.
 
-## 40 m for 20 s (blend plan, phase 1 b).
-const SMOKE_RADIUS: float = 2.0
-const SMOKE_SEC: float = 20.0
+const SMOKE_RADIUS: float = 4.0
+const SMOKE_SEC: float = 35.0
 const ARTILLERY_DELAY_SEC: float = 3.0
-const ARTILLERY_RADIUS: float = 3.0
-const ARTILLERY_DAMAGE: float = 120.0
+const ARTILLERY_RADIUS: float = 4.0
+const ARTILLERY_DAMAGE: float = 200.0
 const ARTILLERY_PEN: int = 8
-const ARTILLERY_SUP: float = 60.0
-const DRONE_RADIUS: float = 10.0
-const DRONE_SEC: float = 15.0
-const MISSILE_DAMAGE: float = 250.0
+const ARTILLERY_SUP: float = 90.0
+const DRONE_RADIUS: float = 16.0
+const DRONE_SEC: float = 40.0
+const MISSILE_DAMAGE: float = 500.0
 ## On a building (aimed at one, with no enemy near the spot).
 const MISSILE_VS_BUILDING: float = 2.5
 const MISSILE_PEN: int = 24
 const MISSILE_SUP: float = 40.0
 ## Blast of a missile, metres.
 const MISSILE_SPLASH_M: float = 14.0
-const APS_RADIUS: float = 6.0
-const APS_SEC: float = 10.0
+const APS_RADIUS: float = 10.0
+const APS_SEC: float = 20.0
 ## Anti-armour hits on a protected vehicle do this share of their damage.
-const APS_TAKEN: float = 0.5
+const APS_TAKEN: float = 0.25
 const BARRAGE_DELAY_SEC: float = 4.0
 ## Longest barrage line (200 m); the player draws it between two points.
 const BARRAGE_MAX_LENGTH: float = 10.0
 ## Units this far either side of the barrage line are hit (30 m wide).
 const LINE_HALF_WIDTH: float = 0.75
-const BARRAGE_DAMAGE: float = 90.0
+const BARRAGE_DAMAGE: float = 150.0
 const BARRAGE_PEN: int = 6
-const BARRAGE_SUP: float = 60.0
+const BARRAGE_SUP: float = 90.0
 const ASSAULT_RADIUS: float = 10.0
-const ASSAULT_SEC: float = 10.0
-const ASSAULT_SPEED: float = 1.4
-const REPAIR_HP: float = 300.0
-const ADDON_SHIELD: float = 200.0
-const ADDON_SEC: float = 30.0
+const ASSAULT_SEC: float = 20.0
+## 裝甲突擊, 強行軍 and 緊急撤退.
+const ASSAULT_SPEED: float = 1.7
+const REPAIR_HP: float = 700.0
+const ADDON_SHIELD: float = 450.0
+const ADDON_SEC: float = 45.0
 ## A unit-targeted card picks the unit nearest the drop within this many cells.
 const PICK_CELLS: float = 2.0
-## Section 7 增益卡 reach the side's own units within this (200 m).
+## The buffs reach the side's own units within this (200 m).
 const BUFF_RADIUS: float = 10.0
-## 強行軍: speed +40% (ASSAULT_SPEED) for MARCH_SEC, then no organization
+## 強行軍: faster (ASSAULT_SPEED) for MARCH_SEC, then no organization
 ## recovery for MARCH_TIRED_SEC.
-const MARCH_SEC: float = 10.0
+const MARCH_SEC: float = 20.0
 const MARCH_TIRED_SEC: float = 5.0
-## 火力壓制: fire rate +25% for RAPID_FIRE_SEC.
-const RAPID_FIRE_RATE: float = 1.25
-const RAPID_FIRE_SEC: float = 12.0
+## 火力壓制: fire rate for RAPID_FIRE_SEC.
+const RAPID_FIRE_RATE: float = 1.6
+const RAPID_FIRE_SEC: float = 20.0
 ## 戰地修復: back this share of full strength (HP).
-const MEND_SHARE: float = 0.15
+const MEND_SHARE: float = 0.35
 
 
 ## Whether `card` may be dropped on `cell` by `side` right now.
@@ -62,7 +63,8 @@ static func can_aim(sim: Simulation, side: int, card: StringName, cell: Vector2i
 		return false
 	match Card.aim(card):
 		Card.Aim.SEEN:
-			return sim.vision.cell_visible(side, cell)
+			return sim.vision.cell_visible(side, cell) \
+				and (card != &"airborne_reinforce" or SkillPlay.airborne_cells(sim, cell).size() == SkillPlay.AIRBORNE_SQUADS)
 		Card.Aim.OWN_POINT:
 			var p: int = sim.near_own_point(side, cell)
 			return p >= 0 and not sim.points.under_attack(p, side) and Movement.passable(sim.map, cell, true)
@@ -74,6 +76,10 @@ static func can_aim(sim: Simulation, side: int, card: StringName, cell: Vector2i
 		Card.Aim.OWN_UNITS:
 			return not own_units_within(sim, side, cell, BUFF_RADIUS).is_empty() \
 				or not world_within(sim, side, cell, BUFF_RADIUS, false).is_empty()
+		Card.Aim.OWN_GROUP:
+			return SkillPlay.group_at(sim, side, cell) != Army.IDLE
+		Card.Aim.TRAINING:
+			return sim.trainings.any(func(t: Training) -> bool: return t.side == side)
 	return true
 
 
@@ -96,6 +102,14 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 			e.at = line[0]
 			e.dir = line[1]
 			e.half = line[2]
+		&"line_barrage":
+			SkillPlay.aim_line(sim, e)
+		&"emergency_withdraw":
+			SkillPlay.withdraw(sim, side, SkillPlay.group_at(sim, side, cell))
+			return null
+		&"airborne_reinforce":
+			SkillPlay.drop_squads(sim, side, cell)
+			return null
 		&"drone_recon":
 			e.ticks_left = _ticks(DRONE_SEC)
 			sim.vision.add_drone(side, _centre(cell), sim.std_cells(DRONE_RADIUS))
@@ -150,8 +164,9 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 					mend_squad(sim.soldier_world, w as Squad)
 			return null
 		&"call_reserves":
-			for c: Array in sim.sides[side].cooldowns:
-				c[1] = ceili(c[1] * 0.5)
+			for t: Training in sim.trainings:
+				if t.side == side:
+					t.ticks_left = 1
 			return null
 		&"field_repair":
 			var r: SimUnit = own_armor_near(sim, side, cell)
@@ -221,7 +236,7 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 	at = e.at
 	var half: float = e.half
 	var w: float = sim.std_cells(LINE_HALF_WIDTH)
-	# 線狀砲擊 (a skill card) is a heavier 彈幕射擊.
+	# 線狀砲擊 is a longer, heavier 彈幕射擊.
 	var dmg: float = (SkillPlay.LINE_DAMAGE if e.card == &"line_barrage" else BARRAGE_DAMAGE) * power
 	for u: SimUnit in sim.ground_units():
 		var near: float = _line_distance(Vector2(u.pos) / Simulation.SUBCELL, at, e.dir, half)

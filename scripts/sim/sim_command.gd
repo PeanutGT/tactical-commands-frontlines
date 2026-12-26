@@ -4,7 +4,8 @@ extends RefCounted
 ## is its seed plus the list of commands (section 3).
 
 ## HOLD toggles hold position; ATTACK is a force-attack on `target_unit`.
-## DEPLOY plays hand slot `slot` (which must still hold `card`) at `target`.
+## DEPLOY plays hand slot `slot` (which must still hold `card`; deploy orders
+## are always at hand) at `target`.
 ## LOAD sends infantry to board transport `target_unit`; UNLOAD empties the
 ## given transports; RETREAT drives units home for a half refund. FIELD_JOB
 ## sets infantry to work on the bridge they stand on (demolish) or next to
@@ -23,8 +24,6 @@ extends RefCounted
 ## naming a group member takes it over for the player.
 ## A deploy order's DEPLOY (Card.is_deploy) also names the unit type to field
 ## in `unit_type` and the group it joins in `group` (Army.IDLE for idle).
-## SKILL_PICK makes skill slot `slot` the active one; SKILL_USE fires the
-## active skill at `target` (a cell) or for `group`, as SkillCard.target says.
 ## GARRISON sends squads into the building on cell `target`, the ones it has
 ## no room for into others close by.
 ## GENERAL_SKILL uses `group`'s general's command skill (GeneralSkills).
@@ -32,7 +31,7 @@ extends RefCounted
 ## for its supply cost and sends the infantry given there to build it.
 ## CANCEL_TRAINING calls off the unit in training with id `training`.
 enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, FIELD_JOB, BUILD, STANCE, ASSIGN, RECRUIT, GROUP_ORDER, SET_PLAN, RELEASE,
-	SKILL_PICK, SKILL_USE, GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION, GARRISON, BUILD_OBJECT, CANCEL_TRAINING }
+	GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION, GARRISON, BUILD_OBJECT, CANCEL_TRAINING }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -143,21 +142,6 @@ static func deploy_order(p_side: int, p_slot: int, p_card: StringName, cell: Vec
 static func cancel_training(p_side: int, p_training: int) -> SimCommand:
 	var c: SimCommand = _make(Kind.CANCEL_TRAINING, p_side, PackedInt32Array())
 	c.training = p_training
-	return c
-
-
-static func pick_skill(p_side: int, p_slot: int) -> SimCommand:
-	var c: SimCommand = _make(Kind.SKILL_PICK, p_side, PackedInt32Array())
-	c.slot = p_slot
-	return c
-
-
-## Fires the active skill at `cell` (SkillCard.Target.SEEN_CELL) or for group
-## `p_group` (Target.GROUP).
-static func use_skill(p_side: int, cell: Vector2i, p_group: int = -1) -> SimCommand:
-	var c: SimCommand = _make(Kind.SKILL_USE, p_side, PackedInt32Array())
-	c.target = cell
-	c.group = p_group
 	return c
 
 

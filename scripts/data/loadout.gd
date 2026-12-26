@@ -1,34 +1,32 @@
 class_name Loadout
 extends RefCounted
 ## What the player picks on the 編成 screen (docs/core_redesign.md section
-## 2): the generals it starts with (any mix), the deck and the skill cards.
+## 2): the generals it starts with (any mix), the unit types its deploy
+## orders may field (`roster`, DeployOrder) and the deck of skill cards.
 ## The screen edits one of these; start_match reads it. Group i is led by
 ## generals[i], in the order picked.
 
 var generals: Array[StringName] = []
 var deck: Array[StringName] = []
-var skills: Array[StringName] = []
+## Deploy order -> its DeployOrder.PICKS unit types.
+var roster: Dictionary[StringName, Array] = {}
 
 
-## The default line-up (Army.default_lineup), the starter deck and the first
-## skill cards.
+## The default line-up (Army.default_lineup), the default unit types and the
+## starter deck.
 static func starter(deck_size: int, catalog: GeneralCatalog) -> Loadout:
 	var l: Loadout = Loadout.new()
 	l.generals = Army.default_lineup(catalog)
 	l.deck = DeckStore.starter(deck_size)
-	l.skills = default_skills()
+	l.roster = DeployOrder.default_roster()
 	return l
-
-
-static func default_skills() -> Array[StringName]:
-	return SkillCard.ready_ids().slice(0, SkillCard.SKILLS_PER_SIDE)
 
 
 func copy() -> Loadout:
 	var l: Loadout = Loadout.new()
 	l.generals = generals.duplicate()
 	l.deck = deck.duplicate()
-	l.skills = skills.duplicate()
+	l.roster = roster.duplicate(true)
 	return l
 
 
@@ -51,38 +49,26 @@ func move_up(i: int) -> bool:
 	return true
 
 
-# --- Cards --------------------------------------------------------------------
+# --- Unit types and cards -----------------------------------------------------
 
-## Adds one copy of card `id` to the deck (when it holds fewer than `size`)
-## or takes every copy out. False when nothing changed.
+## Brings unit type `id` for its deploy order (when there is room) or leaves
+## it at home. False when nothing changed.
+func toggle_unit(id: StringName) -> bool:
+	var order: StringName = DeployOrder.order_for(id)
+	if order == &"":
+		return false
+	var picks: Array[StringName] = []
+	picks.assign(roster.get(order, []))
+	if not _toggle(picks, id, DeployOrder.PICKS):
+		return false
+	roster[order] = picks
+	return true
+
+
+## Adds card `id` to the deck (when it holds fewer than `size`) or takes it
+## out. False when nothing changed.
 func toggle_card(id: StringName, size: int) -> bool:
-	if deck.has(id):
-		while deck.has(id):
-			deck.erase(id)
-		return true
 	return _toggle(deck, id, size)
-
-
-## Adds one more copy of card `id` (when the deck holds fewer than `size`
-## cards and fewer than Card.max_copies of it). False when nothing changed.
-func add_card(id: StringName, size: int) -> bool:
-	if deck.size() >= size or deck.count(id) >= Card.max_copies(id):
-		return false
-	deck.append(id)
-	return true
-
-
-## Takes one copy of card `id` out of the deck. False when it held none.
-func remove_card(id: StringName) -> bool:
-	var i: int = deck.rfind(id)
-	if i < 0:
-		return false
-	deck.remove_at(i)
-	return true
-
-
-func toggle_skill(id: StringName) -> bool:
-	return _toggle(skills, id, SkillCard.SKILLS_PER_SIDE)
 
 
 static func _toggle(list: Array[StringName], id: StringName, size: int) -> bool:
@@ -98,15 +84,15 @@ static func _toggle(list: Array[StringName], id: StringName, size: int) -> bool:
 # --- Checking -----------------------------------------------------------------
 
 ## Why the match cannot start with this, in the screen's order (generals,
-## deck, skill cards); "" when it can.
+## unit types, skill cards); "" when it can.
 func problem(deck_size: int, catalog: GeneralCatalog) -> String:
 	var army: String = army_problem(catalog)
 	if army != "":
 		return army
-	var cards: String = Card.validate_deck(deck, deck_size)
-	if cards != "":
-		return cards
-	return SkillCard.validate(skills)
+	var types: String = DeployOrder.validate_roster(roster)
+	if types != "":
+		return types
+	return Card.validate_deck(deck, deck_size)
 
 
 ## Generals only.
@@ -124,7 +110,7 @@ func army_problem(catalog: GeneralCatalog) -> String:
 
 # --- Starting -----------------------------------------------------------------
 
-## Sets `side` of `s` up from this: deck, skill cards and generals.
+## Sets `side` of `s` up from this: deck, unit types and generals.
 ## When something does not fit the map, the side starts with
 ## DeckStore.repaired() instead; returns what was refused (empty when all
 ## went in as picked).
@@ -136,7 +122,7 @@ func start_side(s: Simulation, side: int, catalog: GeneralCatalog = GeneralCatal
 	if why != "":
 		refused.append(why)
 		use = DeckStore.repaired(self, cfg.deck_size, catalog)
-	s.setup_side(side, use.deck, use.skills)
+	s.setup_side(side, use.deck, use.roster)
 	var army_err: Army.Setup = s.setup_army(side, use.generals, catalog)
 	if army_err != Army.Setup.OK:
 		refused.append("generals refused: %d" % army_err)
@@ -146,20 +132,27 @@ func start_side(s: Simulation, side: int, catalog: GeneralCatalog = GeneralCatal
 # --- Saving -------------------------------------------------------------------
 
 func to_dict() -> Dictionary:
+	var saved_roster: Dictionary = {}
+	for order: StringName in roster:
+		saved_roster[str(order)] = roster[order].map(func(id: StringName) -> String: return str(id))
 	return {
 		"generals": generals.map(func(id: StringName) -> String: return str(id)),
 		"deck": deck.map(func(id: StringName) -> String: return str(id)),
-		"skills": skills.map(func(id: StringName) -> String: return str(id)),
+		"roster": saved_roster,
 	}
 
 
 ## Reads what to_dict() wrote; anything missing comes out empty (problem()
-## then says so).
+## then says so). Saves from before the skill cards moved into the deck kept
+## three of them apart ("skills"); they go in front of its cards.
 static func from_dict(d: Dictionary) -> Loadout:
 	var l: Loadout = Loadout.new()
 	l.generals = _ids(d.get("generals", []))
-	l.deck = _ids(d.get("deck", []))
-	l.skills = _ids(d.get("skills", []))
+	l.deck = _ids(d.get("skills", [])) + _ids(d.get("deck", []))
+	var saved: Variant = d.get("roster", {})
+	if saved is Dictionary:
+		for order: Variant in saved:
+			l.roster[StringName(str(order))] = _ids(saved[order])
 	return l
 
 

@@ -14,7 +14,8 @@ const REACH: Color = Color(1.0, 0.85, 0.4, 0.22)
 const RADIUS: Dictionary[StringName, float] = {
 	&"smoke": Support.SMOKE_RADIUS, &"artillery": Support.ARTILLERY_RADIUS,
 	&"drone_recon": Support.DRONE_RADIUS, &"aps": Support.APS_RADIUS,
-	&"armored_assault": Support.ASSAULT_RADIUS,
+	&"armored_assault": Support.ASSAULT_RADIUS, &"forced_march": Support.BUFF_RADIUS,
+	&"fire_suppression": Support.BUFF_RADIUS, &"field_mend": Support.BUFF_RADIUS,
 }
 
 var side: int = GameMap.Side.PLAYER
@@ -151,6 +152,12 @@ func _draw_support(s: float) -> void:
 	var at: Vector2 = (Vector2(_cursor) + Vector2(0.5, 0.5)) * s
 	if RADIUS.has(card):
 		draw_circle(at, _sim.std_cells(RADIUS[card]) * s, REACH)
+	elif card == &"line_barrage":
+		var e: SupportEffect = SupportEffect.new()
+		e.side = side
+		e.cell = _cursor
+		SkillPlay.aim_line(_sim, e)
+		draw_line((e.at - e.dir * e.half) * s, (e.at + e.dir * e.half) * s, Color(REACH, 0.6), _sim.std_cells(Support.LINE_HALF_WIDTH) * 2.0 * s)
 	elif card == &"barrage":
 		draw_circle(at, 0.35 * s, Color(REACH, 0.8))
 	var ok: bool = Support.can_aim(_sim, side, card, _cursor)

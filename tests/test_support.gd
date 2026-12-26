@@ -144,7 +144,7 @@ func test_artillery_lands_after_three_seconds() -> void:
 	var s: SideState = _hand(sim, &"artillery")
 	sim.spawn(_dummy(UnitType.Kind.INFANTRY, 0, 8.0), P, Vector2i(15, 4))
 	var foe: SimUnit = sim.spawn(_dummy(), E, Vector2i(20, 4))
-	var far: SimUnit = sim.spawn(_dummy(), E, Vector2i(24, 4))
+	var far: SimUnit = sim.spawn(_dummy(), E, Vector2i(25, 4))
 	check_eq(sim.can_deploy(P, 0, &"artillery", Vector2i(20, 4)), Simulation.Deploy.BAD_PLACE, "not seen before the first sight pass")
 	sim.step()
 	check_eq(sim.can_deploy(P, 0, &"artillery", Vector2i(50, 0)), Simulation.Deploy.BAD_PLACE, "out of sight")
@@ -154,8 +154,8 @@ func test_artillery_lands_after_three_seconds() -> void:
 	_run(sim, roundi(Support.ARTILLERY_DELAY_SEC * Simulation.TICK_RATE) - 1)
 	check_eq(_lost(foe), 0.0, "not yet")
 	sim.step()
-	check(_near(_lost(foe), 120.0 * Simulation.DAMAGE_SCALE), "120 × 0.7, lost %f" % _lost(foe))
-	check_eq(_lost(far), 0.0, "4 cells off is outside the 3-cell blast")
+	check(_near(_lost(foe), Support.ARTILLERY_DAMAGE * Simulation.DAMAGE_SCALE), "200 × 0.7, lost %f" % _lost(foe))
+	check_eq(_lost(far), 0.0, "5 cells off is outside the 4-cell blast")
 	check(sim.effects.is_empty(), "over")
 	check_eq(s.hand[0], &"artillery", "card back at the bottom (straight into the empty slot)")
 
@@ -196,14 +196,14 @@ func test_precision_missile_and_active_protection() -> void:
 	sim.step()
 	sim.issue(SimCommand.deploy(P, 0, &"precision_missile", Vector2i(20, 4)))
 	sim.step()
-	check(_near(_lost(a), 250.0 * Simulation.DAMAGE_SCALE), "250 × 0.7 at once, lost %f" % _lost(a))
+	check(_near(_lost(a), Support.MISSILE_DAMAGE * Simulation.DAMAGE_SCALE), "500 × 0.7 at once, lost %f" % _lost(a))
 	sim.issue(SimCommand.deploy(E, 0, &"aps", Vector2i(20, 1)))
 	sim.sides[P].hand[0] = &"precision_missile"
 	sim.step()
 	check(b.aps_ticks > 0, "protected")
 	sim.issue(SimCommand.deploy(P, 0, &"precision_missile", Vector2i(20, 1)))
 	sim.step()
-	check(_near(_lost(b), 250.0 * Simulation.DAMAGE_SCALE * Support.APS_TAKEN), "halved, lost %f" % _lost(b))
+	check(_near(_lost(b), Support.MISSILE_DAMAGE * Simulation.DAMAGE_SCALE * Support.APS_TAKEN), "a quarter, lost %f" % _lost(b))
 
 
 func test_barrage_hits_a_line_across_the_front() -> void:
@@ -215,17 +215,21 @@ func test_barrage_hits_a_line_across_the_front() -> void:
 	sim.step()
 	sim.issue(SimCommand.deploy(P, 0, &"barrage", Vector2i(20, 3)))
 	_run(sim, roundi(Support.BARRAGE_DELAY_SEC * Simulation.TICK_RATE) + 1)
-	check(_near(_lost(on_line), 90.0 * Simulation.DAMAGE_SCALE), "on the line, lost %f" % _lost(on_line))
+	check(_near(_lost(on_line), Support.BARRAGE_DAMAGE * Simulation.DAMAGE_SCALE), "on the line, lost %f" % _lost(on_line))
 	check_eq(_lost(off_line), 0.0, "4 cells behind it")
 
 
-func test_call_reserves_halves_cooldowns() -> void:
+func test_call_reserves_finishes_training() -> void:
 	var sim: Simulation = _sim()
 	var s: SideState = _hand(sim, &"call_reserves")
-	s.cooldowns = [[&"tank", 100], [&"apc", 41]]
-	sim.issue(SimCommand.deploy(P, 0, &"call_reserves", Vector2i(10, 4)))
+	check_eq(sim.can_deploy(P, 0, &"call_reserves", Vector2i(10, 4)), Simulation.Deploy.BAD_PLACE, "nobody in training")
+	sim.issue(SimCommand.deploy_order(P, -1, &"deploy_light", Vector2i(1, 4), &"infantry", Army.IDLE))
 	sim.step()
-	check_eq(s.cooldowns, [[&"tank", 50], [&"apc", 20]], "halved (rounded up) after this tick's count")
+	check_eq(sim.trainings.size(), 1, "a squad in training")
+	sim.issue(SimCommand.deploy(P, 0, &"call_reserves", Vector2i(10, 4)))
+	_run(sim, 2)
+	check(sim.trainings.is_empty(), "done at once")
+	check_eq(sim.squads_of(P).size(), 1, "and on the field")
 	check_eq(s.hand[0], &"call_reserves", "card back at once (straight into the empty slot)")
 
 
@@ -237,15 +241,16 @@ func test_repair_and_add_on_armour() -> void:
 	check_eq(sim.can_deploy(P, 0, &"field_repair", Vector2i(25, 4)), Simulation.Deploy.BAD_PLACE, "needs own armour")
 	sim.issue(SimCommand.deploy(P, 0, &"field_repair", Vector2i(15, 4)))
 	sim.step()
-	check_eq(tank.hp, 400.0, "+300")
+	check_eq(tank.hp, minf(tank.type.max_hp, 100.0 + Support.REPAIR_HP), "repaired")
+	tank.hp = 400.0
 	s.hand[0] = &"addon_armor"
 	sim.issue(SimCommand.deploy(P, 0, &"addon_armor", Vector2i(16, 4)))
 	sim.step()
-	check_eq(tank.shield, Support.ADDON_SHIELD, "200 shield")
+	check_eq(tank.shield, Support.ADDON_SHIELD, "shield on")
 	sim.support_strike(E, tank, 100.0, 30, 0.0, false, Vector2i.ZERO)
-	check(_near(tank.shield, 200.0 - 70.0) and tank.hp == 400.0, "the shield soaks it")
+	check(_near(tank.shield, Support.ADDON_SHIELD - 70.0) and tank.hp == 400.0, "the shield soaks it")
 	_run(sim, roundi(Support.ADDON_SEC * Simulation.TICK_RATE))
-	check_eq(tank.shield, 0.0, "gone after 30 s")
+	check_eq(tank.shield, 0.0, "gone in the end")
 	check_eq(s.hand[0], &"addon_armor", "card back (straight into the empty slot)")
 
 
@@ -259,7 +264,7 @@ func test_armored_assault_speeds_up_armour() -> void:
 	var start: int = tank.pos.x
 	_run(sim, Simulation.TICK_RATE)
 	var moved: float = float(tank.pos.x - start) / Simulation.SUBCELL
-	check(absf(moved - 2.0 * Simulation.SPEED_SCALE * Support.ASSAULT_SPEED) < 0.02, "+40%%, %f cells in 1 s" % moved)
+	check(absf(moved - 2.0 * Simulation.SPEED_SCALE * Support.ASSAULT_SPEED) < 0.02, "+70%%, %f cells in 1 s" % moved)
 
 
 func test_replay_with_support_cards_matches() -> void:
@@ -302,13 +307,13 @@ func test_barrage_line_is_capped_and_defaults_across_the_front() -> void:
 	check(absf(one[0].x - 10.5) < 0.001 and absf(one[2] - 5.0) < 0.001, "one point: full line centred on it")
 
 
-func test_smoke_is_40_m_for_20_s() -> void:
-	check_eq(Support.SMOKE_RADIUS * MapScale.STANDARD_METERS_PER_CELL, 40.0, "40 m")
-	check_eq(Support.SMOKE_SEC, 20.0, "20 s")
+func test_smoke_is_80_m_for_35_s() -> void:
+	check_eq(Support.SMOKE_RADIUS * MapScale.STANDARD_METERS_PER_CELL, 80.0, "80 m")
+	check_eq(Support.SMOKE_SEC, 35.0, "35 s")
 	var sim: Simulation = _sim()
 	_hand(sim, &"smoke")
 	sim.spawn(_dummy(UnitType.Kind.INFANTRY, 0, 12.0), P, Vector2i(12, 4))
-	var outside: SimUnit = sim.spawn(_dummy(), E, Vector2i(18, 1))
-	sim.issue(SimCommand.deploy(P, 0, &"smoke", Vector2i(18, 4)))
+	var outside: SimUnit = sim.spawn(_dummy(), E, Vector2i(17, 4))
+	sim.issue(SimCommand.deploy(P, 0, &"smoke", Vector2i(22, 4)))
 	_run(sim, Simulation.VISION_TICKS + 1)
-	check(sim.vision.sees(P, outside), "3 cells from the middle is outside the cloud (it was inside at 80 m)")
+	check(sim.vision.sees(P, outside), "5 cells from the middle is outside the cloud")

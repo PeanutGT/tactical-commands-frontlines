@@ -1,6 +1,6 @@
 extends TestCase
 ## v1.1 keys (docs/core_redesign.md section 12): 1–5 generals' groups, 0 the
-## idle slot, F1–F4 hand, F5–F7 skills, Space fires, Z/X/C/V/B the general's
+## idle slot, F1–F4 hand, F5–F7 deploy orders, Z/X/C/V/B the general's
 ## orders, H, Tab. No key does two jobs.
 
 const P: int = GameMap.Side.PLAYER
@@ -28,9 +28,6 @@ func test_order_keys_match_section_12() -> void:
 	check_eq(Hotkeys.order_kind(KEY_V), GroupOrder.Kind.FLANK, "V flank")
 	check_eq(Hotkeys.order_kind(KEY_B), GroupOrder.Kind.STANDBY, "B standby")
 	check_eq(Hotkeys.order_kind(KEY_Q), -1, "Q is no general's order")
-	check_eq(Hotkeys.skill_slot(KEY_F5), 0, "F5 first skill")
-	check_eq(Hotkeys.skill_slot(KEY_F7), 2, "F7 third skill")
-	check_eq(Hotkeys.skill_slot(KEY_F4), -1, "F4 is a hand card")
 
 
 func test_orders_go_to_the_selected_group_else_the_current_one() -> void:

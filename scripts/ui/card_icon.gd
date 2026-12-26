@@ -3,7 +3,7 @@ extends Control
 ## Small picture on a hand card, drawn in code, that tells the kinds of card
 ## apart: an empty unit frame with a plus for a deploy order (one to three
 ## bars for light, medium, heavy), chevrons for a buff, a shell burst for
-## support, a sandbag wall for an object; unit cards show their map symbol.
+## any other skill card; unit cards show their map symbol.
 
 var card: StringName = SideState.EMPTY:
 	set(value):

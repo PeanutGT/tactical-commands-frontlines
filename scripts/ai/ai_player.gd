@@ -6,11 +6,12 @@ extends RefCounted
 ## index) and sends commands, nothing else, so it plays under the same fog,
 ## control-zone and card rules as the player.
 ##
-## It starts from its own 編成 (AiLoadout: generals, deck,
-## skill cards; setup()). Its generals get group orders and battle plans
-## (AiGenerals), deploy orders join the group that wants the unit most, the
-## skill cards fire when the situation calls for them (AiSkills), and object
-## cards go down at the front with infantry walked over to build them
+## It starts from its own 編成 (AiLoadout: generals, unit types, skill
+## cards; setup()). Its generals get group orders and battle plans
+## (AiGenerals), deploy orders (light, medium and heavy by turns) join the
+## group that wants the unit most, the skill cards in its hand are played
+## when the situation calls for them (AiSkills for the big ones), and
+## objects go down at the front with infantry walked over to build them
 ## (AiObjects). Units outside any group (idle slot, or a side without
 ## generals) it still moves one by one, as before the generals.
 ##
@@ -75,6 +76,14 @@ const SHELL_MARGIN_CELLS: float = 1.0
 const FIRST_BUILDER_SCORE: float = 12.0
 ## Up to this much more for the emptiest group (share of its unit limit left).
 const ROOM_SCORE: float = 3.0
+## The deploy orders are always at hand, so it goes through them in this
+## order and saves up for the next one; else it would only ever play the
+## cheapest.
+const ORDER_CYCLE: Array[StringName] = [&"deploy_light", &"deploy_medium", &"deploy_heavy", &"deploy_medium"]
+## A skill card wanted at least this much is worth saving up for, once
+## between two deploy orders.
+const SAVE_SCORE: float = 15.0
+const SKILL_SCORE: Dictionary[StringName, float] = {&"emergency_withdraw": 25.0, &"line_barrage": 21.0, &"airborne_reinforce": 8.0}
 
 var sim: Simulation
 var side: int = GameMap.Side.ENEMY
@@ -95,6 +104,14 @@ var hospital: AiHospital
 var _queue: Array = []
 ## Last cell each unit was sent to, so idle orders are not repeated.
 var _sent: Dictionary[int, Vector2i] = {}
+## Next in ORDER_CYCLE.
+var _cycle: int = 0
+## It is saving up for a skill card.
+var _saving: bool = false
+## The last card it paid for was a skill card: a deploy order is next.
+var _skill_last: bool = false
+## A deploy order was played since the last object was put down.
+var _deploy_last: bool = false
 ## Squads at work on blueprints this second (AiObjects); left alone.
 var _reserved: Dictionary[int, bool] = {}
 
@@ -113,8 +130,8 @@ func _init(p_sim: Simulation, p_side: int, p_difficulty: Difficulty, seed_value:
 	recruit = AiRecruit.new(self, seed_value)
 
 
-## Sets `side` of `s` up with the AI's own 編成 (AiLoadout): deck, skill
-## cards and generals. Returns what was refused (empty when
+## Sets `side` of `s` up with the AI's own 編成 (AiLoadout): deck, unit
+## types and generals. Returns what was refused (empty when
 ## all went in). Call before the first tick.
 static func setup(s: Simulation, p_side: int, seed_value: int, catalog: GeneralCatalog = GeneralCatalog.shared()) -> Array[String]:
 	var cfg: MapConfig = s.map.config
@@ -148,7 +165,7 @@ func update() -> void:
 	hospital.update(_reserved)
 	if sim.armies[side] != null:
 		commander.look()
-	_play_card(maxf(skills.think(), recruit.think(_reserved)))
+	_play_card(recruit.think(_reserved))
 	if sim.armies[side] != null:
 		_assign_idle()
 		generals.think()
@@ -435,39 +452,48 @@ func _enemy_hq_cell() -> Vector2i:
 
 # --- Cards --------------------------------------------------------------------
 
-## Section 12 rule 1: play a card whenever one is affordable, the
-## best-scoring one. Deploy orders field the unit the AI's groups want most
-## (into that group). A field object to build (AiObjects) is weighed
-## against the cards.
-## Supply at or below `keep` is saved for a skill card (AiSkills).
+## Section 12 rule 1: spend whenever it can, on the best-scoring of the
+## next deploy order (_deploy_option), a skill card in the hand and a field
+## object to build (AiObjects). Skill cards are looked at every
+## SKILL_EVERY_SEC; one worth SAVE_SCORE it cannot pay for yet is saved for.
+## Supply at or below `keep` is not spent (AiRecruit).
 func _play_card(keep: float = 0.0) -> void:
 	var s: SideState = sim.sides[side]
 	var enemies: Array[SimUnit] = seen_enemies()
 	var options: Array[Array] = []  # [slot, card, cell, cell2, score, unit type, group]
+	var look: bool = sim.tick % skill_every_ticks() == 0
+	if look:
+		_saving = false
 	for slot: int in s.hand.size():
 		var card: StringName = s.hand[slot]
-		if card == SideState.EMPTY or s.supply < Card.cost(card) or s.supply - Card.cost(card) < keep:
+		if card == SideState.EMPTY or (not look and Card.is_support(card)):
 			continue
-		var plan: Array = []
-		if Card.is_deploy(card):
-			plan = _plan_deploy(slot, card, enemies)
-		elif Card.is_unit(card):
-			plan = _plan_unit(card, enemies)
-		else:
-			plan = _plan_support(card, enemies)
+		var short: bool = s.supply < Card.cost(card) or s.supply - Card.cost(card) < keep
+		if short and (Card.is_unit(card) or _skill_last):
+			continue
+		var plan: Array = _plan_unit(card, enemies) if Card.is_unit(card) else _plan_support(card, enemies)
 		if plan.is_empty():
 			continue
-		var type: StringName = plan[3] if plan.size() > 3 else &""
-		var group: int = plan[4] if plan.size() > 4 else Army.IDLE
-		if sim.can_deploy(side, slot, card, plan[0], plan[1], type, group) != Simulation.Deploy.OK:
+		if short:
+			_saving = _saving or (plan[2] >= SAVE_SCORE and keep <= 0.0)
 			continue
-		options.append([slot, card, plan[0], plan[1], plan[2], type, group])
-	for id: StringName in AiObjects.WANTED:
-		if s.supply < FieldObject.cost(id) or s.supply - FieldObject.cost(id) < keep:
+		if sim.can_deploy(side, slot, card, plan[0], plan[1]) != Simulation.Deploy.OK:
 			continue
-		var o: Array = objects.plan(id, enemies)
-		if not o.is_empty():
-			options.append([-1, id, o[0], Vector2i(-1, -1), o[1], &"", Army.IDLE])
+		options.append([slot, card, plan[0], plan[1], plan[2], &"", Army.IDLE])
+	if not _saving:
+		var sites: int = 0
+		for id: StringName in AiObjects.WANTED:
+			if s.supply < FieldObject.cost(id) or s.supply - FieldObject.cost(id) < keep:
+				continue
+			var o: Array = objects.plan(id, enemies)
+			if not o.is_empty():
+				options.append([-1, id, o[0], Vector2i(-1, -1), o[1], &"", Army.IDLE])
+				sites += 1
+		# Troops nearly always score more: an object it can pay for gets its
+		# turn after each of them.
+		var next: Array = _deploy_option(enemies, keep) if sites == 0 or not _deploy_last else []
+		if not next.is_empty():
+			options.append(next)
 	if options.is_empty():
 		return
 	var pick: Array = options[0]
@@ -475,20 +501,61 @@ func _play_card(keep: float = 0.0) -> void:
 		if o[4] > pick[4]:
 			pick = o
 	if Card.is_deploy(pick[1]):
-		send(SimCommand.deploy_order(side, pick[0], pick[1], pick[2], pick[5], pick[6]))
+		while ORDER_CYCLE[_cycle] != pick[1]:
+			_cycle = (_cycle + 1) % ORDER_CYCLE.size()
+		_cycle = (_cycle + 1) % ORDER_CYCLE.size()
+		_skill_last = false
+		_deploy_last = true
+		send(SimCommand.deploy_order(side, -1, pick[1], pick[2], pick[5], pick[6]))
 	elif FieldObject.is_object(pick[1]):
+		_deploy_last = false
 		objects.build(pick[1], pick[2])
 	else:
+		_skill_last = Card.is_support(pick[1])
+		_saving = false
 		send(SimCommand.deploy(side, pick[0], pick[1], pick[2], pick[3]))
+
+
+## The option (_play_card) for the next deploy order of ORDER_CYCLE that has
+## a unit to field, or [] while it cannot pay for it yet.
+func _deploy_option(enemies: Array[SimUnit], keep: float) -> Array:
+	var supply: float = sim.sides[side].supply
+	for i: int in ORDER_CYCLE.size():
+		var order: StringName = ORDER_CYCLE[(_cycle + i) % ORDER_CYCLE.size()]
+		var candidates: Array[Array] = _deploy_candidates(order, enemies)
+		if candidates.is_empty():
+			continue
+		if supply < Card.cost(order) or supply - Card.cost(order) < keep:
+			return []
+		var plan: Array = _plan_deploy(order, candidates)
+		return [] if plan.is_empty() else [-1, order, plan[0], plan[1], plan[2], plan[3], plan[4]]
+	return []
 
 
 ## [cell, cell2, score, unit type, group] for a deploy order (section 7):
 ## the best-scoring type it may field (as a unit card, _plan_unit) into the
 ## group that suits it best (AiGenerals.type_fit, room left, builders
 ## wanted); with no generals, into the idle slot. [] when none fits now.
-## Scores come first; a place to train is only looked for, best first, until
-## one candidate can be played.
-func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array:
+## A place to train is only looked for, best first, until one of `candidates`
+## (_deploy_candidates) can be played.
+func _plan_deploy(card: StringName, candidates: Array[Array]) -> Array:
+	var cells: Dictionary[String, Vector2i] = {}
+	for c: Array in candidates:
+		var t: UnitType = UnitType.of(c[1])
+		var key: String = "%s/%d" % [t.vehicle, c[2]]
+		if not cells.has(key):
+			cells[key] = _training_cell(t.vehicle, c[2])
+		var cell: Vector2i = cells[key]
+		if cell.x < 0:
+			continue
+		if sim.can_deploy(side, -1, card, cell, Vector2i(-1, -1), c[1], c[2]) == Simulation.Deploy.OK:
+			return [cell, Vector2i(-1, -1), c[0], c[1], c[2]]
+	return []
+
+
+## [score, unit type, group] for each type deploy order `card` may field
+## under the weight cap and the generals' unit limits, best first.
+func _deploy_candidates(card: StringName, enemies: Array[SimUnit]) -> Array[Array]:
 	var a: Army = sim.armies[side]
 	var groups: Array[int] = [Army.IDLE]
 	if a != null:
@@ -507,7 +574,7 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 			if used >= GeneralRules.MAX_UNITS:
 				continue
 			room = ROOM_SCORE * _room(used)
-		for id: StringName in DeployOrder.choices(card, a, g):
+		for id: StringName in DeployOrder.choices(card, a, g, sim.sides[side].roster):
 			var t: UnitType = UnitType.of(id)
 			if weight + t.weight > sim.map.config.weight_cap:
 				continue
@@ -519,18 +586,7 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 			candidates.append([score, id, g])
 	candidates.sort_custom(func(x: Array, y: Array) -> bool:
 		return x[0] > y[0] or (x[0] == y[0] and (str(x[1]) < str(y[1]) or (x[1] == y[1] and x[2] < y[2]))))
-	var cells: Dictionary[String, Vector2i] = {}
-	for c: Array in candidates:
-		var t: UnitType = UnitType.of(c[1])
-		var key: String = "%s/%d" % [t.vehicle, c[2]]
-		if not cells.has(key):
-			cells[key] = _training_cell(t.vehicle, c[2])
-		var cell: Vector2i = cells[key]
-		if cell.x < 0:
-			continue
-		if sim.can_deploy(side, slot, card, cell, Vector2i(-1, -1), c[1], c[2]) == Simulation.Deploy.OK:
-			return [cell, Vector2i(-1, -1), c[0], c[1], c[2]]
-	return []
+	return candidates
 
 
 ## [cell, cell2, score] for a unit card, or [] when it does not fit now. Seen
@@ -628,6 +684,9 @@ func _plan_support(card: StringName, enemies: Array[SimUnit]) -> Array:
 	match card:
 		&"supply_convoy":
 			return _plan_convoy()
+		&"emergency_withdraw", &"line_barrage", &"airborne_reinforce":
+			var at: Vector2i = skills.cell_for(card)
+			return [] if at.x < 0 else [at, none, SKILL_SCORE[card]]
 		&"artillery":
 			var c: Vector2 = densest_spot(shell_spots(), false)
 			return [] if c.x < 0.0 else [Vector2i(c.floor()), none, 20.0]
@@ -660,7 +719,7 @@ func _plan_support(card: StringName, enemies: Array[SimUnit]) -> Array:
 						return [Vector2i(sim.world_cells(v).floor()), none, 12.0]
 			return []
 		&"call_reserves":
-			return [] if sim.sides[side].cooldowns.size() < 2 else [Vector2i(sim.home_centre(side).floor()), none, 8.0]
+			return [] if sim.trainings.filter(func(t: Training) -> bool: return t.side == side).size() < 3 else [Vector2i(sim.home_centre(side).floor()), none, 8.0]
 		&"drone_recon":
 			return [] if not enemy_spots().is_empty() else [targets_or_hq()[0], none, 3.0]
 		&"fire_suppression":

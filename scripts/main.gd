@@ -1,6 +1,6 @@
 extends Node2D
 ## Map view: loads a map, opens on the start screen (StartMenu) over it, lets
-## the player pick a 編成 (generals, deck, skill cards) and the AI's
+## the player pick a 編成 (generals, unit types, skill cards) and the AI's
 ## difficulty, or two AIs to watch fight each other (WatchSetup), then runs the simulation and the AI at a fixed tick rate,
 ## builds the render layers and wires input, the hand and the HUD.
 ##
@@ -46,10 +46,10 @@ const DEPLOY_REFUSED: Dictionary[Simulation.Deploy, String] = {
 	Simulation.Deploy.OVER_WEIGHT: "超過權重上限",
 	Simulation.Deploy.BAD_PLACE: "要拖到己方據點附近（沒有據點時用總部）",
 	Simulation.Deploy.POINT_FULL: "這個據點已經在訓練 %d 支部隊" % Training.MAX_PER_PLACE,
-	Simulation.Deploy.BAD_UNIT: "這個編組的編制不能出這個兵種",
+	Simulation.Deploy.BAD_UNIT: "這個編組不能出這個兵種",
 	Simulation.Deploy.GROUP_FULL: "編組已滿（最多 10 支）",
 }
-## Why a support card could not be dropped there, per Card.Aim.
+## Why a skill card could not be dropped there, per Card.Aim.
 const AIM_REFUSED: Array[String] = [
 	"不能出在地圖外",
 	"要落在己方看得到的地方",
@@ -57,6 +57,8 @@ const AIM_REFUSED: Array[String] = [
 	"要點在看得到的敵方單位或橋上",
 	"要點在己方裝甲單位上",
 	"200 m 內要有己方單位",
+	"200 m 內要有將領帶的部隊",
+	"沒有訓練中的部隊",
 ]
 const CONVOY_PROMPT: String = "運補車隊：點另一個己方據點或總部當終點（右鍵取消）"
 const BARRAGE_PROMPT: String = "彈幕射擊：點第二點畫出彈幕線（最長 200 m；右鍵取消）"
@@ -146,7 +148,6 @@ var _picking: Array = []
 var _deploy_picker: DeployPicker
 ## The player's units in training at the last look (_check_training).
 var _in_training: Array[Training] = []
-var _skill_bar: SkillBar
 
 ## Gap between under-attack alerts, and how far from the last one a new one
 ## must be to sound sooner.
@@ -434,7 +435,7 @@ func _on_map_changed(dir: String, loadout: Loadout, difficulty: AiPlayer.Difficu
 
 
 ## Starts the match with the player's 編成 against the AI and its own 編成
-## (AiLoadout: generals, deck, skill cards).
+## (AiLoadout: generals, unit types, skill cards).
 func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	if not practice:
 		DeckStore.save_loadout(loadout)
@@ -619,23 +620,13 @@ func _after_setup_change() -> void:
 	_battle3d.units.capture_tick()
 
 
-## Section 7: the deploy order's unit picker and the skill card bar (by
-## the minimap).
+## Section 7: the deploy order's unit picker.
 func _build_card_rework_ui() -> void:
 	_deploy_picker = DeployPicker.new()
 	_hud.add_child(_deploy_picker)
 	_deploy_picker.chosen.connect(_on_deploy_type_chosen)
 	_deploy_picker.cancelled.connect(_cancel_deploy_pick)
-	_skill_bar = SkillBar.new()
-	_skill_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_KEEP_SIZE)
-	_skill_bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_skill_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_skill_bar.offset_right = _hud.skill_corner.x
-	_skill_bar.offset_bottom = _hud.skill_corner.y
-	_hud.add_child(_skill_bar)
-	_hud.group_bar.neighbours = [_hud.minimap, _skill_bar]
-	_skill_bar.setup(sim)
-	_skill_bar.picked.connect(_selection.pick_skill)
+	_hud.group_bar.neighbours = [_hud.minimap]
 	# The menu covers whatever was added after it.
 	_hud.move_child(_menu, -1)
 
@@ -1011,7 +1002,7 @@ func _on_card_dropped(slot: int, card: StringName, screen_pos: Vector2) -> void:
 ## the supply the card needs; says so.
 func _spent_while_paused(slot: int, card: StringName, cell: Vector2i, group: int) -> bool:
 	var me: int = GameMap.Side.PLAYER
-	if PendingOrders.slot_played(sim, me, slot):
+	if not Card.is_deploy(card) and PendingOrders.slot_played(sim, me, slot):
 		_hand.flash("這張牌已經打出，繼續後生效", true)
 		return true
 	if sim.sides[me].supply < PendingOrders.supply(sim, me) + PendingOrders.cost(sim, me, card, cell, group):

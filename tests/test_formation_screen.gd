@@ -67,23 +67,30 @@ func test_pick_any_three_generals() -> void:
 	s.free()
 
 
-func test_deck_and_skill_pages() -> void:
+func test_unit_and_skill_pages() -> void:
 	var start: Loadout = Loadout.starter(SIZE, GeneralCatalog.shared())
 	var s: FormationScreen = _screen(start)
 	var steps: HBoxContainer = s.get_node("%Steps")
-	check_eq((steps.get_child(1) as Button).text, "2 牌組 8/8", "deck step count")
-	check_eq((steps.get_child(2) as Button).text, "3 技能牌 3/3", "skill step count")
+	check_eq((steps.get_child(1) as Button).text, "2 部署令 12/12", "unit step count")
+	check_eq((steps.get_child(2) as Button).text, "3 技能牌 8/8", "skill step count")
+	(steps.get_child(1) as Button).pressed.emit()
+	check(s.get_node("%UnitPage").visible and not s.get_node("%GeneralsPage").visible, "unit page shown alone")
 	(steps.get_child(2) as Button).pressed.emit()
-	check(s.get_node("%SkillPage").visible and not s.get_node("%GeneralsPage").visible, "skill page shown alone")
-	check_eq(s.get_node("%Skills").get_child_count(), SkillCard.ids().size(), "a button per skill card")
-	var first: StringName = start.skills[0]
-	_press(s._skill_buttons[first])
-	check_eq(s.problem_text(), "技能牌要 3 張，目前 2 張", "one short")
-	var other: StringName = SkillCard.ids()[5]
-	_press(s._skill_buttons[other])
-	check(s.loadout.skills.has(other) and not s.loadout.skills.has(first), "swapped")
+	check(s.get_node("%SkillPage").visible and not s.get_node("%UnitPage").visible, "skill page shown alone")
+	var types: int = 0
+	for order: StringName in Card.deploy_ids():
+		types += DeployOrder.class_types(order).size()
+	check_eq(s._unit_buttons.size(), types, "a button per unit type")
+	check(s._unit_buttons[&"sniper"].disabled, "a fifth light type is greyed out")
+	_press(s._unit_buttons[&"apc"])
+	check_eq(s.problem_text(), "輕型部署令要帶 4 種兵種，目前 3 種", "one short")
+	check((s.get_node("%Start") as Button).disabled, "no start")
+	check(not s._unit_buttons[&"sniper"].disabled, "room for it now")
+	_press(s._unit_buttons[&"sniper"])
+	check(s.loadout.roster[&"deploy_light"].has(&"sniper") and not s.loadout.roster[&"deploy_light"].has(&"apc"), "swapped")
+	check_eq(s.problem_text(), "", "legal again")
 	_press(s._card_buttons[start.deck[0]])
-	check_eq(s.problem_text(), "牌組要 8 張，目前 7 張", "deck short")
+	check_eq(s.problem_text(), "技能牌要 8 張，目前 7 張", "deck short")
 	check(not s._card_buttons[start.deck[0]].button_pressed, "card shown out")
 	s.free()
 
@@ -105,11 +112,12 @@ func test_start_side_uses_the_picks() -> void:
 	var l: Loadout = Loadout.starter(sim.map.config.deck_size, GeneralCatalog.shared())
 	l.toggle_general(l.generals[0])
 	l.toggle_general(_ids(true)[2])
-	l.skills = [&"blockade", &"surprise_attack", &"intel_decrypt"]
+	l.toggle_unit(&"apc")
+	l.toggle_unit(&"sniper")
 	check_eq(l.start_side(sim, P), [] as Array[String], "nothing refused")
 	var a: Army = sim.armies[P]
 	check_eq(a.generals.map(func(g: General) -> StringName: return g.id), Array(l.generals), "the picked generals, in order")
-	check_eq(sim.sides[P].skills, l.skills, "skill cards kept on the side")
+	check_eq(sim.sides[P].roster, l.roster, "unit types kept on the side")
 	var deck: Array[StringName] = sim.sides[P].deck + sim.sides[P].hand
 	deck.sort()
 	var want: Array[StringName] = l.deck.duplicate()
@@ -126,7 +134,7 @@ func test_start_side_falls_back_when_the_picks_do_not_fit() -> void:
 	check(sim.armies[P] != null, "the side still gets generals")
 	check_eq(Array(sim.armies[P].generals.map(func(g: General) -> StringName: return g.id)),
 			Array(Army.default_lineup(GeneralCatalog.shared())), "the default line-up")
-	check_eq(sim.sides[P].skills, Loadout.default_skills(), "default skill cards")
+	check_eq(sim.sides[P].roster, DeployOrder.default_roster(), "default unit types")
 
 
 func test_specialty_column_lists_its_establishment() -> void:
@@ -164,29 +172,10 @@ func test_deck_columns_keep_cards_without_a_known_faction() -> void:
 	s.free()
 
 
-func test_deck_takes_a_second_and_third_copy_of_a_deploy_order() -> void:
-	var start: Loadout = Loadout.starter(SIZE, GeneralCatalog.shared())
-	start.deck = [&"deploy_light"] as Array[StringName]
-	var s: FormationScreen = _screen(start)
-	var plus: Button = s._plus_buttons[&"deploy_light"]
-	var minus: Button = s._minus_buttons[&"deploy_light"]
-	plus.pressed.emit()
-	check_eq(s.loadout.deck.count(&"deploy_light"), 2, "+ adds a second copy")
-	plus.pressed.emit()
-	check_eq(s.loadout.deck.count(&"deploy_light"), 3, "+ adds a third copy")
-	check(plus.disabled, "no fourth copy")
-	plus.pressed.emit()
-	check_eq(s.loadout.deck.count(&"deploy_light"), 3, "still three")
-	check(s._card_buttons[&"deploy_light"].text.contains("×3"), "the button shows the count")
-	minus.pressed.emit()
-	check_eq(s.loadout.deck.count(&"deploy_light"), 2, "− takes one out")
-	check(not s._plus_buttons.has(&"smoke"), "single-copy cards have no + or −")
-	s.free()
-
-
 func test_card_details_by_kind() -> void:
-	check(FormationScreen.card_details(&"deploy_light").contains("冷卻"), "deploy order cools down")
-	check(not FormationScreen.card_details(&"deploy_light").contains("效果結束"), "and has no effect to end")
-	check(FormationScreen.card_button_text(&"deploy_heavy", 0).contains("部署令"), "deploy button says deploy order")
-	check(FormationScreen.card_button_text(&"forced_march", 0).contains("增益"), "buff button says buff")
-	check(FormationScreen.card_button_text(&"deploy_heavy", 2).contains("×2"), "count shown")
+	check(FormationScreen.card_details(&"forced_march").contains("回牌庫"), "skill cards say when they come back")
+	check(FormationScreen.card_details(&"deploy_light").contains("一直可用"), "deploy orders are always there")
+	for id: StringName in Card.pool():
+		check(FormationScreen.card_button_text(id).contains(Card.display_name(id)), "%s named" % id)
+	var catalog: GeneralCatalog = GeneralCatalog.shared()
+	check(FormationScreen.unit_button_text(&"tank", catalog).contains(UnitType.of(&"tank").display_name), "unit named")

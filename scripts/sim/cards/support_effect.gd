@@ -1,6 +1,6 @@
 class_name SupportEffect
 extends RefCounted
-## A support card in play (section 8 支援卡效果). Its card goes back to the
+## A skill card in play. Its card goes back to the
 ## bottom of the deck when the effect ends.
 
 var card: StringName = &""
@@ -18,7 +18,7 @@ var dir: Vector2 = Vector2.RIGHT
 ## 彈幕射擊: middle of the line (cells) and half its length.
 var at: Vector2 = Vector2.ZERO
 var half: float = 0.0
-## Fired from a skill card (線狀砲擊): no card goes back to the deck.
+## From a general's command skill (破譯): no card goes back to the deck.
 var skill: bool = false
 
 

@@ -1,6 +1,6 @@
 extends TestCase
-## Card rework (docs/core_redesign.md section 7): deploy orders, the 增益卡
-## and the skill cards.
+## Card rework (docs/core_redesign.md section 7): the three deploy orders
+## and what a side brings for them, and the skill cards that go round the hand.
 
 const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
@@ -22,7 +22,6 @@ const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"ya
 const HELAN: int = 0
 const QI: int = 2
 const SU: int = 4
-const SKILLS: Array[StringName] = [&"line_barrage", &"emergency_withdraw", &"airborne_reinforce"]
 
 
 func _sim(army: bool = true) -> Simulation:
@@ -31,8 +30,8 @@ func _sim(army: bool = true) -> Simulation:
 	map.config.hand_size = 4
 	map.config.supply_cap = 30
 	var sim: Simulation = Simulation.new(map, 3)
-	sim.setup_side(P, DeckStore.starter(8), SKILLS)
-	sim.setup_side(E, DeckStore.ai_deck(8), SKILLS)
+	sim.setup_side(P, DeckStore.starter(8))
+	sim.setup_side(E, DeckStore.ai_deck(8))
 	if army:
 		check_eq(sim.setup_army(P, LINEUP), Army.Setup.OK, "line-up accepted")
 	return sim
@@ -57,47 +56,90 @@ func _sec(s: float) -> int:
 
 # --- Deck ---------------------------------------------------------------------
 
-func test_pool_holds_deploy_orders_and_buffs_but_no_unit_cards() -> void:
+func test_pool_holds_skill_cards_only() -> void:
 	var pool: Array[StringName] = Card.pool()
-	for id: StringName in [&"deploy_light", &"deploy_medium", &"deploy_heavy", &"forced_march", &"fire_suppression", &"field_mend", &"smoke"]:
+	for id: StringName in [&"forced_march", &"fire_suppression", &"field_mend", &"smoke", &"artillery",
+			&"line_barrage", &"emergency_withdraw", &"airborne_reinforce"]:
 		check(pool.has(id), "pool has %s" % id)
-	check(not pool.has(&"infantry") and not pool.has(&"tank"), "unit cards are no longer dealt")
+	for id: StringName in Card.deploy_ids() + ([&"infantry", &"tank"] as Array[StringName]):
+		check(not pool.has(id), "%s is not dealt" % id)
 	check_eq(Card.kind(&"deploy_heavy"), Card.Kind.DEPLOY, "deploy order kind")
 	check_eq(Card.kind(&"forced_march"), Card.Kind.BUFF, "buff kind")
 	check_eq(Card.kind(&"artillery"), Card.Kind.SUPPORT, "support kind")
-	check_eq(Card.display_name(&"smoke"), "煙幕掩護", "smoke is the 煙幕掩護 buff")
 	check_eq([Card.cost(&"deploy_light"), Card.cost(&"deploy_medium"), Card.cost(&"deploy_heavy")], [2, 4, 7], "light / medium / heavy costs")
-	for id: StringName in [&"forced_march", &"fire_suppression", &"field_mend", &"smoke"]:
-		check(Card.cost(id) >= 2 and Card.cost(id) <= 3, "%s costs 2-3" % id)
 
 
-func test_deck_takes_three_copies_of_a_deploy_order() -> void:
-	var deck: Array[StringName] = [&"deploy_light", &"deploy_light", &"deploy_light", &"deploy_medium", &"deploy_heavy",
-		&"forced_march", &"field_mend", &"smoke"]
-	check_eq(Card.validate_deck(deck, 8), "", "three light orders are fine")
-	deck[3] = &"deploy_light"
-	check(Card.validate_deck(deck, 8) != "", "a fourth is not")
-	var twice: Array[StringName] = [&"deploy_light", &"deploy_medium", &"deploy_heavy", &"forced_march", &"forced_march",
-		&"field_mend", &"smoke", &"artillery"]
-	check(Card.validate_deck(twice, 8) != "", "a buff only once")
+func test_every_card_can_be_paid_for_on_every_map() -> void:
+	for id: StringName in Card.pool() + Card.deploy_ids():
+		check(Card.cost(id) >= 1 and Card.cost(id) <= 15, "%s costs %d, within the supply cap" % [id, Card.cost(id)])
+		check(Card.display_name(id) != "" and Card.text(id) != "", "%s has a name and text" % id)
+
+
+func test_deck_takes_each_skill_card_once_and_no_deploy_order() -> void:
 	for size: int in [8, 10, 12]:
 		check_eq(Card.validate_deck(DeckStore.starter(size), size), "", "starter deck legal for %d" % size)
 		check_eq(Card.validate_deck(DeckStore.ai_deck(size), size), "", "AI deck legal for %d" % size)
-	check_eq(DeckStore.starter(8).count(&"deploy_light"), 2, "starter has two light orders")
+	var deck: Array[StringName] = DeckStore.starter(8)
+	deck[0] = &"deploy_light"
+	check(Card.validate_deck(deck, 8) != "", "no deploy order")
+	deck[0] = deck[1]
+	check(Card.validate_deck(deck, 8).ends_with("重複"), "no card twice")
 
 
-func test_loadout_adds_and_removes_copies() -> void:
-	var l: Loadout = Loadout.new()
-	for i: int in 3:
-		check(l.add_card(&"deploy_light", 8), "copy %d goes in" % (i + 1))
-	check(not l.add_card(&"deploy_light", 8), "no fourth copy")
-	check(l.add_card(&"smoke", 8), "a buff goes in")
-	check(not l.add_card(&"smoke", 8), "but once")
-	check(l.remove_card(&"deploy_light"), "one copy comes out")
-	check_eq(l.deck.count(&"deploy_light"), 2, "two left")
-	check(not l.remove_card(&"tank"), "nothing to take out")
-	check(l.toggle_card(&"deploy_light", 8), "toggle takes every copy out")
-	check(not l.deck.has(&"deploy_light"), "none left")
+# --- What a side brings ---------------------------------------------------------
+
+func test_every_class_has_enough_types_to_pick_from() -> void:
+	for order: StringName in Card.deploy_ids():
+		check(DeployOrder.class_types(order).size() >= DeployOrder.PICKS, "%s has %d types" % [order, DeployOrder.class_types(order).size()])
+	check_eq(DeployOrder.validate_roster(DeployOrder.default_roster()), "", "the default is legal")
+	check_eq(DeployOrder.default_roster().values().map(func(v: Array) -> int: return v.size()), [4, 4, 4], "four each")
+
+
+func test_roster_needs_four_different_types_of_the_class() -> void:
+	var r: Dictionary[StringName, Array] = DeployOrder.default_roster()
+	r[&"deploy_light"].pop_back()
+	check_eq(DeployOrder.validate_roster(r), "輕型部署令要帶 4 種兵種，目前 3 種", "one short")
+	r[&"deploy_light"].append(r[&"deploy_light"][0])
+	check(DeployOrder.validate_roster(r).contains("重複"), "the same one twice")
+	r[&"deploy_light"][3] = &"tank"
+	check(DeployOrder.validate_roster(r).contains("不能帶"), "a tank is not light")
+	r[&"deploy_light"][3] = &"nobody"
+	check(DeployOrder.validate_roster(r) != "", "unknown type")
+	var mended: Dictionary[StringName, Array] = DeployOrder.mended_roster(r)
+	check_eq(DeployOrder.validate_roster(mended), "", "mended")
+	check_eq(mended[&"deploy_light"].slice(0, 3), r[&"deploy_light"].slice(0, 3), "what was legal stays")
+
+
+func test_only_brought_types_can_be_fielded() -> void:
+	var sim: Simulation = _sim()
+	var r: Dictionary[StringName, Array] = DeployOrder.default_roster()
+	r[&"deploy_light"] = [&"infantry", &"apc", &"sf_recon", &"bazooka"] as Array[StringName]
+	check_eq(DeployOrder.validate_roster(r), "", "legal")
+	sim.sides[P].roster = r
+	sim.sides[P].supply = 20.0
+	var c: Vector2i = Vector2i(1, 1)
+	var none: Vector2i = Vector2i(-1, -1)
+	check_eq(sim.can_deploy(P, -1, &"deploy_light", c, none, &"infantry", QI), Simulation.Deploy.OK, "brought")
+	check_eq(sim.can_deploy(P, -1, &"deploy_light", c, none, &"sniper", Army.IDLE), Simulation.Deploy.BAD_UNIT, "left at home")
+	var idle: Array[StringName] = DeployOrder.choices(&"deploy_light", sim.armies[P], Army.IDLE, r)
+	check_eq(idle.size(), DeployOrder.PICKS, "the idle slot takes all four")
+	var heavy: Array[StringName] = DeployOrder.choices(&"deploy_heavy", sim.armies[P], HELAN, r)
+	check(heavy.has(&"tank") and not heavy.has(&"mrl"), "a general only what is in his establishment")
+	check_eq(BattleSetup.check(sim, P, &"sniper", Army.IDLE, c), BattleSetup.Result.BAD_UNIT, "nor set up before the battle")
+	check_eq(BattleSetup.check(sim, P, &"infantry", Army.IDLE, c), BattleSetup.Result.OK, "a brought one is")
+
+
+func test_deploy_orders_are_always_at_hand() -> void:
+	var sim: Simulation = _sim()
+	var s: SideState = sim.sides[P]
+	s.supply = 20.0
+	var hand: Array[StringName] = s.hand.duplicate()
+	for i: int in 2:
+		sim.issue(SimCommand.deploy_order(P, -1, &"deploy_light", Vector2i(1, 1), &"infantry", HELAN))
+		sim.step()
+		check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "time %d, at once" % (i + 1))
+	check_eq(s.hand, hand, "the hand is untouched")
+	check(s.cooldowns.is_empty(), "nothing cools down")
 
 
 # --- Deploy orders ------------------------------------------------------------
@@ -132,8 +174,6 @@ func test_deploy_order_fields_the_unit_into_the_group() -> void:
 	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "played")
 	check(absf(s.supply - (10.0 - 7.0)) < 0.1, "paid the heavy order's 7")
-	check_eq(s.hand[0], SideState.EMPTY, "card left the hand")
-	check_eq(s.cooldowns.size(), 1, "the order cools down")
 	finish_training(sim)
 	var tanks: Array[CombatVehicle] = sim.vehicles_of(P)
 	check_eq(tanks.size(), UnitType.of(&"tank").figures, "a section of tanks is on the field")
@@ -142,8 +182,6 @@ func test_deploy_order_fields_the_unit_into_the_group() -> void:
 	for u: CombatVehicle in tanks:
 		check_eq(sim.armies[P].group(u.id), HELAN, "in 賀蘭策's group")
 		check_eq(u.type.id, &"tank", "worth a tank card")
-	_run(sim, _sec(Card.cooldown_sec(&"deploy_heavy")) + 1)
-	check(s.hand.has(&"deploy_heavy") or s.deck.has(&"deploy_heavy"), "and comes back")
 
 
 func test_deploy_order_with_no_group_goes_idle() -> void:
@@ -210,7 +248,7 @@ func test_forced_march_speeds_up_then_tires() -> void:
 	check(u.boost_ticks > 0, "speed boost on")
 	check_eq(far.boost_ticks, 0, "300 m away: none")
 	_run(sim, _sec(Support.MARCH_SEC) + 2)
-	check_eq(u.boost_ticks, 0, "boost over after 10 s")
+	check_eq(u.boost_ticks, 0, "boost over")
 	check(s.deck.has(&"forced_march") or s.hand.has(&"forced_march"), "card back once the march is over")
 	u.org = 10.0
 	u.last_hit_tick = -10000
@@ -233,7 +271,7 @@ func test_forced_march_makes_units_faster() -> void:
 		var start: Vector2i = u.pos
 		_run(sim, _sec(4.0))
 		dist.append(Vector2(u.pos - start).length())
-	check(dist[1] > dist[0] * 1.3, "marching covers about 40%% more ground (%.0f vs %.0f)" % [dist[1], dist[0]])
+	check(dist[1] > dist[0] * 1.5, "marching covers about 70%% more ground (%.0f vs %.0f)" % [dist[1], dist[0]])
 
 
 func test_fire_suppression_fires_faster() -> void:
@@ -257,7 +295,7 @@ func test_fire_suppression_fires_faster() -> void:
 	check(float(shots[1]) >= float(shots[0]) * 1.15, "more shots with 火力壓制 (%d vs %d)" % [shots[1], shots[0]])
 
 
-func test_field_mend_restores_fifteen_percent() -> void:
+func test_field_mend_restores_its_share() -> void:
 	var sim: Simulation = _sim(false)
 	var s: SideState = _hand(sim, &"field_mend")
 	var u: SimUnit = sim.spawn(UnitType.of(&"tank"), P, Vector2i(10, 5))
@@ -265,115 +303,50 @@ func test_field_mend_restores_fifteen_percent() -> void:
 	u.hp = u.type.max_hp * 0.5
 	sim.issue(SimCommand.deploy(P, 0, &"field_mend", Vector2i(10, 5)))
 	sim.step()
-	check(absf(u.hp - u.type.max_hp * 0.65) < 1.0, "half strength + 15%")
+	check(absf(u.hp - u.type.max_hp * (0.5 + Support.MEND_SHARE)) < 1.0, "half strength + 35%")
 	check_eq(full.hp, full.type.max_hp, "a full squad stays full")
 	check(s.deck.has(&"field_mend") or s.hand.has(&"field_mend"), "card straight back")
 
 
 # --- Skill cards --------------------------------------------------------------
 
-func test_skill_cards_not_ready_cannot_be_made_active() -> void:
-	check_eq(SkillCard.ready_ids().size(), 3, "three skill cards ready")
-	check_eq(Loadout.default_skills(), SKILLS, "the defaults are the ready ones")
-	check(not SkillCard.is_ready(&"blockade"), "封鎖 not ready")
-	var sim: Simulation = _sim()
-	sim.setup_side(P, DeckStore.starter(8), [&"blockade", &"line_barrage", &"emergency_withdraw"] as Array[StringName])
-	sim.issue(SimCommand.pick_skill(P, 0))
-	sim.step()
-	check_eq(sim.last_skill[P], SkillPlay.Use.NOT_READY, "picked on the 編成 screen, but cannot be made active")
-	check_eq(sim.sides[P].active_skill, -1, "nothing active")
-
-
-func test_first_pick_is_at_once_then_switching_takes_fifteen_seconds() -> void:
-	var sim: Simulation = _sim()
-	var s: SideState = sim.sides[P]
-	s.supply = 30.0
-	check_eq(SkillPlay.can_use(sim, P, Vector2i(1, 1), HELAN), SkillPlay.Use.NO_SKILL, "nothing picked")
-	sim.issue(SimCommand.pick_skill(P, 1))
-	sim.step()
-	check_eq(s.active_skill, 1, "緊急撤退 active")
-	check_eq(SkillPlay.can_use(sim, P, Vector2i(1, 1), HELAN), SkillPlay.Use.OK, "and ready at once")
-	sim.issue(SimCommand.pick_skill(P, 0))
-	sim.step()
-	check_eq(s.active_skill, 0, "switched to 線狀砲擊")
-	check_eq(SkillPlay.can_use(sim, P, Vector2i(1, 1), HELAN), SkillPlay.Use.SWITCHING, "still switching")
-	sim.issue(SimCommand.pick_skill(P, 2))
-	sim.step()
-	check_eq(sim.last_skill[P], SkillPlay.Use.SWITCHING, "no second switch meanwhile")
-	check_eq(s.active_skill, 0, "still 線狀砲擊")
-	_run(sim, _sec(SkillCard.SWITCH_SEC))
-	check(s.skill_switch == 0, "switch done after 15 s")
-	sim.issue(SimCommand.pick_skill(P, 9))
-	sim.step()
-	check_eq(sim.last_skill[P], SkillPlay.Use.NO_SKILL, "no slot 10")
-
-
-func test_using_a_skill_costs_supply_and_starts_its_cooldown() -> void:
-	var sim: Simulation = _sim()
-	var s: SideState = sim.sides[P]
-	sim.spawn(UnitType.infantry(), P, Vector2i(1, 1))
-	sim.issue(SimCommand.pick_skill(P, 1))
-	sim.step()
-	s.supply = 3.0
-	sim.issue(SimCommand.use_skill(P, Vector2i(-1, -1), HELAN))
-	sim.step()
-	check_eq(sim.last_skill[P], SkillPlay.Use.NO_SUPPLY, "緊急撤退 costs 4")
-	s.supply = 10.0
-	sim.issue(SimCommand.use_skill(P, Vector2i(-1, -1), Army.IDLE))
-	sim.step()
-	check_eq(sim.last_skill[P], SkillPlay.Use.BAD_TARGET, "needs a group")
-	sim.issue(SimCommand.use_skill(P, Vector2i(-1, -1), HELAN))
-	sim.step()
-	check_eq(sim.last_skill[P], SkillPlay.Use.OK, "fired")
-	check(absf(s.supply - 6.0) < 0.1, "paid 4")
-	sim.issue(SimCommand.use_skill(P, Vector2i(-1, -1), HELAN))
-	sim.step()
-	check_eq(sim.last_skill[P], SkillPlay.Use.COOLING, "cooling down")
-	_run(sim, _sec(SkillCard.cooldown_sec(&"emergency_withdraw")))
-	check_eq(SkillPlay.can_use(sim, P, Vector2i(-1, -1), HELAN), SkillPlay.Use.OK, "ready again")
-
-
-func test_line_barrage_hits_along_its_line_and_keeps_out_of_the_deck() -> void:
+func test_line_barrage_hits_along_its_line() -> void:
 	var sim: Simulation = _sim(false)
-	var s: SideState = sim.sides[P]
-	s.supply = 20.0
+	var s: SideState = _hand(sim, &"line_barrage")
 	var spotter: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(1, 1))
 	var on_line: SimUnit = sim.spawn(UnitType.infantry(), E, Vector2i(12, 5))
 	var off_line: SimUnit = sim.spawn(UnitType.infantry(), E, Vector2i(14, 5))
 	for u: SimUnit in [spotter, on_line, off_line]:
 		u.stance = SimUnit.Stance.HOLD_FIRE
 	sim.step()
-	sim.issue(SimCommand.pick_skill(P, 0))
+	check_eq(sim.can_deploy(P, 0, &"line_barrage", Vector2i(29, 9)), Simulation.Deploy.BAD_PLACE, "not where it cannot see")
+	sim.issue(SimCommand.deploy(P, 0, &"line_barrage", Vector2i(12, 5)))
 	sim.step()
-	check_eq(SkillPlay.can_use(sim, P, Vector2i(29, 9), -1), SkillPlay.Use.BAD_TARGET, "not where it cannot see")
-	sim.issue(SimCommand.use_skill(P, Vector2i(12, 5)))
-	sim.step()
-	check_eq(sim.last_skill[P], SkillPlay.Use.OK, "fired")
-	var deck: int = s.deck.size() + s.hand.count(SideState.EMPTY)
+	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "fired")
+	check(absf(s.supply - (20.0 - Card.cost(&"line_barrage"))) < 0.1, "paid")
 	_run(sim, _sec(SkillPlay.LINE_DELAY_SEC) + 1)
 	check(on_line.hp < on_line.type.max_hp or not on_line.is_alive(), "the line hits the squad on it")
 	check_eq(off_line.hp, off_line.type.max_hp, "and misses the one off it")
-	check_eq(s.deck.size() + s.hand.count(SideState.EMPTY), deck, "no card goes to the deck")
-	check(not s.deck.has(&"line_barrage") and not s.hand.has(&"line_barrage"), "skill cards stay out of the deck")
+	check(s.deck.has(&"line_barrage") or s.hand.has(&"line_barrage"), "the card goes round again")
 
 
 func test_emergency_withdraw_pulls_the_group_back_into_supply() -> void:
 	var sim: Simulation = _sim()
 	var a: Army = sim.armies[P]
-	sim.sides[P].supply = 20.0
+	_hand(sim, &"emergency_withdraw")
 	var out: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(20, 5))
 	var other: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(21, 5))
+	check_eq(sim.can_deploy(P, 0, &"emergency_withdraw", Vector2i(20, 5)), Simulation.Deploy.BAD_PLACE, "nobody there has a general")
 	sim.issue(SimCommand.assign(P, PackedInt32Array([out.id]), HELAN))
 	sim.step()
 	sim.issue(SimCommand.group_order(P, HELAN, GroupOrder.Kind.ATTACK, Vector2i(28, 8)))
 	sim.issue(SimCommand.move(P, PackedInt32Array([out.id]), Vector2i(25, 8)))
 	sim.step()
 	check(a.is_manual(out.id), "taken over")
-	sim.issue(SimCommand.pick_skill(P, 1))
-	sim.issue(SimCommand.use_skill(P, Vector2i(-1, -1), HELAN))
+	sim.issue(SimCommand.deploy(P, 0, &"emergency_withdraw", Vector2i(21, 5)))
 	sim.step()
 	sim.step()
-	check_eq(sim.last_skill[P], SkillPlay.Use.OK, "fired")
+	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "played")
 	check_eq(a.orders[HELAN].kind, GroupOrder.Kind.STANDBY, "group on standby")
 	check(not a.is_manual(out.id), "handed back to its general")
 	check(out.boost_ticks > 0, "running faster")
@@ -382,38 +355,25 @@ func test_emergency_withdraw_pulls_the_group_back_into_supply() -> void:
 		check(out.destination().x < 10, "heading home for supply")
 
 
-func test_airborne_reinforce_drops_two_idle_squads() -> void:
+func test_airborne_reinforce_drops_idle_squads() -> void:
 	var sim: Simulation = _sim()
-	var s: SideState = sim.sides[P]
-	s.supply = 20.0
+	var s: SideState = _hand(sim, &"airborne_reinforce")
 	sim.spawn(UnitType.infantry(), P, Vector2i(1, 1))
 	sim.step()
-	sim.issue(SimCommand.pick_skill(P, 2))
-	sim.step()
 	var before: int = sim.squads_of(P).size()
-	check_eq(SkillPlay.can_use(sim, P, Vector2i(29, 9), -1), SkillPlay.Use.BAD_TARGET, "not in the dark")
-	sim.issue(SimCommand.use_skill(P, Vector2i(9, 5)))
+	check_eq(sim.can_deploy(P, 0, &"airborne_reinforce", Vector2i(29, 9)), Simulation.Deploy.BAD_PLACE, "not in the dark")
+	sim.issue(SimCommand.deploy(P, 0, &"airborne_reinforce", Vector2i(9, 5)))
 	sim.step()
-	check_eq(sim.last_skill[P], SkillPlay.Use.OK, "dropped")
-	check_eq(sim.squads_of(P).size(), before + 2, "two squads")
+	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "dropped")
+	check_eq(sim.squads_of(P).size(), before + SkillPlay.AIRBORNE_SQUADS, "the squads are there")
 	var u: Squad = sim.squads_of(P)[sim.squads_of(P).size() - 1]
 	check_eq(u.type.id, &"infantry", "infantry")
 	check_eq(sim.armies[P].group(u.id), Army.IDLE, "idle")
-	check(Vector2(sim.map.cell_of_m(u.anchor)).distance_to(Vector2(9, 5)) <= 2.0, "where it was aimed")
-	check(absf(s.supply - 13.0) < 0.1, "paid 7")
-	sim.map.config.weight_cap = sim.field_weight(P) + 5
-	s.skill_cooldowns[2] = 0
-	check_eq(SkillPlay.can_use(sim, P, Vector2i(9, 5), -1), SkillPlay.Use.OVER_WEIGHT, "two squads would not fit")
-
-
-func test_skill_state_is_in_the_replay_hash() -> void:
-	var a: Simulation = _sim()
-	var b: Simulation = _sim()
-	check_eq(a.state_hash(), b.state_hash(), "same start")
-	a.issue(SimCommand.pick_skill(P, 0))
-	a.step()
-	b.step()
-	check(a.state_hash() != b.state_hash(), "picking a skill changes the hash")
+	check(Vector2(sim.map.cell_of_m(u.anchor)).distance_to(Vector2(9, 5)) <= 3.0, "where it was aimed")
+	check(absf(s.supply - (20.0 - Card.cost(&"airborne_reinforce"))) < 0.1, "paid")
+	sim.map.config.weight_cap = sim.field_weight(P) + SkillPlay.airborne_weight() - 1
+	_hand(sim, &"airborne_reinforce")
+	check_eq(sim.can_deploy(P, 0, &"airborne_reinforce", Vector2i(9, 5)), Simulation.Deploy.OVER_WEIGHT, "they would not fit")
 
 
 # --- Dragging a card over the map ----------------------------------------------
