@@ -83,6 +83,8 @@ const ORDER_CYCLE: Array[StringName] = [&"deploy_light", &"deploy_medium", &"dep
 ## A skill card wanted at least this much is worth saving up for, once
 ## between two deploy orders.
 const SAVE_SCORE: float = 15.0
+## It only saves when what is missing comes in within this time, upkeep paid.
+const SAVE_MAX_SEC: float = 60.0
 const SKILL_SCORE: Dictionary[StringName, float] = {&"emergency_withdraw": 25.0, &"line_barrage": 21.0, &"airborne_reinforce": 8.0}
 
 var sim: Simulation
@@ -475,7 +477,8 @@ func _play_card(keep: float = 0.0) -> void:
 		if plan.is_empty():
 			continue
 		if short:
-			_saving = _saving or (plan[2] >= SAVE_SCORE and keep <= 0.0)
+			_saving = _saving or (plan[2] >= SAVE_SCORE and keep <= 0.0
+					and Card.cost(card) - s.supply <= sim.supply_rate(side) * SAVE_MAX_SEC)
 			continue
 		if sim.can_deploy(side, slot, card, plan[0], plan[1]) != Simulation.Deploy.OK:
 			continue
@@ -566,6 +569,7 @@ func _deploy_candidates(card: StringName, enemies: Array[SimUnit]) -> Array[Arra
 	if a != null:
 		units = sim.group_units()
 	var weight: int = sim.committed_weight(side)
+	var left: float = AiUpkeep.net(sim, side)
 	var candidates: Array[Array] = []  # [score, unit type, group]
 	for g: int in groups:
 		var room: float = 0.0
@@ -576,7 +580,7 @@ func _deploy_candidates(card: StringName, enemies: Array[SimUnit]) -> Array[Arra
 			room = ROOM_SCORE * _room(used)
 		for id: StringName in DeployOrder.choices(card, a, g, sim.sides[side].roster):
 			var t: UnitType = UnitType.of(id)
-			if weight + t.weight > sim.map.config.weight_cap:
+			if weight + t.weight > sim.map.config.weight_cap or not AiUpkeep.can_keep(id, left):
 				continue
 			var score: float = unit_score(t, enemies, seen_world_enemies()) + room
 			if g != Army.IDLE:
@@ -594,7 +598,7 @@ func _deploy_candidates(card: StringName, enemies: Array[SimUnit]) -> Array[Arra
 ## personnel carriers, otherwise the dearest unit goes first.
 func _plan_unit(card: StringName, enemies: Array[SimUnit], group: int = Army.IDLE) -> Array:
 	var t: UnitType = UnitType.of(card)
-	if sim.committed_weight(side) + t.weight > sim.map.config.weight_cap:
+	if sim.committed_weight(side) + t.weight > sim.map.config.weight_cap or not AiUpkeep.can_keep(card, AiUpkeep.net(sim, side)):
 		return []
 	var cell: Vector2i = _deploy_cell(t.vehicle, group)
 	if cell == Vector2i(-1, -1):

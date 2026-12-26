@@ -485,3 +485,7 @@
 
 - Not played by a person, and not matched against the AI without it. 河灣, seed 7, was won at 36 minutes before and had no winner after 50 with it.
 - The frame rate late in a long match has not been measured in a window.
+
+## Upkeep (`claude/project-thread-m6msp4`)
+
+- Not played by a person and no AI match was run with it (Peanut tests it). Watch whether income feels too slow late, and whether the AI still builds up enough to attack (it waits for 35 % of the weight cap, 60 % for a joint strike).

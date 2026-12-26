@@ -1,5 +1,9 @@
 # Progress
 
+## 部署令改版＋維護費合併（2026-12-27，本機分支 `claude/three-orders-upkeep`，未推送）
+- 合併 `claude/three-orders` 與 `claude/project-thread-m6msp4`；選兵種頁也顯示維護費；電腦只在 60 秒內存得到時才為大技能存補給
+- 技能牌費用沒改。改版後費用約為原本 1.8 倍，淨收入又剩約 55%，建議改成「原本費用 +1」，等 Peanut 決定
+
 ## 三張部署令與技能牌輪替（2026-12-27，本機分支 `claude/three-orders`，從 f7dac07 開出，未推送）
 - Peanut：編組只分輕、中、重部署令，賽前各帶四種不同兵種，局中只能出這些；增益移到技能牌，技能牌成為輪替的手牌，威力與費用都提高
 - 部署令一直可用（F5–F7），沒有冷卻；技能牌庫 8 張、手牌 4 張（F1–F4）；舊的「啟用、切換、Space 發動」取消
@@ -1022,3 +1026,12 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 
 - `AiStrike`: when the front locks, about half the generals gather and strike together (docs/combat_ai.md 4f). 河谷 now ends at 38 and 44 minutes; 河灣 had no winner after 50 in two matches. Peanut: long stalemates are normal.
 - Loops over everyone nearby leave out the dead and scrap: with a 35 minute match's losses on the field a tick at weight 150 takes 44 ms instead of 51 (36 without them). Same state hash.
+
+## Upkeep (2026-12-27, local branch `claude/project-thread-m6msp4`)
+
+- Peanut's idea, after Civilization VI. Every unit on the field costs supply a minute by type, from free (conscripts) to 1.5 (breakthrough tank section); a vehicle pays its share of its section. Values: `scripts/sim/units/upkeep.gd`.
+- Net = 9 + 1.8 x points held - upkeep, a minute. It replaces income slowing by up to half with weight on the field.
+- Net below zero with nothing in store: no ammunition refills and field hospitals stop, both sides alike. Nobody is disbanded.
+- The AI counts units in training, fields only what leaves 2 a minute, and saves for a general only with 3.5 a minute left (`AiUpkeep`).
+- By calculation (about 0.075 upkeep per weight, from armies the AI fielded before the change): 7 points and weight 160 nets 9.6 a minute (18.0 before); 3 points and weight 100 nets 6.9 (12.2 before). Both slow down, the bigger army more.
+- Shown on the supply gauge, the deploy list, card tips, the setup title, the selection panel and the watch panel.

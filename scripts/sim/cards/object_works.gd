@@ -105,7 +105,8 @@ static func finish(sim: Simulation, u: SimUnit) -> void:
 	_on_built(sim, u)
 
 
-## Once per tick: infantry builds blueprints, hospitals heal (once a second).
+## Once per tick: infantry builds blueprints, hospitals heal
+## (once a second), those of a side that cannot pay its upkeep do not.
 static func update(sim: Simulation) -> void:
 	var blueprints: Array[SimUnit] = []
 	var hospitals: Array[SimUnit] = []
@@ -119,6 +120,8 @@ static func update(sim: Simulation) -> void:
 	if not blueprints.is_empty():
 		_build(sim, blueprints)
 	if not hospitals.is_empty() and sim.tick % Simulation.TICK_RATE == 0:
+		var broke: Array[bool] = [sim.is_broke(0), sim.is_broke(1)]
+		hospitals = hospitals.filter(func(h: SimUnit) -> bool: return not broke[h.side])
 		_heal(sim, hospitals)
 		heal_squads(sim, hospitals)
 

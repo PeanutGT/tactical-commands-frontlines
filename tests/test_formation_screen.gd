@@ -179,3 +179,4 @@ func test_card_details_by_kind() -> void:
 		check(FormationScreen.card_button_text(id).contains(Card.display_name(id)), "%s named" % id)
 	var catalog: GeneralCatalog = GeneralCatalog.shared()
 	check(FormationScreen.unit_button_text(&"tank", catalog).contains(UnitType.of(&"tank").display_name), "unit named")
+	check(FormationScreen.unit_button_text(&"tank", catalog).contains(Upkeep.text(&"tank")), "with its upkeep")

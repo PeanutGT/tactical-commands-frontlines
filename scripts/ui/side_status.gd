@@ -62,7 +62,7 @@ func refresh() -> void:
 	queue_redraw()
 
 
-## 士兵, 車輛 (fit to fight), 據點, 補給 and 擊毀 (enemy vehicles) of `p_side`.
+## 士兵, 車輛 (fit to fight), 據點, 補給, 淨收入 and 擊毀 (enemy vehicles) of `p_side`.
 static func numbers(sim: Simulation, p_side: int) -> Dictionary:
 	var men: int = 0
 	var wrecks: int = 0
@@ -73,7 +73,8 @@ static func numbers(sim: Simulation, p_side: int) -> Dictionary:
 		for v: CombatVehicle in sim.soldier_world.vehicles:
 			wrecks += 1 if v.side != p_side and v.dead else 0
 	return {"士兵": men, "車輛": cars, "據點": sim.points_held(p_side),
-		"補給": floori(sim.sides[p_side].supply), "擊毀": wrecks}
+		"補給": floori(sim.sides[p_side].supply),
+		"淨收入/分": "%+.1f" % (sim.supply_rate(p_side) * 60.0), "擊毀": wrecks}
 
 
 ## "攻擊", or "" for a general with no order out.

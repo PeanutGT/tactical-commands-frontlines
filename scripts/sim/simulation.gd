@@ -80,11 +80,10 @@ const ORG_RECOVER_PER_SEC: float = 3.0
 const ORG_RECOVER_HELD: float = 1.5
 const ORG_RECOVER_FOREST: float = 1.5
 const ORG_RECOVER_MOVING: float = 0.5
-## Section 6 supply per second: BASE × (1 − WEIGHT_SLOWDOWN × weight / cap)
-## + PER_POINT × points held (pacing decisions in progress.md; slowed again
-## by Peanut on 2026-10-23).
+## Section 6 supply per second: BASE + PER_POINT × points held, less the
+## army's upkeep (Upkeep, Peanut 2026-12-27; it took the place of income
+## slowing by up to half with the weight on the field).
 const SUPPLY_BASE: float = 0.15
-const SUPPLY_WEIGHT_SLOWDOWN: float = 0.5
 const SUPPLY_PER_POINT: float = 0.03
 ## Pacing (progress.md): every unit moves at 60% of its card speed, and unit
 ## weapons, support cards and the HQ gun do 70% of their listed damage.
@@ -1162,7 +1161,7 @@ func field_weight(side: int) -> int:
 
 
 ## Weight `side` has on the field and in training: what the map's cap limits.
-## Income only slows with what is on the field (supply_rate).
+## Only what is on the field costs upkeep (supply_rate).
 func committed_weight(side: int) -> int:
 	return field_weight(side) + Training.weight_of(self, side)
 
@@ -1176,11 +1175,20 @@ func points_held(side: int) -> int:
 	return poi_owner.count(side)
 
 
-## Section 6: supply per second, slower the more weight is on the field.
+## Section 6: supply per second coming in, before upkeep.
+func supply_income(side: int) -> float:
+	return SUPPLY_BASE + SUPPLY_PER_POINT * points_held(side)
+
+
+## Supply per second after the army's upkeep; may be negative.
 func supply_rate(side: int) -> float:
-	var cap: int = map.config.weight_cap
-	var load_share: float = clampf(float(field_weight(side)) / cap, 0.0, 1.0) if cap > 0 else 0.0
-	return SUPPLY_BASE * (1.0 - SUPPLY_WEIGHT_SLOWDOWN * load_share) + SUPPLY_PER_POINT * points_held(side)
+	return supply_income(side) - Upkeep.of_side(self, side) / 60.0
+
+
+## Nothing in store and upkeep above income: no ammunition and no wounded
+## back on their feet until that changes. Nobody is disbanded.
+func is_broke(side: int) -> bool:
+	return sides[side].supply <= 0.0 and supply_rate(side) < 0.0
 
 
 ## Whether `side` could play the card in hand slot `slot` at `cell` now.

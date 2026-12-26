@@ -44,8 +44,9 @@ func think(reserved: Dictionary[int, bool]) -> float:
 	return float(GeneralRules.RECRUIT_COST)
 
 
+## Enough units per general, and income left to keep more of them.
 func wants(a: Army) -> bool:
-	if ai.sim.map.config.supply_cap < GeneralRules.RECRUIT_COST:
+	if ai.sim.map.config.supply_cap < GeneralRules.RECRUIT_COST or AiUpkeep.net(ai.sim, ai.side) < AiUpkeep.RECRUIT_NET:
 		return false
 	var units: Array[GroupUnit] = ai.sim.group_units()
 	var cards: int = 0

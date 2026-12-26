@@ -734,6 +734,13 @@ func test_it_saves_up_for_a_skill_it_wants() -> void:
 	ai.update()
 	check(ai._saving, "the barrage is worth waiting for")
 	check(not _commands(sim, SimCommand.Kind.DEPLOY).any(func(c: SimCommand) -> bool: return Card.is_deploy(c.card)), "no deploy order meanwhile")
+	sim.command_log.clear()
+	sim.sides[E].supply = 2.0
+	for x: int in 8:
+		_member(sim, &"breakthrough_tank", Vector2i(46 + x % 4, 1 + x / 4), 0)
+	check(sim.supply_rate(E) * AiPlayer.SAVE_MAX_SEC < Card.cost(&"line_barrage") - 2.0, "upkeep eats the income")
+	ai.update()
+	check(not ai._saving, "then it does not wait for it")
 
 
 func test_objects_get_their_turn_between_deploy_orders() -> void:

@@ -336,14 +336,16 @@ func shock(at_m: Vector2, radius_m: float, amount: float) -> void:
 
 ## Once a second: squads and vehicles in their side's supply take
 ## AMMO_REFILL_PER_SEC of a full load; cut off, their shots lose as a card
-## unit's do (Simulation.UNSUPPLIED_FIREPOWER).
+## unit's do (Simulation.UNSUPPLIED_FIREPOWER). A side that cannot pay its
+## upkeep (Simulation.is_broke) hands out no ammunition.
 func _resupply(w: SoldierWorld) -> void:
+	var broke: Array[bool] = [_sim.is_broke(0), _sim.is_broke(1)]
 	for sq: Squad in w.squads:
 		if sq.is_wiped_out():
 			continue
 		var fed: bool = _sim.world_supplied(sq)
 		sq.fire_scale = 1.0 if fed else Simulation.UNSUPPLIED_FIREPOWER
-		if not fed:
+		if not fed or broke[sq.side]:
 			continue
 		for s: Soldier in sq.soldiers:
 			if s.is_ok():
@@ -353,7 +355,7 @@ func _resupply(w: SoldierWorld) -> void:
 			continue
 		var fed: bool = _sim.world_supplied(v)
 		v.fire_scale = 1.0 if fed else Simulation.UNSUPPLIED_FIREPOWER
-		if fed:
+		if fed and not broke[v.side]:
 			_refill(v.weapon)
 			_refill(v.mg)
 

@@ -188,14 +188,14 @@ func _build_units() -> void:
 			_unit_buttons[id] = b
 
 
-## Unit page label: name and weight, then the specialties whose generals
+## Unit page label: name, weight and upkeep, then the specialties whose generals
 ## have it in their establishment.
 static func unit_button_text(id: StringName, catalog: GeneralCatalog) -> String:
 	var who: PackedStringArray = PackedStringArray()
 	for g: General in catalog.generals:
 		if g.units.has(id) and not who.has(g.specialty_name):
 			who.append(g.specialty_name)
-	return "%s   權重 %d\n%s" % [Card.display_name(id), Card.weight(id), "、".join(who) if not who.is_empty() else "只能進閒置欄位"]
+	return "%s   權重 %d   維護 %s\n%s" % [Card.display_name(id), Card.weight(id), Upkeep.text(id), "、".join(who) if not who.is_empty() else "只能進閒置欄位"]
 
 
 ## "輕型部署令 3/4   費 2｜訓練 10 秒".
@@ -335,6 +335,7 @@ static func card_details(id: StringName) -> String:
 		text += "\n傷害 %d｜射程 %.0f 格｜穿甲 %d｜壓制 %d" % [t.weapon.damage, t.weapon.range_m / MapScale.STANDARD_METERS_PER_CELL, t.weapon.penetration, t.weapon.suppression]
 	if t.transport_capacity > 0:
 		text += "\n可載步兵權重 %d" % t.transport_capacity
+	text += "\n維護費 %s" % Upkeep.text(id)
 	return text
 
 
