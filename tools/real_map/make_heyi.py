@@ -85,6 +85,8 @@ BASES = [((63, 249), (43, 243, 16, 18), PLAYER_SPAWN), ((253, 50), (261, 43, 16,
 ROADS = json.loads((Path(__file__).resolve().parent / "heyi_roads.json").read_text(encoding="utf-8"))["roads"]
 # Half the width of a main road, and how far an outer road reaches to join ours.
 MAIN_HALF, JOIN = 0.95, 9.0
+# The same on a bridge, which must be two cells wide at any slant.
+DECK_HALF = 1.3
 FORDS = [(192, 104), (196, 129), (152, 150), (166, 152), (169, 214), (178, 212), (146, 276)]
 FORD_R = 4.2
 
@@ -161,7 +163,7 @@ def outer_roads(country) -> list:
     return out + links
 
 
-def cells_of(road: dict) -> list:
+def cells_of(road: dict, half: float = MAIN_HALF) -> list:
     """Cells of a road: two wide for a main road, else one."""
     line = road["line"]
     cells = dict.fromkeys(raster.trace(line, 1))
@@ -171,7 +173,7 @@ def cells_of(road: dict) -> list:
             for y in range(int(min(y0, y1)) - 2, int(max(y0, y1)) + 3):
                 for x in range(int(min(x0, x1)) - 2, int(max(x0, x1)) + 3):
                     t = min(1, max(0, ((x + .5 - x0) * dx + (y + .5 - y0) * dy) / max(dx * dx + dy * dy, 1e-6)))
-                    if math.dist((x + .5, y + .5), (x0 + dx * t, y0 + dy * t)) <= MAIN_HALF:
+                    if math.dist((x + .5, y + .5), (x0 + dx * t, y0 + dy * t)) <= half:
                         cells[x, y] = None
     return [(x, y) for x, y in cells if 0 <= x < W and 0 <= y < H]
 
@@ -275,6 +277,8 @@ def bridge(c, roads: list) -> None:
     for r in roads:
         for x, y in cells_of(r):
             on[y, x] = True
+        for x, y in cells_of(r, DECK_HALF):
+            on[y, x] |= wet[y, x]
             if r["kind"] != "main" and wet[y, x] and x + 1 < W and wet[y, x + 1]:
                 on[y, x + 1] = True
     label, n = nd.label(on & wet, np.ones((3, 3)))
