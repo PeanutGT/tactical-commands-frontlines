@@ -122,7 +122,7 @@ func test_setup_gives_the_side_generals_and_unit_types() -> void:
 		check(_group_of(sim, r) >= 0, "a group for role %d" % r)
 
 
-func test_deploy_orders_join_groups_from_their_establishment() -> void:
+func test_deploy_orders_join_groups() -> void:
 	var sim: Simulation = _sim()
 	var ai: AiPlayer = _ai(sim)
 	var start: Array[int] = []
@@ -145,8 +145,6 @@ func test_deploy_orders_join_groups_from_their_establishment() -> void:
 		fielded += 1
 		var g: int = a.group(u.id)
 		check(g != Army.IDLE, "%s joined a group" % u.type.id)
-		if g != Army.IDLE:
-			check(a.generals[g].units.has(u.type.id), "%s is in its general's establishment" % u.type.id)
 	check(fielded >= 3, "fielded units: %d" % fielded)
 	check(sim.group_units().any(func(u: GroupUnit) -> bool: return u.side == E and u.type.can_dig()), "it fields infantry to build")
 

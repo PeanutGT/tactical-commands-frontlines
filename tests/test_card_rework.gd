@@ -123,8 +123,9 @@ func test_only_brought_types_can_be_fielded() -> void:
 	check_eq(sim.can_deploy(P, -1, &"deploy_light", c, none, &"sniper", Army.IDLE), Simulation.Deploy.BAD_UNIT, "left at home")
 	var idle: Array[StringName] = DeployOrder.choices(&"deploy_light", sim.armies[P], Army.IDLE, r)
 	check_eq(idle.size(), DeployOrder.PICKS, "the idle slot takes all four")
+	var idle_heavy: Array[StringName] = DeployOrder.choices(&"deploy_heavy", sim.armies[P], Army.IDLE, r)
 	var heavy: Array[StringName] = DeployOrder.choices(&"deploy_heavy", sim.armies[P], HELAN, r)
-	check(heavy.has(&"tank") and not heavy.has(&"mrl"), "a general only what is in his establishment")
+	check_eq(heavy, idle_heavy, "a general takes the same as the idle slot")
 	check_eq(BattleSetup.check(sim, P, &"sniper", Army.IDLE, c), BattleSetup.Result.BAD_UNIT, "nor set up before the battle")
 	check_eq(BattleSetup.check(sim, P, &"infantry", Army.IDLE, c), BattleSetup.Result.OK, "a brought one is")
 
@@ -153,17 +154,17 @@ func test_unit_types_fall_into_light_medium_heavy() -> void:
 	check_eq(DeployOrder.order_for(&"attack_heli"), &"", "air units wait")
 
 
-func test_choices_come_from_the_groups_establishment() -> void:
+func test_any_type_may_join_any_general() -> void:
 	var sim: Simulation = _sim()
 	var a: Army = sim.armies[P]
-	var heavy: Array[StringName] = DeployOrder.choices(&"deploy_heavy", a, HELAN)
-	check(heavy.has(&"tank") and heavy.has(&"heavy_tank"), "armour general fields heavy tanks")
-	check(not heavy.has(&"mrl"), "but no rocket launchers")
-	check(DeployOrder.choices(&"deploy_heavy", a, QI).is_empty(), "the logistics general has nothing heavy")
-	check(DeployOrder.choices(&"deploy_light", a, QI).has(&"infantry"), "but infantry")
-	var idle: Array[StringName] = DeployOrder.choices(&"deploy_heavy", a, Army.IDLE)
-	check(idle.has(&"tank") and idle.has(&"mrl"), "idle: any general's establishment (嚴懷瑾 brings the MRL)")
-	check(DeployOrder.choices(&"deploy_light", null, Army.IDLE).has(&"sniper"), "no army: every type of the class")
+	for order: StringName in Card.deploy_ids():
+		for g: int in [HELAN, QI, SU, Army.IDLE]:
+			check_eq(DeployOrder.choices(order, a, g), DeployOrder.class_types(order), "%s for group %d" % [order, g])
+	check(DeployOrder.choices(&"deploy_light", a, 9).is_empty(), "no such group")
+	_hand(sim, &"smoke")
+	sim.issue(SimCommand.deploy_order(P, -1, &"deploy_heavy", Vector2i(1, 1), &"mrl", QI))
+	sim.step()
+	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "rocket launchers for the logistics general")
 
 
 func test_deploy_order_fields_the_unit_into_the_group() -> void:
@@ -204,7 +205,7 @@ func test_deploy_order_refusals() -> void:
 	_hand(sim, &"deploy_heavy")
 	var c: Vector2i = Vector2i(1, 1)
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"infantry", HELAN), Simulation.Deploy.BAD_UNIT, "infantry is not heavy")
-	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"mrl", HELAN), Simulation.Deploy.BAD_UNIT, "MRL not in 賀蘭策's establishment")
+	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"mrl", HELAN), Simulation.Deploy.OK, "an MRL under the armour general")
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", Vector2i(15, 5), Vector2i(-1, -1), &"tank", HELAN), Simulation.Deploy.BAD_PLACE, "not near the HQ")
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"tank", 9), Simulation.Deploy.BAD_UNIT, "no such group")
 	sim.issue(SimCommand.deploy(P, 0, &"deploy_heavy", c))

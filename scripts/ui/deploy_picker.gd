@@ -83,7 +83,7 @@ func _rebuild() -> void:
 	var opts: Array = options(_sim, side, _slot, _card, _cell, group)
 	if opts.is_empty():
 		var none: Label = Label.new()
-		none.text = "你帶的這級兵種都不在他的編制內，可改選閒置"
+		none.text = "沒有帶這一級的兵種"
 		_types.add_child(none)
 	for o: Array in opts:
 		var t: UnitType = UnitType.of(o[0])

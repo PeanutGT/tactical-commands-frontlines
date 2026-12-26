@@ -3,8 +3,7 @@ extends RefCounted
 ## Pre-battle deployment (布陣), in the manner of tabletop wargames: before
 ## the first tick each side puts units on the map for free, up to SHARE of
 ## the map's weight cap, anywhere inside its own supply range, under any of
-## its generals (unit types the side brought, within his establishment and
-## unit limit) or in the idle
+## its generals (unit types the side brought, within his unit limit) or in the idle
 ## slot. Units can be taken back while setting up. The match starts when
 ## the simulation takes its first step; after that nothing here applies.
 
@@ -54,7 +53,7 @@ static func check(sim: Simulation, side: int, unit_type: StringName, group: int,
 	var a: Army = sim.armies[side]
 	var w: int = t.weight
 	if a != null and group != Army.IDLE:
-		if not a.valid_group(group) or not a.generals[group].units.has(unit_type):
+		if not a.valid_group(group):
 			return Result.BAD_UNIT
 		w = maxi(0, w + roundi(a.generals[group].bonus(UnitMods.Stat.WEIGHT, t)))
 		if a.is_full(group, sim.group_units()):
@@ -111,7 +110,7 @@ static func remove(sim: Simulation, side: int, unit_id: int) -> bool:
 
 
 ## The AI's setup: an infantry squad kept idle to build, then each general's
-## establishment in turn, cheapest types first, until the weight runs out.
+## usual types in turn (any it brought when it has none of them), cheapest types first, until the weight runs out.
 ## Placed around the side's held points nearest the enemy, apart from each
 ## other (its HQ when it holds none), spread over the cells in supply.
 static func auto(sim: Simulation, side: int, seed_value: int) -> void:
@@ -142,6 +141,8 @@ static func auto(sim: Simulation, side: int, seed_value: int) -> void:
 		progress = false
 		for g: int in groups:
 			var options: Array[StringName] = (a.generals[g].units if a != null else unit_ids()).filter(may)
+			if options.is_empty():
+				options = unit_ids().filter(may)
 			if options.is_empty():
 				continue
 			var id: StringName = options[rng.randi_range(0, options.size() - 1)]

@@ -137,13 +137,11 @@ func test_start_side_falls_back_when_the_picks_do_not_fit() -> void:
 	check_eq(sim.sides[P].roster, DeployOrder.default_roster(), "default unit types")
 
 
-func test_specialty_column_lists_its_establishment() -> void:
+func test_specialty_column_says_passive_and_skill() -> void:
 	var s: FormationScreen = _screen(Loadout.new())
 	var helan: General = GeneralCatalog.shared().find(&"helan_ce")
 	var header: String = FormationScreen.specialty_header(helan)
-	check(header.begins_with("被動：裝甲單位速度 +10%、對步兵傷害 +10%\n指揮技：突破（冷卻 90 秒）\n編制："), "passive, skill, then 編制: %s" % header)
-	for id: StringName in helan.units:
-		check(header.contains(UnitType.of(id).display_name), "編制 names %s" % id)
+	check_eq(header, "被動：裝甲單位速度 +10%、對步兵傷害 +10%\n指揮技：突破（冷卻 90 秒）", "passive, then skill")
 	var column: Node = s.get_node("%Roster").get_child(0)
 	check_eq((column.get_child(1) as Label).text, header, "the armour column shows it")
 	s.free()
@@ -177,6 +175,5 @@ func test_card_details_by_kind() -> void:
 	check(FormationScreen.card_details(&"deploy_light").contains("一直可用"), "deploy orders are always there")
 	for id: StringName in Card.pool():
 		check(FormationScreen.card_button_text(id).contains(Card.display_name(id)), "%s named" % id)
-	var catalog: GeneralCatalog = GeneralCatalog.shared()
-	check(FormationScreen.unit_button_text(&"tank", catalog).contains(UnitType.of(&"tank").display_name), "unit named")
-	check(FormationScreen.unit_button_text(&"tank", catalog).contains(Upkeep.text(&"tank")), "with its upkeep")
+	check(FormationScreen.unit_button_text(&"tank").contains(UnitType.of(&"tank").display_name), "unit named")
+	check(FormationScreen.unit_button_text(&"tank").contains(Upkeep.text(&"tank")), "with its upkeep")

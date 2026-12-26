@@ -41,14 +41,14 @@ func test_hand_bar_offers_three_orders_and_the_skill_hand() -> void:
 	bar.free()
 
 
-func test_picker_lists_the_groups_establishment() -> void:
+func test_picker_lists_what_was_brought() -> void:
 	var sim: Simulation = _sim()
 	var s: SideState = sim.sides[P]
 	s.hand = [&"deploy_heavy", SideState.EMPTY] as Array[StringName]
 	s.supply = 20.0
 	var opts: Array = DeployPicker.options(sim, P, 0, &"deploy_heavy", Vector2i(1, 1), 0)
 	var ids: Array = opts.map(func(o: Array) -> StringName: return o[0])
-	check(ids.has(&"tank") and not ids.has(&"mrl"), "賀蘭策's heavy units")
+	check_eq(ids.size(), DeployOrder.PICKS, "all four heavy units for 賀蘭策")
 	var light: Array = DeployPicker.options(sim, P, 0, &"deploy_light", Vector2i(1, 1), Army.IDLE).map(func(o: Array) -> StringName: return o[0])
 	check_eq(light.size(), DeployOrder.PICKS, "the idle slot: the four that were brought")
 	for o: Array in opts:

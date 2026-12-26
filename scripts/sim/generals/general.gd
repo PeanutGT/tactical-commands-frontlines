@@ -2,7 +2,7 @@ class_name General
 extends RefCounted
 ## A land general (docs/core_redesign.md section 5, docs/generals_roster.md):
 ## specialty with its passive and command skill, two fixed traits, and the
-## unit types of the group's establishment (編制). Loaded by GeneralCatalog.
+## unit types of units his group usually has. Loaded by GeneralCatalog.
 
 enum Specialty { ARMOR, GUERRILLA, LOGISTICS, RECON }
 
@@ -16,7 +16,8 @@ var passive: Array[GeneralEffect] = []
 var skill: CommandSkill
 ## Upside first, then the trade-off.
 var traits: Array[GeneralTrait] = []
-## Unit card ids of the establishment.
+## Unit card ids his group usually has: what the AI sets up under him. Any
+## type may join any group.
 var units: Array[StringName] = []
 ## Answers of bonus() so far, by stat and unit type.
 var _bonuses: Dictionary[Vector2i, float] = {}

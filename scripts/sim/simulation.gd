@@ -138,7 +138,7 @@ const ARMY_COMMANDS: Array[SimCommand.Kind] = [SimCommand.Kind.ASSIGN, SimComman
 	SimCommand.Kind.GROUP_ORDER, SimCommand.Kind.SET_PLAN, SimCommand.Kind.RELEASE, SimCommand.Kind.GENERAL_SKILL]
 
 ## Why a DEPLOY was refused. BAD_UNIT: a deploy order naming a unit type its
-## class or the group's establishment does not allow. GROUP_FULL: the group
+## class does not have or its side did not bring, or no such group. GROUP_FULL: the group
 ## already has GeneralRules.MAX_UNITS units.
 ## POINT_FULL: the point already trains as many units as it can (Training).
 enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE, BAD_UNIT, GROUP_FULL, POINT_FULL }

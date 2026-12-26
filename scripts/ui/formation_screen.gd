@@ -17,8 +17,8 @@ signal map_changed(map_dir: String, loadout: Loadout, difficulty: AiPlayer.Diffi
 enum Page { GENERALS, UNITS, SKILLS }
 
 const PAGE_HINTS: Array[String] = [
-	"點將領加入或移除（開場 %d 位，開戰後可再招募）；欄位標題是專長與編制，名字下是兩個特質。右邊的組號就是對局裡的數字鍵，按 ↑ 調整順序。",
-	"輕、中、重三張部署令一直可用，各帶 %d 種兵種；開戰後和布陣時只能出這裡選的。兵種下方是哪些專長的將領能直接帶，其他的可以進閒置欄位。",
+	"點將領加入或移除（開場 %d 位，開戰後可再招募）；欄位標題是專長，名字下是兩個特質。右邊的組號就是對局裡的數字鍵，按 ↑ 調整順序。",
+	"輕、中、重三張部署令一直可用，各帶 %d 種兵種；開戰後和布陣時只能出這裡選的。每種都能編入任何將領。",
 	"挑 %d 張技能牌組成牌庫，手牌 4 張輪替，用過回牌庫底部再抽；可跨勢力混搭，每張限一張。",
 ]
 ## Skill page column for cards outside Card.FACTIONS.
@@ -181,21 +181,16 @@ func _build_units() -> void:
 		_order_titles[order] = title
 		for id: StringName in DeployOrder.class_types(order):
 			var b: Button = _toggle_button(UiTheme.FRIEND)
-			b.text = unit_button_text(id, _catalog)
+			b.text = unit_button_text(id)
 			b.tooltip_text = card_details(id)
 			b.toggled.connect(func(_on: bool) -> void: _on_unit(id))
 			col.add_child(b)
 			_unit_buttons[id] = b
 
 
-## Unit page label: name, weight and upkeep, then the specialties whose generals
-## have it in their establishment.
-static func unit_button_text(id: StringName, catalog: GeneralCatalog) -> String:
-	var who: PackedStringArray = PackedStringArray()
-	for g: General in catalog.generals:
-		if g.units.has(id) and not who.has(g.specialty_name):
-			who.append(g.specialty_name)
-	return "%s   權重 %d   維護 %s\n%s" % [Card.display_name(id), Card.weight(id), Upkeep.text(id), "、".join(who) if not who.is_empty() else "只能進閒置欄位"]
+## Unit page label: name, weight and upkeep.
+static func unit_button_text(id: StringName) -> String:
+	return "%s   權重 %d   維護 %s" % [Card.display_name(id), Card.weight(id), Upkeep.text(id)]
 
 
 ## "輕型部署令 3/4   費 2｜訓練 10 秒".
@@ -293,18 +288,9 @@ func _rebuild_group_rows() -> void:
 
 # --- Text ---------------------------------------------------------------------
 
-## Specialty column header: passive, command skill and the establishment
-## (編制) its groups deploy from.
+## Specialty column header: passive and command skill.
 static func specialty_header(g: General) -> String:
-	return "被動：%s\n指揮技：%s（冷卻 %d 秒）\n編制：%s" % [
-		g.passive_text, g.skill.display_name, roundi(g.skill_cooldown_sec()), establishment_text(g)]
-
-
-static func establishment_text(g: General) -> String:
-	var units: PackedStringArray = PackedStringArray()
-	for id: StringName in g.units:
-		units.append(UnitType.of(id).display_name if UnitType.ids().has(id) else str(id))
-	return "、".join(units)
+	return "被動：%s\n指揮技：%s（冷卻 %d 秒）" % [g.passive_text, g.skill.display_name, roundi(g.skill_cooldown_sec())]
 
 
 ## Button text: name, then the two traits. The name says nothing
@@ -316,11 +302,11 @@ static func general_text(g: General) -> String:
 	return "\n".join(lines)
 
 
-## Tooltip: specialty, passive, command skill and establishment.
+## Tooltip: specialty, passive and command skill.
 static func general_details(g: General) -> String:
-	return "專長：%s\n被動：%s\n指揮技：%s（%s，冷卻 %d 秒）\n編制：%s" % [
+	return "專長：%s\n被動：%s\n指揮技：%s（%s，冷卻 %d 秒）" % [
 		g.specialty_name, g.passive_text, g.skill.display_name, g.skill.text,
-		roundi(g.skill_cooldown_sec()), establishment_text(g)]
+		roundi(g.skill_cooldown_sec())]
 
 
 ## One-line stats for tooltips.

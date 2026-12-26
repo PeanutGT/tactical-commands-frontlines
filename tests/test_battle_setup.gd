@@ -1,6 +1,6 @@
 extends TestCase
 ## Pre-battle deployment (布陣): free units up to half the map's weight cap,
-## inside the side's own supply range, under a general's establishment or in
+## inside the side's own supply range, under a general or in
 ## the idle slot; taken back freely; closed once the battle starts.
 
 const P: int = GameMap.Side.PLAYER
@@ -35,7 +35,7 @@ func test_places_for_free_inside_supply() -> void:
 	check_eq(sim.armies[P].group(u.id), 0, "under 賀蘭策")
 	check_eq(sim.sides[P].supply, supply, "no supply spent")
 	check_eq(BattleSetup.check(sim, P, &"tank", 0, Vector2i(30, 4)), BattleSetup.Result.BAD_PLACE, "not out of supply")
-	check_eq(BattleSetup.check(sim, P, &"mrl", 0, Vector2i(4, 4)), BattleSetup.Result.BAD_UNIT, "not in 賀蘭策's establishment")
+	check_eq(BattleSetup.check(sim, P, &"mrl", 0, Vector2i(4, 4)), BattleSetup.Result.OK, "any type under any general")
 	check_eq(BattleSetup.check(sim, P, &"infantry", Army.IDLE, Vector2i(4, 5)), BattleSetup.Result.OK, "infantry may wait idle")
 
 

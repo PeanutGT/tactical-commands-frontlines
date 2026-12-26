@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "docs/core_redesign.md section 5 and docs/generals_roster.md. pct is a percentage, add a flat amount; scope armor = only armoured units of the group. units = establishment (編制); a general can override it with his own units list.",
+  "note": "docs/core_redesign.md section 5 and docs/generals_roster.md. pct is a percentage, add a flat amount; scope armor = only armoured units of the group. units = the types his group usually has (the AI sets these up; any type may join any group); a general can override it with his own units list.",
   "specialties": {
     "armor": {
       "name": "裝甲",

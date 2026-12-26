@@ -60,7 +60,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Dim"
 theme_override_font_sizes/font_size = 14
-text = "點將領加入或移除；滑鼠停在將領上看編制與指揮技。"
+text = "點將領加入或移除；滑鼠停在將領上看被動與指揮技。"
 
 [node name="Pages" type="Control" parent="Root"]
 layout_mode = 2

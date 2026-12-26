@@ -1,9 +1,8 @@
 class_name SetupPanel
 extends PanelContainer
 ## The pre-battle deployment panel (BattleSetup): the weight placed so far
-## against the limit, one row of unit buttons per general (the types brought
-## that are in his establishment)
-## and one with everything brought for the idle slot, 復原, 全部收回, 自動布陣 and 開戰.
+## against the limit, one row of unit buttons per general and one for the
+## idle slot (everything the side brought), 復原, 全部收回, 自動布陣 and 開戰.
 ## Drag a unit type onto the map or pick it and click the map; types that no
 ## longer fit the weight are dimmed. Reads the simulation; SetupController does
 ## the dragging, placing and taking back.
@@ -14,7 +13,7 @@ signal clear_pressed
 signal start_pressed
 
 const REFUSED: Dictionary[BattleSetup.Result, String] = {
-	BattleSetup.Result.BAD_UNIT: "沒有帶這個兵種，或不在編制內",
+	BattleSetup.Result.BAD_UNIT: "沒有帶這個兵種",
 	BattleSetup.Result.OVER_WEIGHT: "超過布陣權重（地圖上限的一半）",
 	BattleSetup.Result.GROUP_FULL: "編組已滿（最多 10 支）",
 	BattleSetup.Result.BAD_PLACE: "只能放在自己的補給範圍內",
@@ -123,7 +122,7 @@ static func rows(sim: Simulation, p_side: int) -> Array:
 		return [[Army.IDLE, "閒置", BattleSetup.unit_ids().filter(may)]]
 	for g: int in a.group_count():
 		var gen: General = a.generals[g]
-		out.append([g, "%d %s（%s）" % [g + 1, gen.display_name, gen.specialty_name], gen.units.filter(may)])
+		out.append([g, "%d %s（%s）" % [g + 1, gen.display_name, gen.specialty_name], BattleSetup.unit_ids().filter(may)])
 	out.append([Army.IDLE, "閒置欄位（不歸將領，可專心蓋工事）", IDLE_UNITS if sim.sides[p_side].roster.is_empty() else BattleSetup.unit_ids().filter(may)])
 	return out
 

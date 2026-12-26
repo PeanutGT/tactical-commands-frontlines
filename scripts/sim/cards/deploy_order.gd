@@ -3,8 +3,7 @@ extends RefCounted
 ## Deploy orders (docs/core_redesign.md section 7 部署令): light, medium and
 ## heavy, always at hand. Before the battle each side brings PICKS unit types
 ## for each order (its roster, Peanut 2026-12-27); playing the order fields
-## one of them: into a general's group when it is in his establishment (編制),
-## any of them into the idle slot. The unit is trained at a capture point
+## one of them, into any general's group or the idle slot. The unit is trained at a capture point
 ## (Training).
 ## Static rules only; Simulation plays them.
 
@@ -36,26 +35,12 @@ static func order_for(unit_id: StringName) -> StringName:
 
 
 ## Unit types `order` may field for group `g` of `army`, in unit card order:
-## those of `roster` (empty: every ground type of the order's class) in the
-## general's establishment. Army.IDLE takes the whole roster, or with an
-## empty one any general's establishment.
+## those of `roster` (empty: every ground type of the order's class),
+## whoever leads the group (Peanut, 2026-12-27). None for no such group.
 static func choices(order: StringName, army: Army, g: int, roster: Dictionary[StringName, Array] = {}) -> Array[StringName]:
-	var limited: bool = army != null
-	var allowed: Dictionary[StringName, bool] = {}
-	if army != null:
-		if g == Army.IDLE:
-			limited = roster.is_empty()
-			for gen: General in army.generals:
-				for id: StringName in gen.units:
-					allowed[id] = true
-		elif army.valid_group(g):
-			for id: StringName in army.generals[g].units:
-				allowed[id] = true
-	var out: Array[StringName] = []
-	for id: StringName in class_types(order):
-		if (not limited or allowed.has(id)) and in_roster(roster, id):
-			out.append(id)
-	return out
+	if army != null and g != Army.IDLE and not army.valid_group(g):
+		return []
+	return class_types(order).filter(func(id: StringName) -> bool: return in_roster(roster, id))
 
 
 ## Every unit type of `order`'s class, in unit card order.
