@@ -57,6 +57,8 @@ uniform float grain_strength : hint_range(0.0, 0.4) = 0.14;
 // How far the patches lean to warm (light) and cool (dark), as a share of
 // `broad_strength`.
 uniform float broad_warmth : hint_range(0.0, 1.0) = 0.2;
+// Paving of towns, one texel per cell: R = brick, G = concrete.
+uniform sampler2D paving_map : hint_default_black, filter_linear, repeat_disable;
 // Screen pixels per cell at which ripe grain is one flat colour (x) and at
 // which it shows all its texture (y).
 uniform vec2 wheat_ppc = vec2(16.0, 60.0);
@@ -74,6 +76,8 @@ const float CROP = 8.0;
 const float LITTER = 9.0;
 const float MUD = 10.0;
 const float SAND = 12.0;
+const float BRICK = 13.0;
+const float SLABS = 14.0;
 
 varying flat int kind;
 varying vec3 paint;
@@ -178,6 +182,13 @@ vec3 noise_tint(vec2 p) {
 	return 1.0 + broad * broad_strength * lean + grain * grain_strength;
 }
 
+// Kerb and the walk of slabs along it over `col`, `d` cells from the middle
+// of a street `half_way` wide each way.
+vec3 kerb(vec3 col, float d, float half_way, float soft) {
+	vec3 walk = mix(col, vec3(0.36, 0.35, 0.32), 0.45 * (1.0 - smoothstep(half_way + 0.3 - soft, half_way + 0.3 + soft, d)));
+	return mix(walk, vec3(0.50, 0.49, 0.45), 1.0 - smoothstep(half_way + 0.07 - soft, half_way + 0.07 + soft, d));
+}
+
 vec3 ground_at(vec2 p, vec3 n, inout float pool) {
 	vec2 dx = dFdx(p);
 	vec2 dy = dFdy(p);
@@ -221,6 +232,17 @@ vec3 ground_at(vec2 p, vec3 n, inout float pool) {
 	if (churned > 0.0) {
 		c = over(c, material(DIRT, p, dx, dy), churned);
 	}
+	// Town ground: brick or concrete from house to house, worn, with earth and
+	// grass coming up where nobody walks.
+	vec4 floor_of = smooth_cells(paving_map, p);
+	float town_floor = smoothstep(0.35, 0.65, floor_of.r + floor_of.g);
+	if (town_floor > 0.0) {
+		vec4 laid = over(material(SLABS, p * 1.6, dx * 1.6, dy * 1.6) * vec4(0.70, 0.68, 0.64, 1.0), material(BRICK, p * 1.25, dx * 1.25, dy * 1.25),
+				smoothstep(0.4, 0.6, floor_of.r / max(floor_of.r + floor_of.g, 0.01)));
+		laid.rgb *= 0.88 + 0.22 * value_noise(p * 0.7 + 60.0);
+		float bare = smoothstep(0.7, 0.82, value_noise(p * 0.55 + 70.0) * 0.75 + fine * 0.25) * 0.7;
+		c = mix(c, over(laid, material(DIRT, p, dx, dy), bare), town_floor);
+	}
 	// Lanes: a paved street between houses, else two ruts with grass between.
 	vec3 way = texture(road_map, p / map_size).rgb * vec3(road_reach, road_reach, 1.0);
 	float ragged = (value_noise(p * 3.0) - 0.5) * 0.10 + (value_noise(p * 9.0) - 0.5) * 0.05;
@@ -236,6 +258,8 @@ vec3 ground_at(vec2 p, vec3 n, inout float pool) {
 		vec4 town = over(c, material(GRAVEL, p * 1.3, dx * 1.3, dy * 1.3), (1.0 - smoothstep(lane_half + 0.02, lane_half + 0.2, lane)) * 0.8);
 		vec4 stone = material(PAVED, p * 1.4, dx * 1.4, dy * 1.4);
 		stone.rgb *= vec3(1.05, 0.98, 0.88);
+		// Within a town a kerb of pale stone instead of gravel.
+		town.rgb = mix(town.rgb, kerb(c.rgb, lane, lane_half, soft), town_floor);
 		town = over(town, stone, 1.0 - smoothstep(lane_half - soft, lane_half + soft, lane));
 		c = mix(track, town, street);
 	}
@@ -243,7 +267,9 @@ vec3 ground_at(vec2 p, vec3 n, inout float pool) {
 	float road = way.r + ragged * 0.5;
 	float asphalt = 1.0 - smoothstep(road_half.x - soft, road_half.x + soft, road);
 	if (road < road_half.x + 0.4) {
+		vec3 edge = kerb(c.rgb, road, road_half.x, soft);
 		c = over(c, material(GRAVEL, p * 1.3, dx * 1.3, dy * 1.3), (1.0 - smoothstep(road_half.x + 0.04, road_half.x + 0.24, road)) * 0.9);
+		c.rgb = mix(c.rgb, edge, town_floor);
 		vec4 paved = material(PAVED, p, dx, dy);
 		paved.rgb *= mix(vec3(0.76, 0.76, 0.78), vec3(0.88, 0.83, 0.75), smoothstep(road_half.x - 0.2, road_half.x, road));
 		paved.rgb *= 1.0 - 0.10 * (1.0 - smoothstep(0.03, 0.13, abs(way.r - road_half.x * 0.5)));

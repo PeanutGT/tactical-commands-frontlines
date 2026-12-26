@@ -14,6 +14,7 @@ game's own world (docs/world_story.md).
     python tools/paint_ground.py heyi && python tools/shape_ways.py heyi
     (Godot import, save_roads.gd <folder> heyi)
     python tools/place_houses.py <folder> heyi
+    python tools/lay_town.py
     python tools/real_map/make_heyi.py landmarks
     python tools/lay_hedges.py heyi
     (Godot import)
@@ -306,10 +307,12 @@ def cover(c, country) -> list:
 
 
 def dump(d: dict) -> str:
-    """JSON with each road on one line."""
-    roads = ",\n".join("    " + json.dumps(r) for r in d["roads"])
-    text = json.dumps({**d, "roads": []}, ensure_ascii=False, indent=2)
-    return text.replace('"roads": []', '"roads": [\n' + roads + "\n  ]")
+    """JSON with each road and each lot on one line."""
+    lists = [k for k in ("roads", "lots") if d.get(k)]
+    text = json.dumps({**d, **{k: [] for k in lists}}, ensure_ascii=False, indent=2)
+    for k in lists:
+        text = text.replace(f'"{k}": []', f'"{k}": [\n' + ",\n".join("    " + json.dumps(r) for r in d[k]) + "\n  ]")
+    return text
 
 
 def map_json(marks: list, roads: list) -> dict:

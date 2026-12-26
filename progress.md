@@ -3,6 +3,7 @@
 ## 合議城地圖（2026-12-26，本機分支 `claude/project-thread-9siol7`，從 639e1a0 開出，未推送）
 - Peanut 畫的對戰區、七個渡口、15 個據點，八組獨特模型；做法見 `tools/real_map/make_heyi.py` 檔頭
 - 2026-12-26 道路照 Peanut 的圖重畫：`tools/real_map/heyi_roads.json` 是全部路線，分主幹道、街道、土路；`map.json` 的 `roads` 決定畫成哪一種（沒寫的地圖照舊自動判斷）；之後又把線條修順、路口對齊、三個圓環改成正圓
+- 2026-12-26 重排房屋第一階段（老城，等 Peanut 看過再做其他區）：`tools/lay_town.py` 依道路、水、樹林切出街區，`tools/real_map/heyi_zones.json` 指定分區（老城、廣場、街屋區、工業區、郊區，其餘田野）。老城 230 棟連續街屋圍出院子（`map.json` 的 `lots`：x, y, w, h, 轉向, 模型），大圓環是噴泉廣場；`paving.png` 決定磚地與水泥地（只影響外觀）。街屋模型 `tools/blender/make_oldtown.py`
 - 電腦對電腦：種子 11 第 35 分鐘拆總部分勝負；種子 13 打滿 60 分鐘沒分勝負（總部剩 3140／1014）
 - 和河灣同時各跑 25 分鐘：每 tick 平均 8.7 對 8.9 ms，超過 16 ms 的占 7.3% 對 5.8%
 

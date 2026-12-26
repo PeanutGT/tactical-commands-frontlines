@@ -72,6 +72,7 @@ func build(map: GameMap, style: StylePack) -> void:
 	_mat.set_shader_parameter("road_reach", RoadLines.REACH)
 	_mat.set_shader_parameter("road_half", Vector3(RoadLines.MAIN_WIDTH, RoadLines.LANE_WIDTH, RoadLines.STREET_WIDTH) * 0.5)
 	_mat.set_shader_parameter("crop_map", ImageTexture.create_from_image(CropFields.new(TerrainLayer.ground_types(map), map.width, map.height).image()))
+	_mat.set_shader_parameter("paving_map", ImageTexture.create_from_image(field.masks.paving_image()))
 	_mat.set_shader_parameter("soil_map", ImageTexture.create_from_image(field.masks.soil_image()))
 	if map.play_area != null:
 		var area: Texture2D = ImageTexture.create_from_image(play_area_image(map.play_area))

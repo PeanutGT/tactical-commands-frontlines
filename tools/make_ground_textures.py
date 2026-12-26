@@ -206,6 +206,34 @@ def main(out: str) -> None:
     rgb = ramp(0.45 * h + 0.55 * noise(2, 24), (170, 148, 106), (194, 173, 130), (214, 196, 156))
     save(out, "sand", *stones(700, rgb * light(blur(h, 1.0), 0.9)[..., None], h * 0.6, 0.8, 1.1, (160, 148, 126), 0.12))
 
+    # Old town: clay setts in running bond, worn paler and darker by patches,
+    # moss and dirt in the joints.
+    def tiles(rows, cols, joint, shift):
+        v = yy * rows
+        r = np.floor(v).astype(int)
+        u = xx * cols + (r % 2) * shift
+        c = np.floor(u).astype(int) % cols
+        fu, fv = np.minimum(u % 1, 1 - u % 1) / cols, np.minimum(v % 1, 1 - v % 1) / rows
+        edge = np.clip(np.minimum(fu, fv) * SIZE / joint, 0, 1)
+        return edge, rng.random((rows, cols))[r % rows, c]
+
+    edge, own = tiles(50, 26, 1.4, 0.5)
+    wear = 0.6 * noise(2, 10) + 0.4 * noise(10, 50, 0.6)
+    rgb = ramp(0.55 * own + 0.45 * wear, (118, 82, 68), (146, 104, 84), (168, 132, 108))
+    rgb = rgb * edge[..., None] + np.array((86, 80, 66)) * (1 - edge[..., None])
+    h = 0.45 + 0.25 * edge + 0.1 * own
+    save(out, "brick", rgb * light(blur(h, 0.6), 1.2)[..., None], h)
+
+    # Concrete slabs: joints, a few newer and a few cracked ones, stains.
+    edge, own = tiles(16, 16, 1.6, 0.0)
+    wear = 0.5 * noise(2, 14) + 0.5 * noise(12, 90, 0.6)
+    rgb = ramp(0.35 * own + 0.65 * wear, (126, 124, 117), (147, 144, 136), (166, 163, 153))
+    _, cracks, _ = cells(60)
+    line = np.clip(1 - cracks * 26, 0, 1) * (own > 0.75)
+    dark = (1 - 0.32 * (1 - edge)) * (1 - 0.25 * line)
+    h = 0.5 + 0.2 * edge - 0.15 * line
+    save(out, "slabs", rgb * dark[..., None] * light(blur(h, 0.7), 0.8)[..., None], h)
+
 
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "art/ground")

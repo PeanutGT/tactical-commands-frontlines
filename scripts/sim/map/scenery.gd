@@ -85,6 +85,9 @@ func _init(p_map: GameMap) -> void:
 	building_at.resize(n)
 	building_at.fill(-1)
 	trees.resize(n)
+	for r: Rect2i in map.config.lots:
+		if HOUSE_SIZES.has(r.size) and _free(r):
+			_stand(r)
 	for i: int in n:
 		if map.terrain[i] == Terrain.Type.BUILDING:
 			if building_at[i] < 0:
@@ -264,16 +267,19 @@ func hash_parts() -> Array:
 ## Joins the building cells at `c` into the largest building that fits.
 func _add_building(c: Vector2i) -> void:
 	for s: Vector2i in HOUSE_SIZES:
-		if not _free(Rect2i(c, s)):
-			continue
-		var b: Building = Building.new()
-		b.rect = Rect2i(c, s)
-		b.max_hp = BUILDING_HP * s.x * s.y
-		b.hp = b.max_hp
-		for cell: Vector2i in b.cells():
-			building_at[map.index_of(cell)] = buildings.size()
-		buildings.append(b)
-		return
+		if _free(Rect2i(c, s)):
+			_stand(Rect2i(c, s))
+			return
+
+
+func _stand(r: Rect2i) -> void:
+	var b: Building = Building.new()
+	b.rect = r
+	b.max_hp = BUILDING_HP * r.get_area()
+	b.hp = b.max_hp
+	for cell: Vector2i in b.cells():
+		building_at[map.index_of(cell)] = buildings.size()
+	buildings.append(b)
 
 
 ## Whether `r` is all building cells on one level that no building has yet.

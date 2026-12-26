@@ -92,6 +92,60 @@ func test_is_balanced() -> void:
 func test_turns_and_props_are_read() -> void:
 	var c: MapConfig = MapConfig.from_dict({"buildings": [{"x": 3, "y": 4, "model": "gate_b", "turn": 5}, {"x": 9, "y": 9, "model": "b11_a"}],
 		"props": [{"x": 2.5, "y": 6, "model": "weir_p", "rot": 30, "length": 5}, {"x": 1, "y": 1, "model": "weir_p", "length": 0}]})
-	check_eq(c.building_turns, {Vector2i(3, 4): 1} as Dictionary[Vector2i, int], "turns")
+	check_eq(c.building_turns, {Vector2i(3, 4): 1.0} as Dictionary[Vector2i, float], "turns")
 	check_eq(c.props.size(), 1, "good props")
 	check_eq(c.errors().size(), 1, "the bad one is named")
+
+
+func test_lots_and_paving_are_read() -> void:
+	var c: MapConfig = MapConfig.from_dict({"version": 3, "files": {"paving": "p.png"}, "lots": [[2, 3, 3, 2, 1.1, "terrace1_b"], [5, 3, 2, 1], [1, 1, 0, 2]]})
+	check_eq(c.paving_file, "p.png", "paving")
+	check_eq(c.lots, [Rect2i(2, 3, 3, 2), Rect2i(5, 3, 2, 1)] as Array[Rect2i], "good lots")
+	check_eq(c.building_models, {Vector2i(2, 3): "terrace1_b"} as Dictionary[Vector2i, String], "models")
+	check(absf(c.building_turns[Vector2i(2, 3)] - 1.1) < 0.001 and c.building_turns.size() == 1, "turns")
+	check_eq(c.errors().size(), 1, "the bad one is named")
+
+
+func test_the_old_town_stands_as_laid_out() -> void:
+	var map: GameMap = _map()
+	var live: Scenery = Scenery.new(map)
+	var standing: Dictionary[Rect2i, bool] = {}
+	for b: Scenery.Building in live.buildings:
+		standing[b.rect] = true
+	var missing: int = 0
+	var beside: int = 0
+	for r: Rect2i in map.config.lots:
+		missing += 0 if standing.has(r) else 1
+		for o: Rect2i in map.config.lots:
+			if o != r and o.grow(1).intersection(r).get_area() >= 1:
+				beside += 1
+				break
+		for y: int in range(r.position.y, r.end.y):
+			for x: int in range(r.position.x, r.end.x):
+				if map.paving[y * map.width + x] != GameMap.Paving.BRICK:
+					missing += 1
+	check(map.config.lots.size() > 150, "houses (%d)" % map.config.lots.size())
+	check_eq(missing, 0, "lots without their house, or house cells not on brick")
+	check(beside > map.config.lots.size() * 7 / 10, "houses in a row (%d)" % beside)
+
+
+## Nobody is shut in: every open cell of the brick town joins its streets.
+func test_every_courtyard_has_a_way_in() -> void:
+	var map: GameMap = _map()
+	var seen: PackedByteArray = PackedByteArray()
+	seen.resize(map.terrain.size())
+	var queue: Array[Vector2i] = [Vector2i(129, 201)]
+	seen[map.index_of(queue[0])] = 1
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_back()
+		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n: Vector2i = c + d
+			if not map.in_bounds(n) or seen[map.index_of(n)] == 1 or map.terrain_at(n) in [Terrain.Type.BUILDING, Terrain.Type.WATER]:
+				continue
+			seen[map.index_of(n)] = 1
+			queue.append(n)
+	var shut: int = 0
+	for i: int in map.paving.size():
+		if map.paving[i] == GameMap.Paving.BRICK and map.terrain[i] != Terrain.Type.BUILDING and seen[i] == 0:
+			shut += 1
+	check_eq(shut, 0, "cells shut in by houses")

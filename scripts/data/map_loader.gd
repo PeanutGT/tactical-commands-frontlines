@@ -49,6 +49,15 @@ static func load_map(dir: String) -> GameMap:
 			push_error("%s: %s" % [mask_path, err])
 			return null
 		_warn_outside(map, dir)
+	var paving_path: String = dir.path_join(config.paving_file)
+	if config.paving_file != "" and ResourceLoader.exists(paving_path):
+		var paving_img: Image = _read_rgba(paving_path)
+		if paving_img == null:
+			return null
+		if paving_img.get_size() != Vector2i(map.width, map.height):
+			push_error("%s: not one pixel per cell" % paving_path)
+			return null
+		map.set_paving(paving_img.get_data())
 	var cover_path: String = dir.path_join(config.cover_file)
 	if config.cover_file != "" and FileAccess.file_exists(cover_path):
 		var errors: PackedStringArray = PackedStringArray()

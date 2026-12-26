@@ -109,6 +109,8 @@ var size_scale: float = 1.0
 var mask_file: String = ""
 ## Cover objects JSON (version 3); empty = none.
 var cover_file: String = ""
+## What the ground of towns is paved with, PNG (version 3); empty = nothing.
+var paving_file: String = ""
 var weight_cap: int = 0
 var deck_size: int = 0
 var hand_size: int = 0
@@ -128,7 +130,10 @@ var districts: Array[District] = []
 ## Top left cell of a building -> the model map.json wants there.
 var building_models: Dictionary[Vector2i, String] = {}
 ## Top left cell -> quarter turn, for the ones that say.
-var building_turns: Dictionary[Vector2i, int] = {}
+var building_turns: Dictionary[Vector2i, float] = {}
+## Ground of buildings that stand wall to wall, where the cells alone do not
+## say which belong together.
+var lots: Array[Rect2i] = []
 var props: Array[Prop] = []
 ## The map's roads, each of a kind. Empty: worked out from the road cells.
 var ways: Array[Way] = []
@@ -160,6 +165,7 @@ static func from_dict(d: Dictionary) -> MapConfig:
 	if c.version >= 3:
 		c.mask_file = str(files.get("mask", "mask.png"))
 		c.cover_file = str(files.get("cover", "cover.json"))
+		c.paving_file = str(files.get("paving", ""))
 	c.weight_cap = int(d.get("weightCap", 0))
 	c.deck_size = int(d.get("deckSize", 0))
 	c.hand_size = int(d.get("handSize", 0))
@@ -173,6 +179,7 @@ static func from_dict(d: Dictionary) -> MapConfig:
 		c._read_points(d.get("points", []))
 	c._read_districts(d.get("districts", []))
 	c._read_buildings(d.get("buildings", []))
+	c._read_lots(d.get("lots", []))
 	c._read_props(d.get("props", []))
 	c._read_ways(d.get("roads", []))
 	return c
@@ -211,7 +218,25 @@ func _read_buildings(items: Variant) -> void:
 		var at: Vector2i = Vector2i(int(d["x"]), int(d["y"]))
 		building_models[at] = str(d["model"])
 		if d.has("turn"):
-			building_turns[at] = posmod(int(d["turn"]), 4)
+			building_turns[at] = fposmod(float(d["turn"]), 4.0)
+
+
+## Each lot is [x, y, w, h, quarter turns, model]; the last two may be left out.
+func _read_lots(items: Variant) -> void:
+	if not items is Array:
+		_point_errors.append("lots must be a list")
+		return
+	for k: int in (items as Array).size():
+		var e: Variant = (items as Array)[k]
+		if not e is Array or (e as Array).size() < 4 or int(e[2]) < 1 or int(e[3]) < 1:
+			_point_errors.append("lot %d needs x, y, w and h (cells)" % k)
+			continue
+		var r: Rect2i = Rect2i(int(e[0]), int(e[1]), int(e[2]), int(e[3]))
+		lots.append(r)
+		if (e as Array).size() > 4:
+			building_turns[r.position] = fposmod(float(e[4]), 4.0)
+		if (e as Array).size() > 5:
+			building_models[r.position] = str(e[5])
 
 
 func _read_props(items: Variant) -> void:

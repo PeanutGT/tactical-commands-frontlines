@@ -85,7 +85,7 @@ static func nato() -> StylePack:
 		preload("res://art/terrain/bridge.png"),
 		preload("res://art/terrain/ford.png"),
 	]
-	for n: String in ["grass", "dry_grass", "dirt", "gravel", "rock", "paved", "plough", "wheat", "crop", "litter", "mud", "deck", "sand"]:
+	for n: String in ["grass", "dry_grass", "dirt", "gravel", "rock", "paved", "plough", "wheat", "crop", "litter", "mud", "deck", "sand", "brick", "slabs"]:
 		s.surface_textures.append(load("res://art/ground/%s.png" % n))
 	# Points of interest and the HQ are plain ground with markers on top;
 	# spawn zones are road tinted towards their side's colour.

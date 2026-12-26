@@ -55,7 +55,7 @@ func build(field: HeightField, map: GameMap) -> void:
 			continue
 		if field.masks.wet[i] == 1:
 			_grow_bank(field, c, t)
-		elif t == Terrain.Type.PLAIN:
+		elif t == Terrain.Type.PLAIN and not field.masks.is_paved(i):
 			_grow_meadow(field, map, c)
 		elif t == Terrain.Type.CROPS:
 			_grow_grain(field, crops, c)

@@ -177,7 +177,7 @@ func use_image() -> Image:
 	var taken: PackedByteArray = PackedByteArray()
 	taken.resize(ground.size())
 	for i: int in ground.size():
-		var busy: bool = ground[i] != Terrain.Type.PLAIN or _map.terrain[i] != Terrain.Type.PLAIN
+		var busy: bool = ground[i] != Terrain.Type.PLAIN or _map.terrain[i] != Terrain.Type.PLAIN or is_paved(i)
 		if not busy and i % width + 1 < width and i + width < ground.size():
 			busy = _map.elevation[i] != _map.elevation[i + 1] or _map.elevation[i] != _map.elevation[i + width]
 		if not busy:
@@ -215,6 +215,19 @@ func _tread(out: Image, c: Vector2i, much: float) -> void:
 	var was: Color = out.get_pixelv(c)
 	was.r = maxf(was.r, much)
 	out.set_pixelv(c, was)
+
+
+func is_paved(i: int) -> bool:
+	return not _map.paving.is_empty() and _map.paving[i] != GameMap.Paving.NONE
+
+
+## Picture of the paving of towns: R = brick, G = concrete.
+func paving_image() -> Image:
+	var out: Image = Image.create_empty(width, height, false, Image.FORMAT_RG8)
+	for i: int in _map.paving.size():
+		out.set_pixel(i % width, i / width, Color(1.0 if _map.paving[i] == GameMap.Paving.BRICK else 0.0,
+				1.0 if _map.paving[i] == GameMap.Paving.CONCRETE else 0.0, 0.0))
+	return out
 
 
 static func _is_yard(t: int) -> bool:

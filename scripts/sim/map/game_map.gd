@@ -33,6 +33,9 @@ var enemy_spawn: CellGroup
 var unknown_colors: Array[MapParser.UnknownColor] = []
 ## Playable-area mask (map format v3); null = the whole map is in play.
 var play_area: PlayArea
+## Paving of each cell (map format v3, "files.paving"); empty = none. Only looks.
+enum Paving { NONE, BRICK, CONCRETE }
+var paving: PackedByteArray = PackedByteArray()
 ## 1 where a cell is in play, row-major; units never stand or path elsewhere.
 var playable: PackedByteArray = PackedByteArray()
 ## Cover objects (map format v3), read by CoverField.
@@ -295,3 +298,15 @@ func _largest(type: int) -> CellGroup:
 		if best == null or g.cells.size() > best.cells.size():
 			best = g
 	return best
+
+
+## Reads the paving picture (RGBA, one pixel per cell): red is brick, any
+## other light colour concrete, black nothing.
+func set_paving(rgba: PackedByteArray) -> void:
+	paving.resize(width * height)
+	for i: int in paving.size():
+		var r: int = rgba[i * 4]
+		if r < 64:
+			paving[i] = Paving.NONE
+		else:
+			paving[i] = Paving.BRICK if rgba[i * 4 + 1] < r / 2 else Paving.CONCRETE
