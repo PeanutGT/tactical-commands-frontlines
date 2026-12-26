@@ -253,8 +253,50 @@ func dispose() -> void:
 	squads.clear()
 	_gone.clear()
 	vehicles.clear()
+	_manned.clear()
+	_standing.clear()
 	_path_queue.clear()
 	rounds.dispose()
+
+
+# --- Who still counts ---
+# A long match leaves hundreds of dead and wrecks behind. They stay in
+# `squads` and `vehicles` (losses, drawing), and loops over everyone near a
+# place go through these instead.
+
+var _manned: Array[Squad] = []
+var _standing: Array[CombatVehicle] = []
+## Tick, squads and vehicles the two lists were made at.
+var _counted: Vector3i = Vector3i(-1, 0, 0)
+
+
+## Squads with anyone left alive.
+func manned() -> Array[Squad]:
+	_count()
+	return _manned
+
+
+## Vehicles that are not scrap yet: the living and the wrecks in the way.
+func standing() -> Array[CombatVehicle]:
+	_count()
+	return _standing
+
+
+func _count() -> void:
+	var now: Vector3i = Vector3i(tick, squads.size(), vehicles.size())
+	if now == _counted:
+		return
+	_counted = now
+	_manned = []
+	for sq: Squad in squads:
+		for s: Soldier in sq.soldiers:
+			if s.state != Soldier.State.DEAD:
+				_manned.append(sq)
+				break
+	_standing = []
+	for v: CombatVehicle in vehicles:
+		if not v.flat:
+			_standing.append(v)
 
 
 # --- Generals and groups ---
@@ -1299,7 +1341,7 @@ func _nearest_contact(sq: Squad) -> Vector2:
 func _find_vehicle_cover(sq: Squad) -> void:
 	sq.vehicle_cover.clear()
 	var reach: float = SoldierRules.COVER_SEARCH_M + SoldierRules.COHESION_M
-	for v: CombatVehicle in vehicles:
+	for v: CombatVehicle in standing():
 		var at: Vector2 = v.ground_pos()
 		if not _shelters(v, sq.side) or v.moving or v.needs_path or at.distance_squared_to(sq.center) > reach * reach:
 			continue
@@ -1320,7 +1362,7 @@ func cover_against(p: Vector2, from: Vector2, side: int) -> float:
 	var c: float = cover.cover_from(p, from)
 	if c >= SoldierRules.COVER_VEHICLE:
 		return c
-	for v: CombatVehicle in vehicles:
+	for v: CombatVehicle in standing():
 		var at: Vector2 = v.ground_pos()
 		if at.distance_squared_to(p) > 900.0 or not _shelters(v, side):
 			continue
@@ -1388,7 +1430,7 @@ func _scan(side: int, at: Vector2, reach: float, out_squads: Array[Squad], out_v
 	var most2: float = most * most
 	_last_scan_near = false
 	var far2: float = maxf(most2, near2)
-	for o: Squad in squads:
+	for o: Squad in manned():
 		if o.side == side or o.riding != null:
 			continue
 		var d2: float = at.distance_squared_to(o.center)
@@ -1398,7 +1440,7 @@ func _scan(side: int, at: Vector2, reach: float, out_squads: Array[Squad], out_v
 			_last_scan_near = true
 		if d2 <= most2 and in_reach(at, o.center, reach) and _known(side, o) and (_spotted(side, o) if lob else line_of_sight(at, o.center)):
 			out_squads.append(o)
-	for o: CombatVehicle in vehicles:
+	for o: CombatVehicle in standing():
 		if o.side == side or o.dead:
 			continue
 		var d2: float = at.distance_squared_to(o.ground_pos())

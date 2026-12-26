@@ -275,7 +275,7 @@ static func _sees_threat(v: CombatVehicle) -> bool:
 ## `v` was shot at from `from` with something made for armour: its whole
 ## section turns to face that way and may back off.
 static func warn_section(world: SoldierWorld, v: CombatVehicle, from: Vector2, until: int) -> void:
-	for o: CombatVehicle in world.vehicles:
+	for o: CombatVehicle in world.standing():
 		if o != v and not o.dead and o.section_key() == v.section_key() and world.tick >= o.face_until \
 				and o.ground_pos().distance_to(v.ground_pos()) <= WARN_M:
 			o.threat = from

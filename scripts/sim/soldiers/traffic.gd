@@ -144,7 +144,7 @@ static func spot_for(world: SoldierWorld, e: GroupUnit, want: Vector2) -> Vector
 static func _claims(world: SoldierWorld, e: GroupUnit, at: Vector2, reach: float) -> PackedVector2Array:
 	var out: PackedVector2Array = PackedVector2Array()
 	if e is CombatVehicle:
-		for v: CombatVehicle in world.vehicles:
+		for v: CombatVehicle in world.standing():
 			if v == e or v.flat or (v.side != e.side and not v.dead):
 				continue
 			if v.needs_path and not v.has_spot and not v.dead:
@@ -193,7 +193,7 @@ static func _ring_offsets(car: bool) -> PackedVector2Array:
 ## Every VEHICLE_PUSH_TICKS ticks: parts vehicles standing in each other and
 ## sets each moving one's way for the next ticks (steer, pace).
 static func update(world: SoldierWorld) -> void:
-	var cars: Array[CombatVehicle] = world.vehicles
+	var cars: Array[CombatVehicle] = world.standing()
 	var n: int = cars.size()
 	var order: PackedVector2Array = PackedVector2Array()
 	order.resize(n)
@@ -563,7 +563,7 @@ static func _still_passing(world: SoldierWorld, v: CombatVehicle) -> bool:
 	if world.tick > v.back_at + LONGEST_SEC * SoldierRules.TICK_RATE:
 		return false
 	var at: Vector2 = v.ground_pos()
-	for o: CombatVehicle in world.vehicles:
+	for o: CombatVehicle in world.standing():
 		if o == v or o.side != v.side or o.back_to != Vector2.INF or not o.under_way() or o.path_index >= o.path.size():
 			continue
 		if o.ground_pos().distance_squared_to(at) > PASSING_M * PASSING_M:
@@ -584,7 +584,7 @@ static func _off_way(p: Vector2, way: PackedVector2Array, free: float) -> bool:
 
 
 static func _nobody_at(world: SoldierWorld, p: Vector2, v: CombatVehicle, other: CombatVehicle) -> bool:
-	for o: CombatVehicle in world.vehicles:
+	for o: CombatVehicle in world.standing():
 		if o == v or o == other or o.flat:
 			continue
 		var at: Vector2 = o.target if o.back_to != Vector2.INF and not o.dead else o.ground_pos()
@@ -663,7 +663,7 @@ static func line_ok(map: GameMap, a: Vector2, b: Vector2, vehicle: bool, min_spe
 ## triples, for Crowd.
 static func note_parked(world: SoldierWorld, sq: Squad) -> void:
 	sq.parked.clear()
-	for v: CombatVehicle in world.vehicles:
+	for v: CombatVehicle in world.standing():
 		if not v.under_way() and not v.flat and v != sq.board_target and v.ground_pos().distance_squared_to(sq.center) < 6400.0:
 			sq.parked.append(v.ground_pos())
 			sq.parked.append(v.facing)

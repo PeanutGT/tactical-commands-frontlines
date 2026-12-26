@@ -50,7 +50,7 @@ static var _head: PackedInt32Array = PackedInt32Array()
 
 static func update(world: SoldierWorld) -> void:
 	var men: Array[Soldier] = []
-	for sq: Squad in world.squads:
+	for sq: Squad in world.manned():
 		if sq.riding != null or sq.housed != null:
 			continue
 		for s: Soldier in sq.soldiers:
@@ -151,7 +151,7 @@ static func _hulls(world: SoldierWorld, men: Array[Soldier], at: PackedVector2Ar
 	for i: int in men.size():
 		order[i] = Vector2(at[i].x, i)
 	order.sort()
-	for v: CombatVehicle in world.vehicles:
+	for v: CombatVehicle in world.standing():
 		if v.flat:
 			continue
 		var mid: Vector2 = v.ground_pos()

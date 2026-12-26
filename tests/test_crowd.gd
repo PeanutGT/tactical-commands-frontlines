@@ -143,3 +143,24 @@ func test_a_squad_lets_a_passing_tank_by() -> void:
 	check(inside < 10, "in the tank for %d ticks" % inside)
 	check(sq.center.distance_to(Vector2(300, 260)) < 15.0, "then walks on: %s" % sq.center)
 	check(v.pos.x > 480.0, "the tank is there: %s" % v.ground_pos())
+
+
+func test_the_dead_and_scrap_are_left_out_of_who_still_counts() -> void:
+	var w: SoldierWorld = SoldierWorld.new(SquadsTest.open_map(), 1)
+	var gone: Squad = w.add_squad(0, Vector2(200, 200))
+	var hurt: Squad = w.add_squad(0, Vector2(260, 200))
+	var scrap: CombatVehicle = w.add_vehicle(0, Vector2(200, 300))
+	var wreck: CombatVehicle = w.add_vehicle(0, Vector2(260, 300))
+	for s: Soldier in gone.soldiers:
+		s.state = Soldier.State.DEAD
+	for s: Soldier in hurt.soldiers:
+		s.state = Soldier.State.WOUNDED
+	scrap.dead = true
+	scrap.flat = true
+	wreck.dead = true
+	check_eq(w.manned(), [hurt] as Array[Squad], "the wounded may get up again")
+	check_eq(w.standing(), [wreck] as Array[CombatVehicle], "a wreck is still in the way")
+	var fresh: CombatVehicle = w.add_vehicle(1, Vector2(320, 300))
+	check(w.standing().has(fresh), "one that just came counts at once")
+	check(w.squads.size() == 2 and w.vehicles.size() == 3, "nobody is forgotten")
+	w.dispose()

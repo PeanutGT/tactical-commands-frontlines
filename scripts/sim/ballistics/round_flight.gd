@@ -139,6 +139,7 @@ func dispose() -> void:
 	_card_due.clear()
 	_coming.clear()
 	flying.clear()
+	_cars.clear()
 
 
 func hash_parts() -> Array:
@@ -339,7 +340,9 @@ static func _caliber(w: SoldierWeapon) -> float:
 
 # --- Each tick ---
 
-## Every vehicle's place this tick, and the most any hull reaches from it.
+## The vehicles rounds can meet this tick.
+var _cars: Array[CombatVehicle] = []
+## Their places, and the most any hull reaches from it.
 var _hull_at: PackedVector2Array = PackedVector2Array()
 var _hull_most: float = 0.0
 
@@ -361,11 +364,12 @@ func step() -> void:
 	if flying.is_empty():
 		return
 	# Where the hulls are (none moves while the rounds do), for _fly.
-	var n: int = _world.vehicles.size()
+	_cars = _world.standing()
+	var n: int = _cars.size()
 	_hull_at.resize(n)
 	_hull_most = 0.0
 	for i: int in n:
-		var v: CombatVehicle = _world.vehicles[i]
+		var v: CombatVehicle = _cars[i]
 		_hull_at[i] = v.ground_pos()
 		_hull_most = maxf(_hull_most, v.half.x + v.half.y)
 	var still: Array[Round] = []
@@ -562,7 +566,7 @@ func _look(t: Soldier, from: Vector2, muzzle: float, side: int) -> Rect2:
 			_soft.append(k)
 		else:
 			low = maxf(low, muzzle + (high - muzzle) / maxf(f, 0.05))
-	for v: CombatVehicle in _world.vehicles:
+	for v: CombatVehicle in _world.standing():
 		if v.flat or (not v.dead and v.side == side):
 			continue
 		var rel: Vector2 = v.ground_pos() - from
@@ -710,7 +714,7 @@ func _fly(r: Round) -> bool:
 	for i: int in _hull_at.size():
 		if a.distance_squared_to(_hull_at[i]) > room2:
 			continue
-		var v: CombatVehicle = _world.vehicles[i]
+		var v: CombatVehicle = _cars[i]
 		if v.flat or (not v.dead and v.side == r.side and not r.everyone):
 			continue
 		var f: float = _meets_car(r, next, v, run)
@@ -985,7 +989,7 @@ func burst(r: Round, struck: CombatVehicle = null) -> void:
 			s.squad.hurt_by = r.by
 			_world.damage(s, harm)
 	if r.everyone:
-		for v: CombatVehicle in _world.vehicles:
+		for v: CombatVehicle in _world.standing():
 			if v.dead or v == struck:
 				continue
 			var rel: Vector2 = at - v.ground_pos()
