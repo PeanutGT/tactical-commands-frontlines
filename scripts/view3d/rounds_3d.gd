@@ -94,6 +94,10 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	add_child(node)
 
 
+## Only what is in here (cells) is drawn; empty: everything.
+var seen: Rect2 = Rect2()
+
+
 func set_zoom(px_per_cell: float) -> void:
 	_ppc = maxf(px_per_cell, 0.5)
 
@@ -273,6 +277,8 @@ func _draw_bit(b: Bit) -> void:
 	var f: float = age / b.life
 	var run: float = age if b.stop <= 0.0 else (1.0 - exp(-b.stop * 3.0 * age)) / (b.stop * 3.0)
 	var at: Vector3 = b.at + b.vel * run
+	if seen.has_area() and not seen.has_point(Vector2(at.x, at.z)):
+		return
 	at.y -= b.fall * age * age * 0.5
 	var color: Color = b.color
 	if b.streak > 0.0:

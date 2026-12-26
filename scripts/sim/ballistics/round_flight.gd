@@ -339,6 +339,11 @@ static func _caliber(w: SoldierWeapon) -> float:
 
 # --- Each tick ---
 
+## Every vehicle's place this tick, and the most any hull reaches from it.
+var _hull_at: PackedVector2Array = PackedVector2Array()
+var _hull_most: float = 0.0
+
+
 func step() -> void:
 	if _due.has(_world.tick):
 		var now: Array = _due[_world.tick]
@@ -355,6 +360,14 @@ func step() -> void:
 		_coming.erase(_world.tick)
 	if flying.is_empty():
 		return
+	# Where the hulls are (none moves while the rounds do), for _fly.
+	var n: int = _world.vehicles.size()
+	_hull_at.resize(n)
+	_hull_most = 0.0
+	for i: int in n:
+		var v: CombatVehicle = _world.vehicles[i]
+		_hull_at[i] = v.ground_pos()
+		_hull_most = maxf(_hull_most, v.half.x + v.half.y)
 	var still: Array[Round] = []
 	var now_flying: Array[Round] = flying
 	for r: Round in now_flying:
@@ -693,7 +706,11 @@ func _fly(r: Round) -> bool:
 		end = clampf((r.fuse_m - r.flown) / maxf(0.001, run), 0.0, 1.0)
 	# The first thing in its way.
 	var car: CombatVehicle = null
-	for v: CombatVehicle in _world.vehicles:
+	var room2: float = (run + _hull_most) * (run + _hull_most) + 0.01
+	for i: int in _hull_at.size():
+		if a.distance_squared_to(_hull_at[i]) > room2:
+			continue
+		var v: CombatVehicle = _world.vehicles[i]
 		if v.flat or (not v.dead and v.side == r.side and not r.everyone):
 			continue
 		var f: float = _meets_car(r, next, v, run)

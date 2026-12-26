@@ -267,8 +267,9 @@ func _process(delta: float) -> void:
 		_member_wait = MEMBER_REFRESH_SEC
 		_refresh_members()
 	var army: Army = _army()
-	var units: Array[GroupUnit] = _units()
+	var groups: Array[Array] = army.by_group(_units())
 	for g: int in _row_buttons.size():
+		var units: Array[GroupUnit] = groups[g]
 		var text: String = card_text_for(army, units, _tick(), g)
 		if _row_buttons[g].text != text:
 			_row_buttons[g].text = text
@@ -299,9 +300,10 @@ func _process(delta: float) -> void:
 ## The symbols on every general's card and the picked group's chips.
 func _refresh_members() -> void:
 	var army: Army = _army()
-	var units: Array[GroupUnit] = _units()
+	var groups: Array[Array] = army.by_group(_units())
 	for g: int in _row_buttons.size():
-		var list: Array[MemberStatus] = MemberStatus.list(army.members(g, units), _soldier_world(), _mpc())
+		var units: Array[GroupUnit] = groups[g]
+		var list: Array[MemberStatus] = MemberStatus.list(units, _soldier_world(), _mpc())
 		_row_buttons[g].set_members(list)
 		if g == active:
 			_show_chips(list, army)

@@ -18,6 +18,8 @@ var skill: CommandSkill
 var traits: Array[GeneralTrait] = []
 ## Unit card ids of the establishment.
 var units: Array[StringName] = []
+## Answers of bonus() so far, by stat and unit type.
+var _bonuses: Dictionary[Vector2i, float] = {}
 
 
 ## The same general leading his `n`th group: only the name differs.
@@ -49,11 +51,15 @@ func apply(mods: UnitMods, type: UnitType) -> void:
 		e.apply(mods, type)
 
 
-## Total of `stat` from passive and traits for a unit of `type`.
+## Total of `stat` from passive and traits for a unit of `type`. A general's
+## effects never change in a match, so each answer is kept.
 func bonus(stat: UnitMods.Stat, type: UnitType) -> float:
-	var m: UnitMods = UnitMods.new()
-	apply(m, type)
-	return m.total(stat)
+	var key: Vector2i = Vector2i(stat, type.get_instance_id())
+	if not _bonuses.has(key):
+		var m: UnitMods = UnitMods.new()
+		apply(m, type)
+		_bonuses[key] = m.total(stat)
+	return _bonuses[key]
 
 
 ## Total of `stat` from passive and traits whatever unit it is on (for

@@ -84,3 +84,36 @@ func _check_mesh(mesh: ArrayMesh, most: int, what: String) -> void:
 		if out.length() > 1e-4 and out.normalized().dot(n[at[i]]) <= 0.0:
 			bad += 1
 	check_eq(bad, 0, "%s: triangles inside out" % what)
+
+
+func test_only_what_the_camera_shows_is_drawn() -> void:
+	var map: GameMap = preload("res://tests/test_squads.gd").open_map()
+	var w: SoldierWorld = SoldierWorld.new(map, 1)
+	w.add_squad(GameMap.Side.PLAYER, Vector2(100.0, 100.0))
+	w.add_squad(GameMap.Side.PLAYER, Vector2(300.0, 200.0))
+	var view: Soldiers3D = Soldiers3D.new()
+	view.setup(w, HeightField.new(map))
+	var all: int = view.drawn()
+	var mpc: float = map.config.meters_per_cell
+	view.seen = Rect2(0.0, 0.0, 200.0 / mpc, 300.0 / mpc)
+	view.refresh()
+	check_eq(view.drawn() * 2, all, "one squad of two is on the screen")
+	view.seen = Rect2()
+	view.refresh()
+	check_eq(view.drawn(), all, "no limit: everyone")
+	view.free()
+	w.dispose()
+
+
+func test_groups_sorted_out_at_once_match_one_by_one() -> void:
+	var w: SoldierWorld = SoldierWorld.new(preload("res://tests/test_squads.gd").open_map(), 1)
+	var a: Army = Army.create(GameMap.Side.PLAYER, Army.default_lineup(GeneralCatalog.shared()), 200, GeneralCatalog.shared())
+	for i: int in 5:
+		a.assign(w.add_squad(GameMap.Side.PLAYER, Vector2(100.0 + 40.0 * i, 100.0)), i % 3 - 1, 0, w.group_units())
+	w.add_squad(GameMap.Side.ENEMY, Vector2(400.0, 400.0))
+	var groups: Array[Array] = a.by_group(w.group_units())
+	check_eq(groups.size(), a.group_count(), "an entry a general")
+	for g: int in a.group_count():
+		check(groups[g] == a.members(g, w.group_units()), "group %d" % g)
+	check_eq(groups[0].size(), 2, "two squads under the first")
+	w.dispose()

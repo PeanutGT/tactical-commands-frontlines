@@ -96,6 +96,8 @@ var _drawn_turret: Dictionary[int, Vector2] = {}
 ## Height of each crushed wreck as drawn, share of the whole one.
 var _scrap: Dictionary[int, float] = {}
 var _drawn: int = 0
+## Only what stands in here (cells) is drawn; empty: everything.
+var seen: Rect2 = Rect2()
 ## Where soldiers and vehicles were drawn this frame (cells).
 var men_at: PackedVector2Array = PackedVector2Array()
 var cars_at: PackedVector2Array = PackedVector2Array()
@@ -154,6 +156,7 @@ func refresh(delta: float = 0.0) -> void:
 func _add_men(follow: float) -> void:
 	var focused: int = focus.call() if focus.is_valid() else -1
 	var k: float = MAN_SCALE * _zoom
+	var in_m: Rect2 = Rect2(seen.position * _mpc, seen.size * _mpc)
 	for sq: Squad in _world.squads:
 		if shown.is_valid() and not shown.call(sq.id, sq.side):
 			continue
@@ -165,6 +168,8 @@ func _add_men(follow: float) -> void:
 			if s.state == Soldier.State.DEAD or s.mounted:
 				continue
 			var want: Vector2 = s.ground_pos()
+			if in_m.has_area() and not in_m.has_point(want):
+				continue
 			var at: Vector2 = _glide(s.id, want, follow)
 			# Behind the walls; the frame says who is in there.
 			if _field.is_building(_world.map.cell_of_m(at)):
@@ -189,7 +194,10 @@ func _add_men(follow: float) -> void:
 
 func _add_cars(follow: float, delta: float) -> void:
 	var k: float = CAR_SCALE * _zoom
+	var in_m: Rect2 = Rect2(seen.position * _mpc, seen.size * _mpc)
 	for v: CombatVehicle in _world.vehicles:
+		if in_m.has_area() and not in_m.has_point(v.ground_pos()):
+			continue
 		if shown.is_valid() and not shown.call(v.id, v.side):
 			continue
 		var at: Vector2 = _glide(v.id, v.ground_pos(), follow)

@@ -36,6 +36,9 @@ const FAST_PAN: float = 2.5
 ## How far back the camera sits from the point it looks at (any distance
 ## works for an orthographic view; it only has to clear the hills).
 const DISTANCE: float = 60.0
+## Cells beyond the edge of the screen that still count as seen: figures and
+## smoke are bigger than the point they stand on, and high ground leans in.
+const SEEN_MARGIN: float = 6.0
 
 ## MAX_PX_PER_CELL for the map's own cells: units come as close as ever on a
 ## map with larger ones.
@@ -269,6 +272,12 @@ func _apply(ppc: float, at: Vector2) -> void:
 	position = look + basis.z * DISTANCE
 	if changed:
 		zoom_changed.emit(zoom_2d())
+
+
+## Ground the camera shows (cells), a little more than fits on the screen.
+func seen() -> Rect2:
+	var shown: Vector2 = ViewMath3D.turned_extent(ViewMath3D.footprint(_view(), size, TILT_DEG), yaw)
+	return Rect2(target - shown * 0.5, shown).grow(SEEN_MARGIN)
 
 
 func _fit_ppc() -> float:

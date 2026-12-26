@@ -187,8 +187,23 @@ func eligible(u: GroupUnit) -> bool:
 func members(g: int, units: Array[GroupUnit]) -> Array[GroupUnit]:
 	var out: Array[GroupUnit] = []
 	for u: GroupUnit in units:
-		if eligible(u) and group(u.id) == g:
+		if u.side == side and group_of.get(u.id, IDLE) == g and u.can_join_group():
 			out.append(u)
+	return out
+
+
+## members() of every group at once, group i's in entry i: for whoever asks
+## about all of them (each entry can stand in for `units` in the calls here
+## that are about that group).
+func by_group(units: Array[GroupUnit]) -> Array[Array]:
+	var out: Array[Array] = []
+	for g: int in group_count():
+		var none: Array[GroupUnit] = []
+		out.append(none)
+	for u: GroupUnit in units:
+		var g: int = group_of.get(u.id, IDLE) if u.side == side else IDLE
+		if g != IDLE and u.can_join_group():
+			out[g].append(u)
 	return out
 
 
@@ -426,7 +441,7 @@ func refresh(units: Array[GroupUnit], tick: int) -> void:
 	var counts: PackedInt32Array = PackedInt32Array()
 	counts.resize(group_count() * FormationBonus.ROLE_COUNT)
 	for u: GroupUnit in units:
-		if eligible(u) and group_of.has(u.id) and is_settled(u.id, tick):
+		if alive.has(u.id) and group_of.has(u.id) and is_settled(u.id, tick) and u.can_join_group():
 			counts[group_of[u.id] * FormationBonus.ROLE_COUNT + FormationBonus.role_of(u.type)] += 1
 	var active: Array = []
 	for g: int in group_count():

@@ -1387,10 +1387,13 @@ func _scan(side: int, at: Vector2, reach: float, out_squads: Array[Squad], out_v
 	var most: float = reach + SoldierCombat.height_reach(Simulation.HIGH_GROUND_MAX_LEVELS)
 	var most2: float = most * most
 	_last_scan_near = false
+	var far2: float = maxf(most2, near2)
 	for o: Squad in squads:
-		if o.side == side or o.riding != null or o.is_wiped_out():
+		if o.side == side or o.riding != null:
 			continue
 		var d2: float = at.distance_squared_to(o.center)
+		if d2 > far2 or o.is_wiped_out():
+			continue
 		if d2 < near2:
 			_last_scan_near = true
 		if d2 <= most2 and in_reach(at, o.center, reach) and _known(side, o) and (_spotted(side, o) if lob else line_of_sight(at, o.center)):
@@ -1897,9 +1900,12 @@ func _pick_vehicle(w: SoldierWeapon, here: Vector2, reach: float, among: Array[C
 		var at: Vector2 = o.ground_pos()
 		var d2: float = here.distance_squared_to(at)
 		if best_harm:
-			if not Tactics.hurts(w, here, o):
+			if not w.vs_vehicles or not in_reach(here, at, reach):
 				continue
-			var share: float = minf(1.0, Tactics.vehicle_harm(w, here, o) / (o.hp + o.shield))
+			var harm: float = Tactics.vehicle_harm(w, here, o)
+			if harm < Tactics.HURTS_SHARE * o.max_hp:
+				continue
+			var share: float = minf(1.0, harm / (o.hp + o.shield))
 			d2 = -share * lerpf(w.hit_near, w.hit_far, clampf(sqrt(d2) / reach, 0.0, 1.0))
 		if d2 < best_d2 and _can_hit(w, here, at, reach):
 			best_d2 = d2

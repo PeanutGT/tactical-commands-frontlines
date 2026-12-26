@@ -410,16 +410,19 @@ func _ray(o: Vector2i, eo: int, to: Vector2i, r2: float, inner: int) -> void:
 		if e2 <= dx:
 			err += dx
 			c.y += sy
-		if not map.in_bounds(c) or float((c - o).length_squared()) > r2:
+		if c.x < 0 or c.y < 0 or c.x >= map.width or c.y >= map.height or float((c - o).length_squared()) > r2:
 			return
-		var ec: int = map.elevation_at(c)
-		if ridge <= maxi(eo, ec):
-			_mark(c)
-		if ((Terrain.BLOCKS_SIGHT[map.terrain_at(c)] and not (_over_hq and map.terrain_at(c) == Terrain.Type.HQ)) or smoke[map.index_of(c)] > 0) and maxi(absi(c.x - o.x), absi(c.y - o.y)) > inner:
-			var house: Scenery.Building = scenery.building_on(c) if scenery != null and map.terrain_at(c) == Terrain.Type.BUILDING else null
+		var i: int = c.y * map.width + c.x
+		var ec: int = map.elevation[i]
+		if ridge <= maxi(eo, ec) and _trace_mark[i] != _trace_serial:
+			_trace_mark[i] = _trace_serial
+			_traced.append(i)
+		var ground: int = map.terrain[i]
+		if ((Terrain.BLOCKS_SIGHT[ground] and not (_over_hq and ground == Terrain.Type.HQ)) or smoke[i] > 0) and maxi(absi(c.x - o.x), absi(c.y - o.y)) > inner:
+			var house: Scenery.Building = scenery.building_on(c) if scenery != null and ground == Terrain.Type.BUILDING else null
 			if house == null:
 				return
-			if smoke[map.index_of(c)] > 0 or not house.rect.has_point(o):
+			if smoke[i] > 0 or not house.rect.has_point(o):
 				if ridge <= maxi(eo, ec):
 					for h: Vector2i in house.cells():
 						_mark(h)

@@ -171,7 +171,9 @@ func _refresh_soldiers(delta: float) -> void:
 		_rounds.shown = _sees_round
 		_rounds.setup(_sim.soldier_world, terrain.field)
 	_soldiers.set_zoom(camera.px_per_cell * map.std_cells(1.0))
+	_soldiers.seen = camera.seen()
 	_soldiers.refresh(delta)
+	_rounds.seen = _soldiers.seen
 	_rounds.set_zoom(camera.px_per_cell)
 	_rounds.refresh(delta * match_speed)
 	scenery.set_units(_soldiers.men_at, _soldiers.cars_at, delta)

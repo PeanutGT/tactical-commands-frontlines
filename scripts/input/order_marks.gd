@@ -54,8 +54,11 @@ static func order_of(sim: Simulation, p_side: int, g: int) -> GroupOrder:
 ## The middle of the units general `g` leads himself, in cells; Vector2.INF
 ## when he leads none.
 static func centre_of(sim: Simulation, p_side: int, g: int) -> Vector2:
+	return _middle(places(sim, p_side, g))
+
+
+static func _middle(at: Array[Vector2]) -> Vector2:
 	var sum: Vector2 = Vector2.ZERO
-	var at: Array[Vector2] = places(sim, p_side, g)
 	for p: Vector2 in at:
 		sum += p
 	return sum / at.size() if not at.is_empty() else Vector2.INF
@@ -63,13 +66,19 @@ static func centre_of(sim: Simulation, p_side: int, g: int) -> Vector2:
 
 ## Where the units general `g` leads himself are, in cells.
 static func places(sim: Simulation, p_side: int, g: int) -> Array[Vector2]:
-	var out: Array[Vector2] = []
 	var army: Army = sim.armies[p_side]
-	for u: SimUnit in sim.group_members(p_side, g):
-		if u.on_map() and army.under_general(u.id):
-			out.append(Vector2(u.pos) / Simulation.SUBCELL)
-	for e: GroupUnit in sim.world_members(p_side, g):
-		if army.under_general(e.id) and not (e is Squad and (e as Squad).riding != null):
+	return _places_of(sim, army, army.members(g, sim.group_units()))
+
+
+static func _places_of(sim: Simulation, army: Army, members: Array[GroupUnit]) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for e: GroupUnit in members:
+		if not army.under_general(e.id):
+			continue
+		if e is SimUnit:
+			if (e as SimUnit).on_map():
+				out.append(Vector2((e as SimUnit).pos) / Simulation.SUBCELL)
+		elif not (e is Squad and (e as Squad).riding != null):
 			out.append(sim.world_cells(e))
 	return out
 
@@ -123,6 +132,10 @@ static func smooth(pts: PackedVector2Array) -> PackedVector2Array:
 	return out
 
 
+## Every general's units, sorted out once a frame.
+var _groups: Array[Array] = []
+
+
 func _draw() -> void:
 	if _sim == null or _sim.armies[side] == null:
 		return
@@ -131,6 +144,7 @@ func _draw() -> void:
 	_labels.clear()
 	var active: int = _selection.active_group
 	var army: Army = _sim.armies[side]
+	_groups = army.by_group(_sim.group_units())
 	for g: int in army.group_count():
 		if g != active:
 			_draw_order(army, g, order_of(_sim, side, g), 0.6)
@@ -143,7 +157,7 @@ func _draw() -> void:
 func _draw_order(army: Army, g: int, o: GroupOrder, alpha: float) -> void:
 	if o.kind == GroupOrder.Kind.STANDBY:
 		return
-	var at: Array[Vector2] = places(_sim, side, g)
+	var at: Array[Vector2] = _places_of(_sim, army, _groups[g])
 	if at.is_empty():
 		return
 	var c: Color = Color(GeneralCard.colour_of(army, g), alpha)
@@ -151,7 +165,7 @@ func _draw_order(army: Army, g: int, o: GroupOrder, alpha: float) -> void:
 	if GroupOrder.is_line_kind(o.kind):
 		_draw_line_kind(o, at.size(), c, title)
 	else:
-		_draw_arrow(o, centre_of(_sim, side, g), c, title)
+		_draw_arrow(o, _middle(at), c, title)
 
 
 func _draw_line_kind(o: GroupOrder, count: int, c: Color, title: String) -> void:

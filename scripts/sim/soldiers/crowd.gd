@@ -208,9 +208,13 @@ static func way_round(world: SoldierWorld, s: Soldier, here: Vector2, goal: Vect
 	var parked: PackedVector2Array = s.squad.parked
 	var first: int = -1
 	var enter: float = 2.0
+	var leg: float = here.distance_to(goal) + 0.1
 	for k: int in range(0, parked.size(), 3):
 		var half: Vector2 = parked[k + 2] + Vector2(MAN_M - 0.2, MAN_M - 0.2)
-		if parked[k].distance_squared_to(here) > 3600.0:
+		var off: float = parked[k].distance_squared_to(here)
+		var room: float = leg + half.x + half.y
+		# Too far off for the way to touch it.
+		if off > 3600.0 or off > room * room:
 			continue
 		var f: float = RoundFlight.box_crossed(here, goal, parked[k], parked[k + 1], half)
 		if f >= 0.0 and f < enter:

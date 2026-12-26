@@ -1151,11 +1151,15 @@ func field_weight(side: int) -> int:
 	for u: SimUnit in units:
 		if u.side == side:
 			w += unit_weight(u)
-	var world: Array[GroupUnit] = []
-	world.append_array(squads_of(side))
-	world.append_array(vehicles_of(side))
-	for e: GroupUnit in world:
-		w += armies[side].unit_weight(e) if armies[side] != null else e.base_weight()
+	if soldier_world == null:
+		return w
+	var a: Army = armies[side]
+	for sq: Squad in soldier_world.squads:
+		if sq.side == side and sq.is_alive():
+			w += a.unit_weight(sq) if a != null else sq.base_weight()
+	for v: CombatVehicle in soldier_world.vehicles:
+		if v.side == side and not v.dead:
+			w += a.unit_weight(v) if a != null else v.base_weight()
 	return w
 
 
