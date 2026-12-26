@@ -1,11 +1,11 @@
 extends SceneTree
 ## Screenshots of ground and water from any direction (not headless), HUD, map
 ## marks and fog out of the way:
-##   godot --path . --resolution 1600x900 --script res://tools/shot_terrain.gd -- --map=hegu --out=<folder> [--at=148,62,26,0,75;...] [--tag=before] [--fog] [--break] [--time]
+##   godot --path . --resolution 1600x900 --script res://tools/shot_terrain.gd -- --map=hegu --out=<folder> [--at=148,62,26,0,75;...] [--tag=before] [--fog] [--break] [--plain] [--time]
 ## --at lists views as x,y,pixels per cell,turn,tilt (degrees; tilt 90 looks
 ## straight down). The camera is placed here, not through CameraRig3D, so the
 ## pictures do not depend on what the game's camera allows. --break blows up
-## every bridge first. --time prints how long the ground takes to build, then
+## every bridge first. --plain leaves the points' flags, names and borders out. --time prints how long the ground takes to build, then
 ## draws each view for 200 frames without vsync and prints the frame times.
 
 const TIME_FRAMES: int = 200
@@ -18,6 +18,7 @@ var _views: Array[PackedFloat64Array] = []
 var _time: bool = false
 var _fog: bool = false
 var _break: bool = false
+var _plain: bool = false
 var _frame: int = 0
 var _next: int = 0
 var _since: int = 0
@@ -38,6 +39,8 @@ func _initialize() -> void:
 			_time = true
 		elif arg == "--fog":
 			_fog = true
+		elif arg == "--plain":
+			_plain = true
 		elif arg == "--break":
 			_break = true
 	if _time:
@@ -91,6 +94,11 @@ func _begin() -> void:
 	(_main._hud as CanvasLayer).visible = false
 	_main._battle3d.overlay.visible = false
 	_main._battle3d.camera.set_process(false)
+	if _plain:
+		_main._battle3d.set_process(false)
+		_main._battle3d.point_signs.visible = false
+		for part: String in ["fill", "lines", "marks"]:
+			_main._battle3d.point_signs._mat.set_shader_parameter(part, 0.0)
 	if _break:
 		for b: int in map.bridges.size():
 			_main.sim.damage_bridge(b, 1.0e9)
