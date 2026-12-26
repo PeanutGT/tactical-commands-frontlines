@@ -1,5 +1,8 @@
 # Progress
 
+## 將領 AI 用壕溝與物件（2026-12-26，本機分支 `claude/ai-objects`，從 80d8cfe 開出，未推送）
+- 防守的班會自己挖壕溝守住；防守將領固定守一處；不再重複蓋被打掉的陣地；加蓋觀測哨、醫院、通訊站、鐵絲網。原因與數字見 `docs/combat_ai.md` 4e
+
 ## 合議城地圖（2026-12-26，本機分支 `claude/project-thread-9siol7`，從 639e1a0 開出，未推送）
 - Peanut 畫的對戰區、七個渡口、15 個據點，八組獨特模型；做法見 `tools/real_map/make_heyi.py` 檔頭
 - 2026-12-26 道路照 Peanut 的圖重畫：`tools/real_map/heyi_roads.json` 是全部路線，分主幹道、街道、土路；`map.json` 的 `roads` 決定畫成哪一種（沒寫的地圖照舊自動判斷）；之後又把線條修順、路口對齊、三個圓環改成正圓
