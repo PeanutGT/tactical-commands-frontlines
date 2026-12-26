@@ -719,7 +719,7 @@ func test_the_ai_keeps_one_of_each_object_and_pays_once() -> void:
 	var sim: Simulation = r[0]
 	sim.sides[E].supply = 30.0
 	_play(sim, r[2], 120.0)
-	for id: StringName in AiObjects.WANTED:
+	for id: StringName in [&"obj_camp", &"obj_mg", &"obj_at_gun"] as Array[StringName]:
 		var n: int = sim.units.filter(func(u: SimUnit) -> bool: return u.side == E and u.type.object_id == id).size()
 		check_eq(n, 1, "one %s" % id)
 
@@ -745,6 +745,7 @@ func test_each_point_it_holds_gets_a_machine_gun_nest() -> void:
 	_hold(sim, 1, E)
 	for y: int in [5, 45]:
 		sim.spawn(UnitType.tank(), E, Vector2i(30, y))
+		sim.spawn(UnitType.of(&"infantry"), E, Vector2i(30, y + 1))
 	for i: int in 26 * Simulation.TICK_RATE:
 		sim.step()
 	var ai: AiPlayer = _ai(sim)
@@ -755,6 +756,80 @@ func test_each_point_it_holds_gets_a_machine_gun_nest() -> void:
 		sim.spawn(FieldObject.type_of(&"obj_mg"), E, at)
 	check(absi(spots[0].y - spots[1].y) >= 30, "one at each: %s" % [spots])
 	check_eq(ai.objects.spot(&"obj_mg"), Vector2i(-1, -1), "and no third")
+
+
+## The AI holding the right-hand point as its own ground, a squad there and
+## a camp.
+func _point_setup(supply: float) -> Array:
+	var r: Array = _builder_setup()
+	var sim: Simulation = r[0]
+	_hold(sim, RIGHT, E)
+	sim.spawn(UnitType.of(&"infantry"), E, Vector2i(46, 3))
+	for i: int in 26 * Simulation.TICK_RATE:
+		sim.step()
+	sim.sides[E].supply = supply
+	return r
+
+
+func test_it_does_not_build_where_a_blueprint_was_just_shot_to_pieces() -> void:
+	var r: Array = _point_setup(10.0)
+	var sim: Simulation = r[0]
+	var ai: AiPlayer = r[2]
+	_play(sim, ai, 3.0)
+	var b: SimUnit = _object(sim, &"obj_mg")
+	check(b != null and b.is_blueprint(), "a blueprint")
+	if b == null:
+		return
+	var at: Vector2 = AiPlayer.cells_of(b)
+	b.hp = 0.0
+	for i: int in 40:
+		sim.sides[E].supply = 10.0
+		_play(sim, ai, 1.0)
+		for u: SimUnit in sim.units:
+			if u.side == E and u.type.is_object() and u.is_alive() and u.type.object_id != &"obj_camp":
+				check(AiPlayer.cells_of(u).distance_to(at) > AiObjects.LOST_CELLS, "%s goes elsewhere" % u.type.object_id)
+
+
+func test_it_does_not_build_under_the_enemys_eyes() -> void:
+	var r: Array = _point_setup(10.0)
+	var sim: Simulation = r[0]
+	var foe: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(38, 3))
+	foe.type.weapon = null
+	_play(sim, r[2], 10.0)
+	for u: SimUnit in sim.units:
+		if u.side == E and u.type.is_object() and u.type.object_id != &"obj_camp":
+			check(AiPlayer.cells_of(u).distance_to(AiPlayer.cells_of(foe)) > AiObjects.SAFE_CELLS, "well away from it")
+
+
+func test_a_squad_far_away_is_not_sent_across_the_map_to_build() -> void:
+	var rows: Array[String] = widen_rows(ROWS, 12, 60)
+	var sim: Simulation = _sim(4, rows)
+	_member(sim, &"infantry", Vector2i(110, 6), _group_of(sim, AiPlayer.Role.SUPPORT))
+	_hold(sim, LEFT, E)
+	sim.spawn(UnitType.tank(), E, Vector2i(9, 3))
+	for i: int in 26 * Simulation.TICK_RATE:
+		sim.step()
+	check(sim.blueprint_cell_ok(E, Vector2i(9, 3)), "its own zone")
+	var ai: AiPlayer = _ai(sim)
+	var o: Array = ai.objects.plan(&"obj_mg", [] as Array[SimUnit])
+	check(o.is_empty() or (o[0] as Vector2i).x > 60, "nobody there to build: %s" % [o])
+
+
+func test_spare_supply_goes_into_an_observation_post_and_a_signal_station() -> void:
+	var kinds: Array[StringName] = [&"obj_obs_post", &"obj_comm", &"obj_wire"]
+	for spare: bool in [false, true]:
+		var r: Array = _point_setup(0.0)
+		var sim: Simulation = r[0]
+		for i: int in 4:
+			sim.spawn(UnitType.tank(), E, Vector2i(46 + i, 5))
+		for i: int in 150:
+			sim.sides[E].supply = AiObjects.SPARE_SUPPLY + 2.0 if spare else 2.5
+			_play(sim, r[2], 1.0)
+		var ordered: Array[StringName] = []
+		for c: SimCommand in _commands(sim, SimCommand.Kind.BUILD_OBJECT):
+			ordered.append(c.object_id)
+		for id: StringName in kinds:
+			check_eq(ordered.has(id), spare, "%s with %s supply (%s)" % [id, "spare" if spare else "little", ordered])
 
 
 # --- Whole matches ------------------------------------------------------------

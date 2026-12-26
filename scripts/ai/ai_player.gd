@@ -86,6 +86,7 @@ var plans_attacks: bool = true
 var skills: AiSkills
 var objects: AiObjects
 var posts: AiPosts
+var hospital: AiHospital
 
 ## Orders decided but not yet sent: [tick due, SimCommand].
 var _queue: Array = []
@@ -104,6 +105,7 @@ func _init(p_sim: Simulation, p_side: int, p_difficulty: Difficulty, _seed_value
 	skills = AiSkills.new(self)
 	objects = AiObjects.new(self)
 	posts = AiPosts.new(self)
+	hospital = AiHospital.new(self)
 
 
 ## Sets `side` of `s` up with the AI's own 編成 (AiLoadout): deck, skill
@@ -138,10 +140,12 @@ func update() -> void:
 		return
 	_reserved = objects.update_builders()
 	posts.update(_reserved)
+	hospital.update(_reserved)
+	if sim.armies[side] != null:
+		commander.look()
 	_play_card(skills.think())
 	if sim.armies[side] != null:
 		_assign_idle()
-		commander.look()
 		generals.think()
 	var busy: Dictionary[int, bool] = _dig_in()
 	busy.merge(_defend())
@@ -287,6 +291,16 @@ func _assign_idle() -> void:
 
 
 # --- What the AI may look at ------------------------------------------------
+
+## Its units, squads and vehicles on the map.
+func own_units() -> Array[GroupUnit]:
+	var out: Array[GroupUnit] = []
+	out.append_array(_army())
+	if sim.soldier_world != null:
+		out.append_array(sim.squads_of(side))
+		out.append_array(sim.vehicles_of(side))
+	return out
+
 
 ## Own units that take orders.
 func _army() -> Array[SimUnit]:
