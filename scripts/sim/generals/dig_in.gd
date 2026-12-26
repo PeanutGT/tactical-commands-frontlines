@@ -49,10 +49,12 @@ static func _dig(sim: Simulation, order: GroupOrder, sq: Squad) -> void:
 	var map: GameMap = sim.map
 	var place: Vector2 = order.dug_in[sq.id][1]
 	var here: Vector2i = map.cell_of_m(place)
-	var threat: Vector2 = place + sq.facing * Tactics.EXPECT_M
+	# Not its own facing: it may still look the way it came.
+	var forward: Vector2 = order.dug_in[sq.id][2]
+	var threat: Vector2 = place + forward * Tactics.EXPECT_M
 	if map.works_at(here) != Works.Type.TRENCH and sim.soldier_world.cover.cover_from(place, threat) >= ENOUGH_COVER:
 		return
-	var across: Vector2 = sq.facing.orthogonal() * map.meters_to_cells(HALF_M)
+	var across: Vector2 = forward.orthogonal() * map.meters_to_cells(HALF_M)
 	for off: Vector2i in Simulation.slot_offsets((2 * SHIFT_CELLS + 1) * (2 * SHIFT_CELLS + 1)):
 		var at: Vector2i = here + off
 		var mid: Vector2 = Vector2(at) + Vector2(0.5, 0.5)

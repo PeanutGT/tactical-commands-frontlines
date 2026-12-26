@@ -153,7 +153,7 @@ static func dig_in_spots(world: SoldierWorld, order: GroupOrder, elems: Array[Gr
 					for k: int in range(-2, 3):
 						taken.append(order.dug_in[id][1] + Vector2(0.0, k * SoldierRules.SPACING_M))
 			var forward: Vector2 = faces.get(e.id, order.forward)
-			had = PackedVector2Array([spot, world.cover.best_against(spot, reach, spot + forward * EXPECT_M, taken)])
+			had = PackedVector2Array([spot, world.cover.best_against(spot, reach, spot + forward * EXPECT_M, taken), forward])
 			order.dug_in[e.id] = had
 		spots[e.id] = had[1]
 

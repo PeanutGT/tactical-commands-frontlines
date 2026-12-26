@@ -65,6 +65,24 @@ func test_defending_squads_dig_in_where_they_stand_and_stay_there() -> void:
 		check(not sim.squad_works.busy(sq.id), "done digging")
 
 
+func test_the_trench_runs_across_the_enemys_way_whichever_way_they_came() -> void:
+	var rows: Array[String] = ROWS.duplicate()
+	for i: int in 14:
+		rows.append(".".repeat(50))
+	var sim: Simulation = _sim(rows)
+	var sq: Squad = sim.field_card(&"infantry", P, POST + Vector2i(0, 16), 0) as Squad
+	sim.issue(SimCommand.group_order(P, 0, GroupOrder.Kind.DEFEND, POST))
+	for i: int in 200 * Simulation.TICK_RATE:
+		sim.step()
+		if sq.digging_for == null:
+			sq.facing = Vector2.UP
+	var columns: Dictionary[int, bool] = {}
+	for i: int in sim.map.works.size():
+		if sim.map.works[i] == Works.Type.TRENCH:
+			columns[i % sim.map.width] = true
+	check(_trenches(sim) >= 2 and columns.size() == 1, "%d cells in columns %s" % [_trenches(sim), columns.keys()])
+
+
 func test_nobody_digs_on_the_attack() -> void:
 	var sim: Simulation = _sim()
 	_squads(sim, 2)
