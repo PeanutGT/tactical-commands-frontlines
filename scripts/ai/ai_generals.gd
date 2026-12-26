@@ -9,7 +9,8 @@ extends RefCounted
 ## assault groups attack the next point (or flank a defended one, as the
 ## difficulty allows) and throw themselves at the HQ for the final push; the
 ## hold group defends the front point; the recon group screens ahead of it;
-## the support group keeps the point behind it. A point or the HQ under
+## the support group keeps another point; both stay at the one they have
+## (_post_for) until it is lost or lies far behind the front. A point or the HQ under
 ## attack pulls the nearest group that is not assaulting back to it. Orders
 ## and plans are only sent when they change, and a plan is kept for at least
 ## PLAN_MIN_SEC, so generals are not jerked around.
@@ -33,6 +34,12 @@ const PINNED_HOLD_SEC: float = 20.0
 ## When sharing points out, each assault group already sent to one counts
 ## as this many cells further away.
 const CROWD_CELLS: float = 20.0
+## A holding group's post: how much a point's distance to the nearest target
+## counts against its distance from the group, how much further a point
+## another group has counts, and how much better a new one must be (cells).
+const POST_REAR: float = 0.7
+const POST_CROWD: float = 80.0
+const POST_KEEP: float = 40.0
 ## The support group stands this far behind the front point, towards home
 ## (cells), when the side holds only one point.
 const BEHIND_CELLS: float = 6.0
@@ -51,6 +58,8 @@ var _given: Dictionary[int, Array] = {}
 var _plan_tick: Dictionary[int, int] = {}
 ## Group -> tick until which a pinned assault group holds where it is.
 var _pinned_until: Dictionary[int, int] = {}
+## Holding or support group -> the point it holds.
+var _posts: Dictionary[int, Vector2] = {}
 
 
 func _init(p_ai: AiPlayer) -> void:
@@ -177,13 +186,15 @@ func desired_orders() -> Dictionary[int, Array]:
 		taken[best] = taken.get(best, 0) + 1
 		out[g] = [GroupOrder.Kind.FLANK if ai.flanks(best) else GroupOrder.Kind.ATTACK, best, false]
 	# Holding groups.
-	var front: Vector2i = Vector2i(held[0].floor()) if not held.is_empty() else Vector2i(-1, -1)
+	for g: int in _posts.keys():
+		if not centres.has(g):
+			_posts.erase(g)
 	for g: int in groups:
 		if out.has(g):
 			continue
 		match _role(g):
 			AiPlayer.Role.HOLD:
-				out[g] = [GroupOrder.Kind.DEFEND, front, false] if not held.is_empty() else [GroupOrder.Kind.ATTACK, targets[0], false]
+				out[g] = [GroupOrder.Kind.DEFEND, _post_for(g, centres[g], held, targets), false] if not held.is_empty() else [GroupOrder.Kind.ATTACK, targets[0], false]
 			AiPlayer.Role.RECON:
 				var open: Vector2i = ai.commander.point_for_recon(centres[g]) if ai.plans_attacks else Vector2i(-1, -1)
 				if open.x >= 0:
@@ -193,7 +204,7 @@ func desired_orders() -> Dictionary[int, Array]:
 				else:
 					out[g] = [GroupOrder.Kind.SCREEN, ai.screen_cell(held[0], ai.commander.uncovered(held[0], targets) if ai.plans_attacks else targets), false]
 			_:
-				out[g] = [GroupOrder.Kind.DEFEND, _rear_cell(held), false]
+				out[g] = [GroupOrder.Kind.DEFEND, _post_for(g, centres[g], held, targets) if held.size() >= 2 else _rear_cell(held), false]
 	if ai.plans_attacks:
 		var others: Array[int] = []
 		for g: int in groups:
@@ -239,15 +250,33 @@ func _role(g: int) -> AiPlayer.Role:
 	return AiPlayer.role_of(ai.sim.armies[ai.side].generals[g])
 
 
-## Where the support group stands: the next held point from the front in
-## another part of it, else the second one, or a little behind the only one,
-## or home.
-func _rear_cell(held: Array[Vector2]) -> Vector2i:
+## The point of `held` group `g` holds: near it, near the front and nobody
+## else's. It stays there unless the point is lost or another is better by
+## POST_KEEP: sent to whichever point was foremost, holding groups spent
+## three quarters of their time walking across the map.
+func _post_for(g: int, from: Vector2, held: Array[Vector2], targets: Array[Vector2i]) -> Vector2i:
+	var best: Vector2 = held[0]
+	var best_cost: float = INF
 	for p: Vector2 in held:
-		if not ai.commander.same_lane(p, held[0]):
-			return Vector2i(p.floor())
-	if held.size() >= 2:
-		return Vector2i(held[1].floor())
+		var front: float = INF
+		for t: Vector2i in targets:
+			front = minf(front, p.distance_to(Vector2(t)))
+		var cost: float = from.distance_to(p) + front * POST_REAR
+		for other: int in _posts:
+			if other != g and _posts[other] == p:
+				cost += POST_CROWD
+		if _posts.get(g, Vector2.INF) == p:
+			cost -= POST_KEEP
+		if cost < best_cost:
+			best = p
+			best_cost = cost
+	_posts[g] = best
+	return Vector2i(best.floor())
+
+
+## Where the support group stands when the side holds at most one point: a
+## little behind it, or home.
+func _rear_cell(held: Array[Vector2]) -> Vector2i:
 	var home: Vector2 = ai.sim.home_centre(ai.side)
 	if held.is_empty():
 		return Vector2i(home.floor())

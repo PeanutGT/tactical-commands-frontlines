@@ -489,6 +489,62 @@ func test_an_assault_leaves_the_part_of_the_front_already_held_to_those_there() 
 	check_eq(t, two[1], "round the side, not into the same place again")
 
 
+## A long map: E holds two points of its own 100 cells apart, a holding and
+## a support group standing at one each.
+func _two_posts() -> Array:
+	var rows: Array[String] = []
+	for y: int in 130:
+		var hq: bool = y >= 62 and y <= 64
+		var mid: String = "yyy" if y in [14, 15, 16, 114, 115, 116] else "..."
+		var spawn: bool = y >= 65 and y <= 70
+		rows.append(("hhh" if hq else ("ppp" if spawn else "...")) + "....." + mid + ".".repeat(24) + mid + "....." + ("hhh" if hq else ("eee" if spawn else "...")))
+	var sim: Simulation = _sim(4, rows)
+	var at: Dictionary[int, Vector2] = {}
+	for i: int in sim.map.pois.size():
+		if sim.map.pois[i].center.x > 20.0:
+			_hold(sim, i, E)
+	var hold: int = _group_of(sim, AiPlayer.Role.HOLD)
+	var support: int = _group_of(sim, AiPlayer.Role.SUPPORT)
+	at[hold] = Vector2(36, 115)
+	at[support] = Vector2(36, 15)
+	for g: int in at:
+		_member(sim, &"infantry", Vector2i(at[g]), g)
+	sim.step()
+	return [sim, hold, support]
+
+
+func test_holding_groups_stay_at_the_point_they_hold() -> void:
+	var r: Array = _two_posts()
+	var sim: Simulation = r[0]
+	var ai: AiPlayer = _ai(sim)
+	var o: Dictionary[int, Array] = ai.generals.desired_orders()
+	check(absi((o[r[1]][1] as Vector2i).y - 115) <= 2, "the holding group where it is: %s" % [o[r[1]]])
+	check(absi((o[r[2]][1] as Vector2i).y - 15) <= 2, "the support group where it is: %s" % [o[r[2]]])
+
+
+func test_a_lost_point_frees_its_group_for_the_other_one() -> void:
+	var r: Array = _two_posts()
+	var sim: Simulation = r[0]
+	var ai: AiPlayer = _ai(sim)
+	ai.generals.desired_orders()
+	for i: int in sim.map.pois.size():
+		if sim.map.pois[i].center.y > 100.0:
+			_hold(sim, i, P)
+	check(absi((ai.generals.desired_orders()[r[1]][1] as Vector2i).y - 15) <= 2, "on to the one still held")
+
+
+func test_no_group_crosses_the_whole_map_to_help() -> void:
+	var r: Array = _two_posts()
+	var sim: Simulation = r[0]
+	sim.spawn(UnitType.of(&"scout_car"), P, Vector2i(33, 17))
+	var ai: AiPlayer = _ai(sim)
+	for i: int in 2:
+		sim.step()
+	ai.commander.look()
+	var out: Dictionary[int, Array] = ai.commander.defend_orders([r[1]] as Array[int], {r[1]: Vector2(36, 115)} as Dictionary[int, Vector2])
+	check(out.is_empty(), "100 cells are too far: %s" % [out])
+
+
 func test_recon_looks_where_nobody_else_is() -> void:
 	var ai: AiPlayer = _ai(_lanes()[0])
 	var centre: Vector2i = Vector2i(20, 45)

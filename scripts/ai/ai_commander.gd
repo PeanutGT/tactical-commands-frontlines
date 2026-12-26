@@ -45,6 +45,8 @@ const HOPELESS: float = 0.6
 ## last attacker was seen.
 const GUARDS_MAX: int = 2
 const GUARD_SEC: float = 40.0
+## Nobody comes to help from further than this (cells), except to the HQ.
+const HELP_CELLS: float = 50.0
 ## A bridge with own men this near (cells) and no known enemy around is left
 ## alone for this long, whether or not its ground counts as the side's: near
 ## the front it never does, and half the army stood there for good.
@@ -328,6 +330,8 @@ func defend_orders(spare: Array[int], centres: Dictionary[int, Vector2]) -> Dict
 		for g: int in left:
 			if have >= need or (p != hq and sent.size() >= GUARDS_MAX):
 				break
+			if p != hq and centres[g].distance_to(p) > HELP_CELLS:
+				continue
 			sent.append(g)
 			have += group_strength(g)
 		if p != hq and have < foe * HOPELESS:
