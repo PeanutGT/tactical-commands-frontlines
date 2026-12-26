@@ -38,7 +38,7 @@ const GROWS: Array[Grows] = [Grows.LENGTH, Grows.ALL, Grows.ALL, Grows.LENGTH, G
 const LEE_M: float = 4.0
 const EDGE_M: float = 0.5
 ## Places along an object, and how many are offered.
-const PLACE_GAP_M: float = 2.0
+const PLACE_GAP_M: float = 2.25
 const MAX_PLACES: int = 9
 
 var kind: int = Kind.LOW_WALL

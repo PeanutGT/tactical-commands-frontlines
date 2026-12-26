@@ -250,15 +250,14 @@ const COVER_INSET_M: float = 1.0
 ## A place this much further away (per metre) is worth that much less cover.
 const COVER_TRAVEL_COST: float = 0.004
 ## Squadmates keep this far apart in cover.
-const COVER_ELBOW_M: float = 1.5
+const COVER_ELBOW_M: float = 2.2
 ## A building covers a side when at least this share of the way to the
 ## shooter points at it.
 const COVER_BUILDING_SIDE: float = 0.38
-## Behind a halted or wrecked vehicle: its cover, how far behind it one
-## stands and how wide it shields.
+## Behind a halted or wrecked vehicle: its cover, and how far behind it one
+## may stand.
 const COVER_VEHICLE: float = 0.5
 const VEHICLE_LEE_M: float = 4.5
-const VEHICLE_HALF_WIDTH_M: float = 2.5
 ## Full cover would take this share off the suppression of a shot.
 const COVER_STEADIES: float = 0.6
 ## Soldiers look for a better place this often (in squad thinks), or at once

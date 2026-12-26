@@ -34,6 +34,22 @@ var max_hp: float = SoldierRules.VEHICLE_HP
 var armor: int = -1
 var speed_mps: float = SoldierRules.VEHICLE_MPS
 var dead: bool = false
+## A wreck crushed or fallen to pieces: scrap on the ground that stops nobody
+## and hides nothing.
+var flat: bool = false
+## When it was lost, how long vehicles have been pressing on the wreck
+## (updates), and what shells have done to it (Wrecks).
+var dead_tick: int = 0
+var pressed: int = 0
+var worn: float = 0.0
+## Standing aside for another: the place it goes back to (INF: none), whether
+## that is a spot of its own, and when. Not asked again before `aside_next`;
+## asked how often since its last order.
+var back_to: Vector2 = Vector2.INF
+var back_spot: bool = false
+var back_at: int = 0
+var aside_next: int = 0
+var aside_times: int = 0
 ## Main gun; null for unarmed vehicles.
 var weapon: SoldierWeapon
 var cooldown: float = 0.0
@@ -68,7 +84,7 @@ var gain_index: int = -1
 var gain_left: float = 0.0
 var gain_tick: int = 0
 var slip_until: int = 0
-var slipped: bool = false
+var tries: int = 0
 var passengers: Squad
 var in_contact: bool = false
 var near_enemy: bool = false

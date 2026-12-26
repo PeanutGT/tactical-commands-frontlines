@@ -383,6 +383,7 @@ func order_halt(e: GroupUnit) -> void:
 	else:
 		var v: CombatVehicle = e
 		v.target = v.ground_pos()
+		v.back_to = Vector2.INF
 
 
 # --- Generals' orders and the player's (core_redesign.md sections 6 and 12) ---
@@ -620,6 +621,7 @@ func damage_vehicle(v: CombatVehicle, amount: float) -> void:
 	if v.hp <= 0.0:
 		v.hp = 0.0
 		v.dead = true
+		v.dead_tick = tick
 		v.moving = false
 		_unload(v, true)
 
@@ -644,6 +646,7 @@ func step() -> void:
 		_advance_vehicle(v, dt)
 	if tick % SoldierRules.VEHICLE_PUSH_TICKS == 0:
 		Traffic.update(self)
+		Wrecks.update(self)
 	_update_scenery()
 	t = _lap(1, t)
 	var back: bool = _last_first()
@@ -668,6 +671,8 @@ func step() -> void:
 			interval = SoldierRules.FAR_UPDATE_TICKS
 		if (tick + s.id) % interval == 0:
 			_update_soldier(s, dt * interval)
+	if tick % Crowd.TICKS == 0:
+		Crowd.update(self)
 	t = _lap(4, t)
 	for k: int in vehicles.size():
 		_vehicle_fire(vehicles[vehicles.size() - 1 - k if back else k], dt)
@@ -742,6 +747,9 @@ func _request_path(e: RefCounted, target_m: Vector2, exact: bool = false) -> voi
 	e.set(&"target", t)
 	e.set(&"goal", t)
 	e.set(&"has_spot", exact)
+	if e is CombatVehicle:
+		(e as CombatVehicle).back_to = Vector2.INF
+		(e as CombatVehicle).aside_times = 0
 	_forget_search(e)
 	e.set(&"needs_path", true)
 	e.set(&"moving", false)
@@ -755,6 +763,29 @@ func _way_out(c: Vector2i) -> Vector2i:
 		if map.in_bounds(c + off) and Movement.passable(map, c + off, true):
 			return c + off
 	return c
+
+
+## Sends `v` to `spot` out of a friend's way; it goes back to where it was
+## bound for after `sec` seconds, and still counts as bound for there.
+func stand_aside(v: CombatVehicle, spot: Vector2, sec: float) -> void:
+	var goal: Vector2 = v.goal
+	var to: Vector2 = v.target if v.moving or v.needs_path else v.ground_pos()
+	var had_spot: bool = v.has_spot or not v.needs_path
+	if v.back_to != Vector2.INF:
+		to = v.back_to
+	_request_path(v, spot, true)
+	v.goal = goal
+	v.back_to = to
+	v.back_spot = had_spot
+	v.back_at = tick + roundi(sec * SoldierRules.TICK_RATE)
+
+
+func go_back(v: CombatVehicle) -> void:
+	var goal: Vector2 = v.goal
+	var times: int = v.aside_times
+	_request_path(v, v.back_to, v.back_spot)
+	v.goal = goal
+	v.aside_times = times
 
 
 ## Finds `v` a new way to the spot it is already bound for.
@@ -1280,12 +1311,12 @@ func _find_vehicle_cover(sq: Squad) -> void:
 		var away: Vector2 = (at - sq.threat).normalized()
 		var across: Vector2 = Vector2(-away.y, away.x)
 		for k: float in [-0.5, 0.5]:
-			var p: Vector2 = at + away * (SoldierRules.VEHICLE_LEE_M - 0.5) + across * k * SoldierRules.COVER_ELBOW_M * 1.2
+			var p: Vector2 = at + away * (Crowd.edge(v, away) + Crowd.MAN_M * 1.5 + 0.3) + across * k * SoldierRules.COVER_ELBOW_M * 1.1
 			sq.vehicle_cover.append(Vector3(p.x, p.y, SoldierRules.COVER_VEHICLE))
 
 
 func _shelters(v: CombatVehicle, side: int) -> bool:
-	return v.dead or v.side == side
+	return not v.flat and (v.dead or v.side == side)
 
 
 ## Cover `side`'s man at `p` has against a shot from `from`: the ground's, or
@@ -1296,11 +1327,11 @@ func cover_against(p: Vector2, from: Vector2, side: int) -> float:
 		return c
 	for v: CombatVehicle in vehicles:
 		var at: Vector2 = v.ground_pos()
-		if at.distance_squared_to(p) > SoldierRules.VEHICLE_LEE_M * SoldierRules.VEHICLE_LEE_M or not _shelters(v, side):
+		if at.distance_squared_to(p) > 900.0 or not _shelters(v, side):
 			continue
-		var way: Vector2 = (from - p).normalized()
-		var ahead: float = (at - p).dot(way)
-		if ahead > 0.0 and ahead < from.distance_to(p) and absf((at - p).cross(way)) <= SoldierRules.VEHICLE_HALF_WIDTH_M:
+		var far: float = from.distance_to(p)
+		var f: float = RoundFlight.box_crossed(p, from, at, v.facing, v.half)
+		if f >= 0.0 and f * far <= SoldierRules.VEHICLE_LEE_M:
 			return SoldierRules.COVER_VEHICLE
 	return c
 
@@ -1556,15 +1587,13 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 			goal = _seek_cover(s, goal, Tactics.MAN_COVER_M)
 			to_cover = goal != sq.slot_world(s.slot)
 			to_slot = true
-			if not to_cover and not sq.parked.is_empty():
-				goal = Traffic.beside(map, sq, goal)
 		else:
 			s.cover_think = -1
 			to_slot = true
-			if not sq.parked.is_empty():
-				goal = Traffic.beside(map, sq, goal)
 		if not Movement.passable(map, map.cell_of_m(goal), false):
 			goal = sq.anchor
+		if not sq.parked.is_empty():
+			goal = Crowd.beside(map, sq, goal)
 
 	var here: Vector2 = s.ground_pos()
 	var to: Vector2 = goal - here
@@ -1574,6 +1603,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 	if to_slot:
 		to = _way_to_slot(s, goal) - here
 		d = to.length()
+	s.climbs = patient != null or s.fetch != null or sq.housed != null
 	if patient == null and s.fetch == null:
 		if sq.housed != null:
 			to = Garrison.way_in(self, s, goal) - here
@@ -1581,6 +1611,10 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		elif Garrison.left_inside(self, s):
 			to = Garrison.door_m(self, sq) - here
 			d = to.length()
+			s.climbs = true
+	if not s.climbs and d > 1.0 and not sq.parked.is_empty():
+		to = Crowd.way_round(self, s, here, here + to, goal) - here
+		d = maxf(to.length(), 0.01)
 	s.moving = false
 	if patient != null and d <= SoldierRules.REVIVE_REACH_M:
 		s.stance = Soldier.Stance.CROUCH
@@ -1593,7 +1627,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		s.fetching += dt
 		if s.fetching >= SoldierRules.FETCH_SEC - 0.0001:
 			_take_weapon(s)
-	elif d > 0.05 and (s.suppression < SoldierRules.PINNED_AT or (tactics[s.side] and (s.shaken or (to_cover and s.cover < Tactics.OPEN)))):
+	elif d > 0.05 and tick >= s.halt_until and not (tick < s.wait_until and d < s.wait_m and not sq.under_way() and not (to_cover and s.cover < Tactics.OPEN)) and (s.suppression < SoldierRules.PINNED_AT or (tactics[s.side] and (s.shaken or (to_cover and s.cover < Tactics.OPEN)))):
 		# Under fire, soldiers dash for cover crouched and drop prone there.
 		if (to_cover or (patient != null and sq.in_contact)) and d > SoldierRules.CATCH_UP_M:
 			s.stance = Soldier.Stance.CROUCH
@@ -1674,6 +1708,19 @@ func _move_soldier(s: Soldier, dir: Vector2, dist: float) -> void:
 		c1 = map.cell_of_m(next)
 	_place(s, next)
 	s.moving = true
+
+
+## Moves a man pushed by others (Crowd).
+func nudge(s: Soldier, by: Vector2) -> void:
+	var l: float = by.length()
+	if l > 0.001:
+		_move_soldier(s, by / l, l)
+
+
+func can_nudge(s: Soldier, by: Vector2) -> bool:
+	var c0: Vector2i = map.cell_of_m(s.ground_pos())
+	var c1: Vector2i = map.cell_of_m(s.ground_pos() + by)
+	return c1 == c0 or _may_step(s, c0, c1)
 
 
 func _soldier_fire(s: Soldier) -> void:

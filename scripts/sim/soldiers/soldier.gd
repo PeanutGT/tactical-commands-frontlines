@@ -46,6 +46,14 @@ var fetching: float = 0.0
 var mounted: bool = false
 ## Moved during its last update (harder to hit).
 var moving: bool = false
+## Pushed off his place (Crowd): stays where he is until this tick, if no
+## further from it than `wait_m`.
+var wait_until: int = 0
+var wait_m: float = Crowd.HOLD_M
+## Stands until this tick, letting a vehicle by.
+var halt_until: int = 0
+## Goes over vehicles in his way: he has no other way, or a man to help.
+var climbs: bool = false
 ## Distance from where it should be, metres (the squad waits for laggards).
 var lag: float = 0.0
 ## Way to its slot (SoldierWorld._way_to_slot): the cell it heads for,

@@ -3,8 +3,11 @@ extends RefCounted
 ## Keeps friends out of each other's way in the SoldierWorld: a spot of its
 ## own for everyone sent to the same place, vehicles that steer round parked
 ## and oncoming ones, queue behind the one ahead and stay clear of house
-## walls, and parked ones that make way. A vehicle that still gets nowhere for
-## STUCK_SEC slips through the others until it is clear, so no jam lasts.
+## walls, and parked ones that make way. Where there is no room to pass, one of
+## the two drives aside to where there is and comes back later. Wrecks are
+## pushed along (Wrecks). Only a vehicle that got nowhere for STUCK_SEC even
+## after looking for another way, TRIES times, slips through its friends, so
+## no jam lasts for good.
 ##
 ## Static and deterministic: everything comes from the world's state, worked
 ## out for all vehicles together every SoldierRules.VEHICLE_PUSH_TICKS ticks
@@ -53,8 +56,26 @@ const CUT_M: float = 30.0
 ## share of a cell).
 const LEG_SIDE_M: float = 7.0
 const LEG_SIDE_CELLS: float = 0.35
-## No nearer to the next waypoint by GAIN_M for STUCK_SEC: slips through for
-## SLIP_SEC, and on until it stands in nobody.
+## Standing aside: how far (cells looked at) it goes for that, how much of the
+## other's way it leaves free, for how long, and how soon it is asked again.
+const ASIDE_CELLS: int = 160
+const ASIDE_WAY_M: float = 300.0
+const ASIDE_SEC: float = 6.0
+const ASIDE_AGAIN_SEC: float = 4.0
+## Asked more often than this, it stays where it went, if that is near; and
+## one this near its spot that finds its way shut by one standing stops there.
+const ASIDE_TIMES: int = 1
+const NEAR_ENOUGH_M: float = 50.0
+## Waits longer while friends this near drive past it, up to LONGEST_SEC.
+const PASSING_M: float = 160.0
+const LONGEST_SEC: float = 60.0
+## Stops this close behind another, and pushes a wreck at this share of its speed.
+const STOP_M: float = 1.0
+const WRECK_SPEED: float = 0.4
+## No nearer to the next waypoint by GAIN_M for STUCK_SEC: looks for another
+## way, and after TRIES times slips through for SLIP_SEC, and on until it
+## stands in nobody.
+const TRIES: int = 2
 const STUCK_SEC: float = 5.0
 const GAIN_M: float = 3.0
 const SLIP_SEC: float = 4.0
@@ -124,11 +145,13 @@ static func _claims(world: SoldierWorld, e: GroupUnit, at: Vector2, reach: float
 	var out: PackedVector2Array = PackedVector2Array()
 	if e is CombatVehicle:
 		for v: CombatVehicle in world.vehicles:
-			if v == e or (v.side != e.side and not v.dead):
+			if v == e or v.flat or (v.side != e.side and not v.dead):
 				continue
 			if v.needs_path and not v.has_spot and not v.dead:
 				continue
 			var p: Vector2 = v.target if (v.moving or v.needs_path) and not v.dead else v.ground_pos()
+			if v.back_to != Vector2.INF and not v.dead:
+				p = v.back_to
 			if p.distance_squared_to(at) < reach * reach:
 				out.append(p)
 		return out
@@ -180,7 +203,13 @@ static func update(world: SoldierWorld) -> void:
 	near.resize(n)
 	for i: int in n:
 		var v: CombatVehicle = cars[i]
-		order[i] = Vector2(v.pos.x, i)
+		# Scrap is in nobody's way: far off the map.
+		order[i] = Vector2(v.pos.x if not v.flat else -1.0e6 - i * 1000.0, i)
+		if v.back_to != Vector2.INF and not v.dead and not v.moving and not v.needs_path and world.tick >= v.back_at and not _still_passing(world, v):
+			if v.aside_times > ASIDE_TIMES and v.back_to.distance_to(v.ground_pos()) < NEAR_ENOUGH_M:
+				v.back_to = Vector2.INF
+			else:
+				world.go_back(v)
 		if v.overwatch:
 			v.gain_tick = world.tick
 		if v.under_way() and not v.dead:
@@ -244,14 +273,15 @@ static func _follow_line(world: SoldierWorld, v: CombatVehicle) -> void:
 		v.gain_index = v.path_index
 		v.gain_left = left
 		v.gain_tick = world.tick
-		v.slipped = false
+		v.tries = 0
 	elif world.tick - v.gain_tick > STUCK_SEC * SoldierRules.TICK_RATE:
-		# Slipping through did not help either: look for another way.
-		if v.slipped:
-			v.slipped = false
+		v.tries += 1
+		if v.tries <= TRIES or v.tries > TRIES + 1:
+			var tries: int = v.tries if v.tries <= TRIES else 0
 			world.repath(v)
+			v.tries = tries
+			v.gain_tick = world.tick
 			return
-		v.slipped = true
 		v.gain_left = left
 		v.gain_tick = world.tick
 		v.slip_until = world.tick + roundi(SLIP_SEC * SoldierRules.TICK_RATE)
@@ -295,27 +325,12 @@ static func _off_walls(world: SoldierWorld, at: Vector2, half: float) -> Vector2
 	return Vector2(c) * mpc + p
 
 
-## Pushes two vehicles that stand in each other apart: each is two circles as
-## wide as its hull, fore and aft. Wrecks stay put; a parked one gives way
+## Pushes two vehicles that stand in each other apart. Wrecks stay put unless
+## driven against; a parked one gives way
 ## sideways to one driving through.
 static func _part(world: SoldierWorld, a: CombatVehicle, b: CombatVehicle, head_a: Vector2, head_b: Vector2) -> void:
-	var pa: Vector2 = a.ground_pos()
-	var pb: Vector2 = b.ground_pos()
-	var gap: float = a.half.y + b.half.y + ROOM_M
-	if pa.distance_to(pb) >= a.half.x + b.half.x + ROOM_M:
-		return
-	var ea: Vector2 = a.facing * (a.half.x - a.half.y)
-	var eb: Vector2 = b.facing * (b.half.x - b.half.y)
-	var best: float = gap * gap
-	var d: Vector2 = Vector2.ZERO
-	for sa: float in [-1.0, 1.0]:
-		for sb: float in [-1.0, 1.0]:
-			var e: Vector2 = pb + eb * sb - pa - ea * sa
-			var l2: float = e.length_squared()
-			if l2 < best:
-				best = l2
-				d = e
-	if best >= gap * gap:
+	var sep: Vector2 = hull_gap(a, b, ROOM_M)
+	if sep == Vector2.ZERO:
 		return
 	var a_slips: bool = world.tick < a.slip_until and a.under_way()
 	var b_slips: bool = world.tick < b.slip_until and b.under_way()
@@ -326,11 +341,14 @@ static func _part(world: SoldierWorld, a: CombatVehicle, b: CombatVehicle, head_
 		if b_slips:
 			b.slip_until = maxi(b.slip_until, on)
 		return
-	var l: float = sqrt(best)
-	var way: Vector2 = d / l if l > 0.01 else Vector2(0.0, 1.0)
-	# Deep in each other the nearest ends may be the wrong ones.
-	if way.dot(pb - pa) < 0.0:
-		way = -way
+	var gap: float = sep.length()
+	var way: Vector2 = sep / gap
+	if a.dead != b.dead:
+		var wreck: CombatVehicle = a if a.dead else b
+		var car: CombatVehicle = b if a.dead else a
+		var to_wreck: Vector2 = way if b.dead else -way
+		if car.under_way() and to_wreck.dot(head_b if a.dead else head_a) > 0.3 and Wrecks.press(world, car, wreck, to_wreck, minf(gap, PUSH_MAX_M)):
+			return
 	var share_a: float = 0.0 if a.dead else (1.0 if b.dead else 0.5)
 	if not a.dead and not b.dead and a.under_way() != b.under_way():
 		var head: Vector2 = head_a if a.under_way() else head_b
@@ -339,11 +357,52 @@ static func _part(world: SoldierWorld, a: CombatVehicle, b: CombatVehicle, head_
 			side = -side
 		way = (way + side).normalized()
 		share_a = 0.3 if a.under_way() else 0.7
-	var by: float = minf(gap - l, PUSH_MAX_M * 2.0)
+	var by: float = minf(gap, PUSH_MAX_M * 2.0)
 	if share_a > 0.0:
 		_push(world, a, -way * by * share_a, not b.under_way())
 	if share_a < 1.0:
 		_push(world, b, way * by * (1.0 - share_a), not a.under_way())
+
+
+## The shortest way `b` has to go to stand `room` clear of `a`, as boxes of
+## the size drawn; zero when it does.
+static func hull_gap(a: CombatVehicle, b: CombatVehicle, room: float) -> Vector2:
+	var d: Vector2 = b.ground_pos() - a.ground_pos()
+	var fa: Vector2 = a.facing
+	var fb: Vector2 = b.facing
+	var cosine: float = absf(fa.dot(fb))
+	var sine: float = absf(fa.cross(fb))
+	var least: float = INF
+	var way: Vector2 = Vector2.ZERO
+	# Each side of either box: how deep the other is in past it.
+	var x: float = d.dot(fa)
+	var deep: float = a.half.x + b.half.x * cosine + b.half.y * sine + room - absf(x)
+	if deep <= 0.0:
+		return Vector2.ZERO
+	least = deep
+	way = fa * (1.0 if x >= 0.0 else -1.0)
+	x = fa.cross(d)
+	deep = a.half.y + b.half.x * sine + b.half.y * cosine + room - absf(x)
+	if deep <= 0.0:
+		return Vector2.ZERO
+	if deep < least:
+		least = deep
+		way = Vector2(-fa.y, fa.x) * (1.0 if x >= 0.0 else -1.0)
+	x = d.dot(fb)
+	deep = b.half.x + a.half.x * cosine + a.half.y * sine + room - absf(x)
+	if deep <= 0.0:
+		return Vector2.ZERO
+	if deep < least:
+		least = deep
+		way = fb * (1.0 if x >= 0.0 else -1.0)
+	x = fb.cross(d)
+	deep = b.half.y + a.half.x * sine + a.half.y * cosine + room - absf(x)
+	if deep <= 0.0:
+		return Vector2.ZERO
+	if deep < least:
+		least = deep
+		way = Vector2(-fb.y, fb.x) * (1.0 if x >= 0.0 else -1.0)
+	return way * least
 
 
 ## `parked`: the other one stands still, so if `v` is nearly at its spot,
@@ -373,7 +432,9 @@ static func _steer(world: SoldierWorld, cars: Array[CombatVehicle], i: int, head
 	var lo: PackedFloat64Array = PackedFloat64Array()
 	var hi: PackedFloat64Array = PackedFloat64Array()
 	var ahead: float = INF
-	var blocked: bool = false
+	# The nearest one right at its bumper.
+	var wall: CombatVehicle = null
+	var wall_at: float = FOLLOW_M
 	# The side to pass the nearest oncoming one by: 1 right, -1 left.
 	var meet: float = 0.0
 	var meet_at: float = INF
@@ -395,18 +456,20 @@ static func _steer(world: SoldierWorld, cars: Array[CombatVehicle], i: int, head
 			var same: float = heads[j].dot(h)
 			if same > 0.5:
 				if absf(l) < wide - ROOM_M and gap < FOLLOW_M:
-					v.pace = FOLLOW_SPEED
+					v.pace = minf(v.pace, FOLLOW_SPEED if gap > STOP_M else 0.0)
 				continue
 			if same > -0.5:
 				if absf(l) < wide and gap < CROSS_M and o.id < v.id:
-					v.pace = FOLLOW_SPEED
+					v.pace = minf(v.pace, FOLLOW_SPEED if gap > STOP_M else 0.0)
 				continue
 			if f < meet_at:
 				# Measured along the line both share, so both choose alike.
 				var line: Vector2 = (h - heads[j]).normalized()
 				meet_at = f
 				meet = 1.0 if d.dot(Vector2(-line.y, line.x)) <= MEET_LEFT_M else -1.0
-		blocked = blocked or (absf(l) < wide and gap < FOLLOW_M)
+		if absf(l) < wide - ROOM_M and gap < wall_at:
+			wall = o
+			wall_at = gap
 		lo.append(l - wide)
 		hi.append(l + wide)
 		ahead = minf(ahead, f)
@@ -430,9 +493,104 @@ static func _steer(world: SoldierWorld, cars: Array[CombatVehicle], i: int, head
 			v.steer = by.normalized()
 			v.strayed = true
 			return
-	# At the bumper of one there is no room to pass: no use waiting.
-	if blocked:
-		v.slip_until = world.tick + roundi(SLIP_SEC * SoldierRules.TICK_RATE)
+	if wall == null:
+		return
+	if wall.dead:
+		v.pace = minf(v.pace, WRECK_SPEED)
+		return
+	if wall_at < STOP_M:
+		v.pace = 0.0
+		if not wall.under_way() and v.path_index >= v.path.size() - 1 and v.back_to == Vector2.INF and at.distance_to(v.target) < NEAR_ENOUGH_M:
+			v.moving = false
+			v.target = at
+			return
+	if wall.side == v.side:
+		# No room to pass: the one that stands, or came later, goes aside.
+		var other_first: bool = wall.under_way() and wall.id < v.id
+		if other_first:
+			if not _aside(world, v, wall):
+				_aside(world, wall, v)
+		elif not _aside(world, wall, v):
+			if wall.under_way():
+				_aside(world, v, wall)
+
+
+## Sends `v` to the nearest place where `other` can get past it; false when
+## there is none, or it was asked just now.
+static func _aside(world: SoldierWorld, v: CombatVehicle, other: CombatVehicle) -> bool:
+	if v.back_to != Vector2.INF and (v.moving or v.needs_path):
+		return true
+	if world.tick < v.aside_next:
+		return false
+	v.aside_next = world.tick + roundi(ASIDE_AGAIN_SEC * SoldierRules.TICK_RATE)
+	var map: GameMap = world.map
+	var mpc: float = map.config.meters_per_cell
+	var way: PackedVector2Array = PackedVector2Array([other.ground_pos()])
+	var long: float = 0.0
+	for k: int in range(other.path_index, other.path.size()):
+		long += way[-1].distance_to(other.path[k])
+		way.append(other.path[k])
+		if long > ASIDE_WAY_M:
+			break
+	var free: float = other.half.y + v.half.x + ROOM_M
+	var from: Vector2i = map.cell_of_m(v.ground_pos())
+	var bar: Vector2 = other.ground_pos()
+	var seen: Dictionary[Vector2i, bool] = {from: true}
+	var queue: Array[Vector2i] = [from]
+	var at: int = 0
+	while at < queue.size() and at < ASIDE_CELLS:
+		var c: Vector2i = queue[at]
+		at += 1
+		var p: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * mpc
+		if c != from and _off_way(p, way, free) and _nobody_at(world, p, v, other):
+			var times: int = v.aside_times + 1
+			world.stand_aside(v, p, ASIDE_SEC)
+			v.aside_times = times
+			return true
+		for d: Vector2i in Pathfinder.DIRS:
+			var n: Vector2i = c + d
+			if seen.has(n) or not map.in_bounds(n) or not Movement.can_step(map, c, n, true):
+				continue
+			seen[n] = true
+			# Not through the one it makes way for.
+			if ((Vector2(n) + Vector2(0.5, 0.5)) * mpc).distance_to(bar) > mpc:
+				queue.append(n)
+	return false
+
+
+## Whether friends of `v`, standing aside, are still on their way past it.
+static func _still_passing(world: SoldierWorld, v: CombatVehicle) -> bool:
+	if world.tick > v.back_at + LONGEST_SEC * SoldierRules.TICK_RATE:
+		return false
+	var at: Vector2 = v.ground_pos()
+	for o: CombatVehicle in world.vehicles:
+		if o == v or o.side != v.side or o.back_to != Vector2.INF or not o.under_way() or o.path_index >= o.path.size():
+			continue
+		if o.ground_pos().distance_squared_to(at) > PASSING_M * PASSING_M:
+			continue
+		var from: Vector2 = o.ground_pos()
+		for k: int in range(o.path_index, mini(o.path.size(), o.path_index + 4)):
+			if Geometry2D.get_closest_point_to_segment(at, from, o.path[k]).distance_squared_to(at) < CAR_SPOT_M.y * CAR_SPOT_M.y * 2.25:
+				return true
+			from = o.path[k]
+	return false
+
+
+static func _off_way(p: Vector2, way: PackedVector2Array, free: float) -> bool:
+	for k: int in range(1, way.size()):
+		if Geometry2D.get_closest_point_to_segment(p, way[k - 1], way[k]).distance_squared_to(p) < free * free:
+			return false
+	return p.distance_squared_to(way[0]) >= free * free
+
+
+static func _nobody_at(world: SoldierWorld, p: Vector2, v: CombatVehicle, other: CombatVehicle) -> bool:
+	for o: CombatVehicle in world.vehicles:
+		if o == v or o == other or o.flat:
+			continue
+		var at: Vector2 = o.target if o.back_to != Vector2.INF and not o.dead else o.ground_pos()
+		if at.distance_squared_to(p) < CAR_SPOT_M.x * CAR_SPOT_M.x:
+			return false
+	return true
 
 
 static func _free_lane(x: float, lo: PackedFloat64Array, hi: PackedFloat64Array) -> bool:
@@ -502,30 +660,11 @@ static func line_ok(map: GameMap, a: Vector2, b: Vector2, vehicle: bool, min_spe
 # --- Soldiers beside parked vehicles ---
 
 ## Remembers the standing vehicles near `sq` as (place, heading, half size)
-## triples, for beside().
+## triples, for Crowd.
 static func note_parked(world: SoldierWorld, sq: Squad) -> void:
 	sq.parked.clear()
 	for v: CombatVehicle in world.vehicles:
-		if not v.moving and v.ground_pos().distance_squared_to(sq.center) < 3600.0:
+		if not v.under_way() and not v.flat and v != sq.board_target and v.ground_pos().distance_squared_to(sq.center) < 6400.0:
 			sq.parked.append(v.ground_pos())
 			sq.parked.append(v.facing)
 			sq.parked.append(v.half)
-
-
-## `p`, or when that is inside a standing vehicle the place next to it on the
-## nearer side a soldier can stand on.
-static func beside(map: GameMap, sq: Squad, p: Vector2) -> Vector2:
-	for k: int in range(0, sq.parked.size(), 3):
-		var d: Vector2 = p - sq.parked[k]
-		var f: Vector2 = sq.parked[k + 1]
-		var half: Vector2 = sq.parked[k + 2]
-		var side: Vector2 = Vector2(-f.y, f.x)
-		var x: float = d.dot(side)
-		if absf(x) >= half.y + 1.0 or absf(d.dot(f)) >= half.x + 1.0:
-			continue
-		var s: float = 1.0 if x >= 0.0 else -1.0
-		for way: float in [s, -s]:
-			var q: Vector2 = p + side * (way * (half.y + ROOM_M) - x)
-			if Movement.passable(map, map.cell_of_m(q), false):
-				return q
-	return p
