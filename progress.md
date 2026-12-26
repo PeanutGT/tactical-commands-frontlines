@@ -1008,3 +1008,10 @@ Speed on 河谷 (`tools/measure_full.gd`, RTX 3050 laptop, 1600x900):
 | 200 | 58 ms | 822 of 1140 | 76 ms (about 13 FPS) |
 
 At 200 the simulation cannot keep 20 ticks a second, so the match runs slow.
+
+After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with the same state hash.
+
+## Breakthrough and long matches (2026-12-27, `claude/ai-strike`, not in the main folder)
+
+- `AiStrike`: when the front locks, about half the generals gather and strike together (docs/combat_ai.md 4f). 河谷 now ends at 38 and 44 minutes; 河灣 had no winner after 50 in two matches. Peanut: long stalemates are normal.
+- Loops over everyone nearby leave out the dead and scrap: with a 35 minute match's losses on the field a tick at weight 150 takes 44 ms instead of 51 (36 without them). Same state hash.

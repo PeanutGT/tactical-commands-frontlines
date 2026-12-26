@@ -474,4 +474,9 @@
 
 ## Three versions together (`claude/three-in-one`)
 
-- Not played by a person. Fronts lock on 河灣 and 河谷 in some AI matches, and a full 200 a side runs at about 13 FPS.
+- Not played by a person. Fronts lock on 河灣 and 河谷 in some AI matches. A full 200 a side runs at about 24 FPS.
+
+## Breakthrough (`claude/ai-strike`)
+
+- Not played by a person, and not matched against the AI without it. 河灣, seed 7, was won at 36 minutes before and had no winner after 50 with it.
+- The frame rate late in a long match has not been measured in a window.
