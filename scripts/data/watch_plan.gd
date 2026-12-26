@@ -40,7 +40,7 @@ func reroll(side: int, cfg: MapConfig) -> void:
 
 
 func loadout(side: int, cfg: MapConfig) -> Loadout:
-	return AiLoadout.make(GeneralCatalog.shared(), cfg.deck_size, cfg.weight_cap, lineup[side])
+	return AiLoadout.make(GeneralCatalog.shared(), cfg.deck_size, lineup[side])
 
 
 ## Gives both sides of `sim` their 編成 and first troops, and returns the two

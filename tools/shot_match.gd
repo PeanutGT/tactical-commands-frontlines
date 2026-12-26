@@ -63,7 +63,7 @@ func _process(_delta: float) -> bool:
 			_save("1_formation")
 			var map: GameMap = _main.map
 			_main._formation.visible = false
-			_main.start_match(Loadout.starter(map.config.deck_size, map.config.weight_cap, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
+			_main.start_match(Loadout.starter(map.config.deck_size, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
 			_main.set_process(false)
 			BattleSetup.auto(_main.sim, GameMap.Side.PLAYER, 5)
 			_main._after_setup_change()

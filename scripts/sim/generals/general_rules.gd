@@ -3,9 +3,13 @@ extends RefCounted
 ## Starting values for generals and groups (docs/core_redesign.md sections 5
 ## and 6).
 
-## Generals each side picks; each leads one group.
-const GENERALS_PER_SIDE: int = 5
-## A general commands at most this many units, whatever his weight cap.
+## Generals each side starts with; each leads one group.
+const START_GENERALS: int = 3
+## Supply one more general costs during the battle; there is no limit on how
+## many a side takes on.
+const RECRUIT_COST: int = 12
+## A general commands at most this many units. Their weight is only held to
+## the map's cap for the whole side.
 const MAX_UNITS: int = 10
 ## A unit that just joined a group gets no formation bonus, and does not count
 ## towards one, for this long.

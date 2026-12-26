@@ -6,7 +6,6 @@ extends TestCase
 const P: int = GameMap.Side.PLAYER
 const SKILLS: Array[StringName] = [&"line_barrage", &"emergency_withdraw", &"airborne_reinforce"]
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
-const CAPS: PackedInt32Array = [12, 8, 8, 8, 4]
 
 
 func _sim() -> Simulation:
@@ -21,7 +20,7 @@ func _sim() -> Simulation:
 	map.config.supply_cap = 30
 	var sim: Simulation = Simulation.new(map, 4)
 	sim.setup_side(P, DeckStore.starter(8), SKILLS)
-	sim.setup_army(P, LINEUP, CAPS)
+	sim.setup_army(P, LINEUP)
 	return sim
 
 
@@ -107,7 +106,9 @@ func test_picker_lists_the_groups_establishment() -> void:
 	check(ids.has(&"tank") and not ids.has(&"mrl"), "賀蘭策's heavy units")
 	for o: Array in opts:
 		if o[0] == &"breakthrough_tank":
-			check_eq(o[1], Simulation.Deploy.OK, "a breakthrough tank fits group 1's cap 12")
-	var small: Array = DeployPicker.options(sim, P, 0, &"deploy_heavy", Vector2i(1, 1), 4)
-	for o: Array in small:
-		check_eq(o[1], Simulation.Deploy.GROUP_FULL, "%s does not fit 蘇霽月's cap 4" % o[0])
+			check_eq(o[1], Simulation.Deploy.OK, "a breakthrough tank fits")
+	for i: int in GeneralRules.MAX_UNITS:
+		sim.armies[P].assign(sim.spawn(UnitType.of(&"light_tank"), P, Vector2i(2, 2)), 4, 0, sim.group_units())
+	var full: Array = DeployPicker.options(sim, P, 0, &"deploy_heavy", Vector2i(1, 1), 4)
+	for o: Array in full:
+		check_eq(o[1], Simulation.Deploy.GROUP_FULL, "蘇霽月 has ten units: no room for %s" % o[0])

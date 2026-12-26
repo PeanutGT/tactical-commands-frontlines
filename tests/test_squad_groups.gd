@@ -1,10 +1,9 @@
 extends TestCase
 ## Groups by squad (docs/core_redesign.md sections 5, 6 and 10): in the
 ## individual-soldier world a general's group holds squads and single
-## vehicles. Weight caps per group under the map's cap, the idle slot, free
+## vehicles. The map's weight cap, the idle slot, free
 ## moves between them with the 5 s settling wait, formation bonuses counted
-## in squads and vehicles, the general's passive and traits stacking on top,
-## and the five-general line-up that needs someone carrying infantry.
+## in squads and vehicles, the general's passive and traits stacking on top.
 
 const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
@@ -20,20 +19,19 @@ const YAN: int = 3
 const SU: int = 4
 ## Infantry and infantry squads weigh 3; a tank (card weight 8 for a
 ## platoon of 4) weighs 2 on its own.
-const CAPS: PackedInt32Array = [12, 12, 6, 4, 4]
 const TOTAL_CAP: int = 40
 
 var world: SoldierWorld
 
 
-func _setup(caps: PackedInt32Array = CAPS) -> void:
+func _setup() -> void:
 	var rows: Array[String] = []
 	for y: int in 20:
 		rows.append(".".repeat(60))
 	var map: GameMap = map_from_rows(rows, [], 20.0)
 	map.config.weight_cap = TOTAL_CAP
 	world = SoldierWorld.new(map, 5)
-	check_eq(world.setup_army(P, LINEUP, caps), Army.Setup.OK, "line-up accepted")
+	check_eq(world.setup_army(P, LINEUP), Army.Setup.OK, "line-up accepted")
 
 
 func _squad(card: StringName = &"infantry", at: Vector2 = Vector2(100, 200)) -> Squad:
@@ -61,24 +59,6 @@ func test_squads_and_vehicles_are_group_members_with_their_own_weight() -> void:
 	check_eq(tank.base_weight(), 2, "one tank weighs its platoon card's share: 8 / 4")
 	check_eq(world.armies[P].group(inf.id), Army.IDLE, "new squads start idle")
 	check_eq(world.field_weight(P), 3 + 3 + 2, "idle squads and vehicles count against the map cap")
-
-
-func test_group_weight_caps_and_the_map_cap() -> void:
-	_setup()
-	var squads: Array[GroupUnit] = []
-	for i: int in 5:
-		squads.append(_squad())
-	_join(squads, QI)
-	var a: Army = world.armies[P]
-	check_eq(a.group_weight(QI, world.group_units()), 6, "two squads fill 祁雲舒's cap of 6")
-	check_eq(a.group(squads[2].id), Army.IDLE, "the third does not fit and stays idle")
-	check(world.assign(P, squads[2].id, HELAN), "it fits 賀蘭策's 12")
-	check(not world.set_cap(P, QI, 3), "a cap cannot drop below what the group holds")
-	check(not world.set_cap(P, QI, 9), "12+12+9+4+4 = 41 is over the map's 40")
-	check(world.set_cap(P, QI, 8), "40 fits")
-	check(not world.assign(P, squads[3].id, QI), "8 still has no room for a third squad of 3")
-	check(world.assign(P, squads[0].id, Army.IDLE), "a squad goes back to idle")
-	check(world.assign(P, squads[3].id, QI), "and another takes its place")
 
 
 func test_moving_squads_is_free_and_restarts_the_settling_wait() -> void:
@@ -131,13 +111,6 @@ func test_group_bonuses_move_soldiers_faster() -> void:
 	var gained: float = fast.anchor.x - 100.0
 	var idle_gained: float = slow.anchor.x - 100.0
 	check(gained > idle_gained * 1.1, "賀蘭策's 冒進 (+15%%) squad walks further: %.0f m vs %.0f m" % [gained, idle_gained])
-
-
-func test_line_up_needs_five_generals_within_the_cap() -> void:
-	_setup()
-	check(world.armies[E] == null, "and nothing set")
-	check_eq(world.setup_army(E, LINEUP.slice(0, 4), CAPS.slice(0, 4)), Army.Setup.WRONG_COUNT, "four generals: refused")
-	check_eq(world.setup_army(E, LINEUP, PackedInt32Array([20, 20, 1, 0, 0])), Army.Setup.CAPS_OVER_TOTAL, "caps over the map's cap: refused")
 
 
 func test_groups_are_part_of_the_state_hash() -> void:

@@ -31,6 +31,11 @@ func _sim(seed_value: int = 4, rows: Array[String] = ROWS) -> Simulation:
 	var sim: Simulation = Simulation.new(map, seed_value)
 	sim.setup_side(P, DeckStore.starter(8))
 	check(AiPlayer.setup(sim, E, seed_value).is_empty(), "the AI's 編成 is legal")
+	# The two it takes on first in a battle, so there is every kind of group.
+	for id: StringName in [&"su_jiyue", &"helan_ce", &"valerian_thorne"]:
+		if sim.armies[E].group_count() == 3 and sim.armies[E].recruits().has(id):
+			sim.armies[E].recruit(id, 0)
+	sim.armies[E].recruit(&"qi_yunshu", 0)
 	return sim
 
 
@@ -82,14 +87,13 @@ func test_its_loadout_is_legal_and_replays() -> void:
 	var catalog: GeneralCatalog = GeneralCatalog.shared()
 	var seen: Dictionary[String, bool] = {}
 	for s: int in range(1, 9):
-		var l: Loadout = AiLoadout.make(catalog, 8, 40, s)
-		check_eq(l.problem(8, 40, catalog), "", "seed %d is a legal 編成" % s)
+		var l: Loadout = AiLoadout.make(catalog, 8, s)
+		check_eq(l.problem(8, catalog), "", "seed %d is a legal 編成" % s)
 		check_eq(l.skills.size(), SkillCard.SKILLS_PER_SIDE, "three skill cards")
 		for id: StringName in l.skills:
 			check(SkillCard.is_ready(id), "%s can be fired" % id)
 		check(not l.deck.any(FieldObject.is_object), "its infantry builds without cards")
-		check(l.allocated() <= 40, "caps fit the map")
-		check_eq(AiLoadout.make(catalog, 8, 40, s).generals, l.generals, "same seed, same generals")
+		check_eq(AiLoadout.make(catalog, 8, s).generals, l.generals, "same seed, same generals")
 		seen[str(l.generals)] = true
 	check(seen.size() > 1, "generals differ between seeds")
 
@@ -97,7 +101,7 @@ func test_its_loadout_is_legal_and_replays() -> void:
 func test_its_decks_bring_support_and_differ_between_matches() -> void:
 	var decks: Dictionary[String, bool] = {}
 	for sd: int in range(1, 13):
-		var d: Array[StringName] = AiLoadout.make(GeneralCatalog.shared(), 8, 100, sd).deck
+		var d: Array[StringName] = AiLoadout.make(GeneralCatalog.shared(), 8, sd).deck
 		check_eq(d.filter(func(id: StringName) -> bool: return not Card.is_deploy(id)).size(), 2, "support cards, seed %d" % sd)
 		check(d.has(&"artillery"), "guns to call on, seed %d" % sd)
 		decks[str(d)] = true
@@ -107,7 +111,7 @@ func test_its_decks_bring_support_and_differ_between_matches() -> void:
 func test_setup_gives_the_side_generals_and_skills() -> void:
 	var sim: Simulation = _sim()
 	check(sim.armies[E] != null, "the AI has an army")
-	check_eq(sim.armies[E].group_count(), 5, "five generals")
+	check_eq(sim.armies[E].group_count(), 5, "three at the start and two recruited (_sim)")
 	check_eq(sim.sides[E].skills.size(), 3, "three skill cards")
 	for r: AiPlayer.Role in [AiPlayer.Role.ASSAULT, AiPlayer.Role.HOLD, AiPlayer.Role.RECON, AiPlayer.Role.SUPPORT]:
 		check(_group_of(sim, r) >= 0, "a group for role %d" % r)
@@ -781,3 +785,44 @@ func test_ai_against_ai_replays() -> void:
 		check(not _commands(sim, SimCommand.Kind.GROUP_ORDER, E).is_empty(), "so does the enemy AI")
 		hashes.append(sim.state_hash())
 	check_eq(hashes[0], hashes[1], "same seed, same match")
+
+
+# --- More generals --------------------------------------------------------------
+
+func _start_sim(supply_cap: float = 15.0) -> Simulation:
+	var map: GameMap = map_from_rows(ROWS)
+	map.config.weight_cap = 200
+	map.config.hand_size = 4
+	map.config.deck_size = 8
+	map.config.supply_cap = supply_cap
+	var sim: Simulation = Simulation.new(map, 4)
+	AiPlayer.setup(sim, E, 4)
+	return sim
+
+
+func test_it_recruits_once_its_generals_have_enough_units_and_shares_them_out() -> void:
+	var sim: Simulation = _start_sim()
+	var a: Army = sim.armies[E]
+	check_eq(a.group_count(), GeneralRules.START_GENERALS, "starts like a player")
+	var ai: AiPlayer = _ai(sim)
+	check_eq(ai.recruit.think({}), 0.0, "nothing to save for with no units")
+	for i: int in 12:
+		_member(sim, &"light_tank", Vector2i(34 + i % 6, 4 + i / 6), i % 3)
+	sim.sides[E].supply = 5.0
+	check_eq(ai.recruit.think({}), float(GeneralRules.RECRUIT_COST), "saves up")
+	sim.sides[E].supply = 12.0
+	ai.recruit.think({})
+	for i: int in 2 * Simulation.TICK_RATE:
+		sim.step()
+		ai.update()
+	check_eq(a.group_count(), 4, "one more")
+	check_eq(_commands(sim, SimCommand.Kind.RECRUIT).size(), 1, "asked once")
+	check_eq(a.generals[3].specialty, General.Specialty.ARMOR, "a second armour general")
+	check_eq(a.card_count(3, sim.group_units()), 3, "with a quarter of the units")
+
+
+func test_it_does_not_save_for_what_the_map_cannot_hold() -> void:
+	var sim: Simulation = _start_sim(10.0)
+	for i: int in 12:
+		_member(sim, &"light_tank", Vector2i(34 + i % 6, 4 + i / 6), i % 3)
+	check_eq(_ai(sim).recruit.think({}), 0.0, "a supply cap under 12")

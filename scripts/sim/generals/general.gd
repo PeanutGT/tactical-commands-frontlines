@@ -20,6 +20,21 @@ var traits: Array[GeneralTrait] = []
 var units: Array[StringName] = []
 
 
+## The same general leading his `n`th group: only the name differs.
+func numbered(n: int) -> General:
+	var g: General = General.new()
+	g.id = id
+	g.display_name = "%s %d" % [display_name, n]
+	g.specialty = specialty
+	g.specialty_name = specialty_name
+	g.passive_text = passive_text
+	g.passive = passive
+	g.skill = skill
+	g.traits = traits
+	g.units = units
+	return g
+
+
 ## Passive and trait effects, in that order.
 func effects() -> Array[GeneralEffect]:
 	var out: Array[GeneralEffect] = passive.duplicate()

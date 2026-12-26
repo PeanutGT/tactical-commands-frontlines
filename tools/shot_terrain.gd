@@ -88,7 +88,7 @@ func _begin() -> void:
 		var p: Vector2 = map.pois[0].center
 		_views = [PackedFloat64Array([p.x, p.y, 30.0, 0.0, 75.0]), PackedFloat64Array([map.width * 0.5, map.height * 0.5, 4.2, 0.0, 75.0])]
 	_main._formation.visible = false
-	_main.start_match(Loadout.starter(map.config.deck_size, map.config.weight_cap, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
+	_main.start_match(Loadout.starter(map.config.deck_size, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
 	_main.set_process(false)
 	_main._end_setup()
 	(_main._hud as CanvasLayer).visible = false

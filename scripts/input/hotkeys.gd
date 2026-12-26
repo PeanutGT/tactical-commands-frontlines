@@ -1,7 +1,8 @@
 class_name Hotkeys
 extends RefCounted
 ## The v1.1 keys (docs/core_redesign.md section 12) that the selection
-## controller reads: 1–5 the generals' groups (Ctrl puts the selection in,
+## controller reads: 1–5 the first five generals' groups and Alt+1–5 the
+## next five (any further ones: Tab or their cards; Ctrl puts the selection in,
 ## Shift adds to the selection, a double tap jumps the camera), 0 the idle
 ## slot, 6–9 the player's own control groups, Z/X/C/V/B the general's
 ## orders, H hand back, Tab the next general, F5–F7 pick a skill and Space
@@ -30,9 +31,17 @@ const BUILD_KEYS: Dictionary[Key, int] = {
 }
 
 
-## General's group for a number key, or -1.
-static func general_group(key: Key) -> int:
-	return GENERAL_KEYS.find(key)
+## General's group for a number key (with Alt: the next five), or -1.
+static func general_group(key: Key, alt: bool = false) -> int:
+	var i: int = GENERAL_KEYS.find(key)
+	return i + GENERAL_KEYS.size() if alt and i >= 0 else i
+
+
+## "3", "Alt＋2", or "" for a group no number key selects.
+static func general_key_text(g: int) -> String:
+	if g < GENERAL_KEYS.size():
+		return str(g + 1)
+	return "Alt＋%d" % (g + 1 - GENERAL_KEYS.size()) if g < GENERAL_KEYS.size() * 2 else ""
 
 
 ## Free control group index for 6–9, or -1.

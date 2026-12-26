@@ -56,7 +56,7 @@ func _process(_delta: float) -> bool:
 func _begin() -> void:
 	var map: GameMap = _main.map
 	_main._formation.visible = false
-	_main.start_match(Loadout.starter(map.config.deck_size, map.config.weight_cap, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
+	_main.start_match(Loadout.starter(map.config.deck_size, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
 	_main.set_process(false)
 	_main._end_setup()
 	(_main._hud as CanvasLayer).visible = false

@@ -1,7 +1,7 @@
 class_name FormationScreen
 extends Control
-## Pre-match 編成 screen (docs/core_redesign.md section 2): pick five generals
-## (any mix) and each group's weight cap,
+## Pre-match 編成 screen (docs/core_redesign.md section 2): pick the
+## generals to start with (any mix),
 ## the map's deck size of cards (section 7: any mix of factions; each deploy
 ## order up to Card.DEPLOY_COPIES times, set with its − and + buttons, any
 ## other card once) and the skill cards. Three pages switched by the step buttons on
@@ -18,15 +18,13 @@ signal map_changed(map_dir: String, loadout: Loadout, difficulty: AiPlayer.Diffi
 enum Page { GENERALS, DECK, SKILLS }
 
 const PAGE_HINTS: Array[String] = [
-	"點將領加入或移除（%d 位）；欄位標題是專長與編制，名字下是兩個特質。右邊的組號就是對局裡的數字鍵，按 ↑ 調整順序。",
+	"點將領加入或移除（開場 %d 位，開戰後可再招募）；欄位標題是專長與編制，名字下是兩個特質。右邊的組號就是對局裡的數字鍵，按 ↑ 調整順序。",
 	"點卡片加入或移除；可跨勢力混搭，部署令最多 3 張（按 －／＋ 調張數），其他卡限一張。滑鼠停在卡片上看數值。",
 	"技能牌放在手牌外，挑 %d 張；對局中 F5～F7 啟用、Space 發動。封鎖、奇襲、破譯情報還沒開放，選了也不能用。",
 ]
 ## Deck page column for cards outside Card.FACTIONS.
 const OTHER_CARDS: StringName = &"other"
 const OTHER_CARDS_TITLE: String = "其他"
-## Group cap step per press; Shift-click steps by CAP_BIG_STEP.
-const CAP_BIG_STEP: int = 5
 const GENERAL_MIN_HEIGHT: float = 84.0
 const HEADER_MIN_HEIGHT: float = 96.0
 
@@ -34,7 +32,6 @@ var loadout: Loadout = Loadout.new()
 var page: Page = Page.GENERALS
 
 var _deck_size: int = 0
-var _total_cap: int = 0
 var _catalog: GeneralCatalog
 var _general_buttons: Dictionary[StringName, Button] = {}
 var _card_buttons: Dictionary[StringName, Button] = {}
@@ -49,8 +46,7 @@ var _steps: HBoxContainer
 var _hint: Label
 var _pages: Array[Control]
 var _roster: HBoxContainer
-var _allocated: Label
-var _cap_rows: VBoxContainer
+var _group_rows: VBoxContainer
 var _columns: HBoxContainer
 var _list: Label
 var _skills: GridContainer
@@ -61,21 +57,18 @@ var _difficulty: OptionButton
 var _map: OptionButton
 
 
-## Fills the screen for a map with `deck_size` cards and weight cap
-## `total_cap`, starting from `initial` (kept as it is, even when illegal).
-func setup(initial: Loadout, deck_size: int, total_cap: int, difficulty: int = AiPlayer.Difficulty.NORMAL,
+## Fills the screen for a map with `deck_size` cards, starting from `initial` (kept as it is, even when illegal).
+func setup(initial: Loadout, deck_size: int, difficulty: int = AiPlayer.Difficulty.NORMAL,
 		maps: Array[MapCatalog.Entry] = [], map_dir: String = "",
 		catalog: GeneralCatalog = GeneralCatalog.shared()) -> void:
 	_grab_nodes()
 	loadout = initial.copy()
 	_deck_size = deck_size
-	_total_cap = total_cap
 	_catalog = catalog
 	_build_steps()
 	_build_roster()
 	_build_cards()
 	_build_skills()
-	(%Spread as Button).pressed.connect(_on_spread)
 	_difficulty.clear()
 	for n: String in AiPlayer.NAMES:
 		_difficulty.add_item(n)
@@ -90,7 +83,7 @@ func setup(initial: Loadout, deck_size: int, total_cap: int, difficulty: int = A
 	_map.item_selected.connect(_on_map_selected)
 	_start.pressed.connect(_on_start)
 	(%Back as Button).pressed.connect(back_requested.emit)
-	_rebuild_cap_rows()
+	_rebuild_group_rows()
 	show_page(Page.GENERALS)
 
 
@@ -101,8 +94,7 @@ func _grab_nodes() -> void:
 	_hint = %Hint
 	_pages = [%GeneralsPage as Control, %DeckPage as Control, %SkillPage as Control]
 	_roster = %Roster
-	_allocated = %Allocated
-	_cap_rows = %CapRows
+	_group_rows = %GroupRows
 	_columns = %Columns
 	_list = %List
 	_skills = %Skills
@@ -120,7 +112,7 @@ func show_page(p: Page) -> void:
 		_step_buttons[i].set_pressed_no_signal(i == p)
 	match p:
 		Page.GENERALS:
-			_hint.text = PAGE_HINTS[p] % GeneralRules.GENERALS_PER_SIDE
+			_hint.text = PAGE_HINTS[p] % GeneralRules.START_GENERALS
 		Page.SKILLS:
 			_hint.text = PAGE_HINTS[p] % SkillCard.SKILLS_PER_SIDE
 		_:
@@ -281,10 +273,10 @@ func _toggle_button(border: Color) -> Button:
 
 
 ## One row per picked general, in group order (the match's number keys):
-## number and name, ↑ (not on the first), −, cap, +.
-func _rebuild_cap_rows() -> void:
-	for c: Node in _cap_rows.get_children():
-		_cap_rows.remove_child(c)
+## number and name, ↑ (not on the first).
+func _rebuild_group_rows() -> void:
+	for c: Node in _group_rows.get_children():
+		_group_rows.remove_child(c)
 		c.queue_free()
 	for i: int in loadout.generals.size():
 		var g: General = _catalog.find(loadout.generals[i])
@@ -303,27 +295,8 @@ func _rebuild_cap_rows() -> void:
 		up.visible = i > 0
 		up.pressed.connect(move_up.bind(i))
 		row.add_child(up)
-		row.add_child(_cap_step_button("Less", "−", i, -1))
-		var value: Label = Label.new()
-		value.name = "Cap"
-		value.custom_minimum_size.x = 36
-		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		row.add_child(value)
-		row.add_child(_cap_step_button("More", "+", i, 1))
-		_cap_rows.add_child(row)
+		_group_rows.add_child(row)
 	_refresh()
-
-
-func _cap_step_button(node_name: String, label: String, i: int, dir: int) -> Button:
-	var b: Button = Button.new()
-	b.name = node_name
-	b.text = label
-	b.theme_type_variation = &"SmallButton"
-	b.custom_minimum_size = Vector2(32, 28)
-	b.tooltip_text = "Shift＋點一次 %d" % CAP_BIG_STEP
-	b.pressed.connect(func() -> void:
-		step_cap(i, dir * (CAP_BIG_STEP if Input.is_key_pressed(KEY_SHIFT) else 1)))
-	return b
 
 
 # --- Text ---------------------------------------------------------------------
@@ -381,26 +354,14 @@ static func _names(ids: Array[StringName], name_of: Callable) -> String:
 # --- Changes ------------------------------------------------------------------
 
 func _on_general(id: StringName) -> void:
-	loadout.toggle_general(id, _total_cap)
-	_rebuild_cap_rows()
+	loadout.toggle_general(id)
+	_rebuild_group_rows()
 
 
-## Moves group `i`'s cap by `delta`, within what the map's cap allows.
-func step_cap(i: int, delta: int) -> void:
-	if i >= 0 and i < loadout.caps.size():
-		loadout.set_cap(i, loadout.caps[i] + delta, _total_cap)
-	_refresh()
-
-
-## Moves group `i` one place up (its general and cap), rebuilding the rows.
+## Moves group `i` one place up, rebuilding the rows.
 func move_up(i: int) -> void:
 	if loadout.move_up(i):
-		_rebuild_cap_rows()
-
-
-func _on_spread() -> void:
-	loadout.spread_caps(_total_cap)
-	_refresh()
+		_rebuild_group_rows()
 
 
 func _on_card(id: StringName) -> void:
@@ -423,7 +384,7 @@ func _on_skill(id: StringName) -> void:
 
 
 func _refresh() -> void:
-	var full: bool = loadout.generals.size() >= GeneralRules.GENERALS_PER_SIDE
+	var full: bool = loadout.generals.size() >= GeneralRules.START_GENERALS
 	for id: StringName in _general_buttons:
 		var on: bool = loadout.generals.has(id)
 		_general_buttons[id].set_pressed_no_signal(on)
@@ -442,12 +403,7 @@ func _refresh() -> void:
 		var on: bool = loadout.skills.has(id)
 		_skill_buttons[id].set_pressed_no_signal(on)
 		_skill_buttons[id].disabled = not on and loadout.skills.size() >= SkillCard.SKILLS_PER_SIDE
-	for i: int in _cap_rows.get_child_count():
-		var cap: Label = _cap_rows.get_child(i).get_node("Cap")
-		cap.text = str(loadout.caps[i]) if i < loadout.caps.size() else "0"
-	var left: int = _total_cap - loadout.allocated()
-	_allocated.text = "已分配 %d / %d%s" % [loadout.allocated(), _total_cap, "（未分配 %d）" % left if left > 0 else ""]
-	_step_buttons[Page.GENERALS].text = "1 將領與權重 %d/%d" % [loadout.generals.size(), GeneralRules.GENERALS_PER_SIDE]
+	_step_buttons[Page.GENERALS].text = "1 將領 %d/%d" % [loadout.generals.size(), GeneralRules.START_GENERALS]
 	_step_buttons[Page.DECK].text = "2 牌組 %d/%d" % [loadout.deck.size(), _deck_size]
 	_step_buttons[Page.SKILLS].text = "3 技能牌 %d/%d" % [loadout.skills.size(), SkillCard.SKILLS_PER_SIDE]
 	_list.text = "牌組：" + _names(loadout.deck, Card.display_name)
@@ -460,7 +416,7 @@ func _refresh() -> void:
 
 ## Why 開始 is off; "" when it is on.
 func problem_text() -> String:
-	return loadout.problem(_deck_size, _total_cap, _catalog)
+	return loadout.problem(_deck_size, _catalog)
 
 
 func _on_map_selected(i: int) -> void:

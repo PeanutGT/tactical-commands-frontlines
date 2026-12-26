@@ -14,7 +14,7 @@
   "sizeScale": 1.5,
   "tacticalM": 5,
   "coarseM": 40,
-  "weightCap": 100,
+  "weightCap": 200,
   "deckSize": 8,
   "handSize": 4,
   "startSupply": 5,

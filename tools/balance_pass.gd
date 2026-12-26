@@ -1,6 +1,6 @@
 extends SceneTree
 ## Balance pass: AI against AI, both sides on the AI's own 編成 (generals,
-## caps, deck, skill cards) at the same difficulty, over several seeds and
+## deck, skill cards) at the same difficulty, over several seeds and
 ## maps. Prints one line per match and a summary per map:
 ##   godot --headless --path . --script res://tools/balance_pass.gd -- res://maps/hegu,res://maps/hecheng 4 20 1
 ## Arguments: map dirs (comma list), matches per map, minutes cap per match,

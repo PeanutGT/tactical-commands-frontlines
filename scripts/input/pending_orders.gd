@@ -98,10 +98,6 @@ static func group_orders(sim: Simulation, side: int) -> Dictionary[int, GroupOrd
 	return out
 
 
-## Group `g`'s weight cap once the waiting orders are in.
-static func cap(sim: Simulation, side: int, g: int) -> int:
-	var v: int = sim.armies[side].caps[g]
-	for c: SimCommand in sim.pending(side):
-		if c.kind == SimCommand.Kind.SET_CAP and c.group == g:
-			v = c.cap
-	return v
+## A general `side` is recruiting has not arrived yet.
+static func recruiting(sim: Simulation, side: int) -> bool:
+	return sim.pending(side).any(func(c: SimCommand) -> bool: return c.kind == SimCommand.Kind.RECRUIT)

@@ -16,8 +16,8 @@ func _initialize() -> void:
 			_page = int(arg.trim_prefix("--page="))
 	_screen = (load("res://scenes/ui/formation_screen.tscn") as PackedScene).instantiate() as FormationScreen
 	root.add_child(_screen)
-	var l: Loadout = Loadout.starter(8, 40, GeneralCatalog.shared())
-	_screen.setup(l, 8, 40, AiPlayer.Difficulty.NORMAL, MapCatalog.list(), "res://maps/gaotai")
+	var l: Loadout = Loadout.starter(8, GeneralCatalog.shared())
+	_screen.setup(l, 8, AiPlayer.Difficulty.NORMAL, MapCatalog.list(), "res://maps/gaotai")
 	_screen.step_cap(0, 4)
 	_screen.step_cap(4, -6)
 	_screen.step_cap(0, 6)

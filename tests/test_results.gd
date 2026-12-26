@@ -123,7 +123,7 @@ func test_a_squad_shot_down_counts_once_for_both_sides() -> void:
 	for v: CombatVehicle in mine:
 		sim.armies[P].group_of[v.id] = 1
 		sim.armies[P].joined_tick[v.id] = 0
-	sim.setup_army(E, Orders.LINEUP, Orders.CAPS)
+	sim.setup_army(E, Orders.LINEUP)
 	var foe: Squad = sim.spawn_squad(UnitType.infantry(), E, Vector2i(26, 20))
 	sim.armies[E].group_of[foe.id] = 2
 	sim.armies[E].joined_tick[foe.id] = 0
@@ -278,5 +278,5 @@ func test_results_screen_shows_the_chart_events_and_groups() -> void:
 	menu.show_result("勝利", ResultSummary.from_sim(sim, Simulation.End.INDEX, P), UiTheme.FRIEND, sim.stats)
 	check(menu.visible, "shown")
 	check(menu.chart.timeline.size() > 0, "the chart has the timeline")
-	check_eq(menu.group_rows(), GeneralRules.GENERALS_PER_SIDE, "a row per general")
+	check_eq(menu.group_rows(), sim.armies[P].group_count(), "a row per general")
 	menu.free()

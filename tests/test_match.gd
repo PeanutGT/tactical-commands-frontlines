@@ -144,7 +144,7 @@ func test_hecheng_start_points() -> void:
 	mine.sort()
 	check_eq(mine, [1.0, 3.0] as Array[float], "player: the square (1) and the high ground (3)")
 	check_eq(sim.points_held(E), 2, "enemy: two as well")
-	check_eq(sim.map.config.weight_cap, 100, "weight cap 100")
+	check_eq(sim.map.config.weight_cap, 200, "weight cap 200")
 
 
 func test_starting_points_are_held_with_nobody_on_them() -> void:

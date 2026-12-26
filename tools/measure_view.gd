@@ -78,7 +78,7 @@ func _process(_delta: float) -> bool:
 
 func _start() -> void:
 	var map: GameMap = _main.map
-	var loadout: Loadout = Loadout.starter(map.config.deck_size, map.config.weight_cap, GeneralCatalog.shared())
+	var loadout: Loadout = Loadout.starter(map.config.deck_size, GeneralCatalog.shared())
 	(_main.get_node("Hud/FormationScreen") as Control).visible = false
 	_main.start_match(loadout, AiPlayer.Difficulty.HARD)
 	_main.set_process(false)

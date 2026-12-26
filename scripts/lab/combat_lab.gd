@@ -90,9 +90,8 @@ static func _both(half: Array, middle: int) -> Array:
 ## gives their generals their orders. Both sides get the same generals.
 static func place(sim: Simulation, g: Ground) -> void:
 	var catalog: GeneralCatalog = GeneralCatalog.shared()
-	var caps: PackedInt32Array = Army.even_caps(GROUP_CAP * GeneralRules.GENERALS_PER_SIDE, GeneralRules.GENERALS_PER_SIDE)
 	for side: int in 2:
-		sim.setup_army(side, Army.default_lineup(catalog), caps, catalog)
+		sim.setup_army(side, Army.default_lineup(catalog), catalog)
 	for u: Array in g.units:
 		sim.field_card(u[0], u[1], Vector2i(X0 + u[2], u[3]), u[4])
 	for o: Array in g.orders:

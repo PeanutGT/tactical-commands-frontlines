@@ -26,7 +26,7 @@ func _initialize() -> void:
 func _go() -> void:
 	await _frames(10)
 	var map: GameMap = _main.map
-	_main.start_match(Loadout.starter(map.config.deck_size, map.config.weight_cap, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
+	_main.start_match(Loadout.starter(map.config.deck_size, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
 	var sim: Simulation = _main.sim
 	var panel: SetupPanel = _main._setup
 	var sel: SelectionController = _main._selection

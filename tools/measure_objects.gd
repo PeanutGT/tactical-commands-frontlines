@@ -61,7 +61,7 @@ func _map(houses: bool) -> GameMap:
 	var config: MapConfig = MapConfig.new()
 	config.id = "measure"
 	config.size = SIZE
-	config.weight_cap = CombatLab.GROUP_CAP * GeneralRules.GENERALS_PER_SIDE
+	config.weight_cap = CombatLab.GROUP_CAP * GeneralRules.START_GENERALS
 	var px: PackedByteArray = PackedByteArray()
 	for y: int in SIZE.y:
 		for x: int in SIZE.x:
@@ -82,9 +82,8 @@ func _run(attack: Array, extra: Array, seed_value: int) -> PackedFloat64Array:
 	var houses: bool = not extra.is_empty() and extra[0][0] in [&"house", &"walls"]
 	var sim: Simulation = Simulation.new(_map(houses), seed_value)
 	var catalog: GeneralCatalog = GeneralCatalog.shared()
-	var caps: PackedInt32Array = Army.even_caps(CombatLab.GROUP_CAP * GeneralRules.GENERALS_PER_SIDE, GeneralRules.GENERALS_PER_SIDE)
 	for side: int in 2:
-		sim.setup_army(side, Army.default_lineup(catalog), caps, catalog)
+		sim.setup_army(side, Army.default_lineup(catalog), catalog)
 	var mine: Array[Squad] = []
 	for dy: int in [-2, 2]:
 		mine.append(sim.field_card(&"infantry", P, MID + Vector2i(0, dy)) as Squad)

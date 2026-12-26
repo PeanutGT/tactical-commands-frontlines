@@ -28,7 +28,7 @@ func _ready() -> void:
 	add_child(_main)
 	var map: GameMap = _main.map
 	(_main._formation as Control).visible = false
-	_main.start_match(Loadout.starter(map.config.deck_size, map.config.weight_cap, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
+	_main.start_match(Loadout.starter(map.config.deck_size, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
 	_main._end_setup()
 	(_main._hand as Control).visible = false
 	var g: CombatLab.Ground = CombatLab.ground(_ground)

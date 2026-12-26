@@ -1,6 +1,6 @@
 extends Node2D
 ## Map view: loads a map, opens on the start screen (StartMenu) over it, lets
-## the player pick a 編成 (generals, caps, deck, skill cards) and the AI's
+## the player pick a 編成 (generals, deck, skill cards) and the AI's
 ## difficulty, or two AIs to watch fight each other (WatchSetup), then runs the simulation and the AI at a fixed tick rate,
 ## builds the render layers and wires input, the hand and the HUD.
 ##
@@ -47,7 +47,7 @@ const DEPLOY_REFUSED: Dictionary[Simulation.Deploy, String] = {
 	Simulation.Deploy.BAD_PLACE: "要拖到己方據點附近（沒有據點時用總部）",
 	Simulation.Deploy.POINT_FULL: "這個據點已經在訓練 %d 支部隊" % Training.MAX_PER_PLACE,
 	Simulation.Deploy.BAD_UNIT: "這個編組的編制不能出這個兵種",
-	Simulation.Deploy.GROUP_FULL: "編組已滿（權重上限或最多 10 支）",
+	Simulation.Deploy.GROUP_FULL: "編組已滿（最多 10 支）",
 }
 ## Why a support card could not be dropped there, per Card.Aim.
 const AIM_REFUSED: Array[String] = [
@@ -197,7 +197,7 @@ func _ready() -> void:
 	set_view_3d(want_3d)
 	_formation.formation_confirmed.connect(start_match)
 	_formation.map_changed.connect(_on_map_changed)
-	_formation.setup(_saved_loadout(), map.config.deck_size, map.config.weight_cap,
+	_formation.setup(_saved_loadout(), map.config.deck_size,
 		MapCatalog.saved_difficulty(), MapCatalog.list(), map_dir)
 	_formation.back_requested.connect(_leave_formation)
 	_build_menu()
@@ -303,7 +303,7 @@ func _drift() -> void:
 
 ## The last 編成, fitted to this map.
 func _saved_loadout() -> Loadout:
-	return DeckStore.load_loadout(map.config.deck_size, map.config.weight_cap, GeneralCatalog.shared())
+	return DeckStore.load_loadout(map.config.deck_size, GeneralCatalog.shared())
 
 
 ## Sound, the 2D works and supply layers and the 3D tread marks.
@@ -434,7 +434,7 @@ func _on_map_changed(dir: String, loadout: Loadout, difficulty: AiPlayer.Difficu
 
 
 ## Starts the match with the player's 編成 against the AI and its own 編成
-## (AiLoadout: generals, group caps, deck, skill cards).
+## (AiLoadout: generals, deck, skill cards).
 func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	if not practice:
 		DeckStore.save_loadout(loadout)
@@ -463,7 +463,7 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_hud.group_bar.plan_pressed.connect(_selection.set_group_plan)
 	_hud.group_bar.assign_pressed.connect(_selection.assign_selection)
 	_hud.group_bar.skill_pressed.connect(_selection.use_group_skill)
-	_hud.group_bar.cap_pressed.connect(_selection.change_group_cap)
+	_hud.group_bar.recruit_pressed.connect(_selection.recruit_general)
 	_hud.group_bar.member_pressed.connect(_selection.select_ids)
 	_selection.active_group_changed.connect(_hud.group_bar.set_active)
 	_hud.unit_actions.action_pressed.connect(_selection.do_action)
@@ -505,6 +505,7 @@ func start_watch(plan: WatchPlan) -> void:
 	for side: int in 2:
 		levels.append(AiPlayer.NAMES[plan.difficulty[side]])
 	_watch_hud.setup(sim, levels, SPEEDS)
+	_hud.keep_below(_watch_hud.status)
 	_watch_hud.view_picked.connect(watch_as)
 	_watch_hud.pause_pressed.connect(func() -> void: set_paused(not paused))
 	_watch_hud.speed_picked.connect(set_speed)
@@ -632,6 +633,7 @@ func _build_card_rework_ui() -> void:
 	_skill_bar.offset_right = _hud.skill_corner.x
 	_skill_bar.offset_bottom = _hud.skill_corner.y
 	_hud.add_child(_skill_bar)
+	_hud.group_bar.neighbours = [_hud.minimap, _skill_bar]
 	_skill_bar.setup(sim)
 	_skill_bar.picked.connect(_selection.pick_skill)
 	# The menu covers whatever was added after it.

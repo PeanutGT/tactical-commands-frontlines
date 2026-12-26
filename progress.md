@@ -1,5 +1,12 @@
 # Progress
 
+## 將領不限人數、部隊總上限 200（2026-12-26，本機分支 `claude/open-generals`，從 80d8cfe 開出，未推送）
+- Peanut：取消將領權重上限；開場雙方只有 3 位將領；花 12 補給新增一位，人數不限；部隊總上限 100 → 200（開場布陣最多一半，也就是 100）
+- 我們選的：一位將領仍最多 10 支部隊；開戰後才能招募；12 位都在場後同一位可再招募，名字加編號
+- 規則在 `GeneralRules`（`START_GENERALS`、`RECRUIT_COST`、`MAX_UNITS`）與 `Army.recruit`，指令 `SimCommand.recruit`；電腦用同樣規則，判斷在 `scripts/ai/ai_recruit.gd`（平均每位將領帶到 4 支就存錢招募）
+- 將領列右邊固定有「＋ 將領」，卡片先變窄再捲動；Alt+1–5 選第 6–10 位
+- 滿編速度（河谷，RTX 3050 筆電，1600x900，`tools/measure_full.gd`，同時有別的程式在跑，只看比例）：全軍擠在畫面裡同時交戰，每幀 27.6 → 64 ms（約 36 → 16 FPS），每 tick 模擬約 2.6 倍，200 時跟不上每秒 20 次；行軍沒交戰時每幀 12.6 → 27.7 ms。交戰時最花時間的是士兵、思考、車輛射擊
+
 ## 合議城地圖（2026-12-26，本機分支 `claude/project-thread-9siol7`，從 639e1a0 開出，未推送）
 - Peanut 畫的對戰區、七個渡口、15 個據點，八組獨特模型；做法見 `tools/real_map/make_heyi.py` 檔頭
 - 2026-12-26 道路照 Peanut 的圖重畫：`tools/real_map/heyi_roads.json` 是全部路線，分主幹道、街道、土路；`map.json` 的 `roads` 決定畫成哪一種（沒寫的地圖照舊自動判斷）；之後又把線條修順、路口對齊、三個圓環改成正圓

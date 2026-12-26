@@ -20,7 +20,6 @@ const ROWS: Array[String] = [
 	"..........................eeee",
 ]
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
-const CAPS: PackedInt32Array = [20, 5, 5, 5, 5]
 
 
 func _sim(rows: Array[String] = ROWS) -> Simulation:
@@ -391,7 +390,7 @@ func test_field_hospital_waits_until_the_squad_is_left_alone() -> void:
 
 func test_comm_station_strengthens_squads_and_vehicles() -> void:
 	var sim: Simulation = _sim()
-	check_eq(sim.setup_army(P, LINEUP, CAPS), Army.Setup.OK, "line-up")
+	check_eq(sim.setup_army(P, LINEUP), Army.Setup.OK, "line-up")
 	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(4, 3), 0) as CombatVehicle
 	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(5, 1), 1) as Squad
 	_run(sim, _sec(6.0))
@@ -453,7 +452,7 @@ func test_wire_holds_a_squad_up_and_costs_one() -> void:
 
 func test_comm_station_strengthens_group_bonuses_nearby() -> void:
 	var sim: Simulation = _sim()
-	check_eq(sim.setup_army(P, LINEUP, CAPS), Army.Setup.OK, "line-up")
+	check_eq(sim.setup_army(P, LINEUP), Army.Setup.OK, "line-up")
 	var tank: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(4, 3))
 	var a: Army = sim.armies[P]
 	a.assign(tank, 0, sim.tick, sim.group_units())

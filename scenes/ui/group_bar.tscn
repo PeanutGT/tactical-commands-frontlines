@@ -68,40 +68,18 @@ layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"SmallButton"
 
-[node name="CapLine" type="HBoxContainer" parent="Actions/Box/Settings"]
+[node name="UnitLine" type="HBoxContainer" parent="Actions/Box/Settings"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
 
-[node name="Label" type="Label" parent="Actions/Box/Settings/CapLine"]
+[node name="Label" type="Label" parent="Actions/Box/Settings/UnitLine"]
 custom_minimum_size = Vector2(44, 0)
 layout_mode = 2
 theme_type_variation = &"Dim"
-text = "上限"
+text = "部隊"
 
-[node name="CapDown" type="Button" parent="Actions/Box/Settings/CapLine"]
-unique_name_in_owner = true
-layout_mode = 2
-focus_mode = 0
-theme_type_variation = &"SmallButton"
-tooltip_text = "降低這個編組的權重上限（Shift 一次 5）"
-text = "－"
-
-[node name="CapText" type="Label" parent="Actions/Box/Settings/CapLine"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(80, 0)
-layout_mode = 2
-horizontal_alignment = 1
-
-[node name="CapUp" type="Button" parent="Actions/Box/Settings/CapLine"]
-unique_name_in_owner = true
-layout_mode = 2
-focus_mode = 0
-theme_type_variation = &"SmallButton"
-tooltip_text = "提高這個編組的權重上限（Shift 一次 5）"
-text = "＋"
-
-[node name="Assign" type="Button" parent="Actions/Box/Settings/CapLine"]
+[node name="Assign" type="Button" parent="Actions/Box/Settings/UnitLine"]
 unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
@@ -109,7 +87,7 @@ theme_type_variation = &"SmallButton"
 tooltip_text = "把選取的單位編入這個編組"
 text = "編入"
 
-[node name="Unassign" type="Button" parent="Actions/Box/Settings/CapLine"]
+[node name="Unassign" type="Button" parent="Actions/Box/Settings/UnitLine"]
 unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
@@ -124,7 +102,20 @@ mouse_filter = 2
 theme_override_constants/h_separation = 4
 theme_override_constants/v_separation = 4
 
-[node name="Rows" type="HBoxContainer" parent="."]
+[node name="RowLine" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="RowScroll" type="ScrollContainer" parent="RowLine"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 8
+mouse_filter = 2
+vertical_scroll_mode = 0
+
+[node name="Rows" type="HBoxContainer" parent="RowLine/RowScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
