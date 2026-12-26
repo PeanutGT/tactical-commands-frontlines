@@ -471,3 +471,7 @@
 - 沒有人玩過：大批部隊一起移動時的手感、步兵等車過會不會太慢、殘骸 4 分鐘與壓扁 4 秒合不合適
 - 村裡兩隊車對向會車比以前慢；河灣出發時車輛會排隊
 - 只量到每場前 10 分鐘，後期殘骸很多時的通行沒量
+
+## Three versions together (`claude/three-in-one`)
+
+- Not played by a person. Fronts lock on 河灣 and 河谷 in some AI matches, and a full 200 a side runs at about 13 FPS.

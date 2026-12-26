@@ -983,3 +983,28 @@
 - 同一模型不會緊鄰重複，地標（教堂、醫院、電廠等）一區一座；新模型有地基，斜坡上不會陷進地裡
 - 河城（大）畫面時間 14.6 → 15.4 ms
 - 使用者同意後加大型建築：河谷 6 棟、河灣 7 棟（各拆 2 棟小房子換 1 棟 3×3）。位置與模型寫在 map.json 的 `buildings`，`tools/place_landmarks.py` 改地形與掩體；佔地河谷 +6 格、河灣 +9 格
+
+## Three versions tried together (2026-12-26, local branch `claude/three-in-one`)
+
+`claude/ai-objects`, `claude/unit-collision` and `claude/open-generals` merged. Full suite: 1070 passed, 0 failed.
+
+AI against AI, whole matches: weight stops at 200 a side, 13 to 15 generals recruited by minute 25 to 50, squads spend 20 to 50 % of their time in trenches, about 25 to 45 objects built. No script errors.
+
+| Map, seed | Result |
+| --- | --- |
+| 河城, 3 | won at 30 min |
+| 河灣, 3 | **no winner after 70 min**, no HQ hit, points 7 to 7 from minute 10 |
+| 河灣, 7 | won at 36 min |
+| 河谷, 3 | **no winner after 50 min**, no HQ hit, points 7 to 6 from minute 10 |
+| 河灣, 3, `claude/open-generals` alone | won at 30 min |
+
+So the fronts can lock once both sides reach 200 and hold trenches (one comparison match, not proof).
+
+Speed on 河谷 (`tools/measure_full.gd`, RTX 3050 laptop, 1600x900):
+
+| Weight a side | Tick, average | Ticks over 50 ms | Frame, average |
+| --- | --- | --- | --- |
+| 100 | 28 ms | 7 of 1140 | 24 ms (about 41 FPS) |
+| 200 | 58 ms | 822 of 1140 | 76 ms (about 13 FPS) |
+
+At 200 the simulation cannot keep 20 ticks a second, so the match runs slow.
