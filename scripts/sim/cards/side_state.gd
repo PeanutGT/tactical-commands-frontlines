@@ -117,5 +117,6 @@ func tick_cooldowns() -> void:
 	cooldowns = still
 
 
+## Adds `amount`, which upkeep can make negative; stays within 0 and `cap`.
 func gain(amount: float, cap: float) -> void:
-	supply = minf(cap, supply + amount)
+	supply = clampf(supply + amount, 0.0, cap)

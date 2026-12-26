@@ -499,6 +499,7 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 	if a != null:
 		units = sim.group_units()
 	var weight: int = sim.committed_weight(side)
+	var left: float = AiUpkeep.net(sim, side)
 	var candidates: Array[Array] = []  # [score, unit type, group]
 	for g: int in groups:
 		var room: float = 0.0
@@ -509,7 +510,7 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 			room = ROOM_SCORE * _room(used)
 		for id: StringName in DeployOrder.choices(card, a, g):
 			var t: UnitType = UnitType.of(id)
-			if weight + t.weight > sim.map.config.weight_cap:
+			if weight + t.weight > sim.map.config.weight_cap or not AiUpkeep.can_keep(id, left):
 				continue
 			var score: float = unit_score(t, enemies, seen_world_enemies()) + room
 			if g != Army.IDLE:
@@ -538,7 +539,7 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 ## personnel carriers, otherwise the dearest unit goes first.
 func _plan_unit(card: StringName, enemies: Array[SimUnit], group: int = Army.IDLE) -> Array:
 	var t: UnitType = UnitType.of(card)
-	if sim.committed_weight(side) + t.weight > sim.map.config.weight_cap:
+	if sim.committed_weight(side) + t.weight > sim.map.config.weight_cap or not AiUpkeep.can_keep(card, AiUpkeep.net(sim, side)):
 		return []
 	var cell: Vector2i = _deploy_cell(t.vehicle, group)
 	if cell == Vector2i(-1, -1):

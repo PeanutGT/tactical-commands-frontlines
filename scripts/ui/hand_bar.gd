@@ -85,7 +85,9 @@ func _process(delta: float) -> void:
 	var weight: int = _sim.committed_weight(side)
 	_gauge.supply = s.supply
 	_gauge.cap = _sim.map.config.supply_cap
-	_gauge.rate = _sim.supply_rate(side)
+	_gauge.income = _sim.supply_income(side) * 60.0
+	_gauge.upkeep = Upkeep.of_side(_sim, side)
+	_gauge.broke = _sim.is_broke(side)
 	_gauge.weight = weight
 	_gauge.weight_cap = cap
 	_gauge.pending_cost = Card.cost(_drag_card) if _drag_card != SideState.EMPTY else 0

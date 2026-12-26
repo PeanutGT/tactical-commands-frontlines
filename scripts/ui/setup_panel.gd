@@ -125,9 +125,10 @@ static func rows(sim: Simulation, p_side: int) -> Array:
 	return out
 
 
-## "布陣　已放 12/50": weight placed against the limit.
+## "布陣　已放權重 12/50　維護費 1.4/分": weight placed against the limit,
+## and what it will cost to keep.
 static func title_text(sim: Simulation, p_side: int) -> String:
-	return "布陣　已放權重 %d/%d" % [sim.field_weight(p_side), BattleSetup.limit(sim)]
+	return "布陣　已放權重 %d/%d　維護費 %.1f/分" % [sim.field_weight(p_side), BattleSetup.limit(sim), Upkeep.of_side(sim, p_side)]
 
 
 func refresh() -> void:

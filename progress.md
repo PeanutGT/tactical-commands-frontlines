@@ -1015,3 +1015,12 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 
 - `AiStrike`: when the front locks, about half the generals gather and strike together (docs/combat_ai.md 4f). 河谷 now ends at 38 and 44 minutes; 河灣 had no winner after 50 in two matches. Peanut: long stalemates are normal.
 - Loops over everyone nearby leave out the dead and scrap: with a 35 minute match's losses on the field a tick at weight 150 takes 44 ms instead of 51 (36 without them). Same state hash.
+
+## Upkeep (2026-12-27, local branch `claude/project-thread-m6msp4`)
+
+- Peanut's idea, after Civilization VI. Every unit on the field costs supply a minute by type, from free (conscripts) to 1.5 (breakthrough tank section); a vehicle pays its share of its section. Values: `scripts/sim/units/upkeep.gd`.
+- Net = 9 + 1.8 x points held - upkeep, a minute. It replaces income slowing by up to half with weight on the field.
+- Net below zero with nothing in store: no ammunition refills and field hospitals stop, both sides alike. Nobody is disbanded.
+- The AI counts units in training, fields only what leaves 2 a minute, and saves for a general only with 3.5 a minute left (`AiUpkeep`).
+- By calculation (about 0.075 upkeep per weight, from armies the AI fielded before the change): 7 points and weight 160 nets 9.6 a minute (18.0 before); 3 points and weight 100 nets 6.9 (12.2 before). Both slow down, the bigger army more.
+- Shown on the supply gauge, the deploy list, card tips, the setup title, the selection panel and the watch panel.

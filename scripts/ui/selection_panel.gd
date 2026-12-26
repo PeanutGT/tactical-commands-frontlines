@@ -74,6 +74,7 @@ func _draw_member(m: MemberStatus) -> void:
 	draw_rect(Rect2(0, 0, 4, size.y), UiTheme.faction_color(m.type.faction))
 	UnitSymbol.draw(self, Vector2(PAD + 15.0, 21.0), 18.0, m.type.id, m.side)
 	draw_string(font, Vector2(PAD + 38.0, 27), m.type.display_name, HORIZONTAL_ALIGNMENT_LEFT, w * 0.6, 17, UiTheme.TEXT)
+	draw_string(font, Vector2(PAD, 108), "維護費 %.2f/分" % upkeep(_sim, [m] as Array[MemberStatus]), HORIZONTAL_ALIGNMENT_RIGHT, w, 12, UiTheme.TEXT_DIM)
 	draw_string(UiTheme.stencil(700), Vector2(PAD, 27), "%d/%d" % [m.count, m.full], HORIZONTAL_ALIGNMENT_RIGHT, w, 18, UiTheme.TEXT)
 	_bar_line(Vector2(PAD, 44), w, "兵力", m.strength * 100.0, 100.0, MemberStatus.strength_color(m.strength))
 	_bar_line(Vector2(PAD, 64), w, "彈藥", m.ammo * 100.0, 100.0, AMMO_COLOR)
@@ -81,6 +82,17 @@ func _draw_member(m: MemberStatus) -> void:
 	var sq: Squad = _sim.any_unit(m.ids[0]) as Squad
 	if sq != null:
 		draw_string(font, Vector2(PAD, 108), SquadMarks.summary(sq), HORIZONTAL_ALIGNMENT_LEFT, w, 12, UiTheme.TEXT_DIM)
+
+
+## Supply a minute `cards` cost to keep as they stand.
+static func upkeep(sim: Simulation, cards: Array[MemberStatus]) -> float:
+	var sum: float = 0.0
+	for m: MemberStatus in cards:
+		for id: int in m.ids:
+			var e: GroupUnit = sim.any_unit(id)
+			if e != null and e.is_alive():
+				sum += Upkeep.of_unit(e)
+	return sum
 
 
 ## What squad or vehicle `id` was told beyond a plain move.
@@ -128,7 +140,7 @@ func _bar_line(top: Vector2, w: float, label: String, v: float, vmax: float, col
 func _draw_many() -> void:
 	var font: Font = UiTheme.text_font()
 	var w: float = WIDTH - PAD * 2.0
-	draw_string(font, Vector2(PAD, 24), "已選 %d 支" % _cards.size(), HORIZONTAL_ALIGNMENT_LEFT, w, 15, UiTheme.TEXT)
+	draw_string(font, Vector2(PAD, 24), "已選 %d 支　維護費 %.2f/分" % [_cards.size(), upkeep(_sim, _cards)], HORIZONTAL_ALIGNMENT_LEFT, w, 15, UiTheme.TEXT)
 	var y: float = PAD + 24.0
 	for i: int in mini(_cards.size(), max_rows):
 		var m: MemberStatus = _cards[i]

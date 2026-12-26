@@ -97,17 +97,17 @@ func test_setup_shuffles_and_deals_the_hand() -> void:
 	check(differs, "other seeds shuffle differently")
 
 
-func test_supply_rate_follows_weight_and_points() -> void:
+func test_supply_rate_follows_upkeep_and_points() -> void:
 	var sim: Simulation = _sim()
 	check(_near(sim.supply_rate(P), 0.15), "empty field: 0.15/s")
 	for i: int in 3:
-		sim.spawn(UnitType.tank(), P, Vector2i(6 + i, 5))  # 3 x weight 5 = 15
-	check(_near(sim.supply_rate(P), 0.09), "3 tanks, 24/30: 0.09/s")
+		sim.spawn(UnitType.tank(), P, Vector2i(6 + i, 5))
+	check(_near(sim.supply_rate(P), 0.11), "3 platoons at 0.8 a minute: 0.11/s")
 	for i: int in 3:
 		sim.spawn(UnitType.tank(), P, Vector2i(6 + i, 6))
-	check(_near(sim.supply_rate(P), 0.075), "over the cap: half, 0.075/s")
+	check(_near(sim.supply_rate(P), 0.07), "6 platoons: 0.07/s")
 	sim.poi_owner[0] = P
-	check(_near(sim.supply_rate(P), 0.105), "one point held: +0.03/s")
+	check(_near(sim.supply_rate(P), 0.1), "one point held: +0.03/s")
 	check(_near(sim.supply_rate(E), 0.15), "the other side is unaffected")
 
 
