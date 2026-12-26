@@ -101,7 +101,7 @@ func _give_orders(w: SoldierWorld) -> void:
 
 
 ## Five default generals per side; squads and vehicles dealt round-robin
-## over the groups, with caps big enough to take them all.
+## over the groups.
 func _make_groups(w: SoldierWorld) -> void:
 	var catalog: GeneralCatalog = GeneralCatalog.shared()
 	var lineup: Array[StringName] = Army.default_lineup(catalog)
@@ -110,7 +110,7 @@ func _make_groups(w: SoldierWorld) -> void:
 	var cap: int = heaviest * 2
 	w.map.config.weight_cap = cap * lineup.size()
 	for side: int in [GameMap.Side.PLAYER, GameMap.Side.ENEMY]:
-		w.setup_army(side, lineup, Army.even_caps(w.map.config.weight_cap, lineup.size()), catalog)
+		w.setup_army(side, lineup, catalog)
 		var g: int = 0
 		for e: GroupUnit in w.group_units():
 			if e.side == side:

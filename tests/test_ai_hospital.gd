@@ -18,7 +18,7 @@ func _setup(health: float) -> Array:
 	var map: GameMap = map_from_rows(ROWS)
 	map.config.weight_cap = 60
 	var sim: Simulation = Simulation.new(map, 3)
-	check_eq(sim.setup_army(E, [&"cen_wujiu", &"helan_ce", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"], PackedInt32Array([30, 5, 5, 5, 5])), Army.Setup.OK, "line-up")
+	check_eq(sim.setup_army(E, [&"cen_wujiu", &"helan_ce", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]), Army.Setup.OK, "line-up")
 	var sq: Squad = sim.field_card(&"infantry", E, Vector2i(24, 3), 0) as Squad
 	for s: Soldier in sq.soldiers:
 		s.hp = SoldierRules.SOLDIER_HP * health

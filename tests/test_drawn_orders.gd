@@ -7,7 +7,6 @@ const SEC: int = SoldierRules.TICK_RATE
 const W: int = 80
 const H: int = 50
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
-const CAPS: PackedInt32Array = [24, 4, 4, 4, 4]
 
 var world: SoldierWorld
 
@@ -19,7 +18,7 @@ func _setup(count: int) -> Array[Squad]:
 	var map: GameMap = map_from_rows(rows, [], 20.0)
 	map.config.weight_cap = 40
 	world = SoldierWorld.new(map, 5)
-	check_eq(world.setup_army(P, LINEUP, CAPS), Army.Setup.OK, "line-up accepted")
+	check_eq(world.setup_army(P, LINEUP), Army.Setup.OK, "line-up accepted")
 	var out: Array[Squad] = []
 	for i: int in count:
 		var sq: Squad = world.add_squad(P, Vector2(200, 460 + 40 * i))

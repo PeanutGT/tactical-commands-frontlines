@@ -22,7 +22,7 @@ func _sim(rows: Array[String] = ROWS) -> Simulation:
 	var map: GameMap = map_from_rows(rows)
 	map.config.weight_cap = 60
 	var sim: Simulation = Simulation.new(map, 3)
-	check_eq(sim.setup_army(P, [&"cen_wujiu", &"helan_ce", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"], PackedInt32Array([30, 5, 5, 5, 5])), Army.Setup.OK, "line-up")
+	check_eq(sim.setup_army(P, [&"cen_wujiu", &"helan_ce", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]), Army.Setup.OK, "line-up")
 	return sim
 
 

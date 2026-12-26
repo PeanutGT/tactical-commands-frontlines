@@ -8,7 +8,6 @@ const E: int = GameMap.Side.ENEMY
 const W: int = 70
 const H: int = 50
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
-const CAPS: PackedInt32Array = [24, 4, 4, 4, 4]
 const START: Vector2i = Vector2i(8, 25)
 const TARGET: Vector2i = Vector2i(40, 25)
 
@@ -33,7 +32,7 @@ static func make_sim(spawns: bool = false) -> Simulation:
 	map.config.weight_cap = 40
 	map.config.hand_size = 4
 	var sim: Simulation = Simulation.new(map, 11)
-	sim.setup_army(P, LINEUP, CAPS)
+	sim.setup_army(P, LINEUP)
 	return sim
 
 

@@ -5,7 +5,7 @@ extends Control
 ## with his order and his troops as map symbols over strength bars. Drawn in
 ## code twice a second; reads the simulation.
 
-const PANEL_SIZE: Vector2 = Vector2(430, 196)
+const PANEL_W: float = 430.0
 const PAD: float = 12.0
 const ROW_Y: float = 72.0
 const ROW_H: float = 24.0
@@ -24,9 +24,14 @@ var _wait: float = 0.0
 
 
 func _init() -> void:
-	custom_minimum_size = PANEL_SIZE
-	size = PANEL_SIZE
+	_fit(GeneralRules.START_GENERALS)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## Room for `count` generals' rows.
+func _fit(count: int) -> void:
+	custom_minimum_size = Vector2(PANEL_W, ROW_Y + count * ROW_H + 4.0)
+	size = custom_minimum_size
 
 
 func setup(sim: Simulation, p_side: int, difficulty: String) -> void:
@@ -52,6 +57,8 @@ func refresh() -> void:
 		for u: SimUnit in _sim.group_members(side, g):
 			units.append(u)
 		_troops.append(MemberStatus.list(units, _sim.soldier_world, _sim.map.config.meters_per_cell))
+	if _troops.size() * ROW_H + ROW_Y + 4.0 != custom_minimum_size.y:
+		_fit(_troops.size())
 	queue_redraw()
 
 
@@ -79,11 +86,11 @@ func _draw() -> void:
 		return
 	var colour: Color = UiTheme.side_color(side)
 	var font: Font = UiTheme.text_font()
-	draw_style_box(UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1), Rect2(Vector2.ZERO, PANEL_SIZE))
-	draw_rect(Rect2(0.0, 0.0, PANEL_SIZE.x, 4.0), colour)
+	draw_style_box(UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1), Rect2(Vector2.ZERO, size))
+	draw_rect(Rect2(0.0, 0.0, PANEL_W, 4.0), colour)
 	draw_string(font, Vector2(PAD, 30.0), SideNames.of(side), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, colour)
 	draw_string(font, Vector2(PAD, 52.0), "AI " + _level, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiTheme.TEXT_DIM)
-	var w: float = (PANEL_SIZE.x - 80.0 - PAD) / _numbers.size()
+	var w: float = (PANEL_W - 80.0 - PAD) / _numbers.size()
 	var x: float = 80.0
 	for key: String in _numbers:
 		draw_string(UiTheme.stencil(800), Vector2(x, 34.0), str(_numbers[key]), HORIZONTAL_ALIGNMENT_CENTER, w, 24, UiTheme.TEXT)
@@ -102,7 +109,7 @@ func _draw() -> void:
 func _draw_troops(list: Array, y: float) -> void:
 	if list.is_empty():
 		draw_string(UiTheme.text_font(), Vector2(SYMBOLS_X, y + 14.0), "沒有部隊", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.TEXT_DIM)
-	var fit: int = int((PANEL_SIZE.x - SYMBOLS_X - PAD) / SYMBOL_GAP)
+	var fit: int = int((PANEL_W - SYMBOLS_X - PAD) / SYMBOL_GAP)
 	for i: int in mini(list.size(), fit):
 		var m: MemberStatus = list[i]
 		var at: Vector2 = Vector2(SYMBOLS_X + (i + 0.5) * SYMBOL_GAP, y + 7.0)

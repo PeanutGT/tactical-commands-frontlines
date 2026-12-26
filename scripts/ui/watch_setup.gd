@@ -118,7 +118,7 @@ func _refresh() -> void:
 			c.queue_free()
 		var l: Loadout = plan.loadout(side, _map.config)
 		for i: int in l.generals.size():
-			_generals[side].add_child(_general(i, GeneralCatalog.shared().find(l.generals[i]), l.caps[i], side))
+			_generals[side].add_child(_general(i, GeneralCatalog.shared().find(l.generals[i]), side))
 
 
 func _build_side(parent: Control, side: int) -> void:
@@ -178,8 +178,8 @@ func _build_middle(parent: Control) -> void:
 	_start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
-## Number, name, specialty and weight cap of one general.
-func _general(i: int, g: General, cap: int, side: int) -> Control:
+## Number, name and specialty of one general.
+func _general(i: int, g: General, side: int) -> Control:
 	var panel: PanelContainer = PanelContainer.new()
 	var look: StyleBoxFlat = UiTheme.panel(UiTheme.GRAPHITE_LIGHT)
 	look.set_content_margin_all(10.0)
@@ -197,7 +197,6 @@ func _general(i: int, g: General, cap: int, side: int) -> Control:
 	row.add_child(words)
 	_label(words, g.display_name, 17, UiTheme.TEXT)
 	_label(words, g.specialty_name, 13, UiTheme.TEXT_DIM)
-	_label(row, "權重 %d" % cap, 13, UiTheme.TEXT_DIM)
 	return panel
 
 

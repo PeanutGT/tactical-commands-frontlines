@@ -15,8 +15,8 @@ extends RefCounted
 ## MOVE with `queued` runs after the unit's current moves (Shift); with
 ## `attack_move` it is an attack-move. STANCE sets the fire stance `stance`
 ## (a SimUnit.Stance) and leaves every other order alone.
-## ASSIGN moves units to `group` (Army.IDLE for the idle slot); SET_CAP sets
-## `group`'s weight cap to `cap`. Neither touches the units' orders.
+## ASSIGN moves units to `group` (Army.IDLE for the idle slot), keeping their
+## orders. RECRUIT takes on general `general` for GeneralRules.RECRUIT_COST.
 ## GROUP_ORDER gives `group`'s general the order `order` (a GroupOrder.Kind)
 ## at `target`; SET_PLAN switches `group` to `plan` (a BattlePlan.Plan);
 ## RELEASE hands the given units back to their generals (H). Any other order
@@ -31,7 +31,7 @@ extends RefCounted
 ## BUILD_OBJECT puts a blueprint of field object `object_id` on cell `target`
 ## for its supply cost and sends the infantry given there to build it.
 ## CANCEL_TRAINING calls off the unit in training with id `training`.
-enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, FIELD_JOB, BUILD, STANCE, ASSIGN, SET_CAP, GROUP_ORDER, SET_PLAN, RELEASE,
+enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, FIELD_JOB, BUILD, STANCE, ASSIGN, RECRUIT, GROUP_ORDER, SET_PLAN, RELEASE,
 	SKILL_PICK, SKILL_USE, GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION, GARRISON, BUILD_OBJECT, CANCEL_TRAINING }
 
 var kind: Kind = Kind.STOP
@@ -60,9 +60,10 @@ var arrow: bool = false
 var line: bool = false
 ## GROUP_ORDER drawn on the map: the stroke's points (GroupOrder.path).
 var path: Array[Vector2i] = []
-## ASSIGN and SET_CAP: group index (Army.IDLE for idle), and SET_CAP's cap.
+## ASSIGN: group index (Army.IDLE for idle).
 var group: int = -1
-var cap: int = 0
+## RECRUIT: GeneralCatalog id.
+var general: StringName = &""
 ## GROUP_ORDER: GroupOrder.Kind. SET_PLAN: BattlePlan.Plan.
 var order: int = 0
 var plan: int = 0
@@ -219,10 +220,9 @@ static func assign(p_side: int, ids: PackedInt32Array, p_group: int) -> SimComma
 	return c
 
 
-static func set_cap(p_side: int, p_group: int, p_cap: int) -> SimCommand:
-	var c: SimCommand = _make(Kind.SET_CAP, p_side, PackedInt32Array())
-	c.group = p_group
-	c.cap = p_cap
+static func recruit(p_side: int, p_general: StringName) -> SimCommand:
+	var c: SimCommand = _make(Kind.RECRUIT, p_side, PackedInt32Array())
+	c.general = p_general
 	return c
 
 

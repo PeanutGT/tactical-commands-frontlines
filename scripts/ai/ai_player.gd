@@ -6,7 +6,7 @@ extends RefCounted
 ## index) and sends commands, nothing else, so it plays under the same fog,
 ## control-zone and card rules as the player.
 ##
-## It starts from its own 編成 (AiLoadout: five generals, group caps, deck,
+## It starts from its own 編成 (AiLoadout: generals, deck,
 ## skill cards; setup()). Its generals get group orders and battle plans
 ## (AiGenerals), deploy orders join the group that wants the unit most, the
 ## skill cards fire when the situation calls for them (AiSkills), and object
@@ -39,8 +39,9 @@ const FLANK_DEFENDERS: Array[int] = [0, 3, 2]
 ## How far from the front point towards the next target the recon group
 ## screens (share of the way).
 const SCREEN_AHEAD: Array[float] = [0.0, 0.35, 0.5]
-## Section 12: push for the enemy HQ once field weight reaches this share of the cap.
-const ATTACK_AT: float = 0.7
+## Section 12: push for the enemy HQ once field weight reaches this share of
+## the cap (70 of the maps' 200).
+const ATTACK_AT: float = 0.35
 ## A point or the HQ counts as attacked with a seen enemy this close (cells).
 const THREAT_CELLS: float = 8.0
 ## Units this close to an attacked place are pulled back to it (cells).
@@ -72,7 +73,7 @@ const SHELL_MARGIN_CELLS: float = 1.0
 ## Deploy order picks: a side with no infantry but object cards to build wants
 ## some this much more.
 const FIRST_BUILDER_SCORE: float = 12.0
-## Up to this much more for the emptiest group (share of its cap left).
+## Up to this much more for the emptiest group (share of its unit limit left).
 const ROOM_SCORE: float = 3.0
 
 var sim: Simulation
@@ -85,6 +86,7 @@ var commander: AiCommander
 var plans_attacks: bool = true
 var skills: AiSkills
 var objects: AiObjects
+var recruit: AiRecruit
 var posts: AiPosts
 var hospital: AiHospital
 
@@ -96,7 +98,7 @@ var _sent: Dictionary[int, Vector2i] = {}
 var _reserved: Dictionary[int, bool] = {}
 
 
-func _init(p_sim: Simulation, p_side: int, p_difficulty: Difficulty, _seed_value: int) -> void:
+func _init(p_sim: Simulation, p_side: int, p_difficulty: Difficulty, seed_value: int) -> void:
 	sim = p_sim
 	side = p_side
 	difficulty = p_difficulty
@@ -106,14 +108,15 @@ func _init(p_sim: Simulation, p_side: int, p_difficulty: Difficulty, _seed_value
 	objects = AiObjects.new(self)
 	posts = AiPosts.new(self)
 	hospital = AiHospital.new(self)
+	recruit = AiRecruit.new(self, seed_value)
 
 
 ## Sets `side` of `s` up with the AI's own 編成 (AiLoadout): deck, skill
-## cards, generals and group caps. Returns what was refused (empty when
+## cards and generals. Returns what was refused (empty when
 ## all went in). Call before the first tick.
 static func setup(s: Simulation, p_side: int, seed_value: int, catalog: GeneralCatalog = GeneralCatalog.shared()) -> Array[String]:
 	var cfg: MapConfig = s.map.config
-	return AiLoadout.make(catalog, cfg.deck_size, cfg.weight_cap, seed_value).start_side(s, p_side, catalog)
+	return AiLoadout.make(catalog, cfg.deck_size, seed_value).start_side(s, p_side, catalog)
 
 
 static func role_of(g: General) -> Role:
@@ -143,7 +146,7 @@ func update() -> void:
 	hospital.update(_reserved)
 	if sim.armies[side] != null:
 		commander.look()
-	_play_card(skills.think())
+	_play_card(maxf(skills.think(), recruit.think(_reserved)))
 	if sim.armies[side] != null:
 		_assign_idle()
 		generals.think()
@@ -261,8 +264,10 @@ func _assign_idle() -> void:
 	var units: Array[GroupUnit] = sim.group_units()
 	var added: PackedInt32Array = PackedInt32Array()
 	for g: int in a.group_count():
-		added.append(a.group_weight(g, units))
+		added.append(a.card_count(g, units) + Training.count_for(sim, side, g))
 	var by_group: Dictionary[int, PackedInt32Array] = {}
+	# The vehicles of one section stay together.
+	var section_group: Dictionary[int, int] = {}
 	var idle: Array[GroupUnit] = []
 	idle.append_array(_army())
 	idle.append_array(sim.squads_of(side))
@@ -270,24 +275,30 @@ func _assign_idle() -> void:
 	for u: GroupUnit in idle:
 		if a.group(u.id) != Army.IDLE or not a.eligible(u) or (u is SimUnit and (u as SimUnit).routing) or _reserved.has(u.id):
 			continue
-		var best: int = -1
-		var best_score: float = -INF
-		for g: int in a.group_count():
-			var w: int = a.weight_in(u, g)
-			if added[g] + w > a.caps[g]:
-				continue
-			var score: float = generals.type_fit(g, u.type) + ROOM_SCORE * (1.0 - float(added[g]) / float(a.caps[g]))
-			if score > best_score:
-				best = g
-				best_score = score
+		var best: int = section_group.get(u.section_key(), -1)
 		if best < 0:
-			continue
-		added[best] += a.weight_in(u, best)
+			var best_score: float = -INF
+			for g: int in a.group_count():
+				if added[g] >= GeneralRules.MAX_UNITS:
+					continue
+				var score: float = generals.type_fit(g, u.type) + ROOM_SCORE * _room(added[g])
+				if score > best_score:
+					best = g
+					best_score = score
+			if best < 0:
+				continue
+			section_group[u.section_key()] = best
+			added[best] += 1
 		if not by_group.has(best):
 			by_group[best] = PackedInt32Array()
 		by_group[best].append(u.id)
 	for g: int in by_group.keys():
 		send(SimCommand.assign(side, by_group[g], g))
+
+
+## Share of a general's unit limit left with `cards` units under him.
+static func _room(cards: int) -> float:
+	return 1.0 - float(cards) / GeneralRules.MAX_UNITS
 
 
 # --- What the AI may look at ------------------------------------------------
@@ -479,10 +490,7 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 	var a: Army = sim.armies[side]
 	var groups: Array[int] = [Army.IDLE]
 	if a != null:
-		groups = []
-		for g: int in a.group_count():
-			if a.caps[g] > 0:
-				groups.append(g)
+		groups.assign(range(a.group_count()))
 	var no_builders: bool = objects.builders_on_field().is_empty() and not sim.trainings.any(func(o: Training) -> bool:
 		return o.side == side and UnitType.of(o.unit_type).can_dig())
 	var units: Array[GroupUnit] = []
@@ -492,14 +500,14 @@ func _plan_deploy(slot: int, card: StringName, enemies: Array[SimUnit]) -> Array
 	var candidates: Array[Array] = []  # [score, unit type, group]
 	for g: int in groups:
 		var room: float = 0.0
-		var left: int = 1 << 20
 		if g != Army.IDLE:
-			var used: int = a.group_weight(g, units) + Training.weight_of(sim, side, g)
-			room = ROOM_SCORE * (1.0 - float(used) / float(a.caps[g]))
-			left = a.caps[g] - used
+			var used: int = a.card_count(g, units) + Training.count_for(sim, side, g)
+			if used >= GeneralRules.MAX_UNITS:
+				continue
+			room = ROOM_SCORE * _room(used)
 		for id: StringName in DeployOrder.choices(card, a, g):
 			var t: UnitType = UnitType.of(id)
-			if weight + t.weight > sim.map.config.weight_cap or t.weight > left:
+			if weight + t.weight > sim.map.config.weight_cap:
 				continue
 			var score: float = unit_score(t, enemies, seen_world_enemies()) + room
 			if g != Army.IDLE:

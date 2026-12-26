@@ -22,7 +22,6 @@ const ROWS: Array[String] = [
 ]
 const NEAR: Vector2i = Vector2i(11, 5)
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
-const CAPS: PackedInt32Array = [12, 8, 8, 8, 4]
 
 
 func _sim(held: bool = true, army: bool = false) -> Simulation:
@@ -34,7 +33,7 @@ func _sim(held: bool = true, army: bool = false) -> Simulation:
 	sim.setup_side(P, DeckStore.starter(8))
 	sim.setup_side(E, DeckStore.ai_deck(8))
 	if army:
-		check_eq(sim.setup_army(P, LINEUP, CAPS), Army.Setup.OK, "line-up accepted")
+		check_eq(sim.setup_army(P, LINEUP), Army.Setup.OK, "line-up accepted")
 	if held:
 		sim.poi_owner[0] = P
 	return sim
@@ -154,12 +153,11 @@ func test_a_point_trains_only_so_many_at_a_time() -> void:
 			check(sim.world_cells(squads[i]).distance_to(sim.world_cells(squads[j])) > 0.8, "not on top of each other")
 
 
-func test_training_counts_against_the_caps() -> void:
+func test_training_counts_against_the_cap() -> void:
 	var sim: Simulation = _sim(true, true)
-	check_eq(_order(sim, &"deploy_heavy", &"tank", NEAR, 0), Simulation.Deploy.OK, "8 of the group's 12")
+	check_eq(_order(sim, &"deploy_heavy", &"tank", NEAR, 0), Simulation.Deploy.OK, "room for it")
 	check_eq(sim.field_weight(P), 0, "does not slow income yet")
 	check_eq(sim.committed_weight(P), sim.trainings[0].weight, "but is spoken for")
-	check_eq(_order(sim, &"deploy_heavy", &"tank", NEAR, 0), Simulation.Deploy.GROUP_FULL, "a second would not fit the group")
 	sim.map.config.weight_cap = 9
 	check_eq(_order(sim, &"deploy_light", &"infantry"), Simulation.Deploy.OVER_WEIGHT, "nor the map's cap")
 	_run(sim, Training.seconds(&"deploy_heavy") + 1.0)

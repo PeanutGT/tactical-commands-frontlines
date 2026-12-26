@@ -135,12 +135,12 @@ const BURST_SUPPRESS: float = 50.0
 ## change_cells: leave this part of the cell as it is.
 const KEEP: int = -1
 ## Commands about generals and groups rather than unit orders.
-const ARMY_COMMANDS: Array[SimCommand.Kind] = [SimCommand.Kind.ASSIGN, SimCommand.Kind.SET_CAP,
+const ARMY_COMMANDS: Array[SimCommand.Kind] = [SimCommand.Kind.ASSIGN, SimCommand.Kind.RECRUIT,
 	SimCommand.Kind.GROUP_ORDER, SimCommand.Kind.SET_PLAN, SimCommand.Kind.RELEASE, SimCommand.Kind.GENERAL_SKILL]
 
 ## Why a DEPLOY was refused. BAD_UNIT: a deploy order naming a unit type its
-## class or the group's establishment does not allow. GROUP_FULL: no room
-## under the group's weight cap, or already GeneralRules.MAX_UNITS units.
+## class or the group's establishment does not allow. GROUP_FULL: the group
+## already has GeneralRules.MAX_UNITS units.
 ## POINT_FULL: the point already trains as many units as it can (Training).
 enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE, BAD_UNIT, GROUP_FULL, POINT_FULL }
 ## How the match was decided (docs/core_redesign.md section 2).
@@ -352,15 +352,21 @@ func setup_side(side: int, deck: Array[StringName], skills: Array[StringName] = 
 	sides[side].set_skills(skills)
 
 
-## Sets `side` up with five generals (GeneralCatalog ids) and their group
-## weight caps. Refused (and nothing set) unless Army.check passes.
-func setup_army(side: int, general_ids: Array[StringName], caps: PackedInt32Array,
+## Sets `side` up with these generals (GeneralCatalog ids). Refused (and
+## nothing set) unless Army.check passes.
+func setup_army(side: int, general_ids: Array[StringName],
 		catalog: GeneralCatalog = GeneralCatalog.shared()) -> Army.Setup:
-	var err: Army.Setup = Army.check(general_ids, caps, map.config.weight_cap, catalog)
+	var err: Army.Setup = Army.check(general_ids, catalog)
 	if err == Army.Setup.OK:
-		armies[side] = Army.create(side, general_ids, caps, map.config.weight_cap, catalog)
+		armies[side] = Army.create(side, general_ids, map.config.weight_cap, catalog)
 		armies[side].refresh(group_units(), tick)
 	return err
+
+
+## Whether `side` can take general `id` on now, for GeneralRules.RECRUIT_COST
+## supply.
+func can_recruit(side: int, id: StringName) -> bool:
+	return armies[side] != null and sides[side].supply >= GeneralRules.RECRUIT_COST and armies[side].recruits().has(id)
 
 
 func spawn(type: UnitType, side: int, cell: Vector2i) -> SimUnit:
@@ -1218,8 +1224,7 @@ func _can_deploy_order(side: int, card: StringName, cell: Vector2i, unit_type: S
 	var w: int = _order_weight(side, t, g)
 	if a != null and g != Army.IDLE:
 		var list: Array[GroupUnit] = group_units()
-		if a.group_weight(g, list) + Training.weight_of(self, side, g) + w > a.caps[g] \
-				or a.card_count(g, list) + Training.count_for(self, side, g) >= GeneralRules.MAX_UNITS:
+		if a.card_count(g, list) + Training.count_for(self, side, g) >= GeneralRules.MAX_UNITS:
 			return Deploy.GROUP_FULL
 	if committed_weight(side) + w > map.config.weight_cap:
 		return Deploy.OVER_WEIGHT
@@ -1784,16 +1789,17 @@ func _run(cmd: SimCommand) -> void:
 
 ## Section 6: moving units between groups and the idle slot (any unit of the
 ## side, routing ones too, in the order given; each one that does not fit is
-## left where it is), changing a group's cap, its plan or its general's
-## order, or handing units back to their general. Unit orders are kept,
+## left where it is), recruiting a general, changing a group's plan or its
+## general's order, or handing units back to their general. Unit orders are kept,
 ## except that a new general's order is carried out at once.
 func _run_army(cmd: SimCommand) -> void:
 	var a: Army = armies[cmd.side]
 	if a == null:
 		return
 	match cmd.kind:
-		SimCommand.Kind.SET_CAP:
-			a.set_cap(cmd.group, cmd.cap, group_units())
+		SimCommand.Kind.RECRUIT:
+			if can_recruit(cmd.side, cmd.general) and a.recruit(cmd.general, tick):
+				sides[cmd.side].supply -= GeneralRules.RECRUIT_COST
 		SimCommand.Kind.SET_PLAN:
 			a.set_plan(cmd.group, cmd.plan, tick)
 		SimCommand.Kind.GENERAL_SKILL:

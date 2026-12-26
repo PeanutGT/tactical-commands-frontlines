@@ -21,7 +21,7 @@ func _initialize() -> void:
 	map.config.weight_cap = 10000
 	var sim: Simulation = Simulation.new(map, 7)
 	var lineup: Array[StringName] = Army.default_lineup(GeneralCatalog.shared())
-	sim.setup_army(GameMap.Side.PLAYER, lineup, Army.even_caps(map.config.weight_cap, lineup.size()))
+	sim.setup_army(GameMap.Side.PLAYER, lineup)
 	sim.setup_side(GameMap.Side.PLAYER, DeckStore.ai_deck(map.config.deck_size))
 	sim.setup_side(GameMap.Side.ENEMY, DeckStore.ai_deck(map.config.deck_size))
 	var ai: AiPlayer = AiPlayer.new(sim, GameMap.Side.ENEMY, AiPlayer.Difficulty.HARD, 107)

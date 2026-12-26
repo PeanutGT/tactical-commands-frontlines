@@ -244,7 +244,7 @@ func test_same_orders_same_match() -> void:
 func test_a_general_defending_puts_squads_into_houses_close_by() -> void:
 	var sim: Simulation = _sim()
 	sim.map.config.weight_cap = 40
-	check_eq(sim.setup_army(P, [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"], PackedInt32Array([20, 5, 5, 5, 5])), Army.Setup.OK, "line-up")
+	check_eq(sim.setup_army(P, [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]), Army.Setup.OK, "line-up")
 	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(6, 6), 0) as Squad
 	sim.issue(SimCommand.group_order(P, 0, GroupOrder.Kind.DEFEND, Vector2i(14, 6)))
 	_step(sim, 60.0)

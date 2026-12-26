@@ -20,9 +20,6 @@ const ROWS: Array[String] = [
 	"............................ee",
 ]
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
-## Roomy caps so every test's group fits (weights: light tank 5, tank 8,
-## infantry, infantry and scout car 3, mortar 5).
-const CAPS: PackedInt32Array = [22, 4, 14, 8, 8]
 const HELAN: int = 0
 const CEN: int = 1
 const QI: int = 2
@@ -37,7 +34,7 @@ func _setup() -> void:
 	var map: GameMap = map_from_rows(ROWS)
 	map.config.weight_cap = 60
 	sim = Simulation.new(map, 11)
-	check_eq(sim.setup_army(P, LINEUP, CAPS), Army.Setup.OK, "line-up accepted")
+	check_eq(sim.setup_army(P, LINEUP), Army.Setup.OK, "line-up accepted")
 	army = sim.armies[P]
 
 

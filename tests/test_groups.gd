@@ -1,7 +1,7 @@
 extends TestCase
-## Generals' groups (docs/core_redesign.md sections 5 and 6): five generals,
-## at least one carrying infantry; a weight cap per group that together fit
-## the map's cap; the idle slot; moving units for free.
+## Generals' groups (docs/core_redesign.md sections 5 and 6): who a side can
+## start with; the unit limit per general and the map's weight cap; the idle
+## slot; moving units for free; recruiting more generals.
 
 const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
@@ -20,7 +20,6 @@ const ROWS: Array[String] = [
 ## 賀蘭策 (armour), 岑無咎 (guerrilla, infantry, +1 weight), 祁雲舒
 ## (logistics, infantry), 嚴懷瑾 (recon), 蘇霽月 (armour).
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
-const CAPS: PackedInt32Array = [10, 8, 8, 8, 6]
 const HELAN: int = 0
 const CEN: int = 1
 const QI: int = 2
@@ -37,7 +36,7 @@ func _sim(cap: int = 40) -> Simulation:
 
 func _army_sim() -> Simulation:
 	var sim: Simulation = _sim()
-	check_eq(sim.setup_army(P, LINEUP, CAPS), Army.Setup.OK, "line-up accepted")
+	check_eq(sim.setup_army(P, LINEUP), Army.Setup.OK, "line-up accepted")
 	return sim
 
 
@@ -49,25 +48,57 @@ func _assign(sim: Simulation, units: Array[SimUnit], g: int) -> void:
 	sim.step()
 
 
-func test_a_side_takes_exactly_five_different_generals() -> void:
-	var four: Array[StringName] = LINEUP.slice(0, 4)
-	check_eq(Army.check(four, CAPS.slice(0, 4), 40, cat), Army.Setup.WRONG_COUNT, "four is too few")
-	var six: Array[StringName] = LINEUP.duplicate()
-	six.append(&"dora_vane")
-	check_eq(Army.check(six, PackedInt32Array([8, 8, 8, 8, 4, 4]), 40, cat), Army.Setup.WRONG_COUNT, "six is too many")
-	var twice: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"helan_ce"]
-	check_eq(Army.check(twice, CAPS, 40, cat), Army.Setup.DUPLICATE_GENERAL, "the same general twice")
-	var unknown: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"nobody"]
-	check_eq(Army.check(unknown, CAPS, 40, cat), Army.Setup.UNKNOWN_GENERAL, "a name not in the roster")
-	check_eq(Army.check(LINEUP, CAPS, 40, cat), Army.Setup.OK, "five different generals")
+func test_a_side_starts_with_different_known_generals() -> void:
+	check_eq(Army.check([] as Array[StringName], cat), Army.Setup.NO_GENERALS, "at least one")
+	check_eq(Army.check([&"helan_ce", &"cen_wujiu", &"helan_ce"] as Array[StringName], cat), Army.Setup.DUPLICATE_GENERAL, "the same general twice")
+	check_eq(Army.check([&"helan_ce", &"nobody"] as Array[StringName], cat), Army.Setup.UNKNOWN_GENERAL, "a name not in the roster")
+	check_eq(Army.check(LINEUP, cat), Army.Setup.OK, "different generals")
 
 
-func test_group_caps_must_fit_the_map_cap() -> void:
-	check_eq(Army.check(LINEUP, PackedInt32Array([10, 8, 8, 8, 7]), 40, cat), Army.Setup.CAPS_OVER_TOTAL, "41 over a 40 cap")
-	check_eq(Army.check(LINEUP, PackedInt32Array([20, 5, 5, 5, 5]), 40, cat), Army.Setup.OK, "uneven: a main group with more")
-	check_eq(Army.check(LINEUP, PackedInt32Array([4, 4, 4, 4, 4]), 40, cat), Army.Setup.OK, "less than the map cap")
-	check_eq(Army.check(LINEUP, PackedInt32Array([10, 8, 8, -1, 6]), 40, cat), Army.Setup.NEGATIVE_CAP, "no negative cap")
-	check_eq(Army.check(LINEUP, PackedInt32Array([10, 8, 8, 8]), 40, cat), Army.Setup.WRONG_CAP_COUNT, "one cap per general")
+func test_recruiting_costs_supply_and_adds_a_working_group() -> void:
+	var sim: Simulation = _sim()
+	sim.map.config.supply_cap = 15
+	sim.setup_army(P, LINEUP.slice(0, 3))
+	var a: Army = sim.armies[P]
+	sim.sides[P].supply = GeneralRules.RECRUIT_COST - 1.0
+	sim.issue(SimCommand.recruit(P, &"su_jiyue"))
+	sim.step()
+	check_eq(a.group_count(), 3, "one short of 12: refused")
+	sim.sides[P].supply = GeneralRules.RECRUIT_COST
+	sim.issue(SimCommand.recruit(P, &"helan_ce"))
+	sim.step()
+	check_eq(a.group_count(), 3, "already serving: refused")
+	var before: int = sim.state_hash()
+	sim.sides[P].supply = GeneralRules.RECRUIT_COST
+	sim.issue(SimCommand.recruit(P, &"su_jiyue"))
+	sim.issue(SimCommand.recruit(P, &"dora_vane"))
+	sim.step()
+	check_eq(a.group_count(), 4, "one joins; the second is not paid for")
+	check(sim.sides[P].supply < 1.0, "12 supply gone: %.2f left" % sim.sides[P].supply)
+	check(sim.state_hash() != before, "part of the state hash")
+	var tank: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(5, 5))
+	_assign(sim, [tank], 3)
+	check_eq(a.group(tank.id), 3, "leads units")
+	sim.issue(SimCommand.group_order(P, 3, GroupOrder.Kind.ATTACK, Vector2i(20, 5)))
+	sim.issue(SimCommand.set_plan(P, 3, BattlePlan.Plan.ASSAULT))
+	sim.issue(SimCommand.general_skill(P, 3))
+	for i: int in 3 * Simulation.TICK_RATE:
+		sim.step()
+	check(tank.is_moving(), "his units follow his orders")
+	check(a.skill_active(3, sim.tick), "his command skill works")
+
+
+func test_there_is_no_limit_on_generals() -> void:
+	var a: Army = Army.create(P, LINEUP.slice(0, 3), 40, cat)
+	for i: int in cat.generals.size() * 2:
+		check(a.recruit(a.recruits()[0], 0), "general %d" % (i + 4))
+	check_eq(a.group_count(), cat.generals.size() * 2 + 3, "all taken on")
+	var names: Dictionary[String, bool] = {}
+	for g: General in a.generals:
+		names[g.display_name] = true
+	check_eq(names.size(), a.group_count(), "each group's general can be told apart")
+	check(not a.recruits().has(a.generals[-1].id), "nobody leads a third group before all lead two")
+	check_eq(a.report_state.size(), a.group_count() * GroupReport.KIND_COUNT, "reports for every group")
 
 
 func test_new_units_start_idle_with_no_bonus() -> void:
@@ -95,34 +126,16 @@ func test_units_move_between_groups_and_idle_for_free() -> void:
 	check_eq(sim.sides[P].supply, supply, "no supply spent")
 
 
-func test_a_group_cap_limits_who_can_join() -> void:
+func test_only_the_unit_limit_holds_a_group_back() -> void:
 	var sim: Simulation = _army_sim()
-	var a: Army = sim.armies[P]
-	var units: Array[SimUnit] = []
-	for i: int in 3:
-		units.append(sim.spawn(UnitType.infantry(), P, Vector2i(5 + i, 5)))
-	_assign(sim, units, QI)
-	check_eq(a.group(units[0].id), QI, "3 of 8")
-	check_eq(a.group(units[1].id), QI, "6 of 8")
-	check_eq(a.group(units[2].id), Army.IDLE, "a third (9) does not fit and stays idle")
-	check(not a.can_assign(units[2], QI, sim.group_units()), "refused")
-	var tank: SimUnit = sim.spawn(UnitType.tank(), P, Vector2i(9, 5))
-	check(not a.can_assign(tank, CEN, sim.group_units()), "a tank (8, 9 with 岑無咎) does not fit an 8 cap")
-	check(a.can_assign(tank, HELAN, sim.group_units()), "it fits 賀蘭策's 10")
+	var tanks: Array[SimUnit] = []
+	for i: int in 5:
+		tanks.append(sim.spawn(UnitType.tank(), P, Vector2i(3 + i, 3)))
+	_assign(sim, tanks, HELAN)
+	check_eq(sim.armies[P].group_weight(HELAN, sim.group_units()), 40, "one general may lead the map's whole 40")
 
 
-func test_the_idle_slot_has_no_cap_of_its_own() -> void:
-	var sim: Simulation = _sim(40)
-	sim.setup_army(P, LINEUP, PackedInt32Array([8, 8, 8, 8, 8]))
-	var t: Array[SimUnit] = []
-	for i: int in 4:
-		t.append(sim.spawn(UnitType.tank(), P, Vector2i(3 + i, 3)))
-	sim.step()
-	check_eq(sim.field_weight(P), 32, "32 weight sits idle, more than any group's cap")
-	check(sim.armies[P].can_assign(t[0], Army.IDLE, sim.group_units()), "idle always takes a unit back")
-
-
-func test_a_weight_trait_counts_against_the_caps() -> void:
+func test_a_weight_trait_counts_against_the_cap() -> void:
 	var sim: Simulation = _army_sim()
 	var a: Army = sim.armies[P]
 	var inf: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(5, 5))
@@ -137,7 +150,7 @@ func test_a_weight_trait_counts_against_the_caps() -> void:
 
 func test_the_weight_trait_cannot_push_the_side_past_the_map_cap() -> void:
 	var sim: Simulation = _sim(12)
-	check_eq(sim.setup_army(P, LINEUP, PackedInt32Array([0, 12, 0, 0, 0])), Army.Setup.OK, "all 12 to 岑無咎")
+	check_eq(sim.setup_army(P, LINEUP), Army.Setup.OK, "line-up accepted")
 	var units: Array[SimUnit] = []
 	for i: int in 4:
 		units.append(sim.spawn(UnitType.infantry(), P, Vector2i(5 + i, 5)))
@@ -148,25 +161,6 @@ func test_the_weight_trait_cannot_push_the_side_past_the_map_cap() -> void:
 	sim.step()
 	_assign(sim, [units[0]], CEN)
 	check_eq(sim.armies[P].group(units[0].id), CEN, "with 9 on the field it fits (10)")
-
-
-func test_a_cap_can_change_in_the_match_within_the_total() -> void:
-	var sim: Simulation = _army_sim()
-	var a: Army = sim.armies[P]
-	var inf: Array[SimUnit] = [sim.spawn(UnitType.infantry(), P, Vector2i(5, 5)), sim.spawn(UnitType.infantry(), P, Vector2i(6, 5))]
-	_assign(sim, inf, QI)
-	sim.issue(SimCommand.set_cap(P, HELAN, 6))
-	sim.step()
-	check_eq(a.caps[HELAN], 6, "賀蘭策 down to 6")
-	sim.issue(SimCommand.set_cap(P, QI, 12))
-	sim.step()
-	check_eq(a.caps[QI], 12, "the 4 freed go to 祁雲舒")
-	sim.issue(SimCommand.set_cap(P, QI, 13))
-	sim.step()
-	check_eq(a.caps[QI], 12, "13 would make the caps 41 > 40: refused")
-	sim.issue(SimCommand.set_cap(P, QI, 5))
-	sim.step()
-	check_eq(a.caps[QI], 12, "5 is below the 6 it holds: refused")
 
 
 func test_moving_a_unit_keeps_its_orders() -> void:
@@ -206,7 +200,7 @@ func test_a_general_commands_at_most_ten_units() -> void:
 	var map: GameMap = map_from_rows(ROWS)
 	map.config.weight_cap = 100
 	var sim: Simulation = Simulation.new(map, 7)
-	check_eq(sim.setup_army(P, LINEUP, PackedInt32Array([60, 10, 10, 10, 10])), Army.Setup.OK, "a roomy cap")
+	check_eq(sim.setup_army(P, LINEUP), Army.Setup.OK, "line-up accepted")
 	var a: Army = sim.armies[P]
 	var many: Array[SimUnit] = []
 	for i: int in GeneralRules.MAX_UNITS + 1:

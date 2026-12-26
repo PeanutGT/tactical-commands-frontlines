@@ -273,20 +273,16 @@ func use_group_skill(g: int) -> void:
 	order_note.emit("%s部：%s" % [_general_name(g), army.generals[g].skill.display_name])
 
 
-## Changes group `g`'s weight cap by `delta`, as far as it can go: not below
-## what the group holds, and the caps together within the map's cap.
-func change_group_cap(g: int, delta: int) -> void:
+## Takes on general `id` for GeneralRules.RECRUIT_COST supply.
+func recruit_general(id: StringName) -> void:
 	var army: Army = _sim.armies[side]
-	if army == null or not army.valid_group(g):
+	if army == null or PendingOrders.recruiting(_sim, side):
 		return
-	var now: int = PendingOrders.cap(_sim, side, g)
-	var cap: int = now + delta
-	while cap != now and not army.can_set_cap(g, cap, _sim.group_units()):
-		cap -= signi(delta)
-	if cap == now:
-		order_note.emit("上限不能再低於編組現有權重" if delta < 0 else "地圖權重上限已分完")
+	if not _sim.can_recruit(side, id):
+		order_note.emit("補給不足，招募將領要 %d" % GeneralRules.RECRUIT_COST)
 		return
-	_sim.issue(SimCommand.set_cap(side, g, cap))
+	_sim.issue(SimCommand.recruit(side, id))
+	order_note.emit("%s就任，成為第 %d 部；選部隊後右鍵他的卡編入" % [army.catalog.find(id).display_name, army.group_count() + 1])
 
 
 ## Puts the selection in group `g` (Army.IDLE takes it out of its group).
@@ -909,14 +905,16 @@ func _select_type(id: StringName, screen: Rect2, add: bool) -> void:
 	selection_changed.emit(_layer.selected.size())
 
 
-## 1–5, 0 and 6–9; true when `key` was one of them.
+## 1–5 (Alt: 6th to 10th general), 0 and 6–9; true when `key` was one of them.
 func _on_number_key(key: InputEventKey) -> bool:
 	var code: Key = key.physical_keycode
-	var g: int = Hotkeys.general_group(code)
+	var g: int = Hotkeys.general_group(code, key.alt_pressed)
 	var army: Army = _sim.armies[side]
 	if g >= 0:
-		if army == null or not army.valid_group(g):
+		if army == null:
 			order_note.emit("這場沒有將領")
+		elif not army.valid_group(g):
+			order_note.emit("還沒有第 %d 位將領" % (g + 1))
 		elif key.is_command_or_control_pressed():
 			assign_selection(g)
 		else:

@@ -37,10 +37,10 @@ func setup(sim: Simulation, levels: Array[String], speeds: Array[float]) -> void
 		s.setup(sim, side, levels[side])
 		var left: bool = side == GameMap.Side.PLAYER
 		s.set_anchors_preset(Control.PRESET_TOP_LEFT if left else Control.PRESET_TOP_RIGHT)
-		s.offset_left = MARGIN if left else -MARGIN - SideStatus.PANEL_SIZE.x
-		s.offset_right = s.offset_left + SideStatus.PANEL_SIZE.x
+		s.offset_left = MARGIN if left else -MARGIN - SideStatus.PANEL_W
+		s.offset_right = s.offset_left + SideStatus.PANEL_W
 		s.offset_top = MARGIN
-		s.offset_bottom = MARGIN + SideStatus.PANEL_SIZE.y
+		s.offset_bottom = MARGIN + s.custom_minimum_size.y
 		status.append(s)
 	var bar: PanelContainer = PanelContainer.new()
 	bar.theme_type_variation = &"HudBox"

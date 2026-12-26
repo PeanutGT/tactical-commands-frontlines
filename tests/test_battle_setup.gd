@@ -14,7 +14,6 @@ const ROWS: Array[String] = [
 	"ppp..................................eee",
 ]
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
-const CAPS: PackedInt32Array = [20, 10, 10, 5, 5]
 
 
 func _sim() -> Simulation:
@@ -22,8 +21,8 @@ func _sim() -> Simulation:
 	map.config.weight_cap = 50
 	map.config.start_points = 1
 	var sim: Simulation = Simulation.new(map, 4)
-	sim.setup_army(P, LINEUP, CAPS)
-	sim.setup_army(E, LINEUP, CAPS)
+	sim.setup_army(P, LINEUP)
+	sim.setup_army(E, LINEUP)
 	return sim
 
 
@@ -99,8 +98,8 @@ func test_the_ais_generals_start_at_different_points() -> void:
 	map.config.weight_cap = 60
 	map.config.start_points = 2
 	var sim: Simulation = Simulation.new(map, 4)
-	sim.setup_army(P, LINEUP, CAPS)
-	sim.setup_army(E, LINEUP, CAPS)
+	sim.setup_army(P, LINEUP)
+	sim.setup_army(E, LINEUP)
 	BattleSetup.auto(sim, E, 3)
 	var at: Dictionary[bool, int] = {true: 0, false: 0}
 	for u: GroupUnit in sim.group_units():

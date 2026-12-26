@@ -10,20 +10,14 @@ const MAPS: Array[String] = ["res://maps/gaotai", "res://maps/hecheng", "res://m
 func test_default_generals_fit_every_map() -> void:
 	var catalog: GeneralCatalog = GeneralCatalog.shared()
 	var lineup: Array[StringName] = Army.default_lineup(catalog)
-	check_eq(lineup.size(), GeneralRules.GENERALS_PER_SIDE, "five generals")
+	check_eq(lineup.size(), GeneralRules.START_GENERALS, "three generals")
 	var specs: Dictionary = {}
 	for id: StringName in lineup:
 		specs[catalog.find(id).specialty] = true
-	check_eq(specs.size(), General.Specialty.size(), "one of each specialty, so every plan can match")
+	check_eq(specs.size(), lineup.size(), "each of another specialty")
 	for dir: String in MAPS:
 		var sim: Simulation = Simulation.new(MapLoader.load_map(dir), 1)
-		var caps: PackedInt32Array = Army.even_caps(sim.map.config.weight_cap, GeneralRules.GENERALS_PER_SIDE)
-		check_eq(sim.setup_army(P, lineup, caps), Army.Setup.OK, dir)
-
-
-func test_even_caps_split_the_total() -> void:
-	check_eq(Array(Army.even_caps(40, 5)), [8, 8, 8, 8, 8], "even")
-	check_eq(Array(Army.even_caps(42, 5)), [9, 9, 8, 8, 8], "extra to the first")
+		check_eq(sim.setup_army(P, lineup), Army.Setup.OK, dir)
 
 
 func test_group_row_shows_weight_order_plan_and_takeover() -> void:
@@ -31,7 +25,7 @@ func test_group_row_shows_weight_order_plan_and_takeover() -> void:
 	var units: Array[SimUnit] = Orders.grouped(sim, [UnitType.infantry(), UnitType.infantry()], 0)
 	var a: Army = sim.armies[P]
 	var gen: General = a.generals[0]
-	check_eq(GroupBar.row_text(sim, a, 0), "1 %s・%s　6/24\n待命　計畫：無" % [gen.display_name, gen.specialty_name], "fresh group")
+	check_eq(GroupBar.row_text(sim, a, 0), "1 %s・%s　2/10支\n待命　計畫：無" % [gen.display_name, gen.specialty_name], "fresh group")
 	sim.issue(SimCommand.group_order(P, 0, GroupOrder.Kind.DEFEND, Vector2i(20, 25)))
 	sim.issue(SimCommand.set_plan(P, 0, BattlePlan.Plan.HOLD))
 	sim.step()
@@ -61,7 +55,7 @@ func test_bar_and_feed_build_in_a_scene() -> void:
 	feed.setup(sim)
 	bar._process(0.0)
 	check(bar.visible and feed.visible, "shown with generals")
-	check_eq(bar.get_node("%Rows").get_child_count(), 5, "a row per general")
+	check_eq(bar.get_node("%Rows").get_child_count(), 5, "a card per general")
 	check_eq(bar.get_node("%Orders").get_child_count(), 5, "five orders")
 	check_eq(bar.get_node("%Plans").get_child_count(), 4, "four plans")
 	var got: Array = []
@@ -100,7 +94,7 @@ func test_bar_and_feed_also_read_the_soldier_world() -> void:
 	var map: GameMap = map_from_rows(rows, [], 20.0)
 	map.config.weight_cap = 40
 	var world: SoldierWorld = SoldierWorld.new(map, 3)
-	world.setup_army(P, Army.default_lineup(GeneralCatalog.shared()), Army.even_caps(40, 5))
+	world.setup_army(P, Army.default_lineup(GeneralCatalog.shared()))
 	var sq: Squad = world.add_squad(P, Vector2(100, 200))
 	world.assign(P, sq.id, 1)
 	world.command_move(P, sq.id, Vector2(150, 200))
@@ -121,3 +115,46 @@ func test_bar_and_feed_also_read_the_soldier_world() -> void:
 	for n: Node in [bar, feed]:
 		n.free()
 	world.dispose()
+
+
+func test_the_plus_card_recruits_and_the_row_takes_any_number() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	var sim: Simulation = Orders.make_sim()
+	sim.map.config.supply_cap = 15
+	var bar: GroupBar = (load("res://scenes/ui/group_bar.tscn") as PackedScene).instantiate() as GroupBar
+	root.add_child(bar)
+	bar.setup(sim)
+	var plus: Button = bar._recruit
+	bar._process(0.0)
+	check(plus.disabled, "not before the battle starts")
+	sim.step()
+	sim.sides[P].supply = 5.0
+	bar._process(0.0)
+	plus.pressed.emit()
+	bar._process(0.0)
+	var free: Array[StringName] = sim.armies[P].recruits()
+	check(bar._recruit_panel.visible, "the list opens")
+	check_eq(bar._recruit_panel._buttons.keys(), Array(free), "everybody not serving")
+	check((bar._recruit_panel._buttons[free[0]] as Button).disabled, "too dear with 5 supply")
+	sim.sides[P].supply = 12.0
+	bar._process(0.0)
+	var got: Array[StringName] = []
+	bar.recruit_pressed.connect(func(id: StringName) -> void: got.append(id))
+	(bar._recruit_panel._buttons[free[0]] as Button).pressed.emit()
+	check_eq(got, [free[0]] as Array[StringName], "asks for him")
+	check(not bar._recruit_panel.visible, "and closes")
+	for i: int in 12:
+		sim.armies[P].recruit(sim.armies[P].recruits()[0], sim.tick)
+	bar._process(0.0)
+	var rows: Node = bar.get_node("%Rows")
+	check_eq(rows.get_child_count(), sim.armies[P].group_count(), "a card for each")
+	check(not rows.is_ancestor_of(plus), "＋ does not scroll away")
+	bar.set_active(16)
+	check_eq(bar.active, 16, "the last can be picked")
+	bar.free()
+
+
+func test_cards_narrow_before_the_row_scrolls() -> void:
+	check_eq(GroupBar.card_width(3, 1000.0), GroupBar.CARD_SIZE.x, "full width while there is room")
+	check(GroupBar.card_width(6, 1000.0) < GroupBar.CARD_SIZE.x, "narrower")
+	check_eq(GroupBar.card_width(20, 1000.0), GroupBar.MIN_CARD_W, "but still readable")

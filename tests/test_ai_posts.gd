@@ -30,7 +30,7 @@ func _held(n: int, house: bool) -> Array:
 	var map: GameMap = map_from_rows(rows)
 	map.config.weight_cap = 60
 	var sim: Simulation = Simulation.new(map, 3)
-	check_eq(sim.setup_army(E, [&"cen_wujiu", &"helan_ce", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"], PackedInt32Array([30, 5, 5, 5, 5])), Army.Setup.OK, "line-up")
+	check_eq(sim.setup_army(E, [&"cen_wujiu", &"helan_ce", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]), Army.Setup.OK, "line-up")
 	sim.poi_owner[0] = E
 	sim.points.owner[0] = E
 	var squads: Array[Squad] = []

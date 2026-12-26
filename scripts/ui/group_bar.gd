@@ -1,15 +1,16 @@
 class_name GroupBar
 extends Control
 ## Bottom general bar (docs/core_redesign.md section 6, laid out like HOI4's
-## army cards): one GeneralCard per general with weight / cap, unit count,
+## army cards): one GeneralCard per general with his unit count,
 ## the order, the plan (and its switch countdown), how many members are under
-## the player's own orders, a symbol per member, and weight and strength bars. Works on the
+## the player's own orders, a symbol per member, and unit count and strength bars; the ＋ card at the end
+## recruits another general (RecruitPanel). The cards get narrower as there
+## are more, then the row scrolls. Works on the
 ## card-unit Simulation (setup) or the SoldierWorld (setup_world). Click a
-## card (or press 1–5 / Tab) to pick that group and select its units (click it
+## card (or press its number / Tab) to pick that group and select its units (click it
 ## again to jump to it); right-click a card to put the selected units under
 ## that general. The flat panel above the cards gives the picked group an
-## order, switches its plan, uses its general's command skill, changes its
-## weight cap, moves the selection in or out of it, and has a MemberChip for
+## order, switches its plan, uses its general's command skill, moves the selection in or out of it, and has a MemberChip for
 ## each of its squads, sections and card units. Reads the
 ## simulation, never changes it:
 ## everything goes out as signals. Layout lives in group_bar.tscn.
@@ -20,19 +21,21 @@ signal plan_pressed(group: int, plan: BattlePlan.Plan)
 ## Army.IDLE takes the selection out of its group.
 signal assign_pressed(group: int)
 signal skill_pressed(group: int)
-## The picked group's weight cap should change by `delta`.
-signal cap_pressed(group: int, delta: int)
+## General `id` should be recruited.
+signal recruit_pressed(id: StringName)
 ## A line of the member list: select these squads, vehicles or card units.
 signal member_pressed(ids: PackedInt32Array)
 
 ## Seconds between member list refreshes.
 const MEMBER_REFRESH_SEC: float = 0.25
 
-## Shift + −／＋ changes the cap this much.
-const CAP_STEP_SHIFT: int = 5
-
-## Each general's card in the bottom bar.
+## Each general's card in the bottom bar; it narrows to MIN_CARD_W when the
+## row gets full.
 const CARD_SIZE: Vector2 = Vector2(172, 82)
+const MIN_CARD_W: float = 124.0
+const RECRUIT_W: float = 74.0
+const ROW_GAP: float = 6.0
+const SCROLLBAR_H: float = 12.0
 
 ## Order buttons in the order section 6 lists them.
 const ORDER_BUTTONS: Array[GroupOrder.Kind] = [
@@ -59,17 +62,23 @@ const PLAN_TIPS: Array[String] = [
 var side: int = GameMap.Side.PLAYER
 ## The group the buttons act on.
 var active: int = 0
+## Controls at the bottom right the row of cards must stop short of.
+var neighbours: Array[Control] = []
 
 var _rows: HBoxContainer
 var _title: Label
 var _orders: HBoxContainer
 var _plans: HBoxContainer
 var _skill: Button
-var _cap_text: Label
 
 var _sim: Simulation
 var _world: SoldierWorld
 var _row_buttons: Array[GeneralCard] = []
+var _row_scroll: ScrollContainer
+var _row_group: ButtonGroup = ButtonGroup.new()
+## The ＋ card; not in the soldier world, which has no supply.
+var _recruit: Button
+var _recruit_panel: RecruitPanel
 ## The picked group's members, one chip per squad, section or card unit.
 var _members: HFlowContainer
 var _chips: Array[MemberChip] = []
@@ -86,9 +95,10 @@ func setup(sim: Simulation) -> void:
 func setup_world(world: SoldierWorld) -> void:
 	_world = world
 	_build(world.armies[side])
-	# The soldier world has no command skills or in-match cap changes yet.
+	# The soldier world has no command skills or supply.
 	(%Skill as Control).get_parent().visible = false
-	(%CapText as Control).get_parent().visible = false
+	if _recruit != null:
+		_recruit.visible = false
 
 
 func _army() -> Army:
@@ -109,27 +119,12 @@ func _build(army: Army) -> void:
 	_orders = %Orders
 	_plans = %Plans
 	_skill = %Skill
-	_cap_text = %CapText
+	_row_scroll = %RowScroll
 	visible = army != null
 	if army == null:
 		return
-	var rows: ButtonGroup = ButtonGroup.new()
-	for g: int in army.group_count():
-		var b: GeneralCard = GeneralCard.new()
-		b.theme_type_variation = &"SmallButton"
-		b.focus_mode = Control.FOCUS_NONE
-		b.toggle_mode = true
-		b.button_group = rows
-		b.number = g + 1
-		b.general_name = army.generals[g].display_name
-		b.custom_minimum_size = CARD_SIZE
-		b.clip_text = true
-		b.colour = GeneralCard.colour_of(army, g)
-		b.tooltip_text = "左鍵：選這一部（再點跳過去）\n右鍵：把選取的單位編入%s部" % army.generals[g].display_name
-		b.pressed.connect(_on_row.bind(g))
-		b.assign_requested.connect(func() -> void: assign_pressed.emit(g))
-		_rows.add_child(b)
-		_row_buttons.append(b)
+	_build_recruit()
+	_add_cards(army)
 	_row_buttons[0].set_pressed_no_signal(true)
 	for i: int in ORDER_BUTTONS.size():
 		var kind: GroupOrder.Kind = ORDER_BUTTONS[i]
@@ -152,15 +147,97 @@ func _build(army: Army) -> void:
 		_plans.add_child(b)
 		_plan_buttons.append(b)
 	_skill.pressed.connect(func() -> void: skill_pressed.emit(active))
-	(%CapDown as Button).pressed.connect(func() -> void: cap_pressed.emit(active, -_cap_step()))
-	(%CapUp as Button).pressed.connect(func() -> void: cap_pressed.emit(active, _cap_step()))
 	(%Assign as Button).pressed.connect(func() -> void: assign_pressed.emit(active))
 	(%Unassign as Button).pressed.connect(func() -> void: assign_pressed.emit(Army.IDLE))
 	_members = %Members
 	_members.custom_minimum_size.x = MEMBERS_W
 
 
-## One line per row: "1 賀蘭策・裝甲 12/24" then the order, the plan and
+## A card for each general who has none yet, before the ＋ card.
+func _add_cards(army: Army) -> void:
+	for g: int in range(_row_buttons.size(), army.group_count()):
+		var b: GeneralCard = GeneralCard.new()
+		b.theme_type_variation = &"SmallButton"
+		b.focus_mode = Control.FOCUS_NONE
+		b.toggle_mode = true
+		b.button_group = _row_group
+		b.number = g + 1
+		b.general_name = army.generals[g].display_name
+		b.custom_minimum_size = CARD_SIZE
+		b.clip_text = true
+		b.colour = GeneralCard.colour_of(army, g)
+		var key: String = Hotkeys.general_key_text(g)
+		b.tooltip_text = "左鍵%s：選這一部（再點跳過去）\n右鍵：把選取的單位編入%s部" % ["" if key == "" else "或 " + key, army.generals[g].display_name]
+		b.pressed.connect(_on_row.bind(g))
+		b.assign_requested.connect(func() -> void: assign_pressed.emit(g))
+		_rows.add_child(b)
+		_row_buttons.append(b)
+	_member_wait = 0.0
+
+
+func _build_recruit() -> void:
+	_recruit = _small_button("＋ 將領\n補給 %d" % GeneralRules.RECRUIT_COST)
+	_recruit.custom_minimum_size = Vector2(RECRUIT_W, CARD_SIZE.y)
+	_recruit.pressed.connect(func() -> void:
+		if _recruit_panel.visible:
+			_recruit_panel.hide()
+		else:
+			_recruit_panel.open(_army()))
+	# Beside the scrolling row, so it is always in sight.
+	_recruit.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	%RowLine.add_child(_recruit)
+	_recruit_panel = RecruitPanel.new()
+	# Floats over the bar instead of being laid out in it.
+	_recruit_panel.top_level = true
+	_recruit_panel.chosen.connect(func(id: StringName) -> void:
+		_recruit_panel.hide()
+		recruit_pressed.emit(id))
+	add_child(_recruit_panel)
+
+
+## Width of each of `count` cards with `room` px for the whole row, the ＋ card
+## included.
+static func card_width(count: int, room: float) -> float:
+	return clampf((room - RECRUIT_W) / maxi(1, count) - ROW_GAP, MIN_CARD_W, CARD_SIZE.x)
+
+
+## Fits the cards between the bar's left edge and its neighbours.
+func _lay_out_row() -> void:
+	var from: Vector2 = _row_scroll.global_position
+	var right: float = get_viewport_rect().size.x - ROW_GAP
+	for c: Control in neighbours:
+		if c.is_visible_in_tree() and c.size.x > 0.0 and c.get_global_rect().end.y > from.y and c.global_position.x > from.x:
+			right = minf(right, c.global_position.x - ROW_GAP)
+	var room: float = maxf(right - from.x, MIN_CARD_W + ROW_GAP + RECRUIT_W)
+	var w: float = card_width(_row_buttons.size(), room)
+	for b: GeneralCard in _row_buttons:
+		if b.custom_minimum_size.x != w:
+			b.custom_minimum_size.x = w
+	var full: float = _row_buttons.size() * (w + ROW_GAP) - ROW_GAP
+	var for_cards: float = room - RECRUIT_W - ROW_GAP
+	var want: Vector2 = Vector2(minf(full, for_cards), CARD_SIZE.y + (SCROLLBAR_H if full > for_cards else 0.0))
+	if _row_scroll.custom_minimum_size != want:
+		_row_scroll.custom_minimum_size = want
+
+
+func _refresh_recruit() -> void:
+	var waiting: bool = PendingOrders.recruiting(_sim, side)
+	var supply: float = _sim.sides[side].supply
+	var tip: String = "招募一位將領，花 %d 補給（現有 %d），人數不限" % [GeneralRules.RECRUIT_COST, floori(supply)]
+	if BattleSetup.open(_sim):
+		tip = "開戰後才能招募將領"
+	_recruit.disabled = BattleSetup.open(_sim) or waiting
+	_recruit.modulate.a = 1.0 if supply >= GeneralRules.RECRUIT_COST else 0.6
+	if _recruit.tooltip_text != tip:
+		_recruit.tooltip_text = tip
+	if _recruit_panel.visible:
+		_recruit_panel.show_supply(supply)
+		var top: float = _row_scroll.global_position.y
+		var x: float = _recruit.global_position.x + RECRUIT_W - _recruit_panel.size.x
+		_recruit_panel.global_position = Vector2(maxf(x, ROW_GAP), top - _recruit_panel.size.y - ROW_GAP)
+
+
+## One line per row: "1 賀蘭策・裝甲 3/10支" then the order, the plan and
 ## how many members the player has taken over.
 static func row_text(sim: Simulation, army: Army, g: int) -> String:
 	return row_text_for(army, sim.group_units(), sim.tick, g)
@@ -176,12 +253,15 @@ static func row_text_for(army: Army, units: Array[GroupUnit], tick: int, g: int)
 	var line2: String = "%s　%s" % [GroupOrder.NAMES[army.orders[g].kind], GroupText.plan_text(army, g, tick)]
 	if manual > 0:
 		line2 += "　手動 %d" % manual
-	return "%d %s・%s　%d/%d\n%s" % [g + 1, gen.display_name, gen.specialty_name, army.group_weight(g, units), army.caps[g], line2]
+	return "%d %s・%s　%d/%d支\n%s" % [g + 1, gen.display_name, gen.specialty_name, army.card_count(g, units), GeneralRules.MAX_UNITS, line2]
 
 
 func _process(delta: float) -> void:
 	if (_sim == null and _world == null) or not visible:
 		return
+	if _army().group_count() > _row_buttons.size():
+		_add_cards(_army())
+	_lay_out_row()
 	_member_wait -= delta
 	if _member_wait <= 0.0:
 		_member_wait = MEMBER_REFRESH_SEC
@@ -192,8 +272,9 @@ func _process(delta: float) -> void:
 		var text: String = card_text_for(army, units, _tick(), g)
 		if _row_buttons[g].text != text:
 			_row_buttons[g].text = text
-		_row_buttons[g].set_words("%d/%d" % [army.group_weight(g, units), army.caps[g]], text.get_slice("\n", 2))
-		_row_buttons[g].set_bars(float(army.group_weight(g, units)) / maxi(1, army.caps[g]), strength(army, units, g))
+		var cards: int = army.card_count(g, units)
+		_row_buttons[g].set_words("%d/%d" % [cards, GeneralRules.MAX_UNITS], text.get_slice("\n", 2))
+		_row_buttons[g].set_bars(float(cards) / GeneralRules.MAX_UNITS, strength(army, units, g))
 	var title: String = "%s部" % army.generals[active].display_name
 	if _title.text != title:
 		_title.text = title
@@ -212,9 +293,7 @@ func _process(delta: float) -> void:
 		_skill.text = skill
 		_skill.tooltip_text = "%s（冷卻 %d 秒）" % [army.generals[active].skill.text, roundi(army.generals[active].skill_cooldown_sec())]
 	_skill.disabled = army.skill_cooldown_left(active, _sim.tick) > 0.0
-	var cap: String = cap_text(army, active)
-	if _cap_text.text != cap:
-		_cap_text.text = cap
+	_refresh_recruit()
 
 
 ## The symbols on every general's card and the picked group's chips.
@@ -276,19 +355,7 @@ static func skill_text(army: Army, g: int, tick: int) -> String:
 	return skill.display_name
 
 
-## "24（可分 6）": the group's cap and how much of the map's cap is unassigned.
-static func cap_text(army: Army, g: int) -> String:
-	var used: int = 0
-	for c: int in army.caps:
-		used += c
-	return "%d（可分 %d）" % [army.caps[g], army.total_cap - used]
-
-
-func _cap_step() -> int:
-	return CAP_STEP_SHIFT if Input.is_key_pressed(KEY_SHIFT) else 1
-
-
-## Highlights general `g`'s card as the current one (1–5, Tab).
+## Highlights general `g`'s card as the current one (number keys, Tab).
 func set_active(g: int) -> void:
 	if g < 0 or g >= _row_buttons.size():
 		return
@@ -296,15 +363,16 @@ func set_active(g: int) -> void:
 	# Without the signal the button group does not let go of the others.
 	for i: int in _row_buttons.size():
 		_row_buttons[i].set_pressed_no_signal(i == g)
+	_row_scroll.ensure_control_visible(_row_buttons[g])
 	_member_wait = 0.0
 
 
-## The card's text: "1 賀蘭策", "裝甲　6/8　3/10支", then the order and plan (and
+## The card's text: "1 賀蘭策", "裝甲　3/10支", then the order and plan (and
 ## how many members the player has taken over).
 static func card_text_for(army: Army, units: Array[GroupUnit], tick: int, g: int) -> String:
 	var lines: PackedStringArray = row_text_for(army, units, tick, g).split("\n")
 	var gen: General = army.generals[g]
-	return "%d %s\n%s　%d/%d　%d/%d支\n%s" % [g + 1, gen.display_name, gen.specialty_name, army.group_weight(g, units), army.caps[g],
+	return "%d %s\n%s　%d/%d支\n%s" % [g + 1, gen.display_name, gen.specialty_name,
 		army.card_count(g, units), GeneralRules.MAX_UNITS, lines[1]]
 
 

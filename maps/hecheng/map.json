@@ -5,7 +5,7 @@
   "size": { "w": 128, "h": 128 },
   "metersPerCell": 20,
   "sizeScale": 1.5,
-  "weightCap": 100,
+  "weightCap": 200,
   "deckSize": 8,
   "handSize": 4,
   "startSupply": 5,

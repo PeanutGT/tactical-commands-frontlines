@@ -19,7 +19,6 @@ const ROWS: Array[String] = [
 ## 賀蘭策 (armour), 岑無咎 (guerrilla, infantry, +1 weight), 祁雲舒
 ## (logistics, infantry, cards into his group +1), 嚴懷瑾 (recon), 蘇霽月.
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
-const CAPS: PackedInt32Array = [12, 8, 8, 8, 4]
 const HELAN: int = 0
 const QI: int = 2
 const SU: int = 4
@@ -35,7 +34,7 @@ func _sim(army: bool = true) -> Simulation:
 	sim.setup_side(P, DeckStore.starter(8), SKILLS)
 	sim.setup_side(E, DeckStore.ai_deck(8), SKILLS)
 	if army:
-		check_eq(sim.setup_army(P, LINEUP, CAPS), Army.Setup.OK, "line-up accepted")
+		check_eq(sim.setup_army(P, LINEUP), Army.Setup.OK, "line-up accepted")
 	return sim
 
 
@@ -168,7 +167,6 @@ func test_deploy_order_refusals() -> void:
 	var c: Vector2i = Vector2i(1, 1)
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"infantry", HELAN), Simulation.Deploy.BAD_UNIT, "infantry is not heavy")
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"mrl", HELAN), Simulation.Deploy.BAD_UNIT, "MRL not in 賀蘭策's establishment")
-	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"tank", SU), Simulation.Deploy.GROUP_FULL, "蘇霽月's cap 4 cannot take a tank (8)")
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", Vector2i(15, 5), Vector2i(-1, -1), &"tank", HELAN), Simulation.Deploy.BAD_PLACE, "not near the HQ")
 	check_eq(sim.can_deploy(P, 0, &"deploy_heavy", c, Vector2i(-1, -1), &"tank", 9), Simulation.Deploy.BAD_UNIT, "no such group")
 	sim.issue(SimCommand.deploy(P, 0, &"deploy_heavy", c))

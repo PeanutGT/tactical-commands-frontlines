@@ -11,7 +11,6 @@ const SEC: int = SoldierRules.TICK_RATE
 const W: int = 80
 const H: int = 50
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
-const CAPS: PackedInt32Array = [24, 4, 4, 4, 4]
 ## Map is W×H cells of 20 m: 1600 m × 1000 m.
 const START_M: Vector2 = Vector2(200, 500)
 const TARGET: Vector2i = Vector2i(40, 25)
@@ -26,7 +25,7 @@ func _setup(seed_value: int = 5) -> void:
 	var map: GameMap = map_from_rows(rows, [], 20.0)
 	map.config.weight_cap = 40
 	world = SoldierWorld.new(map, seed_value)
-	check_eq(world.setup_army(P, LINEUP, CAPS), Army.Setup.OK, "line-up accepted")
+	check_eq(world.setup_army(P, LINEUP), Army.Setup.OK, "line-up accepted")
 
 
 ## `count` infantry squads in a column at START_M, in group `g`.

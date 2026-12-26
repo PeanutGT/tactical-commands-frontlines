@@ -3,7 +3,7 @@ extends RefCounted
 ## Pre-battle deployment (布陣), in the manner of tabletop wargames: before
 ## the first tick each side puts units on the map for free, up to SHARE of
 ## the map's weight cap, anywhere inside its own supply range, under any of
-## its generals (within his establishment, cap and unit limit) or in the idle
+## its generals (within his establishment and unit limit) or in the idle
 ## slot. Units can be taken back while setting up. The match starts when
 ## the simulation takes its first step; after that nothing here applies.
 
@@ -19,7 +19,7 @@ const AI_BUILDERS: int = 1
 const AI_POSTS: int = 3
 const AI_POST_GAP: float = 20.0
 ## Which of those points each group starts at (the last one when there are
-## fewer): the two armour groups of AiLoadout apart.
+## fewer), going round for more groups.
 const AI_GROUP_POSTS: Array[int] = [0, 1, 2, 1, 0]
 
 
@@ -56,7 +56,7 @@ static func check(sim: Simulation, side: int, unit_type: StringName, group: int,
 		if not a.valid_group(group) or not a.generals[group].units.has(unit_type):
 			return Result.BAD_UNIT
 		w = maxi(0, w + roundi(a.generals[group].bonus(UnitMods.Stat.WEIGHT, t)))
-		if a.group_weight(group, sim.group_units()) + w > a.caps[group] or a.is_full(group, sim.group_units()):
+		if a.is_full(group, sim.group_units()):
 			return Result.GROUP_FULL
 	if sim.field_weight(side) + w > limit(sim):
 		return Result.OVER_WEIGHT

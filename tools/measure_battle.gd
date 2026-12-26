@@ -9,7 +9,7 @@ extends SceneTree
 ## each side starts with one of every object card built in its spawn zone
 ## (the AI does not play object cards yet), to time what objects add. With
 ## `generals`, both sides start from the AI's own 編成 (AiPlayer.setup:
-## generals, group caps, deck with object cards, skill cards) instead of the
+## generals, deck with object cards, skill cards) instead of the
 ## old AI deck with no generals; the AI's own think is timed too.
 
 

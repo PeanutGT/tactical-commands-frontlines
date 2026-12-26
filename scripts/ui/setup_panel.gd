@@ -15,7 +15,7 @@ signal start_pressed
 const REFUSED: Dictionary[BattleSetup.Result, String] = {
 	BattleSetup.Result.BAD_UNIT: "不在編制內",
 	BattleSetup.Result.OVER_WEIGHT: "超過布陣權重（地圖上限的一半）",
-	BattleSetup.Result.GROUP_FULL: "編組已滿（權重上限或最多 10 支）",
+	BattleSetup.Result.GROUP_FULL: "編組已滿（最多 10 支）",
 	BattleSetup.Result.BAD_PLACE: "只能放在自己的補給範圍內",
 }
 const IDLE_UNITS: Array[StringName] = [&"infantry"]

@@ -1,13 +1,16 @@
 class_name DeployPicker
 extends PanelContainer
 ## Pops up when a deploy order (docs/core_redesign.md section 7) is dropped
-## on the map: a row of groups (the five generals and 閒置) and the unit
+## on the map: the groups (every general and 閒置) and the unit
 ## types the chosen group's establishment allows for that order, with weight.
 ## Picking a type plays the order (`chosen`), which trains it at the point; right-click, Esc or 取消 calls
 ## it off (`cancelled`). Reads the simulation, never changes it.
 
 signal chosen(unit_type: StringName, group: int)
 signal cancelled
+
+## The group buttons wrap at this width.
+const GROUPS_W: float = 480.0
 
 var side: int = GameMap.Side.PLAYER
 var _sim: Simulation
@@ -16,7 +19,8 @@ var _cell: Vector2i = Vector2i.ZERO
 var _slot: int = -1
 var group: int = Army.IDLE
 var _box: VBoxContainer
-var _groups: HBoxContainer
+var _groups: HFlowContainer
+var _title: Label
 var _types: VBoxContainer
 
 
@@ -25,7 +29,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_box = VBoxContainer.new()
 	add_child(_box)
-	_groups = HBoxContainer.new()
+	_title = Label.new()
+	_box.add_child(_title)
+	_groups = HFlowContainer.new()
+	_groups.custom_minimum_size.x = GROUPS_W
 	_box.add_child(_groups)
 	_types = VBoxContainer.new()
 	_box.add_child(_types)
@@ -67,10 +74,8 @@ func _rebuild() -> void:
 	for c: Node in _types.get_children():
 		c.queue_free()
 	var a: Army = _sim.armies[side]
-	var title: Label = Label.new()
-	title.text = "%s：在%s訓練 %d 秒" % [Card.display_name(_card),
+	_title.text = "%s：在%s訓練 %d 秒" % [Card.display_name(_card),
 		TrainingList.place_name(_sim, Training.place_at(_sim, side, _cell)), roundi(Training.seconds(_card))]
-	_groups.add_child(title)
 	if a != null:
 		for g: int in a.group_count():
 			_groups.add_child(_group_button(a.generals[g].display_name, g))

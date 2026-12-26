@@ -18,7 +18,6 @@ const ROWS: Array[String] = [
 ]
 ## 岑無咎 (guerrilla) carries infantry and infantry.
 const LINEUP: Array[StringName] = [&"helan_ce", &"cen_wujiu", &"qi_yunshu", &"yan_huaijin", &"su_jiyue"]
-const CAPS: PackedInt32Array = [12, 8, 8, 8, 4]
 const CEN: int = 1
 
 
@@ -30,7 +29,7 @@ func _sim() -> Simulation:
 	var sim: Simulation = Simulation.new(map, 5)
 	sim.setup_side(P, DeckStore.starter(8))
 	sim.setup_side(E, DeckStore.ai_deck(8))
-	check_eq(sim.setup_army(P, LINEUP, CAPS), Army.Setup.OK, "line-up accepted")
+	check_eq(sim.setup_army(P, LINEUP), Army.Setup.OK, "line-up accepted")
 	return sim
 
 
@@ -106,7 +105,6 @@ func test_tank_order_brings_in_one_vehicle_per_figure() -> void:
 func test_a_section_counts_once_against_ten_cards() -> void:
 	var sim: Simulation = _sim()
 	var a: Army = sim.armies[P]
-	a.caps[0] = 100
 	for i: int in GeneralRules.MAX_UNITS - 1:
 		sim.field_card(&"infantry", P, Vector2i(1, 1), 0)
 	var sec: GroupUnit = sim.field_card(&"tank", P, Vector2i(2, 2), 0)

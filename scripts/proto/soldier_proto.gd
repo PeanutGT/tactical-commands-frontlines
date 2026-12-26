@@ -7,7 +7,7 @@ extends Node3D
 ## like the battle view (WASD, wheel, middle-drag).
 ##
 ## Generals (task 5, core_redesign.md sections 6 and 12): the player's side
-## gets the generals and group caps of the last 編成 (task 6; the default five
+## gets the generals of the last 編成 (task 6; the default five
 ## when none is saved), the enemy the default five; their squads and
 ## vehicles are dealt into the
 ## groups (what does not fit stays idle). The enemy's generals attack; the
@@ -171,21 +171,20 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _setup_generals() -> void:
 	var catalog: GeneralCatalog = GeneralCatalog.shared()
-	var caps: PackedInt32Array = Army.even_caps(map.config.weight_cap, GeneralRules.GENERALS_PER_SIDE)
 	# The player's side gets the last 編成 picked on the main game's screen.
-	var picks: Loadout = DeckStore.load_loadout(map.config.deck_size, map.config.weight_cap, catalog)
+	var picks: Loadout = DeckStore.load_loadout(map.config.deck_size, catalog)
 	for side: int in 2:
-		var ok: Army.Setup = world.setup_army(side, picks.generals, picks.caps) if side == P \
-				else world.setup_army(side, Army.default_lineup(catalog), caps)
+		var ok: Army.Setup = world.setup_army(side, picks.generals) if side == P \
+				else world.setup_army(side, Army.default_lineup(catalog))
 		if ok != Army.Setup.OK:
 			return
 		var g: int = 0
 		for e: GroupUnit in world.group_units():
 			if e.side == side:
-				world.assign(side, e.id, g % GeneralRules.GENERALS_PER_SIDE)
+				world.assign(side, e.id, g % world.armies[side].group_count())
 				g += 1
 	var target: Vector2i = map.cell_of_m(world.home_m(P).lerp(world.home_m(1 - P), 0.35))
-	for g: int in GeneralRules.GENERALS_PER_SIDE:
+	for g: int in world.armies[1 - P].group_count():
 		world.group_order(1 - P, g, GroupOrder.Kind.ATTACK, target)
 
 
@@ -321,7 +320,7 @@ func _order_key(key: InputEventKey) -> bool:
 		return true
 	match code:
 		Hotkeys.NEXT_GENERAL_KEY:
-			_select_group(Hotkeys.next_general(_active, GeneralRules.GENERALS_PER_SIDE), true)
+			_select_group(Hotkeys.next_general(_active, world.armies[P].group_count()), true)
 			return true
 		Hotkeys.HAND_BACK_KEY:
 			world.hand_back(P, _selected_ids())

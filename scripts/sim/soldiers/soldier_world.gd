@@ -259,14 +259,13 @@ func dispose() -> void:
 
 # --- Generals and groups ---
 
-## Sets `side` up with five generals (GeneralCatalog ids) and their group
-## weight caps under the map's weight cap. Refused (nothing set) unless
-## Army.check passes.
-func setup_army(side: int, general_ids: Array[StringName], caps: PackedInt32Array,
+## Sets `side` up with these generals (GeneralCatalog ids). Refused (nothing
+## set) unless Army.check passes.
+func setup_army(side: int, general_ids: Array[StringName],
 		catalog: GeneralCatalog = GeneralCatalog.shared()) -> Army.Setup:
-	var err: Army.Setup = Army.check(general_ids, caps, map.config.weight_cap, catalog)
+	var err: Army.Setup = Army.check(general_ids, catalog)
 	if err == Army.Setup.OK:
-		armies[side] = Army.create(side, general_ids, caps, map.config.weight_cap, catalog)
+		armies[side] = Army.create(side, general_ids, map.config.weight_cap, catalog)
 		armies[side].refresh(group_units(), tick)
 	return err
 
@@ -301,10 +300,6 @@ func assign(side: int, id: int, g: int) -> bool:
 		return false
 	a.refresh(list, tick)
 	return true
-
-
-func set_cap(side: int, g: int, cap: int) -> bool:
-	return armies[side] != null and armies[side].set_cap(g, cap, group_units())
 
 
 ## Weight of everything `side` has on the field, group additions included.

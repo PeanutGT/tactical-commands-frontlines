@@ -4,14 +4,13 @@ extends TestCase
 
 const P: int = GameMap.Side.PLAYER
 const SIZE: int = 8
-const TOTAL: int = 40
 
 
 func _screen(initial: Loadout) -> FormationScreen:
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var s: FormationScreen = (load("res://scenes/ui/formation_screen.tscn") as PackedScene).instantiate() as FormationScreen
 	root.add_child(s)
-	s.setup(initial, SIZE, TOTAL)
+	s.setup(initial, SIZE)
 	return s
 
 
@@ -46,50 +45,30 @@ func test_roster_shows_every_general_with_specialty_and_traits() -> void:
 	s.free()
 
 
-func test_pick_any_five_generals() -> void:
-	var start: Loadout = Loadout.starter(SIZE, TOTAL, GeneralCatalog.shared())
+func test_pick_any_three_generals() -> void:
+	var start: Loadout = Loadout.starter(SIZE, GeneralCatalog.shared())
 	start.generals.clear()
-	start.caps.clear()
 	var s: FormationScreen = _screen(start)
 	var start_button: Button = s.get_node("%Start")
 	check(start_button.disabled, "no generals, no start")
-	check_eq(s.problem_text(), "將領要 5 位，目前 0 位", "says why")
+	check_eq(s.problem_text(), "將領要 3 位，目前 0 位", "says why")
 	var picks: Array[StringName] = _ids(false)
-	for id: StringName in picks.slice(0, 5):
+	for id: StringName in picks.slice(0, 3):
 		_press(_general_button(s, id))
-	check_eq(s.loadout.generals, picks.slice(0, 5), "picked in click order")
-	check(_general_button(s, picks[5]).disabled, "others greyed out at five")
-	check_eq(s.problem_text(), "", "any five will do")
-	_press(_general_button(s, picks[4]))
-	check(not _general_button(s, picks[5]).disabled, "room again")
+	check_eq(s.loadout.generals, picks.slice(0, 3), "picked in click order")
+	check(_general_button(s, picks[3]).disabled, "others greyed out at three")
+	check_eq(s.problem_text(), "", "any three will do")
+	_press(_general_button(s, picks[2]))
+	check(not _general_button(s, picks[3]).disabled, "room again")
 	_press(_general_button(s, _ids(true)[0]))
 	check_eq(s.problem_text(), "", "legal")
 	check(not start_button.disabled, "start on")
-	check_eq(s.get_node("%CapRows").get_child_count(), 5, "a cap row per general")
-	s.free()
-
-
-func test_caps_step_within_the_map_cap() -> void:
-	var s: FormationScreen = _screen(Loadout.starter(SIZE, TOTAL, GeneralCatalog.shared()))
-	var allocated: Label = s.get_node("%Allocated")
-	check_eq(allocated.text, "已分配 40 / 40", "starter caps fill the map")
-	s.step_cap(0, 5)
-	check_eq(s.loadout.caps[0], 8, "full: the step does nothing")
-	s.step_cap(1, -5)
-	check_eq(allocated.text, "已分配 35 / 40（未分配 5）", "unassigned shown")
-	s.step_cap(0, 20)
-	check_eq(s.loadout.caps[0], 13, "only up to what is left")
-	var row: Node = s.get_node("%CapRows").get_child(0)
-	check_eq((row.get_node("Cap") as Label).text, "13", "row shows it")
-	(row.get_node("Less") as Button).pressed.emit()
-	check_eq(s.loadout.caps[0], 12, "− steps down")
-	(s.get_node("%Spread") as Button).pressed.emit()
-	check_eq(Array(s.loadout.caps), [8, 8, 8, 8, 8], "平均分配")
+	check_eq(s.get_node("%GroupRows").get_child_count(), 3, "a row per general")
 	s.free()
 
 
 func test_deck_and_skill_pages() -> void:
-	var start: Loadout = Loadout.starter(SIZE, TOTAL, GeneralCatalog.shared())
+	var start: Loadout = Loadout.starter(SIZE, GeneralCatalog.shared())
 	var s: FormationScreen = _screen(start)
 	var steps: HBoxContainer = s.get_node("%Steps")
 	check_eq((steps.get_child(1) as Button).text, "2 牌組 8/8", "deck step count")
@@ -110,29 +89,26 @@ func test_deck_and_skill_pages() -> void:
 
 
 func test_start_hands_over_the_picks() -> void:
-	var s: FormationScreen = _screen(Loadout.starter(SIZE, TOTAL, GeneralCatalog.shared()))
-	s.step_cap(0, -3)
+	var s: FormationScreen = _screen(Loadout.starter(SIZE, GeneralCatalog.shared()))
 	var got: Array = []
 	s.formation_confirmed.connect(func(l: Loadout, d: AiPlayer.Difficulty) -> void: got.append([l, d]))
 	(s.get_node("%Start") as Button).pressed.emit()
 	check_eq(got.size(), 1, "confirmed once")
 	var l: Loadout = got[0][0]
-	check_eq(l.caps[0], 5, "with the edited cap")
+	check_eq(l.generals, s.loadout.generals, "with the picked generals")
 	check(not s.visible, "screen closes")
 	s.free()
 
 
 func test_start_side_uses_the_picks() -> void:
 	var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/gaotai"), 1)
-	var l: Loadout = Loadout.starter(sim.map.config.deck_size, sim.map.config.weight_cap, GeneralCatalog.shared())
-	l.toggle_general(l.generals[0], sim.map.config.weight_cap)
-	l.toggle_general(_ids(true)[2], sim.map.config.weight_cap)
-	l.set_cap(0, 3, sim.map.config.weight_cap)
+	var l: Loadout = Loadout.starter(sim.map.config.deck_size, GeneralCatalog.shared())
+	l.toggle_general(l.generals[0])
+	l.toggle_general(_ids(true)[2])
 	l.skills = [&"blockade", &"surprise_attack", &"intel_decrypt"]
 	check_eq(l.start_side(sim, P), [] as Array[String], "nothing refused")
 	var a: Army = sim.armies[P]
 	check_eq(a.generals.map(func(g: General) -> StringName: return g.id), Array(l.generals), "the picked generals, in order")
-	check_eq(a.caps, l.caps, "the picked caps")
 	check_eq(sim.sides[P].skills, l.skills, "skill cards kept on the side")
 	var deck: Array[StringName] = sim.sides[P].deck + sim.sides[P].hand
 	deck.sort()
@@ -144,10 +120,9 @@ func test_start_side_uses_the_picks() -> void:
 func test_start_side_falls_back_when_the_picks_do_not_fit() -> void:
 	var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/gaotai"), 1)
 	var l: Loadout = Loadout.new()
-	l.generals = _ids(false).slice(0, 4)
-	l.caps = Army.even_caps(sim.map.config.weight_cap, 5)
+	l.generals = _ids(false).slice(0, 2)
 	var refused: Array[String] = l.start_side(sim, P)
-	check_eq(refused, ["將領要 5 位，目前 4 位"] as Array[String], "says what was refused")
+	check_eq(refused, ["將領要 3 位，目前 2 位"] as Array[String], "says what was refused")
 	check(sim.armies[P] != null, "the side still gets generals")
 	check_eq(Array(sim.armies[P].generals.map(func(g: General) -> StringName: return g.id)),
 			Array(Army.default_lineup(GeneralCatalog.shared())), "the default line-up")
@@ -167,16 +142,14 @@ func test_specialty_column_lists_its_establishment() -> void:
 
 
 func test_groups_move_up_to_change_their_number_key() -> void:
-	var s: FormationScreen = _screen(Loadout.starter(SIZE, TOTAL, GeneralCatalog.shared()))
-	s.step_cap(2, -3)
+	var s: FormationScreen = _screen(Loadout.starter(SIZE, GeneralCatalog.shared()))
 	var before: Array[StringName] = s.loadout.generals.duplicate()
-	var rows: VBoxContainer = s.get_node("%CapRows")
+	var rows: VBoxContainer = s.get_node("%GroupRows")
 	check(not (rows.get_child(0).get_node("Up") as Button).visible, "the first group cannot go up")
 	(rows.get_child(2).get_node("Up") as Button).pressed.emit()
 	check_eq(s.loadout.generals[1], before[2], "third general is now group 2")
 	check_eq(s.loadout.generals[2], before[1], "and the second one group 3")
-	check_eq(Array(s.loadout.caps), [8, 5, 8, 8, 8], "caps move with their general")
-	var label: Label = s.get_node("%CapRows").get_child(1).get_child(0)
+	var label: Label = s.get_node("%GroupRows").get_child(1).get_child(0)
 	check(label.text.begins_with("2 %s" % GeneralCatalog.shared().find(before[2]).display_name), "row 2 shows the moved general: %s" % label.text)
 	s.free()
 
@@ -192,7 +165,7 @@ func test_deck_columns_keep_cards_without_a_known_faction() -> void:
 
 
 func test_deck_takes_a_second_and_third_copy_of_a_deploy_order() -> void:
-	var start: Loadout = Loadout.starter(SIZE, TOTAL, GeneralCatalog.shared())
+	var start: Loadout = Loadout.starter(SIZE, GeneralCatalog.shared())
 	start.deck = [&"deploy_light"] as Array[StringName]
 	var s: FormationScreen = _screen(start)
 	var plus: Button = s._plus_buttons[&"deploy_light"]
