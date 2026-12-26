@@ -87,13 +87,16 @@ const CHEW_SHARE: float = 0.5
 const MG_FROM_PIERCE: int = 8
 
 
-func _init(p_map: GameMap, seed_value: int) -> void:
+## `paths` is a finder already prepared for this map, if there is one.
+func _init(p_map: GameMap, seed_value: int, paths: Pathfinder = null) -> void:
 	map = p_map
 	_seed = seed_value
 	rng = SimRng.new(seed_value)
 	cover = CoverField.new(map)
 	rounds = RoundFlight.new(self)
 	_pathfinder = Pathfinder.new(map)
+	if paths != null:
+		_pathfinder.share_tables(paths)
 	_pathfinder.prepare()
 	Traffic.prepare()
 	var mpc: float = map.config.meters_per_cell
@@ -941,7 +944,9 @@ func _mark_trail(sq: Squad) -> void:
 
 ## Where `s` heads to reach his place `goal` in the formation: straight there,
 ## or, with a cliff, wall or water between, to the latest spot of the squad's
-## trail he can walk straight to. Worked out again when either cell changes.
+## trail he can walk straight to, or, when none leads on (the leader's position
+## cut a house corner), along a way of his own. Worked out again when either
+## cell changes.
 func _way_to_slot(s: Soldier, goal: Vector2) -> Vector2:
 	var a: Vector2i = map.cell_of_m(s.ground_pos())
 	var b: Vector2i = map.cell_of_m(goal)
@@ -953,11 +958,25 @@ func _way_to_slot(s: Soldier, goal: Vector2) -> Vector2:
 		s.way_via = b
 		if not Movement.straight_leg_ok(map, a, b, false, 0.0):
 			var trail: Array[Vector2i] = s.squad.trail
-			for i: int in range(trail.size() - 1, -1, -1):
-				if trail[i] == a or Movement.straight_leg_ok(map, a, trail[i], false, 0.0):
-					s.way_via = trail[i]
-					break
+			var last: int = trail.size() - 1
+			var on: int = last
+			while on >= 0 and trail[on] != a and not Movement.straight_leg_ok(map, a, trail[on], false, 0.0):
+				on -= 1
+			if on >= 0 and (on == last or (trail[on] != a and Movement.can_step(map, trail[on], trail[on + 1], false))):
+				s.way_via = trail[on]
+			elif last >= 0:
+				s.way_via = _own_way(a, trail[last])
 	return goal if s.way_via == b else (Vector2(s.way_via) + Vector2(0.5, 0.5)) * map.config.meters_per_cell
+
+
+## The furthest cell a man on `a` can walk straight to on his way to `b`.
+func _own_way(a: Vector2i, b: Vector2i) -> Vector2i:
+	var via: Vector2i = a
+	for c: Vector2i in _pathfinder.find_path(a, b, false):
+		if via != a and not Movement.straight_leg_ok(map, a, c, false, 0.0):
+			break
+		via = c
+	return via
 
 
 ## Under contact an advancing squad free to choose (AUTO posture) moves by
@@ -1536,6 +1555,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		elif not sq.moving and tactics[s.side]:
 			goal = _seek_cover(s, goal, Tactics.MAN_COVER_M)
 			to_cover = goal != sq.slot_world(s.slot)
+			to_slot = true
 			if not to_cover and not sq.parked.is_empty():
 				goal = Traffic.beside(map, sq, goal)
 		else:

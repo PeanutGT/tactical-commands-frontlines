@@ -546,6 +546,8 @@ func _new_sim() -> void:
 	if sim != null:
 		sim.dispose()
 	sim = Simulation.new(map, sim_seed)
+	# Now, while the match loads, rather than when the first troops arrive.
+	sim.squad_world()
 
 
 ## Points every layer of the picture at the new match.

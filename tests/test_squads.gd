@@ -135,3 +135,19 @@ func test_nobody_is_left_behind_a_cliff() -> void:
 		check(not sq.moving, "arrived at %s, now at %s" % [goal, sq.anchor])
 		for s: Soldier in sq.soldiers:
 			check(s.ground_pos().distance_to(sq.slot_world(s.slot)) < 2.0, "soldier %d came along to %s" % [s.slot, goal])
+
+
+## The leader's position may cut a house corner the men cannot: they find
+## their own way round instead of waiting at the last cell they shared.
+func test_men_left_behind_a_corner_follow() -> void:
+	var map: GameMap = map_from_rows(["........", "..##....", "..##....", "........"])
+	var world: SoldierWorld = SoldierWorld.new(map, 3)
+	var mpc: float = map.config.meters_per_cell
+	var sq: Squad = world.add_squad(GameMap.Side.PLAYER, Vector2(1.5, 1.5) * mpc, 3)
+	sq.trail = [Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1)] as Array[Vector2i]
+	sq.anchor = Vector2(4.5, 1.5) * mpc
+	sq.target = sq.anchor
+	for i: int in 60 * SoldierRules.TICK_RATE:
+		world.step()
+	for s: Soldier in sq.soldiers:
+		check(s.ground_pos().distance_to(sq.anchor) < mpc, "man %d is at %s" % [s.slot, s.ground_pos() / mpc])

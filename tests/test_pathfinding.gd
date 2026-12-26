@@ -141,3 +141,18 @@ func test_smoothing_keeps_out_of_slow_and_blocked_cells() -> void:
 	for c: Vector2i in smooth:
 		check(Movement.straight_leg_ok(map, prev, c, true, 1.0), "leg %s -> %s crosses a building or forest" % [prev, c])
 		prev = c
+
+
+## Shared tables give the same paths, and a change on one side stays there.
+func test_shared_tables_are_a_copy() -> void:
+	var map: GameMap = map_from_rows([".....", ".###.", "....."])
+	var first: Pathfinder = Pathfinder.new(map)
+	first.prepare()
+	var second: Pathfinder = Pathfinder.new(map)
+	second.share_tables(first)
+	var before: Array[Vector2i] = first.find_path(Vector2i(2, 0), Vector2i(2, 2), true)
+	check_eq(second.find_path(Vector2i(2, 0), Vector2i(2, 2), true), before, "same path")
+	map.terrain[map.index_of(Vector2i(2, 1))] = Terrain.Type.PLAIN
+	second.refresh([Vector2i(2, 1)] as Array[Vector2i])
+	check_eq(first.find_path(Vector2i(2, 0), Vector2i(2, 2), true), before, "the first still goes round")
+	check(second.find_path(Vector2i(2, 0), Vector2i(2, 2), true).size() < before.size(), "the second goes through")

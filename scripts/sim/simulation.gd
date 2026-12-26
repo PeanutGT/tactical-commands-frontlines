@@ -572,7 +572,7 @@ func vehicles_of(side: int) -> Array[CombatVehicle]:
 ## this match's armies and is stepped by it.
 func squad_world() -> SoldierWorld:
 	if soldier_world == null:
-		soldier_world = SoldierWorld.new(map, _seed + SQUAD_SEED_OFFSET)
+		soldier_world = SoldierWorld.new(map, _seed + SQUAD_SEED_OFFSET, _pathfinder)
 		soldier_world.hosted = true
 		soldier_world.set_first_id(SQUAD_FIRST_ID)
 		soldier_world.armies = armies

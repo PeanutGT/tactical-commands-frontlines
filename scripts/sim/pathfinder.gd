@@ -203,6 +203,16 @@ func prepare() -> void:
 	_ensure_tables(1)
 
 
+## Takes over the tables of `other`, a finder on the same ground that has been
+## kept up to date, instead of building them (seconds on a large map).
+func share_tables(other: Pathfinder) -> void:
+	# Copies of the packed arrays themselves: a list only holds references.
+	for cls: int in 2:
+		_step_mask[cls] = other._step_mask[cls].duplicate()
+		_inv_speed[cls] = other._inv_speed[cls].duplicate()
+		_region[cls] = other._region[cls].duplicate()
+
+
 ## Re-reads the ground around `cells` after it changed (a bridge fell or was
 ## rebuilt).
 func refresh(cells: Array[Vector2i]) -> void:
