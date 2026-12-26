@@ -1,6 +1,6 @@
 extends TestCase
 ## The AI's infantry on the points it defends (AiPosts): into houses that
-## cover the point, a trench where there are none, back to the general after.
+## cover the point, dug in where there are none, back to the general after.
 
 const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
@@ -68,16 +68,12 @@ func test_it_comes_back_when_its_group_goes_elsewhere() -> void:
 		check(h[0].armies[E].under_general(q.id), "under its general")
 
 
-func test_without_a_house_it_digs_a_trench_ahead_of_the_point() -> void:
+func test_without_a_house_they_dig_in_at_the_point() -> void:
 	var h: Array = _held(2, false)
 	_run(h, 150.0)
 	var sim: Simulation = h[0]
-	var dug: int = 0
-	for y: int in sim.map.height:
-		for x: int in range(24, 30):
-			dug += 1 if sim.map.works_at(Vector2i(x, y)) == Works.Type.TRENCH else 0
-	check(dug >= 5, "%d cells of trench towards the enemy" % dug)
-	check(h[1].posts.sent.is_empty(), "and goes back to its general")
+	check(Array(sim.map.works).count(Works.Type.TRENCH) >= 5, "trenches at the point")
+	check(h[1].posts.sent.is_empty(), "nobody sent away")
 	check(h[2].all(func(q: Squad) -> bool: return sim.armies[E].under_general(q.id)), "all under their general")
 
 

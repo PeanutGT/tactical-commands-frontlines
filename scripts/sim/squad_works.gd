@@ -55,7 +55,22 @@ func left(id: int) -> int:
 func cancel(id: int) -> void:
 	if _jobs.has(id) and _jobs[id].site == Site.REPAIR:
 		_sim.sides[_jobs[id].side].gain(Bridges.REPAIR_COST, _sim.map.config.supply_cap)
+	_drop(id)
+
+
+## The job of squad `id` is over, done or not.
+func _drop(id: int) -> void:
 	_jobs.erase(id)
+	var sq: Squad = _sim.squad(id)
+	if sq != null:
+		sq.digging_for = null
+
+
+## `sq` digs a trench on `cells` where it holds the line for its general's
+## `order` (DigIn).
+func dig_in(sq: Squad, cells: Array[Vector2i], for_order: GroupOrder) -> void:
+	order([sq] as Array[Squad], Works.Type.TRENCH, cells)
+	sq.digging_for = for_order
 
 
 ## What `sq` could do with a FIELD_JOB order right now.
@@ -239,14 +254,14 @@ func update() -> void:
 		if j.site != Site.NONE:
 			_update_bridge(sq, j)
 			continue
-		if j.left > 0 and sq.in_contact:
-			_jobs.erase(id)
+		if (j.left > 0 or sq.digging_for != null) and sq.in_contact:
+			_drop(id)
 			continue
 		while not j.queue.is_empty() and not FieldWorks.needs_work(_sim.map, j.queue[0], j.kind):
 			j.queue.pop_front()
 			j.left = 0
 		if j.queue.is_empty():
-			_jobs.erase(id)
+			_drop(id)
 			continue
 		var c: Vector2i = j.queue[0]
 		var centre: Vector2 = Vector2(c) + Vector2(0.5, 0.5)

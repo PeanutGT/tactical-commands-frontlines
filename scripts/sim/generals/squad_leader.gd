@@ -258,7 +258,8 @@ static func _active(world: SoldierWorld, army: Army, g: int, units: Array[GroupU
 static func idle(e: GroupUnit) -> bool:
 	if e is Squad:
 		var sq: Squad = e
-		return not sq.moving and not sq.needs_path and sq.board_target == null and sq.house_target == null and sq.riding == null
+		return not sq.moving and not sq.needs_path and sq.board_target == null and sq.house_target == null and sq.riding == null \
+			and sq.digging_for == null
 	var v: CombatVehicle = e
 	return not v.moving and not v.needs_path
 

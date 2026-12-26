@@ -1,29 +1,23 @@
 class_name AiPosts
 extends RefCounted
 ## The AI's infantry on the points it defends: up to half the squads of a
-## group holding a point go into houses that cover it, and where none stands
-## near enough they dig a trench across the way the enemy comes. Its generals
-## only man houses right at their place in the line (Garrison.POST_M), and
-## most points have none that near. Through commands only, as a player would;
-## a squad goes back to its general once its group is sent elsewhere or its
-## trench is dug.
+## group holding a point go into houses that cover it; the rest dig in where
+## they stand (DigIn). Its generals only man houses right at their place in
+## the line (Garrison.POST_M), and most points have none that near. Through
+## commands only, as a player would; a squad goes back to its general once
+## its group is sent elsewhere.
 
 const EVERY_TICKS: int = 5 * Simulation.TICK_RATE
 ## A house this near the point covers it (rifles reach 300 m).
 const HOUSE_REACH_M: float = 200.0
 ## Squads this near the point have arrived (cells).
 const THERE_CELLS: float = 12.0
-## Share of a group's squads that may be away in houses or digging.
+## Share of a group's squads that may be away in houses.
 const SHARE: float = 0.5
 ## The order counts as defending a point with its target this near it.
 const ON_POINT_CELLS: float = 3.0
 ## Houses towards the enemy are taken first: metres this counts for.
 const AHEAD_PULL: float = 0.5
-## Trench length each side of its middle, how far ahead of the point it runs,
-## and how many dug cells near the point are enough (cells).
-const TRENCH_HALF: int = 3
-const TRENCH_AHEAD: float = 3.0
-const DUG_IN_CELLS: int = 6
 
 var ai: AiPlayer
 ## Squad id -> [group, target of the order it is here for, tick sent].
@@ -87,16 +81,9 @@ func _man(a: Army, g: int, reserved: Dictionary[int, bool]) -> void:
 	if best == null or away + 1 > ceili(all * SHARE):
 		return
 	var b: Scenery.Building = house_for(best, o.target)
-	var ids: PackedInt32Array = PackedInt32Array([best.id])
-	if b != null:
-		ai.send(SimCommand.garrison(ai.side, ids, b.rect.position))
-	elif _dug(o.target) < DUG_IN_CELLS and sent.values().all(func(s: Array) -> bool: return s[1] != o.target):
-		var ahead: Vector2 = (Vector2(ai.enemy_hq_cell()) - Vector2(o.target)).normalized()
-		var mid: Vector2 = Vector2(o.target) + ahead * TRENCH_AHEAD
-		var across: Vector2 = ahead.orthogonal() * TRENCH_HALF
-		ai.send(SimCommand.build(ai.side, ids, ai.clamp_cell(mid - across), ai.clamp_cell(mid + across), Works.Type.TRENCH))
-	else:
+	if b == null:
 		return
+	ai.send(SimCommand.garrison(ai.side, PackedInt32Array([best.id]), b.rect.position))
 	sent[best.id] = [g, o.target, ai.sim.tick]
 
 
@@ -129,12 +116,3 @@ func _holds(target: Vector2i) -> bool:
 
 func _far(sq: Squad, o: GroupOrder) -> float:
 	return ai.sim.world_cells(sq).distance_to(Vector2(o.target))
-
-
-## Cells of field works around `target`.
-func _dug(target: Vector2i) -> int:
-	var n: int = 0
-	for off: Vector2i in Simulation.slot_offsets(80):
-		if ai.sim.map.in_bounds(target + off) and ai.sim.map.works_at(target + off) != Works.Type.NONE:
-			n += 1
-	return n

@@ -80,6 +80,8 @@ var housed: Scenery.Building
 var house_target: Scenery.Building
 var last_house: Scenery.Building
 var door: Vector2i = Vector2i.ZERO
+## Its general's order it is digging a trench for (DigIn), null for none.
+var digging_for: GroupOrder
 
 
 ## Slot offsets for `count` soldiers: slot 0 is the leader at the anchor.

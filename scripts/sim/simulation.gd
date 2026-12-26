@@ -448,6 +448,8 @@ func step() -> void:
 		soldier_world.step()
 		_crush_wire()
 		cross_fire.update()
+		if tick % TICK_RATE == 0:
+			DigIn.update(self)
 		squad_works.update()
 		world_orders.update()
 	t = _lap(&"soldier world", t)
