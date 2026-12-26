@@ -4,10 +4,10 @@ The player comes from the railway town in the south-west, the enemy from the
 works in the north-east; between them lie the old town, the fort on its hill,
 the lock and the islands of the river.
 
-From life (fetch.py): rivers, lake, bridges, main roads, woods, buildings,
-heights. Ours: the zone (mask.png), HQs and spawn zones, the points, Peanut's
-roads with two bridges, seven fords, the roads to the fort and the lock, the
-fort's walls and the other landmarks (make_landmarks.py). Names belong to the
+From life (fetch.py): rivers, lake, woods, buildings, the roads outside it,
+heights. Ours: the zone (mask.png), HQs and spawn zones, the points, every
+road in the zone (heyi_roads.json, drawn by Peanut), seven fords, the fort's
+walls and the other landmarks (make_landmarks.py). Names belong to the
 game's own world (docs/world_story.md).
 
     python tools/real_map/make_heyi.py
@@ -80,23 +80,11 @@ POINTS = [
 # HQ block (4 x 5) and spawn zone (x, y, w, h).
 BASES = [((63, 249), (43, 243, 16, 18), PLAYER_SPAWN), ((253, 50), (261, 43, 16, 18), ENEMY_SPAWN)]
 
-# Peanut's roads; where they cross deep water they carry a bridge.
-PEANUT = [
-    [(220, 72), (228, 65), (235, 58), (243, 54), (252, 52)],
-    [(252, 55), (248, 59), (247, 64), (244, 67)],
-    [(175, 114), (181, 118), (185, 127), (184, 136), (178, 144), (173, 154), (176, 160), (185, 164)],
-    [(65, 236), (65, 248)],
-    [(67, 250), (75, 247), (82, 248)],
-    [(66, 254), (68, 264), (75, 273), (85, 279)],
-]
-# The fort's three ways in, the way over the lock, and from island to island.
-OURS = [
-    [(133, 96), (134, 101), (131, 105), (133, 109), (133, 121)],
-    [(91, 131), (99, 130), (107, 130), (113, 125), (119, 121), (133, 121)],
-    [(133, 121), (133, 133), (136, 138), (139, 143), (137, 150)],
-    [(146, 147), (149, 149), (152, 150), (158, 151), (166, 152), (171, 152), (173, 154)],
-    [(185, 164), (182, 169), (180, 175), (178, 181), (179, 187)],
-]
+# Every road in the zone as Peanut drew it (cells): main road, town street or
+# dirt track. Outside it the real ones run on.
+ROADS = json.loads((Path(__file__).resolve().parent / "heyi_roads.json").read_text(encoding="utf-8"))["roads"]
+# Half the width of a main road, and how far an outer road reaches to join ours.
+MAIN_HALF, JOIN = 0.95, 9.0
 FORDS = [(192, 104), (196, 129), (152, 150), (166, 152), (169, 214), (178, 212), (146, 276)]
 FORD_R = 4.2
 
@@ -138,39 +126,71 @@ def zone() -> np.ndarray:
     return np.asarray(im)
 
 
-def curve(p: list, n: int = 10) -> list:
-    q, out = [p[0]] + p + [p[-1]], []
-    for i in range(1, len(q) - 2):
-        a, b, c, d = q[i - 1:i + 3]
-        for k in range(n):
-            t = k / n
-            out.append(tuple(.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3) for j in (0, 1)))
-    return out + [p[-1]]
+def outer_roads(country) -> list:
+    """The real roads outside the zone, joined to ours where they meet it."""
+    play = np.asarray(Image.fromarray(zone()).resize((W, H), Image.BOX)) > 127
+    out = []
+    for s in country.shapes["road"]:
+        if s["tag"] not in raster.ROAD_WIDTH:
+            continue
+        kind = "main" if raster.ROAD_WIDTH[s["tag"]] == 2 else "track"
+        for line in s["outer"]:
+            run = []
+            for (x0, y0), (x1, y1) in zip(line, line[1:]):
+                n = max(1, math.ceil(math.dist((x0, y0), (x1, y1))))
+                for k in range(n + 1):
+                    x, y = x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n
+                    if 0 <= x < W and 0 <= y < H and not play[int(y), int(x)]:
+                        run.append([round(x, 1), round(y, 1)])
+                    else:
+                        if len(run) > 1:
+                            out.append({"kind": kind, "line": run})
+                        run = []
+            if len(run) > 1:
+                out.append({"kind": kind, "line": run})
+    # Our main roads run on to the nearest real one.
+    spots = [p for r in out if r["kind"] == "main" for p in r["line"]]
+    links = []
+    for r in ROADS:
+        for e in (r["line"][0], r["line"][-1]):
+            x, y = int(e[0]), int(e[1])
+            if r["kind"] == "main" and 0 <= x < W and 0 <= y < H and not play[y, x] and spots:
+                p = min(spots, key=lambda q: math.dist(q, e))
+                if math.dist(p, e) < JOIN:
+                    links.append({"kind": "main", "line": [e, p]})
+    return out + links
 
 
-def ways(c, lines: list) -> None:
-    for line in lines:
-        cells = list(dict.fromkeys(raster.trace(curve(line), 1)))
-        for x, y in cells:
-            if not c.inside(x, y):
-                continue
-            old = tuple(c.t[y, x])
-            if old == WATER:
-                for dx in (0, 1):
-                    if c.inside(x + dx, y) and tuple(c.t[y, x + dx]) in (WATER, PLAIN):
-                        c.t[y, x + dx] = BRIDGE
-            elif old in (PLAIN, FOREST, BUILDING):
+def cells_of(road: dict) -> list:
+    """Cells of a road: two wide for a main road, else one."""
+    line = road["line"]
+    cells = dict.fromkeys(raster.trace(line, 1))
+    if road["kind"] == "main":
+        for (x0, y0), (x1, y1) in zip(line, line[1:]):
+            dx, dy = x1 - x0, y1 - y0
+            for y in range(int(min(y0, y1)) - 2, int(max(y0, y1)) + 3):
+                for x in range(int(min(x0, x1)) - 2, int(max(x0, x1)) + 3):
+                    t = min(1, max(0, ((x + .5 - x0) * dx + (y + .5 - y0) * dy) / max(dx * dx + dy * dy, 1e-6)))
+                    if math.dist((x + .5, y + .5), (x0 + dx * t, y0 + dy * t)) <= MAIN_HALF:
+                        cells[x, y] = None
+    return [(x, y) for x, y in cells if 0 <= x < W and 0 <= y < H]
+
+
+def pave(c, roads: list) -> None:
+    for r in roads:
+        for x, y in cells_of(r):
+            if tuple(c.t[y, x]) in (PLAIN, FOREST, BUILDING):
                 c.t[y, x] = ROAD
 
 
 def climb(c) -> None:
     """Ramps where one of our roads goes up a level, but for the fort's own."""
     was = c.h.copy()
-    for line in PEANUT + OURS:
-        for x, y in raster.trace(curve(line), 1):
+    for r in ROADS:
+        for x, y in cells_of(r):
             if max(abs(x - FORT[0]), abs(y - FORT[1])) <= HALF + 2:
                 continue
-            v = int(was[y, x]) if c.inside(x, y) else 0
+            v = int(was[y, x])
             k = LEVEL.index(v) if v in LEVEL else 0
             around = np.s_[max(0, y - 2):y + 3, max(0, x - 2):x + 3]
             if k > 0 and np.isin(was[around], LEVEL[:k]).any():
@@ -247,21 +267,24 @@ def props(t) -> list:
     return out
 
 
-def decks(c, country) -> None:
-    """Bridges where a real road crosses water that no bridge is mapped on."""
-    wet = country.cover("water") > 0.45
-    for s in country.shapes["river"]:
-        for line in s["outer"]:
-            for x, y in raster.trace(line, 2):
-                if c.inside(x, y):
-                    wet[y, x] = True
-    label, n = nd.label((c.t == ROAD).all(2) & wet, np.ones((3, 3)))
-    water = (c.t == WATER).all(2)
+def bridge(c, roads: list) -> None:
+    """Paves the roads, with a bridge where one crosses water from bank to
+    bank; a road that only touches the water runs on along its bank."""
+    wet = (c.t == WATER).all(2)
+    on = np.zeros((H, W), bool)
+    for r in roads:
+        for x, y in cells_of(r):
+            on[y, x] = True
+            if r["kind"] != "main" and wet[y, x] and x + 1 < W and wet[y, x + 1]:
+                on[y, x + 1] = True
+    label, n = nd.label(on & wet, np.ones((3, 3)))
     for k in range(1, n + 1):
         one = label == k
-        beside = water & nd.binary_dilation(one, iterations=2)
-        if nd.label(beside, np.ones((3, 3)))[1] >= 2:
-            c.t[one] = BRIDGE
+        banks = nd.label(wet & ~one & nd.binary_dilation(one, iterations=2), np.ones((3, 3)))[1]
+        c.t[one] = BRIDGE if banks >= 2 else ROAD
+        ys, xs = np.nonzero(one)
+        print("  bridge" if banks >= 2 else "  bank", int(xs.mean()), int(ys.mean()), one.sum(), "cells")
+    pave(c, roads)
 
 
 def cover(c, country) -> list:
@@ -278,12 +301,20 @@ def cover(c, country) -> list:
     return [o for o in objects if there(o)]
 
 
-def map_json(marks: list) -> dict:
+def dump(d: dict) -> str:
+    """JSON with each road on one line."""
+    roads = ",\n".join("    " + json.dumps(r) for r in d["roads"])
+    text = json.dumps({**d, "roads": []}, ensure_ascii=False, indent=2)
+    return text.replace('"roads": []', '"roads": [\n' + roads + "\n  ]")
+
+
+def map_json(marks: list, roads: list) -> dict:
     d = json.loads((ROOT / "maps" / "hewan" / "map.json").read_text(encoding="utf-8"))
     d.update(id="heyi", name="合議城")
     d["files"]["mask"] = "mask.png"
     d["points"] = [{"x": x, "y": y, "name": name, "value": value, "home": home} for (x, y), name, value, home in POINTS]
     d["districts"] = [{"x": 253, "y": 82, "r": 22, "kind": "industry"}, {"x": 129, "y": 201, "r": 14, "kind": "mid"}]
+    d["roads"] = roads
     d["buildings"] = [{"x": x, "y": y, "model": m, "turn": q} for m, x, y, _w, _h, q in fort() + marks]
     return d
 
@@ -296,10 +327,15 @@ def main() -> None:
     r = np.maximum(abs(xx - fx), abs(yy - fy))
     even = np.clip((22 - r) / 6, 0, 1)
     country.z = country.z * (1 - even) + (STEPS[0] + STEPS[1]) / 2 * even
+    # Heights are cut with the roads in place, the ground without them.
+    roads = ROADS + outer_roads(country)
+    country.shapes["road"] = [{"tag": "tertiary", "bridge": False, "outer": [r["line"]], "inner": []} for r in roads]
     c = raster.canvas(country, STEPS, CLIFF_SLOPE, CELL_M)
-    decks(c, country)
+    country.shapes["road"] = []
+    c.t = raster.canvas(country, STEPS, CLIFF_SLOPE, CELL_M).t
     for x, y in FORDS:
         c.disc(x + 0.5, y + 0.5, FORD_R, col=FORD, only=WATER)
+    bridge(c, roads)
     for (hx, hy), (sx, sy, sw, sh), col in BASES:
         x0, y0, x1, y1 = min(hx, sx) - 2, min(hy, sy) - 2, max(hx + 4, sx + sw) + 2, max(hy + 5, sy + sh) + 2
         hewan.H, hewan.W = H, W
@@ -309,7 +345,7 @@ def main() -> None:
         hewan.level_off(c, x0, y0, x1 - x0, y1 - y0)
     hewan.clear(c, fx - HALF - 3, fy - HALF - 3, 2 * HALF + 7, 2 * HALF + 7)
     fort_hill(c)
-    ways(c, PEANUT + OURS)
+    pave(c, roads)
     for (hx, hy), (sx, sy, sw, sh), col in BASES:
         for y in range(sy, sy + sh):
             for x in range(sx, sx + sw):
@@ -338,7 +374,7 @@ def main() -> None:
     rework.DST = DST
     objects = cover(c, country)
     rework.write_cover(objects)
-    (DST / "map.json").write_text(json.dumps(map_json(marks), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (DST / "map.json").write_text(dump(map_json(marks, roads)) + "\n", encoding="utf-8")
     print("wrote", DST, len(objects), "objects;", marks)
 
 
@@ -360,7 +396,7 @@ def landmarks() -> None:
         taken[y:y + h, x:x + w] = True
     Image.fromarray(t).save(DST / "terrain.png")
     d["props"] = props(t)
-    (DST / "map.json").write_text(json.dumps(d, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (DST / "map.json").write_text(dump(d) + "\n", encoding="utf-8")
     path = DST / "cover.json"
     objects = json.loads(path.read_text(encoding="utf-8"))["objects"]
 

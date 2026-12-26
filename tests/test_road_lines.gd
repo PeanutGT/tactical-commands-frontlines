@@ -100,3 +100,16 @@ func test_roads_run_through_a_place() -> void:
 		"....................",
 		"...................."], [g])
 	check_eq(_ends(l), 2, "only the ends at the borders are left")
+
+
+func test_listed_roads_are_drawn_as_they_say() -> void:
+	var c: MapConfig = MapConfig.from_dict({"roads": [{"kind": "main", "line": [[0, 3], [12, 3]]},
+		{"kind": "street", "line": [[0, 8], [12, 8]]}, {"kind": "track", "line": [[0, 13], [12, 13]]},
+		{"kind": "canal", "line": [[0, 1], [2, 1]]}, {"kind": "main", "line": [[0, 1]]}]})
+	check_eq(c.ways.size(), 3, "good roads")
+	check_eq(c.errors().size(), 2, "the bad ones are named")
+	var im: Image = RoadLines.from_ways(c.ways, 12, 16).image()
+	var at: Callable = func(y: int) -> Color: return im.get_pixel(6 * RoadLines.FINE, y * RoadLines.FINE)
+	check(at.call(3).r < 0.15 and at.call(3).g > 0.99, "a main road")
+	check(at.call(8).g < 0.15 and at.call(8).b > 0.99, "a street")
+	check(at.call(13).g < 0.15 and at.call(13).b < 0.01, "a track")

@@ -81,6 +81,22 @@ func _init(road: PackedByteArray, house: PackedByteArray, places: Array[CellGrou
 	_smooth()
 
 
+## The roads a map lists itself (map.json "roads"), each drawn as its kind says.
+static func from_ways(ways: Array[MapConfig.Way], width: int, height: int) -> RoadLines:
+	var l: RoadLines = RoadLines.new(PackedByteArray(), PackedByteArray(), [], 0, 0)
+	l._w = width
+	l._h = height
+	for way: MapConfig.Way in ways:
+		var last: int = -1
+		for p: Vector2 in way.line:
+			var i: int = l._add(p, way.kind == MapConfig.WayKind.MAIN)
+			l.street.append(1.0 if way.kind == MapConfig.WayKind.STREET else 0.0)
+			if last >= 0:
+				l._join(last, i)
+			last = i
+	return l
+
+
 ## Leaves the middle line of what is wider than a main road, layer by layer
 ## without breaking it or shortening its ends, then makes a point of each
 ## corner left.

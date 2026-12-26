@@ -131,6 +131,8 @@ func road_image() -> Image:
 
 
 func road_lines() -> RoadLines:
+	if not _map.config.ways.is_empty():
+		return RoadLines.from_ways(_map.config.ways, width, height)
 	var ground: PackedInt32Array = TerrainLayer.ground_types(_map)
 	var road: PackedByteArray = PackedByteArray()
 	var house: PackedByteArray = PackedByteArray()

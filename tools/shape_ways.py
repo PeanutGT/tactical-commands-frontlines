@@ -24,6 +24,8 @@ MAPS = ground.MAPS
 GROW = {"hegu": 1.9, "hewan": 1.9, "heyi": 1.2}
 # Ponds smaller than this many cells stay as they are.
 POND = 60
+# Maps whose generator already draws the roads at their width.
+DRAWN = ("heyi",)
 
 
 def thin(m) -> np.ndarray:
@@ -105,7 +107,8 @@ def main(name: str) -> None:
     grey = np.array(Image.open(MAPS / name / "height.png").convert("L")).astype(int)
     before = t.copy()
     road = np.all(t == ground.ROAD, axis=-1)
-    t[road & ~roads(t)] = ground.PLAIN
+    if name not in DRAWN:
+        t[road & ~roads(t)] = ground.PLAIN
     t[rivers(t, grey, name)] = ground.WATER
     Image.fromarray(t).save(path)
     for what, c in (("road", ground.ROAD), ("water", ground.WATER)):

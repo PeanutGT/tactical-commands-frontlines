@@ -56,6 +56,20 @@ func test_every_named_building_stands() -> void:
 	check_eq(map.config.props.size(), 2, "weir and blown bridge")
 
 
+func test_roads_are_drawn_where_they_can_be_driven() -> void:
+	var map: GameMap = _map()
+	var off: int = 0
+	var all: int = 0
+	for way: MapConfig.Way in map.config.ways:
+		for k: int in way.line.size() - 1:
+			var c: Vector2i = Vector2i(((way.line[k] + way.line[k + 1]) * 0.5).floor())
+			if map.in_bounds(c) and map.is_playable(c):
+				all += 1
+				off += 1 if map.terrain_at(c) in [Terrain.Type.WATER, Terrain.Type.BUILDING, Terrain.Type.FOREST, Terrain.Type.PLAIN] else 0
+	check(all > 500, "stretches in play (%d)" % all)
+	check(off <= all / 50, "stretches off the road cells: %d of %d" % [off, all])
+
+
 func test_the_fort_has_three_ways_in() -> void:
 	var map: GameMap = _map()
 	var ways: Dictionary[String, int] = {"north": 0, "east": 0, "south": 0, "west": 0}

@@ -25,6 +25,9 @@ extends RefCounted
 ## Optional "props": {"x", "y" (cells), "model", "rot" (degrees clockwise),
 ## "length" (cells)}: scenery in the water that blocks nothing (a
 ## blown bridge).
+## Optional "roads": {"kind": one of WAY_KEYS, "line": [[x, y], ...] (cells)}:
+## how the roads are drawn, over the road cells of the terrain file. Without it
+## their lines and kinds are worked out from those cells (RoadLines).
 
 const LATEST_VERSION: int = 3
 ## Tactical grid used by maps that do not say (metres).
@@ -38,6 +41,9 @@ const HOME_KEYS: Dictionary[String, int] = {"player": 0, "enemy": 1, "none": NO_
 
 
 ## Kinds of districts, in the order of BuildingKinds.Kind.
+## Kinds of road, and how map.json names them.
+enum WayKind { MAIN, STREET, TRACK }
+const WAY_KEYS: Array[String] = ["main", "street", "track"]
 const DISTRICT_KEYS: Array[String] = ["rural", "low", "mid", "high", "industry", "commerce", "civic"]
 
 
@@ -54,6 +60,13 @@ class Prop:
 	var rot_deg: float = 0.0
 	## Cells from end to end.
 	var length: float = 1.0
+
+
+## A road as it is drawn, in cells. The simulation goes by terrain cells.
+class Way:
+	## Index in WAY_KEYS.
+	var kind: int = 0
+	var line: PackedVector2Array = PackedVector2Array()
 
 
 ## What map.json says about one point of interest.
@@ -117,7 +130,9 @@ var building_models: Dictionary[Vector2i, String] = {}
 ## Top left cell -> quarter turn, for the ones that say.
 var building_turns: Dictionary[Vector2i, int] = {}
 var props: Array[Prop] = []
-## Problems found while reading "points", "districts", "buildings" and "props" (reported by errors()).
+## The map's roads, each of a kind. Empty: worked out from the road cells.
+var ways: Array[Way] = []
+## Problems found while reading "points", "districts", "buildings", "props" and "roads" (reported by errors()).
 var _point_errors: PackedStringArray = PackedStringArray()
 
 
@@ -159,6 +174,7 @@ static func from_dict(d: Dictionary) -> MapConfig:
 	c._read_districts(d.get("districts", []))
 	c._read_buildings(d.get("buildings", []))
 	c._read_props(d.get("props", []))
+	c._read_ways(d.get("roads", []))
 	return c
 
 
@@ -214,6 +230,26 @@ func _read_props(items: Variant) -> void:
 		o.rot_deg = float(d.get("rot", 0.0))
 		o.length = float(d["length"])
 		props.append(o)
+
+
+func _read_ways(items: Variant) -> void:
+	if not items is Array:
+		_point_errors.append("roads must be a list")
+		return
+	for k: int in (items as Array).size():
+		var e: Variant = (items as Array)[k]
+		if not e is Dictionary or not (e as Dictionary).get("line") is Array or ((e as Dictionary)["line"] as Array).size() < 2:
+			_point_errors.append("road %d needs a kind and a line of two points or more" % k)
+			continue
+		var d: Dictionary = e
+		var o: Way = Way.new()
+		o.kind = WAY_KEYS.find(str(d.get("kind", "")))
+		if o.kind < 0:
+			_point_errors.append("road %d kind \"%s\" is not one of %s" % [k, d.get("kind", ""), ", ".join(WAY_KEYS)])
+			continue
+		for p: Array in d["line"]:
+			o.line.append(Vector2(float(p[0]), float(p[1])))
+		ways.append(o)
 
 
 func _read_points(items: Variant) -> void:
