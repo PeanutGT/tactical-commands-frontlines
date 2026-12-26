@@ -47,7 +47,8 @@ func pace_mps() -> float:
 	return minf(top_mps(), cap_mps) if cap_mps > 0.0 else top_mps()
 
 
-## Takes new bonuses (Army.refresh); SimUnit also keeps its health share.
+## Takes new bonuses (Army.refresh). Units with health of their own keep the
+## share of it (and of organization or morale) they had.
 func set_mods(m: UnitMods) -> void:
 	mods = m
 

@@ -148,6 +148,18 @@ func alive_count() -> int:
 
 
 ## Share of soldiers still fit to fight.
+## What 組織度 is for card units is the soldiers' morale here.
+func set_mods(m: UnitMods) -> void:
+	var hp_scale: float = m.mult(UnitMods.Stat.MAX_HP) / mods.mult(UnitMods.Stat.MAX_HP)
+	var morale_scale: float = m.mult(UnitMods.Stat.MAX_ORG) / mods.mult(UnitMods.Stat.MAX_ORG)
+	mods = m
+	if hp_scale == 1.0 and morale_scale == 1.0:
+		return
+	for s: Soldier in soldiers:
+		s.hp *= hp_scale
+		s.morale *= morale_scale
+
+
 func strength() -> float:
 	if soldiers.is_empty():
 		return 0.0

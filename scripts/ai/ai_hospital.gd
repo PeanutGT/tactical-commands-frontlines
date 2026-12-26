@@ -54,7 +54,7 @@ static func health(sq: Squad) -> float:
 	var n: int = 0
 	for s: Soldier in sq.soldiers:
 		if s.is_ok():
-			sum += s.hp / SoldierRules.SOLDIER_HP
+			sum += s.hp / s.max_hp()
 			n += 1
 	return sum / n if n > 0 else 1.0
 

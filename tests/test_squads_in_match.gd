@@ -240,7 +240,7 @@ func test_shells_land_on_soldiers() -> void:
 	sim.cross_fire.shell_circle(E, at, 3.0, Support.ARTILLERY_DAMAGE, Support.ARTILLERY_PEN, Support.ARTILLERY_SUP)
 	_step(sim, RoundFlight.FALL_SEC * 0.5)
 	for s: Soldier in sq.soldiers:
-		check_eq(s.hp, SoldierRules.SOLDIER_HP, "the first shell is still in the air")
+		check_eq(s.hp, s.max_hp(), "the first shell is still in the air")
 	_step(sim, 2.5)
 	var down: int = 0
 	for s: Soldier in sq.soldiers:

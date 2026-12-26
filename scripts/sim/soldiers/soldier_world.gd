@@ -564,7 +564,7 @@ func drop_into_water(cells: Array[Vector2i], share: float) -> void:
 		for s: Soldier in sq.soldiers:
 			if s.state == Soldier.State.DEAD or s.mounted or not wet.has(map.cell_of_m(s.ground_pos())):
 				continue
-			damage(s, SoldierRules.SOLDIER_HP * share)
+			damage(s, s.max_hp() * share)
 			if s.state != Soldier.State.DEAD:
 				_place(s, _bank(s.ground_pos()))
 	for e: GroupUnit in group_units():
@@ -1576,7 +1576,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 	s.suppression = maxf(0.0, s.suppression - SoldierRules.SUPPRESS_DECAY_PER_SEC * dt)
 	if s.suppression <= 0.0:
 		var calm: float = SoldierRules.MORALE_RECOVER_PER_SEC * (1.0 if sq.leader != null else SoldierRules.LEADERLESS_RECOVER) * sq.mods.mult(UnitMods.Stat.ORG_REGEN)
-		s.morale = minf(SoldierRules.MORALE_START, s.morale + calm * dt)
+		s.morale = minf(s.max_morale(), s.morale + calm * dt)
 	elif s.suppression >= SoldierRules.PINNED_AT:
 		s.morale = maxf(0.0, s.morale - SoldierRules.MORALE_PINNED_PER_SEC * dt)
 	if s.shaken != (s.morale < (SoldierRules.MORALE_RALLY if s.shaken else SoldierRules.MORALE_BREAK)):
@@ -1708,15 +1708,15 @@ func _patient_for(medic: Soldier) -> Soldier:
 	return best
 
 
-## A wounded soldier back on his feet with `hp` (a support card's aid).
-func revive(s: Soldier, hp: float) -> void:
+## A wounded soldier back on his feet, with at least `hp` (a support card's aid).
+func revive(s: Soldier, hp: float = 0.0) -> void:
 	_revive(s)
 	s.hp = maxf(s.hp, hp)
 
 
 func _revive(s: Soldier) -> void:
 	s.state = Soldier.State.OK
-	s.hp = SoldierRules.REVIVED_HP
+	s.hp = SoldierRules.REVIVED_HP / SoldierRules.SOLDIER_HP * s.max_hp()
 	s.bleed = 0.0
 	s.stance = Soldier.Stance.PRONE
 

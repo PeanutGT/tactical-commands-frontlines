@@ -473,10 +473,10 @@ static func mend_squad(w: SoldierWorld, sq: Squad, share: float = MEND_SHARE) ->
 	var up: int = maxi(1, ceili(sq.soldiers.size() * share))
 	for s: Soldier in sq.soldiers:
 		if s.state == Soldier.State.WOUNDED and up > 0:
-			w.revive(s, SoldierRules.SOLDIER_HP * share)
+			w.revive(s, s.max_hp() * share)
 			up -= 1
 		elif s.is_ok():
-			s.hp = minf(SoldierRules.SOLDIER_HP, s.hp + SoldierRules.SOLDIER_HP * share)
+			s.hp = minf(s.max_hp(), s.hp + s.max_hp() * share)
 
 
 static func _standing_bridge(sim: Simulation, cell: Vector2i) -> int:

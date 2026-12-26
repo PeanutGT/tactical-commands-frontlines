@@ -303,7 +303,6 @@ static func heal_squads(sim: Simulation, hospitals: Array[SimUnit]) -> void:
 	var reach: float = sim.map.meters_to_cells(FieldObject.HOSPITAL_RADIUS_M)
 	var calm: int = roundi(FieldObject.HOSPITAL_CALM_SEC * Simulation.TICK_RATE)
 	var raising: bool = sim.tick % roundi(FieldObject.HOSPITAL_RAISE_SEC * Simulation.TICK_RATE) == 0
-	var healed: float = SoldierRules.SOLDIER_HP * FieldObject.HOSPITAL_HEAL_PER_SEC
 	for sq: Squad in w.squads:
 		if sq.riding != null or sq.is_wiped_out() or sq.in_contact \
 				or (sq.last_hurt_tick >= 0 and w.tick - sq.last_hurt_tick < calm):
@@ -315,7 +314,7 @@ static func heal_squads(sim: Simulation, hospitals: Array[SimUnit]) -> void:
 		var up: bool = raising
 		for s: Soldier in sq.soldiers:
 			if s.is_ok():
-				s.hp = minf(SoldierRules.SOLDIER_HP, s.hp + healed)
+				s.hp = minf(s.max_hp(), s.hp + s.max_hp() * FieldObject.HOSPITAL_HEAL_PER_SEC)
 			elif up and s.state == Soldier.State.WOUNDED:
-				w.revive(s, SoldierRules.REVIVED_HP)
+				w.revive(s)
 				up = false

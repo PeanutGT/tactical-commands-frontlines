@@ -119,6 +119,15 @@ func base_weight() -> int:
 	return type.weight / n + (type.weight % n if slot == 0 else 0)
 
 
+## Vehicles have no morale or organization, only health.
+func set_mods(m: UnitMods) -> void:
+	var scale: float = m.mult(UnitMods.Stat.MAX_HP) / mods.mult(UnitMods.Stat.MAX_HP)
+	mods = m
+	if scale != 1.0:
+		max_hp *= scale
+		hp *= scale
+
+
 func carries_extra_weight() -> bool:
 	return section == 0 or slot == 0
 

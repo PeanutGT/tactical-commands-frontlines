@@ -74,6 +74,15 @@ var cover_threat: Vector2 = Vector2.ZERO
 var cover_hides: bool = false
 
 
+## Full health and morale with his side's generals' traits.
+func max_hp() -> float:
+	return SoldierRules.SOLDIER_HP * squad.mods.mult(UnitMods.Stat.MAX_HP)
+
+
+func max_morale() -> float:
+	return SoldierRules.MORALE_START * squad.mods.mult(UnitMods.Stat.MAX_ORG)
+
+
 func is_ok() -> bool:
 	return state == State.OK
 

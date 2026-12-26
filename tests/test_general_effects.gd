@@ -168,12 +168,39 @@ func test_airdrop_mends_squads_and_vehicles() -> void:
 	var sq: Squad = l[0]
 	var tank: CombatVehicle = l[1]
 	for s: Soldier in sq.soldiers:
-		s.hp = SoldierRules.SOLDIER_HP * 0.5
+		s.hp = s.max_hp() * 0.5
 	tank.hp = tank.max_hp * 0.5
 	check(GeneralSkills.use(sim, P, QI), "空投補給 used")
 	for s: Soldier in sq.soldiers:
-		check(is_equal_approx(s.hp, SoldierRules.SOLDIER_HP * 0.7), "man +20%%: %s" % s.hp)
+		check(is_equal_approx(s.hp, s.max_hp() * 0.7), "man +20%%: %s" % s.hp)
 	check(is_equal_approx(tank.hp, tank.max_hp * 0.7), "vehicle +20%%: %s" % tank.hp)
+
+
+func test_health_traits_reach_squads_and_vehicles() -> void:
+	var plain: Simulation = _sim(-1, [&"helan_ce", &"casimir_lerot", &"murtagh_hard", &"dora_vane"])
+	var full: float = (_world_group(plain, 0)[1] as CombatVehicle).max_hp
+	var sim: Simulation = _sim()
+	var l: Array = _world_group(sim, 0)
+	sim.step()
+	var man: Soldier = (l[0] as Squad).soldiers[0]
+	var tank: CombatVehicle = l[1]
+	check(is_equal_approx(man.max_hp(), SoldierRules.SOLDIER_HP * 0.9) and is_equal_approx(man.hp, man.max_hp()), "防護單薄: a man starts at 90 of 90: %s" % man.hp)
+	check(is_equal_approx(tank.max_hp, full * 0.9) and is_equal_approx(tank.hp, tank.max_hp), "and a tank 10%% lower, still whole: %s of %s" % [tank.hp, full])
+	for i: int in 3 * Simulation.TICK_RATE:
+		sim.step()
+	check(is_equal_approx(tank.max_hp, full * 0.9), "counted once, not every tick")
+
+
+func test_organization_trait_reaches_the_morale_of_squads() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = _world_group(sim, 0)[0]
+	sim.step()
+	var man: Soldier = sq.soldiers[0]
+	check(is_equal_approx(man.morale, SoldierRules.MORALE_START * 1.2), "嚴格紀律: morale starts at 120: %s" % man.morale)
+	man.morale = 110.0
+	for i: int in 10 * Simulation.TICK_RATE:
+		sim.step()
+	check(is_equal_approx(man.morale, SoldierRules.MORALE_START * 1.2), "and recovers up to it, not to 100: %s" % man.morale)
 
 
 func test_ambush_arms_squads_and_vehicles_for_one_volley() -> void:
