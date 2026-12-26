@@ -22,6 +22,7 @@ const MODELS: PackedScene = preload("res://art/models/scenery.glb")
 const TOWN_MODELS: PackedScene = preload("res://art/models/buildings.glb")
 const LANDMARK_MODELS: PackedScene = preload("res://art/models/landmarks.glb")
 const OLD_TOWN_MODELS: PackedScene = preload("res://art/models/oldtown.glb")
+const SITE_MODELS: PackedScene = preload("res://art/models/sites.glb")
 const SHADER: Shader = preload("res://shaders/scenery.gdshader")
 
 ## How things behave (the shader's `event`) and when they are left out.
@@ -383,14 +384,16 @@ func _add_building(k: int, model: String) -> void:
 ## Scenery out of map.json that no rule knows of, standing in the water (its
 ## model's y = 0 is the surface), as long as it says there;
 ## its other sides shrink less, so that it stays as large as what drives by.
+## Without a length it is as large as it was drawn; on land it lies on the ground.
 func _add_prop(p: MapConfig.Prop) -> void:
 	if not _has_mesh(p.model):
 		push_warning("no model \"%s\" for a prop of %s" % [p.model, _map.config.id])
 		return
-	var along: float = p.length / mesh_of(p.model).get_aabb().size.x
-	var round_: float = clampf(along * PROP_ROUND, 0.5, 1.0)
+	var along: float = p.length / mesh_of(p.model).get_aabb().size.x if p.length > 0.0 else 1.0
+	var round_: float = clampf(along * PROP_ROUND, 0.5, 1.0) if p.length > 0.0 else 1.0
+	var foot: float = _field.ground_at(p.at) if p.on_land else _field.cell_height(Vector2i(p.at.floor())) - GroundMasks.WATER_DROP
 	var xf: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(p.rot_deg)) * Basis.from_scale(Vector3(along, round_, round_)),
-		Vector3(p.at.x, _field.cell_height(Vector2i(p.at.floor())) - GroundMasks.WATER_DROP, p.at.y))
+		Vector3(p.at.x, foot, p.at.y))
 	_place(p.model, Family.BUILDING, xf, 0.5)
 
 
@@ -600,7 +603,7 @@ static func _has_mesh(model: String) -> bool:
 static func _load_meshes() -> void:
 	if not _meshes.is_empty():
 		return
-	for file: PackedScene in [MODELS, TOWN_MODELS, LANDMARK_MODELS, OLD_TOWN_MODELS]:
+	for file: PackedScene in [MODELS, TOWN_MODELS, LANDMARK_MODELS, OLD_TOWN_MODELS, SITE_MODELS]:
 		var scene: Node = file.instantiate()
 		for n: Node in scene.find_children("*", "MeshInstance3D", true, false):
 			_meshes[str(n.name)] = (n as MeshInstance3D).mesh

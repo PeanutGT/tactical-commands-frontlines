@@ -53,7 +53,12 @@ func test_every_named_building_stands() -> void:
 			found += 1
 			check_eq(kinds.models[k], map.config.building_models[at], "at %s" % at)
 	check_eq(found, map.config.building_models.size(), "each on its own plot")
-	check_eq(map.config.props.size(), 2, "weir and blown bridge")
+	var land: int = 0
+	for p: MapConfig.Prop in map.config.props:
+		var wet: bool = map.terrain_at(Vector2i(p.at.floor())) == Terrain.Type.WATER
+		check(wet != p.on_land, "%s at %s" % [p.model, p.at])
+		land += int(p.on_land)
+	check(land >= 25, "%d gardens, tracks and lamps" % land)
 
 
 func test_roads_are_drawn_where_they_can_be_driven() -> void:
@@ -91,9 +96,10 @@ func test_is_balanced() -> void:
 
 func test_turns_and_props_are_read() -> void:
 	var c: MapConfig = MapConfig.from_dict({"buildings": [{"x": 3, "y": 4, "model": "gate_b", "turn": 5}, {"x": 9, "y": 9, "model": "b11_a"}],
-		"props": [{"x": 2.5, "y": 6, "model": "weir_p", "rot": 30, "length": 5}, {"x": 1, "y": 1, "model": "weir_p", "length": 0}]})
+		"props": [{"x": 2.5, "y": 6, "model": "weir_p", "rot": 30, "length": 5}, {"x": 1, "y": 1, "model": "weir_p", "length": 0}, {"x": 2, "y": 2, "model": "garden_p", "land": true}]})
 	check_eq(c.building_turns, {Vector2i(3, 4): 1.0} as Dictionary[Vector2i, float], "turns")
-	check_eq(c.props.size(), 1, "good props")
+	check_eq(c.props.size(), 2, "good props")
+	check(c.props[1].on_land and c.props[1].length == 0.0 and not c.props[0].on_land, "one on land, as large as drawn")
 	check_eq(c.errors().size(), 1, "the bad one is named")
 
 
@@ -114,9 +120,11 @@ func test_the_old_town_stands_as_laid_out() -> void:
 		standing[b.rect] = true
 	var missing: int = 0
 	var beside: int = 0
+	var town: Array[Rect2i] = map.config.lots.filter(func(r: Rect2i) -> bool: return map.paving[map.index_of(r.position)] == GameMap.Paving.BRICK)
 	for r: Rect2i in map.config.lots:
 		missing += 0 if standing.has(r) else 1
-		for o: Rect2i in map.config.lots:
+	for r: Rect2i in town:
+		for o: Rect2i in town:
 			if o != r and o.grow(1).intersection(r).get_area() >= 1:
 				beside += 1
 				break
@@ -124,9 +132,21 @@ func test_the_old_town_stands_as_laid_out() -> void:
 			for x: int in range(r.position.x, r.end.x):
 				if map.paving[y * map.width + x] != GameMap.Paving.BRICK:
 					missing += 1
-	check(map.config.lots.size() > 150, "houses (%d)" % map.config.lots.size())
+	check(town.size() > 150, "houses (%d)" % town.size())
 	check_eq(missing, 0, "lots without their house, or house cells not on brick")
-	check(beside > map.config.lots.size() * 7 / 10, "houses in a row (%d)" % beside)
+	check(beside > town.size() * 7 / 10, "houses in a row (%d)" % beside)
+
+
+## The houses leave lanes wide enough: vehicles get to every point and HQ.
+func test_vehicles_reach_every_point() -> void:
+	var map: GameMap = _map()
+	var paths: Pathfinder = Pathfinder.new(map)
+	for hq: CellGroup in map.hqs:
+		var from: Vector2i = paths.reachable_near(Vector2i(129, 201), hq.cells[0], true)
+		check(from.distance_to(hq.cells[0]) <= 6.0, "HQ by vehicle (%s)" % from)
+		for p: CellGroup in map.pois:
+			var way: Array[Vector2i] = paths.find_path(from, p.cells[0], true)
+			check(not way.is_empty() and p.cells.has(way[-1]), "%s from %s by vehicle" % [p.cells[0], from])
 
 
 ## Nobody is shut in: every open cell of the brick town joins its streets.

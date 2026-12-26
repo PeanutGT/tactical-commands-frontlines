@@ -13,8 +13,7 @@ game's own world (docs/world_story.md).
     python tools/real_map/make_heyi.py
     python tools/paint_ground.py heyi && python tools/shape_ways.py heyi
     (Godot import, save_roads.gd <folder> heyi)
-    python tools/place_houses.py <folder> heyi
-    python tools/lay_town.py
+    python tools/lay_town.py <folder>
     python tools/real_map/make_heyi.py landmarks
     python tools/lay_hedges.py heyi
     (Godot import)
@@ -322,6 +321,7 @@ def map_json(marks: list, roads: list) -> dict:
     d["points"] = [{"x": x, "y": y, "name": name, "value": value, "home": home} for (x, y), name, value, home in POINTS]
     d["districts"] = [{"x": 253, "y": 82, "r": 22, "kind": "industry"}, {"x": 129, "y": 201, "r": 14, "kind": "mid"}]
     d["roads"] = roads
+    d.pop("props", None)
     d["buildings"] = [{"x": x, "y": y, "model": m, "turn": q} for m, x, y, _w, _h, q in fort() + marks]
     return d
 
@@ -402,7 +402,8 @@ def landmarks() -> None:
         plot[:] = BUILDING
         taken[y:y + h, x:x + w] = True
     Image.fromarray(t).save(DST / "terrain.png")
-    d["props"] = props(t)
+    # What tools/heyi_sites.py laid out has no length and stays.
+    d["props"] = props(t) + [p for p in d.get("props", []) if "length" not in p]
     (DST / "map.json").write_text(dump(d) + "\n", encoding="utf-8")
     path = DST / "cover.json"
     objects = json.loads(path.read_text(encoding="utf-8"))["objects"]

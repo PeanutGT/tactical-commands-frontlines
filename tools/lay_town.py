@@ -1,6 +1,6 @@
 """Lays out the towns of 合議城 (maps/heyi) block by block.
 
-    python tools/lay_town.py [picture.png]
+    python tools/lay_town.py <folder of save_roads.gd> [picture.png]
 
 A block is the ground between roads, water, large woods and the edge of the
 battle zone. tools/real_map/heyi_zones.json says what each one is, by any cell
@@ -8,11 +8,15 @@ in it: old_town, plaza, terraces, industry or suburb; the rest is farm land.
 
 old_town: street houses wall to wall round the block, each row on the line of
 its street, with a few gaps into the courtyard. plaza: open, the first one with
-the fountain. The other zones keep the houses they have (place_houses.py).
+the fountain. terraces: rows of three or four with ways between them and yards
+behind. suburb: houses of their own along the roads, a second row in the large
+blocks. industry: halls in lines with loading yards between. Farm land has a
+farmstead now and then along its roads. The landmarks get their surroundings
+first (heyi_sites.py), and every lone house a yard (place_houses.settle).
 Old town and plazas are paved with brick, terraces and industry with concrete.
 
 Writes the house cells of terrain.png, "lots" and "files.paving" of map.json,
-paving.png and the objects in the old town. Run it after place_houses.py and
+paving.png and cover.json. Run it after save_roads.gd and
 before `make_heyi.py landmarks`. Same map, same town.
 """
 import json
@@ -26,7 +30,8 @@ from scipy import ndimage as nd
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "real_map"))
 from lay_hedges import mix, write_cover
-from place_houses import (BRIDGE, CELL_M, FORD, HOUSE, HQ, MAPS, PLAIN, POINT, ROAD, SPAWNS, WATER, reach)
+from place_houses import (BRIDGE, CELL_M, CROPS, FORD, HOUSE, HQ, MAPS, PLAIN, POINT, ROAD, SPAWNS, WATER, Ground, house_turn, reach, settle)
+from heyi_sites import dress
 from make_heyi import dump
 
 DIR = MAPS / "heyi"
@@ -39,22 +44,43 @@ BRICK, CONCRETE = (200, 60, 50), (170, 170, 170)
 PAVED = {"old_town": BRICK, "plaza": BRICK, "terraces": CONCRETE, "industry": CONCRETE}
 # Half the width of a street and of a main road with its walk, in cells.
 HALF = {"main": 1.3, "street": 0.9, "track": 0.8}
-# Houses of a row (cells along the street), and how many cells it runs before
-# there is a way into the yard.
-ROW = (3, 2, 3, 3, 2)
-RUN = 9
 MOST_TILT = 0.2
-LONG, SHORT = ("terrace1_b", "terrace2_b", "terrace3_b"), ("terrace1_a", "terrace2_a", "terrace3_a")
 CORNERS = ("corner1_a", "corner2_a")
+
+
+class Style:
+    """How the houses of a zone stand along the street: the cells each takes
+    along it, how many a row runs before a gap of so many, how far back from
+    the walk, and the models of long, short and corner plots."""
+
+    def __init__(self, row, run, gap, back, long, short, corners) -> None:
+        self.row, self.run, self.gap, self.back = row, run, gap, back
+        self.long, self.short, self.corners = long, short, corners
+
+
+STYLES = {
+    "old_town": Style((3, 2, 3, 3, 2), 9, 1, 0, ("terrace1_b", "terrace2_b", "terrace3_b"), ("terrace1_a", "terrace2_a", "terrace3_a"), CORNERS),
+    "terraces": Style((3, 3, 2, 3), 8, 2, 0, ("town_row_b", "terrace2_b", "mansard_b", "b21_c", "terrace3_b"), ("walkup_a", "terrace2_a", "narrow_a", "b11_b"),
+                      ("corner_a", "corner2_a", "walkup_a", "shop_a")),
+    "suburb": Style((2, 2, 3, 2), 1, 2, 1, ("semis_b", "garage_house_b", "b21_a", "longfarm_b"), ("villa_a", "b11_b", "bungalow_a", "b11_c", "b11_a"), ()),
+}
+# Blocks of suburb of this many cells have a second row, this far in.
+LARGE, SECOND = 330, 7
+HALLS = (("steel_c", "b22_b", "refinery_c"), ("saw_hall_b", "depot_b", "chem_b", "b21_d"), ("tanks_a", "boiler_a", "tanks_a", "cement_a", "tanks_a", "substation_a"))
+FARMS = (("longfarm_b", "b21_b"), ("stable_a", "silos_a", "b11_d", "b11_c"), ("cowshed_b", "greenhouse_b"))
+# Farmsteads lie at least this far apart (cells).
+FARM_GAP = 13
 
 
 class Town:
     def __init__(self) -> None:
         self.d = json.loads((DIR / "map.json").read_text(encoding="utf-8"))
-        self.t = np.array(Image.open(DIR / "terrain.png").convert("RGB"))
+        self.ground = Ground("heyi", sys.argv[1])
+        self.t = self.ground.t
         self.h, self.w = self.t.shape[:2]
         # A ramp counts to the level it leads up to (Terrain.ramp_level).
         self.level = np.array(Image.open(DIR / "height.png").convert("L")).astype(int)
+        self.raw_level = self.level
         self.level = -(-self.level // 85)
         fine = (self.w * FINE, self.h * FINE)
         self.play = np.asarray(Image.open(DIR / "mask.png").convert("L").resize(fine, Image.BOX)) > 127
@@ -135,16 +161,19 @@ def cells(shape, side: int, a: int, deep: int, along: int, depth: int) -> tuple:
     return {0: (a, h - deep - depth, along, depth), 1: (w - deep - depth, a, depth, along), 2: (a, deep, along, depth), 3: (deep, a, depth, along)}[side]
 
 
-def surround(town: Town, good) -> None:
-    """Houses wall to wall round one block."""
+def surround(town: Town, good, style: Style) -> None:
+    """Houses round one block, their fronts to the street."""
     ys, xs = np.nonzero(good)
     if len(ys) < 12:
         return
+    road_at = np.argwhere(town.at(ROAD))[:, ::-1] + 0.5
     y0, x0 = ys.min(), xs.min()
     here = good[y0:ys.max() + 1, x0:xs.max() + 1]
     free = here.copy()
 
     def build(x, y, w, h, turn, model) -> bool:
+        if not style.corners:
+            turn = round(turn) - house_turn(road_at, x + x0, y + y0, w, h) / (math.pi / 2)
         if x < 0 or y < 0 or not free[y:y + h, x:x + w].all() or free[y:y + h, x:x + w].size < w * h:
             return False
         # On a slope it has its foundation, but it needs one level.
@@ -159,33 +188,77 @@ def surround(town: Town, good) -> None:
     fits = here[:-1, :-1] & here[1:, :-1] & here[:-1, 1:] & here[1:, 1:]
     for k, (sx, sy) in enumerate(((1, 1), (1, -1), (-1, -1), (-1, 1))):
         spots = [(-(sx * x + sy * y), abs(x), x, y) for y, x in np.argwhere(fits)]
-        if not spots:
-            return
+        if not spots or not style.corners:
+            break
         _far, _x, x, y = min(spots)
         lines = front(here, k)[0]
-        build(x, y, 2, 2, k + tilt(lines, x if k % 2 == 0 else y, k), CORNERS[mix(x + x0, y + y0, 31) // 8 % 2])
+        build(x, y, 2, 2, k + tilt(lines, x if k % 2 == 0 else y, k), style.corners[mix(x + x0, y + y0, 31) // 8 % len(style.corners)])
     for side in range(4):
         first, _g = front(here, side)
-        run, n, a = mix(x0, y0, side) // 16 % 4 + 2, 0, 0
+        run, n, a = (mix(x0, y0, side) // 16 % 4 + 2 if style.corners else 0), 0, 0
         while a < len(first):
             if first[a] < 0:
                 a += 1
                 continue
-            if run >= RUN:
-                a, run = a + 1, 0
+            if run >= style.run:
+                a, run = a + style.gap + (mix(a, x0, side) // 64 % 2 if not style.corners else 0), 0
                 continue
-            want = ROW[(n + x0 + side) % len(ROW)]
+            want = style.row[(n + x0 + side) % len(style.row)]
             for along in (want, 5 - want):
                 part = first[a:a + along]
                 if len(part) < along or part.min() < 0 or np.ptp(part) > along - 1:
                     continue
-                x, y, w, h = cells(here.shape, side, a, int(part.max()), along, 2)
-                models = LONG if along == 3 else SHORT
-                if build(x, y, w, h, side + tilt(first, a + along // 2, side), models[(n + mix(x0, y0, 32) // 8) % 3]):
+                x, y, w, h = cells(here.shape, side, a, int(part.max()) + style.back, along, 2)
+                models = style.long if along == 3 else style.short
+                if build(x, y, w, h, side + tilt(first, a + along // 2, side), models[(n + side + mix(x0, y0, 32) // 8) % len(models)]):
                     a, run, n = a + along, run + along, n + 1
                     break
             else:
                 a += 1
+
+
+def halls(town: Town, good) -> None:
+    """Works in lines, a lane for lorries between them: two lines of halls,
+    then one of tanks and boilers."""
+    ys, xs = np.nonzero(good)
+    free = good.copy()
+    # Line after line, each as far up as there is room.
+    for y in range(int(ys.min()), int(ys.max())):
+        line = (y - int(ys.min())) // 5
+        x, n = int(xs.min()) + line % 2, 0
+        deep = 2 if line % 3 == 2 else 3
+        while x < xs.max():
+            pick = mix(x, y, 41) >> 9
+            w, h, models = (2, 2, HALLS[2]) if deep == 2 else (3, 3, HALLS[0]) if n % 2 == line % 2 else (3, 2, HALLS[1])
+            plot = np.s_[y:y + h, x:x + w]
+            if free[plot].size == w * h and free[plot].all() and not np.ptp(town.level[plot]):
+                # Every ninth plot or so is a yard.
+                if pick % 9:
+                    town.put(x, y, w, h, 0, models[(n + line + pick // 9 % 2) % len(models)])
+                    free[max(0, y - 2):y + h + 2, max(0, x - 1):x + w + 1] = False
+                else:
+                    free[plot] = False
+                n += 1
+                x += w + (1 if n % 3 else 3)
+            else:
+                x += 1
+
+
+def farmsteads(town: Town, good) -> None:
+    """House, stable and barn round a yard, now and then beside a road."""
+    d_street = reach(town.street)
+    spots = np.argwhere(good & (d_street > 1.5) & (d_street < 3.5))
+    made = []
+    for y, x in sorted(spots.tolist(), key=lambda c: mix(c[1], c[0], 42)):
+        if any(math.dist((x, y), q) < FARM_GAP for q in made):
+            continue
+        plots = [(x, y, 3, 2), (x + 4, y, 2, 2), (x + mix(x, y, 43) // 8 % 2, y + 4, 3, 2)]
+        if not all(good[b:b + h, a:a + w].size == w * h and good[b:b + h, a:a + w].all() and not np.ptp(town.level[b:b + h, a:a + w]) for a, b, w, h in plots):
+            continue
+        made.append((x, y))
+        for k, (a, b, w, h) in enumerate(plots[:2 + mix(x, y, 44) // 8 % 2]):
+            town.put(a, b, w, h, 2 * (k == 2), FARMS[k][mix(a, b, 45) // 8 % len(FARMS[k])])
+    print(f"  {len(made)} farmsteads")
 
 
 def fill_yards(town: Town, good, street) -> None:
@@ -214,7 +287,8 @@ def open_yards(town: Town, inside, street) -> None:
             return
         ring = nd.binary_dilation(label == shut)
         found = []
-        for k, (x, y, w, h, _q, model) in enumerate(town.lots):
+        for k, lot in enumerate(town.lots):
+            (x, y, w, h), model = lot[:4], lot[-1]
             if model != "fountain_a" and ring[y:y + h, x:x + w].any():
                 round_ = label[max(0, y - 1):y + h + 1, max(0, x - 1):x + w + 1]
                 found.append((not np.isin(round_, list(out)).any(), model in CORNERS, w * h, k))
@@ -247,53 +321,75 @@ def furnish(town: Town, old, objects: list) -> list:
 
 def main() -> None:
     town = Town()
+    objects = json.loads((DIR / "cover.json").read_text(encoding="utf-8"))["objects"]
+    before = town.at(HOUSE)
+    town.t[before] = PLAIN
+    unpaved = ~town.ground.paved & ~town.at(ROAD)
+    kept, props, objects, stores, laid = dress(town, unpaved, objects)
     old = town.of("old_town", "plaza")
-    around = nd.binary_dilation(old, np.ones((3, 3)), iterations=2) & ~town.of("terraces", "industry", "suburb") & ((town.block > 0) == old)
-    town.t[around & town.at(HOUSE)] = PLAIN
-    # Trees stay in the courtyards only.
+    # Trees stay in the courtyards and yards only.
     town.t[old & town.at(FOREST) & (reach(town.street) < 4)] = PLAIN
-    marks = np.zeros_like(old)
-    for b in town.d["buildings"]:
-        if b["model"] == "council_c":
-            marks[b["y"] - 1:b["y"] + 8, b["x"] - 2:b["x"] + 5] = True
-        else:
-            marks[b["y"] - 1:b["y"] + 4, b["x"] - 1:b["x"] + 4] = True
-    good = (town.at(PLAIN) & ~town.street & ~marks & town.of("old_town") & (reach(town.at(POINT)) > 3) & (reach(town.at(BRIDGE, FORD)) > 3)
-            & (reach(town.at(WATER)) > 2.5))
-    for k in sorted(k for k, z in town.zone.items() if z == "old_town"):
-        label, n = nd.label(good & (town.block == k))
-        for one in range(1, n + 1):
-            surround(town, label == one)
-    open_yards(town, town.of("old_town"), town.street)
-    fill_yards(town, good, town.street)
+    town.t[town.of("terraces") & town.at(FOREST) & (reach(town.street) < 3.5)] = PLAIN
+    free = (town.at(PLAIN) & ~town.street & unpaved & (reach(kept) > 1.5) & town.ground.play & ~town.ground.worked & (reach(town.at(POINT)) > 3)
+            & (reach(town.at(HQ)) > 9) & (reach(town.at(*SPAWNS)) > 4) & (reach(town.at(BRIDGE, FORD)) > 3) & (reach(town.at(WATER)) > 2.5) & (reach(town.at(CROPS)) > 1.5))
+    for zone, style in STYLES.items():
+        for k in sorted(k for k, z in town.zone.items() if z == zone):
+            block = free & (town.block == k)
+            label, n = nd.label(block)
+            for one in range(1, n + 1):
+                part = label == one
+                surround(town, part, style)
+                if zone == "suburb" and part.sum() > LARGE:
+                    surround(town, part & (reach(town.street) > SECOND) & (reach(town.taken) > 3), style)
+        if zone != "suburb":
+            fill_yards(town, free & town.of(zone), town.street)
+    for k in sorted(k for k, z in town.zone.items() if z == "industry"):
+        block = free & (town.block == k)
+        if block.any():
+            halls(town, block)
+    fort = np.zeros_like(old)
+    fort[105:138, 117:150] = True
+    farmsteads(town, free & (town.block > 0) & ~fort & ~np.isin(town.block, list(town.zone)))
+    open_yards(town, town.of("old_town", "terraces"), town.street)
     spots = json.loads(ZONES.read_text(encoding="utf-8"))["plaza"]
     square = town.block == town.near(*spots[0])
     town.t[square & town.at(FOREST)] = PLAIN
     y, x = np.argwhere(square).mean(0) + 0.5
     town.put(round(x) - 1, round(y) - 1, 2, 2, 0.0, "fountain_a")
+    kept |= square
 
     paving = np.zeros_like(town.t)
     index = nd.distance_transform_edt(town.block == 0, return_distances=False, return_indices=True)
     near = town.block[tuple(index)]
+    dry = ~town.at(WATER, FORD, FOREST)
     for k, name in town.zone.items():
         if name in PAVED:
-            paving[(near == k) & (reach(town.block == k) <= 2.5) & ~town.at(WATER, FORD, FOREST)] = PAVED[name]
+            paving[(near == k) & (reach(town.block == k) <= 2.5) & dry] = PAVED[name]
+    for colour, where in laid:
+        paving[where & dry & ~paving.any(2)] = colour
     Image.fromarray(paving).save(DIR / "paving.png")
     town.d["files"]["paving"] = "paving.png"
     town.d["lots"] = town.lots
+    town.d["props"] = props
     (DIR / "map.json").write_text(dump(town.d) + "\n", encoding="utf-8")
     Image.fromarray(town.t).save(DIR / "terrain.png")
-    path = DIR / "cover.json"
-    objects = json.loads(path.read_text(encoding="utf-8"))["objects"]
-    kept = furnish(town, around | old, objects)
-    write_cover(path, kept)
-    print(f"{len(town.lots)} street houses, {len(objects)} -> {len(kept)} objects")
-    if len(sys.argv) > 1:
+    # Yards for the houses, none in the old town or round a landmark.
+    was = len(objects)
+    ground = town.ground
+    ground.worked = ground.worked | old | (reach(kept) <= 1)
+    objects = settle(ground, before, objects)
+    open_ = ~nd.binary_dilation(kept)
+    objects = [o for o in objects if open_[min(town.h - 1, int(o["y"] // CELL_M)), min(town.w - 1, int(o["x"] // CELL_M))] or o["kind"] in ("sandbag", "hedge")]
+    objects = furnish(town, old, objects) + stores
+    write_cover(DIR / "cover.json", objects)
+    print(f"{len(town.lots)} buildings, {len(props)} props, {was} -> {len(objects)} objects")
+    if len(sys.argv) > 2:
         im = town.t.copy()
         im[(paving.any(2)) & town.at(PLAIN)] = (150, 120, 105)
         for k, (x, y, w, h) in enumerate(lot[:4] for lot in town.lots):
             im[y:y + h, x:x + w] = [(200, 60, 40), (220, 150, 60), (90, 110, 190), (160, 60, 150)][k % 4]
-        Image.fromarray(im).crop((95, 160, 165, 250)).resize((1120, 1440), 0).save(sys.argv[1])
+        im[~town.ground.play] //= 3
+        Image.fromarray(im).resize((1728, 1728), 0).save(sys.argv[2])
 
 
 if __name__ == "__main__":

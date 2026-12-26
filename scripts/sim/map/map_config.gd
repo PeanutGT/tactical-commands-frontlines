@@ -23,8 +23,8 @@ extends RefCounted
 ## "turn" (optional) is where its front looks: 0 south, 1 east, 2 north, 3 west;
 ## without it the house turns to its road.
 ## Optional "props": {"x", "y" (cells), "model", "rot" (degrees clockwise),
-## "length" (cells)}: scenery in the water that blocks nothing (a
-## blown bridge).
+## "length" (cells, may be left out), "land": true}: scenery in the water, or on
+## land, that blocks nothing (a blown bridge, a flower bed).
 ## Optional "roads": {"kind": one of WAY_KEYS, "line": [[x, y], ...] (cells)}:
 ## how the roads are drawn, over the road cells of the terrain file. Without it
 ## their lines and kinds are worked out from those cells (RoadLines).
@@ -58,8 +58,10 @@ class Prop:
 	var at: Vector2 = Vector2.ZERO
 	var model: String = ""
 	var rot_deg: float = 0.0
-	## Cells from end to end.
-	var length: float = 1.0
+	## Cells from end to end, 0 = as large as it was drawn.
+	var length: float = 0.0
+	## Lies on the ground instead of the water.
+	var on_land: bool = false
 
 
 ## A road as it is drawn, in cells. The simulation goes by terrain cells.
@@ -245,15 +247,16 @@ func _read_props(items: Variant) -> void:
 		return
 	for k: int in (items as Array).size():
 		var e: Variant = (items as Array)[k]
-		if not e is Dictionary or not (e as Dictionary).has_all(["x", "y", "model", "length"]) or float((e as Dictionary)["length"]) <= 0.0:
-			_point_errors.append("prop %d needs x, y (cells), model and a length above 0" % k)
+		if not e is Dictionary or not (e as Dictionary).has_all(["x", "y", "model"]) or float((e as Dictionary).get("length", 1.0)) <= 0.0:
+			_point_errors.append("prop %d needs x, y (cells) and model, and a length above 0 if any" % k)
 			continue
 		var d: Dictionary = e
 		var o: Prop = Prop.new()
 		o.at = Vector2(float(d["x"]), float(d["y"]))
 		o.model = str(d["model"])
 		o.rot_deg = float(d.get("rot", 0.0))
-		o.length = float(d["length"])
+		o.length = float(d.get("length", 0.0))
+		o.on_land = bool(d.get("land", false))
 		props.append(o)
 
 
