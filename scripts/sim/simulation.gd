@@ -795,6 +795,8 @@ func _run_world(cmd: SimCommand) -> void:
 					_take_world(e)
 				else:
 					w.command_move(cmd.side, e.id, SquadLeader.pos_of(e))
+				if armies[e.side] != null:
+					armies[e.side].stay(e.id)
 		SimCommand.Kind.GARRISON:
 			_garrison(mine, cmd.target)
 		SimCommand.Kind.LOAD:
@@ -847,6 +849,7 @@ func group_members(side: int, g: int) -> Array[SimUnit]:
 func _update_leaders() -> void:
 	for a: Army in armies:
 		if a != null:
+			Rejoin.update(self, a)
 			GroupLeader.think(self, a)
 
 
@@ -1730,6 +1733,8 @@ func _run(cmd: SimCommand) -> void:
 	if armies[cmd.side] != null:
 		for u: SimUnit in own:
 			armies[cmd.side].take_over(u.id)
+			if cmd.kind == SimCommand.Kind.STOP or cmd.kind == SimCommand.Kind.HOLD:
+				armies[cmd.side].stay(u.id)
 	# Any order but a queued move drops the attack-move and queued moves.
 	if not (cmd.kind == SimCommand.Kind.MOVE and cmd.queued):
 		for u: SimUnit in own:
@@ -1793,6 +1798,7 @@ func _run_army(cmd: SimCommand) -> void:
 			GeneralSkills.use(self, cmd.side, cmd.general)
 		SimCommand.Kind.GROUP_ORDER:
 			if cmd.order >= 0 and cmd.order < GroupOrder.KIND_COUNT and a.set_order(cmd.group, cmd.order as GroupOrder.Kind, cmd.target, tick, _stroke(cmd.path)):
+				Rejoin.recall(self, a, cmd.group)
 				GroupLeader.dispatch(self, a, cmd.group)
 				if soldier_world != null:
 					SquadLeader.dispatch(soldier_world, a, cmd.group)

@@ -46,6 +46,12 @@ var plans: PackedInt32Array = PackedInt32Array()
 var plan_ticks: PackedInt32Array = PackedInt32Array()
 ## Group members under the player's own orders (taken over).
 var manual: Dictionary[int, bool] = {}
+## Of those, the ones told to stop or hold, and since when each of the others
+## has had nothing left to do (Rejoin).
+var staying: Dictionary[int, bool] = {}
+var done_since: Dictionary[int, int] = {}
+## Taken-over members go back to their group by themselves (Rejoin).
+var auto_rejoin: bool = false
 ## Group members falling back to recover.
 var falling_back: Dictionary[int, bool] = {}
 ## Newest last, at most GeneralRules.REPORTS_KEPT.
@@ -242,7 +248,7 @@ func assign(u: GroupUnit, g: int, tick: int) -> bool:
 		joined_tick[u.id] = tick
 		records[g].used = true
 	# A unit moved to another group starts under that group's orders.
-	manual.erase(u.id)
+	release(u.id)
 	falling_back.erase(u.id)
 	return true
 
@@ -319,12 +325,22 @@ func start_skill(i: int, tick: int) -> bool:
 func take_over(id: int) -> void:
 	if group_of.has(id):
 		manual[id] = true
+		staying.erase(id)
+		done_since.erase(id)
 		falling_back.erase(id)
 
 
-## Hands unit `id` back to its group (H).
+## Unit `id`, taken over, was told to stay where it is.
+func stay(id: int) -> void:
+	if manual.has(id):
+		staying[id] = true
+
+
+## Hands unit `id` back to its group (H, Rejoin).
 func release(id: int) -> void:
 	manual.erase(id)
+	staying.erase(id)
+	done_since.erase(id)
 
 
 func is_manual(id: int) -> bool:
@@ -418,7 +434,7 @@ func refresh(units: Array[GroupUnit], tick: int) -> void:
 		if not alive.has(id):
 			group_of.erase(id)
 			joined_tick.erase(id)
-	for d: Dictionary in [manual, falling_back]:
+	for d: Dictionary in [manual, staying, done_since, falling_back]:
 		for id: int in d.keys():
 			if not group_of.has(id):
 				d.erase(id)
@@ -453,7 +469,7 @@ func refresh(units: Array[GroupUnit], tick: int) -> void:
 
 
 func hash_parts() -> Array:
-	var parts: Array = [generals.map(func(g: General) -> StringName: return g.id), group_of, joined_tick, plans, plan_ticks, manual, falling_back, report_ticks, report_state, reports.size(),
+	var parts: Array = [generals.map(func(g: General) -> StringName: return g.id), group_of, joined_tick, plans, plan_ticks, manual, staying, done_since, falling_back, report_ticks, report_state, reports.size(),
 		skill_ready_tick, skill_until_tick]
 	for o: GroupOrder in orders:
 		parts.append_array(o.hash_parts())

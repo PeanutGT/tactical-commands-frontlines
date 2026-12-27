@@ -101,6 +101,7 @@ var _held_from: Vector2 = Vector2.ZERO
 var _held_to: Vector2 = Vector2.ZERO
 var _held_queued: bool = false
 var _held_attack: bool = false
+var _held_on: Callable = Callable()
 var _lining: bool = false
 ## The left press under way was a double-click.
 var _double: bool = false
@@ -292,13 +293,13 @@ func assign_selection(g: int) -> void:
 	order_note.emit("移出群組" if g == Army.IDLE else ("編成%s" if fresh else "編入%s") % Army.group_name(g))
 
 
-## Units the player took over do not follow their group's order.
+## Those with a job of their own do not follow their group's order yet.
 func _taken_over_note(g: int) -> String:
 	var army: Army = _sim.armies[side]
 	var n: int = 0
 	for u: GroupUnit in army.members(g, _sim.group_units()):
-		n += 1 if army.is_manual(u.id) else 0
-	return "" if n == 0 else "。有 %d 支由你直接指揮，不會跟著走；選取後按 H 交還群組" % n
+		n += 0 if Rejoin.follows(_sim, army, u.id) else 1
+	return "" if n == 0 else "。有 %d 支正在施工、上車或撤退，做完才會跟上" % n
 
 
 ## Left button down: the order's stroke starts here.
@@ -447,18 +448,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			var ride: SimUnit = _unit_at(world, side)
 			var foe: GroupUnit = _world_at(world, 1 - side)
 			var own_car: GroupUnit = _world_at(world, side)
-			if foe != null and t == null and not mb.alt_pressed:
-				_order_world_attack(foe)
-			elif own_car is CombatVehicle and (own_car as CombatVehicle).type.transport_capacity > 0 and _selected_squads().size() > 0:
-				_order_world_board(own_car as CombatVehicle)
-			elif t != null and not mb.alt_pressed:
-				_order_attack(t)
-			elif mb.alt_pressed:
+			# What is under the pointer counts when the button comes up without
+			# a drag: a line may start on top of an enemy or an own carrier.
+			var on_it: Callable = Callable()
+			if mb.alt_pressed:
 				_order_arrow(_to_world(mb.position))
+				get_viewport().set_input_as_handled()
+				return
+			if foe != null and t == null:
+				on_it = _order_world_attack.bind(foe)
+			elif own_car is CombatVehicle and (own_car as CombatVehicle).type.transport_capacity > 0 and _selected_squads().size() > 0:
+				on_it = _order_world_board.bind(own_car)
+			elif t != null:
+				on_it = _order_attack.bind(t)
 			elif ride != null and ride.type.transport_capacity > 0:
-				_order_board(ride)
-			else:
-				_hold_order(mb, false)
+				on_it = _order_board.bind(ride)
+			_hold_order(mb, false, on_it)
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _build_kind != Works.Type.NONE:
 		var mm_build: InputEventMouseMotion = event
@@ -1408,7 +1413,9 @@ func _order_board(t: SimUnit) -> void:
 
 
 ## A button went down on a move order: it is given when the button comes up.
-func _hold_order(mb: InputEventMouseButton, attack: bool) -> void:
+## `on_it` is what a click without a drag does instead of a plain move.
+func _hold_order(mb: InputEventMouseButton, attack: bool, on_it: Callable = Callable()) -> void:
+	_held_on = on_it
 	_held_button = mb.button_index
 	_held_from = mb.position
 	_held_to = mb.position
@@ -1425,9 +1432,12 @@ func _drop_held_order() -> void:
 
 func _give_held_order() -> void:
 	var line: bool = _lining and _cell_at(_held_from) != _cell_at(_held_to)
+	var on_it: Callable = _held_on
 	_drop_held_order()
 	if line:
 		_order_line(_cell_at(_held_from), _cell_at(_held_to), _held_queued, _held_attack)
+	elif on_it.is_valid():
+		on_it.call()
 	elif not (_held_attack or _held_queued) and _order_garrison(_cell_at(_held_from)):
 		return
 	else:

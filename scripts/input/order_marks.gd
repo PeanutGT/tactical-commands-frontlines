@@ -73,7 +73,9 @@ static func places(sim: Simulation, p_side: int, g: int) -> Array[Vector2]:
 static func _places_of(sim: Simulation, army: Army, members: Array[GroupUnit]) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for e: GroupUnit in members:
-		if not army.under_orders(e.id):
+		# Those the player took over count too when they will come along: a
+		# group all taken over still shows its order and the stroke drawn.
+		if not Rejoin.follows(sim, army, e.id):
 			continue
 		if e is SimUnit:
 			if (e as SimUnit).on_map():
