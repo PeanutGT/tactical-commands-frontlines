@@ -33,7 +33,7 @@
           {"stat": "org_regen", "pct": 20}
         ]
       },
-      "skill": {"id": "airdrop_supply", "name": "空投補給", "text": "回復兵力 20%", "cooldownSec": 100, "durationSec": 0, "effects": []},
+      "skill": {"id": "airdrop_supply", "name": "空投補給", "text": "回復兵力 20%，陣亡的人也能補回", "cooldownSec": 100, "durationSec": 0, "effects": []},
       "units": ["infantry", "conscripts", "mech_infantry", "apc", "recovery_vehicle", "mortar"]
     },
     "recon": {

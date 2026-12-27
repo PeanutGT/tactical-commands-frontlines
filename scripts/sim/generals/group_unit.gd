@@ -22,7 +22,11 @@ var fire_scale: float = 1.0
 ## SimUnit keeps its own countdowns instead.
 var boost_until: int = 0
 var rapid_until: int = 0
+## 強行軍: no morale comes back from the end of the boost until this tick.
+var tired_until: int = 0
 var aps_until: int = 0
+## When a card or skill last mended it, for the view only (SkillMarks).
+var mended_tick: int = -100000
 ## 伏擊 (GeneralSkills): waiting for its first shot, and the tick it fired it.
 var ambush_armed: bool = false
 var ambush_tick: int = -100000

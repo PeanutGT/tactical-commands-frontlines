@@ -766,7 +766,7 @@ func state_hash() -> int:
 		d.append_array([v.pos.x, v.pos.y, v.facing.x, v.facing.y, v.turret.x, v.turret.y, v.mg_way.x, v.mg_way.y, v.hp, v.weapon.ammo if v.weapon != null else 0, v.mg.ammo if v.mg != null else 0,
 			v.shield, v.boost_until, v.rapid_until, v.aps_until, v.ambush_armed, v.ambush_tick])
 	for sq: Squad in squads:
-		d.append_array([sq.boost_until, sq.rapid_until, sq.ambush_armed, sq.ambush_tick])
+		d.append_array([sq.boost_until, sq.rapid_until, sq.tired_until, sq.ambush_armed, sq.ambush_tick])
 		for b: Scenery.Building in [sq.housed, sq.house_target]:
 			d.append(map.index_of(b.rect.position) if b != null else -1)
 	var parts: Array = [d]
@@ -1576,7 +1576,8 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		return
 	var sq: Squad = s.squad
 	s.suppression = maxf(0.0, s.suppression - SoldierRules.SUPPRESS_DECAY_PER_SEC * dt)
-	if s.suppression <= 0.0:
+	var tired: bool = tick >= sq.boost_until and tick < sq.tired_until
+	if s.suppression <= 0.0 and not tired:
 		var calm: float = SoldierRules.MORALE_RECOVER_PER_SEC * (1.0 if sq.leader != null else SoldierRules.LEADERLESS_RECOVER) * sq.mods.mult(UnitMods.Stat.ORG_REGEN)
 		s.morale = minf(s.max_morale(), s.morale + calm * dt)
 	elif s.suppression >= SoldierRules.PINNED_AT:
@@ -1714,6 +1715,29 @@ func _patient_for(medic: Soldier) -> Soldier:
 func revive(s: Soldier, hp: float = 0.0) -> void:
 	_revive(s)
 	s.hp = maxf(s.hp, hp)
+
+
+## A fresh man in the place of `s`, who died: with his squad, whole, and with
+## the weapon that lay there.
+func replace(s: Soldier) -> void:
+	var sq: Squad = s.squad
+	_revive(s)
+	s.hp = s.max_hp()
+	s.morale = s.max_morale()
+	s.suppression = 0.0
+	s.shaken = false
+	s.stance = Soldier.Stance.STAND
+	s.fetch = null
+	s.treating = 0.0
+	s.cover_think = -1
+	s.mounted = sq.riding != null
+	if s.mounted:
+		s.pos = sq.riding.pos
+	elif sq.housed != null:
+		_place(s, Garrison.place(self, sq, s.slot))
+	else:
+		_place(s, _bank(sq.center))
+	s.hold_pos = s.ground_pos()
 
 
 func _revive(s: Soldier) -> void:

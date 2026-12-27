@@ -39,8 +39,7 @@ static func use(sim: Simulation, side: int, i: int) -> bool:
 				if m is Squad:
 					Support.mend_squad(sim.soldier_world, m as Squad, AIRDROP_SHARE)
 				elif m is CombatVehicle:
-					var v: CombatVehicle = m as CombatVehicle
-					v.hp = minf(v.max_hp, v.hp + v.max_hp * AIRDROP_SHARE)
+					Support.mend_vehicle(m as CombatVehicle, sim.tick, AIRDROP_SHARE)
 				else:
 					var u: SimUnit = m as SimUnit
 					u.hp = minf(u.max_hp(), u.hp + u.max_hp() * AIRDROP_SHARE)

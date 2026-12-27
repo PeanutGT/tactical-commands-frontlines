@@ -150,6 +150,7 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 				u.tired_ticks = maxi(u.tired_ticks, _ticks(MARCH_SEC + MARCH_TIRED_SEC))
 			for w: GroupUnit in world_within(sim, side, cell, BUFF_RADIUS, false):
 				w.boost_until = maxi(w.boost_until, sim.tick + e.ticks_left)
+				w.tired_until = maxi(w.tired_until, w.boost_until + _ticks(MARCH_TIRED_SEC))
 		&"fire_suppression":
 			e.ticks_left = _ticks(RAPID_FIRE_SEC)
 			for u: SimUnit in own_units_within(sim, side, cell, BUFF_RADIUS):
@@ -162,6 +163,8 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 			for w: GroupUnit in world_within(sim, side, cell, BUFF_RADIUS, false):
 				if w is Squad:
 					mend_squad(sim.soldier_world, w as Squad)
+				else:
+					mend_vehicle(w as CombatVehicle, sim.tick)
 			return null
 		&"call_reserves":
 			for t: Training in sim.trainings:
@@ -175,6 +178,7 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 			else:
 				for v: CombatVehicle in _section_of(sim, own_section_near(sim, side, cell)):
 					v.hp = minf(v.max_hp, v.hp + _per_vehicle(v, REPAIR_HP))
+					v.mended_tick = sim.tick
 			return null
 		&"addon_armor":
 			var a: SimUnit = own_armor_near(sim, side, cell)
@@ -208,6 +212,9 @@ static func update(sim: Simulation, e: SupportEffect) -> bool:
 		var a: SimUnit = sim.unit(e.target_id)
 		if a.shield <= 0.0:
 			return true
+	elif e.card == &"addon_armor" and sim.soldier_world != null \
+			and not sim.soldier_world.section(e.target_id).any(func(v: CombatVehicle) -> bool: return not v.dead and v.shield > 0.0):
+		return true
 	e.ticks_left -= 1
 	if e.ticks_left > 0:
 		return false
@@ -472,16 +479,29 @@ static func _per_vehicle(v: CombatVehicle, card_amount: float) -> float:
 	return card_amount * SoldierRules.CARD_DAMAGE_SCALE / maxi(1, v.type.figures)
 
 
-## 戰地修復 and 空投補給 on a squad: `share` of its men (at least one) who are
-## down get back up, and the rest heal `share` of their health.
+## 戰地修復 and 空投補給 on a squad: up to `share` of its men (at least one)
+## who are down come back, the wounded before the dead (Peanut, 2026-12-27),
+## and the rest heal `share` of their health.
 static func mend_squad(w: SoldierWorld, sq: Squad, share: float = MEND_SHARE) -> void:
-	var up: int = maxi(1, ceili(sq.soldiers.size() * share))
+	var up: int = maxi(1, roundi(sq.soldiers.size() * share))
 	for s: Soldier in sq.soldiers:
-		if s.state == Soldier.State.WOUNDED and up > 0:
-			w.revive(s, s.max_hp() * share)
-			up -= 1
-		elif s.is_ok():
+		if s.is_ok():
 			s.hp = minf(s.max_hp(), s.hp + s.max_hp() * share)
+	for state: Soldier.State in [Soldier.State.WOUNDED, Soldier.State.DEAD]:
+		for s: Soldier in sq.soldiers:
+			if s.state == state and up > 0:
+				if state == Soldier.State.DEAD:
+					w.replace(s)
+				else:
+					w.revive(s, s.max_hp() * share)
+				up -= 1
+	sq.mended_tick = w.tick
+
+
+## The same on a vehicle: `share` of its full health back.
+static func mend_vehicle(v: CombatVehicle, tick: int, share: float = MEND_SHARE) -> void:
+	v.hp = minf(v.max_hp, v.hp + v.max_hp * share)
+	v.mended_tick = tick
 
 
 static func _standing_bridge(sim: Simulation, cell: Vector2i) -> int:

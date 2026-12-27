@@ -444,7 +444,7 @@ func test_mend_repair_and_addon_armor_on_squads_and_sections() -> void:
 	for s: Soldier in sq.soldiers:
 		if s.is_ok():
 			up += 1
-	check_eq(up, mini(sq.soldiers.size(), sq.soldiers.size() - 2 + maxi(1, ceili(sq.soldiers.size() * Support.MEND_SHARE))), "some of the wounded get up")
+	check_eq(up, mini(sq.soldiers.size(), sq.soldiers.size() - 2 + maxi(1, roundi(sq.soldiers.size() * Support.MEND_SHARE))), "some of the wounded get up")
 	tank.hp = tank.max_hp * 0.3
 	check(Support.can_aim(sim, P, &"field_repair", Vector2i(4, 4)), "a tank section is own armour")
 	Support.play(sim, P, &"field_repair", Vector2i(4, 4))
