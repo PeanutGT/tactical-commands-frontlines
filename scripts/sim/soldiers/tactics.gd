@@ -196,8 +196,12 @@ static func release(elems: Array[GroupUnit]) -> void:
 # --- Vehicles ---
 
 ## Once a second: `v` of a group attacking stops while it has something to
-## shoot and its infantry (`squads`) is not ahead of it.
+## shoot and its infantry (`squads`) is not ahead of it; without a gun, it
+## waits as long as an enemy is near.
 static func lead_vehicle(world: SoldierWorld, v: CombatVehicle, squads: Array[Squad]) -> void:
+	if not v.is_armed():
+		v.overwatch = v.moving and v.in_contact
+		return
 	var enemy: Vector2 = _nearest_to_shoot(v)
 	if not v.moving or enemy == Vector2.INF:
 		v.overwatch = false

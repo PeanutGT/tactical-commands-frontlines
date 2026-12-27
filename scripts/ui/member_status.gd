@@ -5,10 +5,10 @@ extends RefCounted
 ## fresh from the simulation; used by the generals' cards, the member chips,
 ## the selection readout and the map marks.
 
-enum Doing { IDLE, MOVING, FIGHTING, PINNED, RIDING, ROUTING, HOUSED }
+enum Doing { IDLE, MOVING, FIGHTING, PINNED, RIDING, ROUTING, HOUSED, REPAIRING }
 
-const DOING_NAMES: Array[String] = ["待命", "移動", "交戰", "壓制", "搭車", "潰退", "駐守建築"]
-const DOING_COLORS: Array[Color] = [Color("a9aea6"), Color("80e0ff"), Color("ffb04a"), Color("ff8080"), Color("a9aea6"), Color("ff8080"), Color("a9aea6")]
+const DOING_NAMES: Array[String] = ["待命", "移動", "交戰", "壓制", "搭車", "潰退", "駐守建築", "修理"]
+const DOING_COLORS: Array[Color] = [Color("a9aea6"), Color("80e0ff"), Color("ffb04a"), Color("ff8080"), Color("a9aea6"), Color("ff8080"), Color("a9aea6"), Color("9be08a")]
 
 var type: UnitType
 var side: int = GameMap.Side.PLAYER
@@ -55,8 +55,8 @@ static func of_squad(sq: Squad, mpc: float) -> MemberStatus:
 	return m
 
 
-## `cars`: the vehicles of one section, wrecks included.
-static func of_section(cars: Array[CombatVehicle], mpc: float) -> MemberStatus:
+## `cars`: the vehicles of one section, wrecks included; `tick` the world's.
+static func of_section(cars: Array[CombatVehicle], mpc: float, tick: int) -> MemberStatus:
 	var m: MemberStatus = MemberStatus.new()
 	m.type = cars[0].type
 	m.side = cars[0].side
@@ -70,7 +70,9 @@ static func of_section(cars: Array[CombatVehicle], mpc: float) -> MemberStatus:
 		m.strength += v.strength()
 		m.ammo += v.weapon.ammo_share() if v.weapon != null else 1.0
 		m.at += v.ground_pos() / mpc
-		if v.in_contact:
+		if v.repairing_until > tick:
+			m.doing = Doing.REPAIRING
+		elif v.in_contact and v.is_armed():
 			m.doing = Doing.FIGHTING
 		elif v.moving and m.doing == Doing.IDLE:
 			m.doing = Doing.MOVING
@@ -120,7 +122,7 @@ static func list(units: Array[GroupUnit], world: SoldierWorld, mpc: float) -> Ar
 			out.append(of_squad(e as Squad, mpc))
 		elif e is CombatVehicle:
 			if wanted.erase(e.section_key()):
-				out.append(of_section(cars[e.section_key()], mpc))
+				out.append(of_section(cars[e.section_key()], mpc, world.tick))
 		elif e is SimUnit:
 			out.append(of_card(e as SimUnit))
 	return out

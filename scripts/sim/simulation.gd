@@ -170,11 +170,6 @@ class Shell:
 	var land_tick: int
 
 
-## Unit cards that stay one card unit (SimUnit) for now: their special
-## jobs (bridging, recovery) and aircraft are not in the soldiers' world yet.
-## Every other infantry card comes in as a squad of soldiers and every other
-## vehicle card as a section of single vehicles (Peanut, 2026-12-21: 1B 2B).
-const CARD_UNITS: Array[StringName] = [&"bridge_layer", &"recovery_vehicle"]
 ## Orders that replace what a squad or vehicle was doing (FIELD_JOB only when
 ## there is something to do).
 const NEW_ORDERS: Array[SimCommand.Kind] = [SimCommand.Kind.MOVE, SimCommand.Kind.ATTACK, SimCommand.Kind.STOP, SimCommand.Kind.HOLD,
@@ -199,6 +194,8 @@ var units: Array[SimUnit] = []
 ## Squads of individual soldiers (SQUAD_CARDS), in their own world; null
 ## until the first squad comes in (squad_world).
 var soldier_world: SoldierWorld = null
+## Where each side last saw enemies it has lost sight of.
+var sightings: Sightings = Sightings.new()
 ## Fire between it and the card units, support shells on it, its ammunition.
 var cross_fire: CrossFire
 ## Squads digging field works.
@@ -457,6 +454,7 @@ func step() -> void:
 		world_orders.update()
 	t = _lap(&"soldier world", t)
 	ObjectWorks.update(self)
+	Recovery.update(self)
 	points.update(units, _world_presence())
 	t = _lap(&"objects+points", t)
 	_update_supply()
@@ -472,7 +470,9 @@ func step() -> void:
 		_break_bridge(b)
 	_update_scenery()
 	if _vision_dirty or (tick - 1) % VISION_TICKS == 0:
-		vision.update(units, poi_owner, _world_eyes())
+		var eyes: Array[Vision.Eye] = _world_eyes()
+		vision.update(units, poi_owner, eyes)
+		sightings.update(self, eyes)
 		_vision_dirty = false
 	t = _lap(&"vision", t)
 	_fire()
@@ -521,16 +521,20 @@ func group_units() -> Array[GroupUnit]:
 
 # --- Squads of individual soldiers (core_redesign.md section 10) -------------
 
+## Every infantry card comes in as a squad of soldiers and every ground
+## vehicle card as a section of single vehicles (Peanut, 2026-12-21: 1B 2B);
+## only aircraft are still card units (SimUnit).
+
 ## Whether unit card `id` comes in as a squad of individual soldiers.
 static func is_squad_card(id: StringName) -> bool:
 	var t: UnitType = UnitType.of(id)
-	return t != null and t.kind == UnitType.Kind.INFANTRY and not CARD_UNITS.has(id)
+	return t != null and t.kind == UnitType.Kind.INFANTRY
 
 
 ## Whether unit card `id` comes in as a section of single vehicles.
 static func is_section_card(id: StringName) -> bool:
 	var t: UnitType = UnitType.of(id)
-	return t != null and t.kind == UnitType.Kind.ARMOR and not CARD_UNITS.has(id)
+	return t != null and t.kind == UnitType.Kind.ARMOR
 
 
 ## Puts unit card `id` down for `side` on `cell`: a squad, the first vehicle
@@ -671,13 +675,22 @@ func _eye(e: GroupUnit, at: Vector2, infantry: bool, moving: bool) -> Vision.Eye
 	eye.pos = at
 	eye.cell = Vector2i(clampi(floori(at.x), 0, map.width - 1), clampi(floori(at.y), 0, map.height - 1))
 	eye.infantry = infantry
+	eye.recon = FormationBonus.role_of(e.type) == FormationBonus.Role.RECON
 	eye.moving = moving
+	eye.flash = tick - e.fired_tick <= roundi(Vision.FLASH_SEC * TICK_RATE)
 	eye.mods = e.mods
 	var m: float = e.type.vision_m * Vision.VISION_SCALE * e.mods.mult(UnitMods.Stat.VISION)
 	if not moving:
 		m *= e.mods.mult(UnitMods.Stat.VISION_STILL)
+	if map.terrain_at(eye.cell) == Terrain.Type.FOREST:
+		m *= e.mods.mult(UnitMods.Stat.VISION_FOREST)
 	eye.sight = MapScale.meters_to_cells(m + Vision.HEIGHT_BONUS_M * map.elevation_at(eye.cell), map.config.meters_per_cell)
 	return eye
+
+
+## Sight of `side`'s recon squads and vehicles.
+func recon_eyes(side: int) -> Array[Vision.Eye]:
+	return _world_eyes().filter(func(e: Vision.Eye) -> bool: return e.side == side and e.recon)
 
 
 ## Where squads (not riding, not broken) and vehicles stand for the capture
@@ -795,6 +808,8 @@ func _run_world(cmd: SimCommand) -> void:
 					_take_world(e)
 				else:
 					w.command_move(cmd.side, e.id, SquadLeader.pos_of(e))
+				if armies[e.side] != null:
+					armies[e.side].stay(e.id)
 		SimCommand.Kind.GARRISON:
 			_garrison(mine, cmd.target)
 		SimCommand.Kind.LOAD:
@@ -847,6 +862,7 @@ func group_members(side: int, g: int) -> Array[SimUnit]:
 func _update_leaders() -> void:
 	for a: Army in armies:
 		if a != null:
+			Rejoin.update(self, a)
 			GroupLeader.think(self, a)
 
 
@@ -1730,6 +1746,8 @@ func _run(cmd: SimCommand) -> void:
 	if armies[cmd.side] != null:
 		for u: SimUnit in own:
 			armies[cmd.side].take_over(u.id)
+			if cmd.kind == SimCommand.Kind.STOP or cmd.kind == SimCommand.Kind.HOLD:
+				armies[cmd.side].stay(u.id)
 	# Any order but a queued move drops the attack-move and queued moves.
 	if not (cmd.kind == SimCommand.Kind.MOVE and cmd.queued):
 		for u: SimUnit in own:
@@ -1793,6 +1811,7 @@ func _run_army(cmd: SimCommand) -> void:
 			GeneralSkills.use(self, cmd.side, cmd.general)
 		SimCommand.Kind.GROUP_ORDER:
 			if cmd.order >= 0 and cmd.order < GroupOrder.KIND_COUNT and a.set_order(cmd.group, cmd.order as GroupOrder.Kind, cmd.target, tick, _stroke(cmd.path)):
+				Rejoin.recall(self, a, cmd.group)
 				GroupLeader.dispatch(self, a, cmd.group)
 				if soldier_world != null:
 					SquadLeader.dispatch(soldier_world, a, cmd.group)

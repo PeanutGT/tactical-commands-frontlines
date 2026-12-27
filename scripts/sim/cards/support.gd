@@ -301,6 +301,11 @@ static func artillery_mult(sim: Simulation, side: int, at: Vector2) -> float:
 		if a.eligible(u) and FormationBonus.role_of(u.type) == FormationBonus.Role.RECON and u.on_map() \
 				and (Vector2(u.pos) / Simulation.SUBCELL).distance_to(at) <= sim.vision.sight_cells(u):
 			return 1.0 + bonus
+	if sim.soldier_world != null:
+		var mpc: float = sim.map.config.meters_per_cell
+		for eye: Vision.Eye in sim.recon_eyes(side):
+			if eye.pos.distance_to(at) <= eye.sight:
+				return 1.0 + bonus
 	return 1.0
 
 

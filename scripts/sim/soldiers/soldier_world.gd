@@ -189,7 +189,7 @@ func add_section(side: int, at_m: Vector2, card: StringName) -> Array[CombatVehi
 		v.max_hp = t.max_hp / n * SoldierRules.CARD_DAMAGE_SCALE
 		v.hp = v.max_hp
 		v.armor = t.armor
-		v.speed_mps = SoldierRules.VEHICLE_MPS * t.speed_mps / SoldierRules.CARD_SPEED_REF_MPS
+		v.speed_mps = t.field_mps()
 		v.weapon = SoldierWeapon.from_card(t.weapon) if t.weapon != null else null
 		v.mg = SoldierWeapon.vehicle_mg() if v.weapon != null and not t.weapon.indirect and v.weapon.pierce >= MG_FROM_PIERCE else null
 		if v.weapon != null:
@@ -651,6 +651,7 @@ func suppress(s: Soldier, amount: float) -> void:
 func damage_vehicle(v: CombatVehicle, amount: float) -> void:
 	if v.dead:
 		return
+	v.hurt_tick = tick
 	var soaked: float = minf(v.shield, amount)
 	v.shield -= soaked
 	amount -= soaked
@@ -1411,7 +1412,8 @@ func _think_vehicle(v: CombatVehicle) -> void:
 	if v.dead:
 		v.in_contact = false
 		return
-	_scan(v.side, v.ground_pos(), v.reach_m() * v.mods.mult(UnitMods.Stat.RANGE), v.contact_squads, v.contact_vehicles,
+	var reach: float = v.reach_m() * v.mods.mult(UnitMods.Stat.RANGE) if v.is_armed() else SoldierRules.UNARMED_WARY_M
+	_scan(v.side, v.ground_pos(), reach, v.contact_squads, v.contact_vehicles,
 		v.weapon != null and v.weapon.indirect)
 	v.near_enemy = _last_scan_near
 	v.in_contact = not v.contact_squads.is_empty() or not v.contact_vehicles.is_empty()
@@ -1671,8 +1673,8 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		# Under fire, soldiers dash for cover crouched and drop prone there.
 		if (to_cover or (patient != null and sq.in_contact)) and d > SoldierRules.CATCH_UP_M:
 			s.stance = Soldier.Stance.CROUCH
-		var speed: float = SoldierRules.WALK_MPS * _ground_speed(map.cell_of_m(here), false)
-		speed *= SoldierRules.STANCE_SPEED[s.stance] * sq.mods.mult(UnitMods.Stat.SPEED) * boost(sq)
+		var speed: float = sq.top_mps() * _ground_speed(map.cell_of_m(here), false)
+		speed *= SoldierRules.STANCE_SPEED[s.stance] * boost(sq)
 		if patient != null or behind:
 			speed *= SoldierRules.RUN_FACTOR
 		_move_soldier(s, to / d, minf(speed * dt, d))
@@ -1977,7 +1979,8 @@ func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 		_alert(t.squad, from)
 		if tactics[t.side]:
 			t.squad.under_fire_until = tick + roundi(Tactics.UNDER_FIRE_SEC * SoldierRules.TICK_RATE)
-	rounds.fire_at_man(w, mods, from, muzzle, shooter_side, t, _aim(w, mods, from, shooter_suppression, t.ground_pos(), on_move), scale)
+	rounds.fire_at_man(w, mods, from, muzzle, shooter_side, t,
+		_aim(w, mods, from, shooter_suppression, t.ground_pos(), on_move) * _marked(w, shooter_side, t.squad.id), scale)
 
 
 func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, v: CombatVehicle,
@@ -1989,7 +1992,13 @@ func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 		v.face_until = tick + roundi(SoldierRules.FACE_THREAT_SEC * SoldierRules.TICK_RATE)
 		if tactics[v.side]:
 			Tactics.warn_section(self, v, from, v.face_until)
-	rounds.fire_at_vehicle(w, mods, from, muzzle, 1 - v.side, v, _aim(w, mods, from, shooter_suppression, v.ground_pos(), on_move), scale)
+	rounds.fire_at_vehicle(w, mods, from, muzzle, 1 - v.side, v,
+		_aim(w, mods, from, shooter_suppression, v.ground_pos(), on_move) * _marked(w, 1 - v.side, v.id), scale)
+
+
+## How much better shells of `side` fall on `id` for its recon seeing it.
+func _marked(w: SoldierWeapon, side: int, id: int) -> float:
+	return SoldierRules.MARKED_LOB if w.indirect and vision != null and vision.marked[side].has(id) else 1.0
 
 
 ## The shooter's chance to hit something standing still in the open at `at`;

@@ -449,6 +449,8 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	var err: Array[String] = loadout.start_side(sim, GameMap.Side.PLAYER)
 	if not err.is_empty():
 		push_warning("formation refused, using defaults: %s" % "; ".join(err))
+	if sim.armies[GameMap.Side.PLAYER] != null:
+		sim.armies[GameMap.Side.PLAYER].auto_rejoin = true
 	var ai_err: Array[String] = AiPlayer.setup(sim, GameMap.Side.ENEMY, sim_seed)
 	if not ai_err.is_empty():
 		push_warning("AI formation refused, using defaults: %s" % "; ".join(ai_err))

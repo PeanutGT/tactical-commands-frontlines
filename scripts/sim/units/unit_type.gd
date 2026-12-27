@@ -120,6 +120,25 @@ const CARDS: Array = [
 ]
 
 
+## How fast each ground unit moves in the soldiers' world, metres a second on
+## open ground without bonuses (starting values, Peanut 2026-12-27: adjust the
+## speeds). Every vehicle outruns men on foot, light and wheeled ones most;
+## men with heavy weapons are the slowest. The speed column above only serves
+## the card units (SimUnit).
+const FIELD_MPS: Dictionary[StringName, float] = {
+	&"infantry": 4.5, &"conscripts": 4.5, &"mech_infantry": 4.5, &"sf_recon": 5.5, &"sniper": 4.5,
+	&"javelin": 4.0, &"loitering": 4.0, &"bazooka": 4.0, &"thermobaric": 4.0,
+	&"scout_car": 12.0, &"light_tank": 10.0, &"apc": 9.0, &"ifv": 9.0, &"aa_vehicle": 8.5,
+	&"tank": 8.0, &"tank_destroyer": 8.0, &"recovery_vehicle": 8.0, &"mortar": 7.5,
+	&"bridge_layer": 7.0, &"mrl": 7.0, &"spg": 6.5, &"heavy_tank": 6.0, &"breakthrough_tank": 5.5,
+}
+
+
+## Its FIELD_MPS (0 for buildings and aircraft).
+func field_mps() -> float:
+	return FIELD_MPS.get(id, 0.0)
+
+
 ## Artillery that fires over buildings; everything else needs a clear line.
 const INDIRECT_FIRE: Array[StringName] = [&"spg", &"mrl", &"mortar"]
 ## Section 9: infantry weight each transport carries.
@@ -191,10 +210,11 @@ static func hq() -> UnitType:
 
 
 ## 運補車隊 truck (progress.md pacing decisions): one unarmed truck, 120
-## health, armour 1, as fast as a scout car, weighs nothing. Organization and
+## health, armour 1, weighs nothing, 18 m/s on the field (1.5 cells/s card
+## speed): faster than anything else, but no longer four times a tank. Organization and
 ## sight are starting values.
 static func supply_truck() -> UnitType:
-	var t: UnitType = UnitType.new(&"supply_truck", "運補卡車", Kind.ARMOR, MapScale.standard_cells_to_meters(3.5))
+	var t: UnitType = UnitType.new(&"supply_truck", "運補卡車", Kind.ARMOR, MapScale.standard_cells_to_meters(1.5))
 	t.faction = &"common"
 	t.echelon = Echelon.PLATOON
 	t.figures = 1

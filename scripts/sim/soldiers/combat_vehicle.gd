@@ -30,6 +30,10 @@ var hp: float = SoldierRules.VEHICLE_HP
 ## 附加裝甲 left: soaks damage before the hull.
 var shield: float = 0.0
 var max_hp: float = SoldierRules.VEHICLE_HP
+## When it was last hit (updates), and until which tick it is at work on
+## another vehicle (Recovery).
+var hurt_tick: int = -100000
+var repairing_until: int = 0
 ## Card armour; -1 for the prototype's flat VEHICLE_ARMOR.
 var armor: int = -1
 var speed_mps: float = SoldierRules.VEHICLE_MPS
@@ -134,6 +138,10 @@ func carries_extra_weight() -> bool:
 
 func section_key() -> int:
 	return section if section != 0 else id
+
+
+func is_armed() -> bool:
+	return weapon != null or mg != null
 
 
 ## Longest reach of its guns.

@@ -28,7 +28,7 @@ const BUTTONS: Array[Array] = [
 	[&"unload", "下車", "U", "運兵車上的步兵下車；在建築裡的步兵出來"],
 	[&"field_job", "炸橋", "", "步兵：在橋上或橋頭炸橋，斷橋旁修橋，其他地方剪身邊的鐵絲網"],
 	[BUILD, "建造", "", "步兵：蓋戰壕、陣地與野戰設施，不用卡牌"],
-	[&"hand_back", "交還群組", "H", "群組裡的交還群組命令；閒置的原地駐守"],
+	[&"hand_back", "交還群組", "H", "馬上歸隊（命令做完也會自動歸隊；要留在原地按 K）；閒置的原地駐守"],
 ]
 
 ## The 建造 page: the trench, the field objects in this order with these

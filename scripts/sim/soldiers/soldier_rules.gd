@@ -14,8 +14,8 @@ const LEVEL_HEIGHT_M: float = 20.0
 const SQUAD_SIZE: int = 9
 ## Gap between neighbours in a formation.
 const SPACING_M: float = 5.0
-## Infantry on foot. Not a real walking pace: it keeps the card speeds' ratio
-## to an APC (1.5 to 2.6 cells/s), so a squad reaches the nearest point of
+## Infantry on foot and a vehicle of the prototype; unit cards have their own
+## (UnitType.FIELD_MPS). Not a real walking pace: a squad reaches the nearest point of
 ## 河谷 (about 830 m) in some 3 minutes (tools/measure_walk.gd).
 const WALK_MPS: float = 4.5
 const VEHICLE_MPS: float = 8.0
@@ -145,11 +145,14 @@ const VEHICLE_HP: float = 600.0
 const CARD_DAMAGE_SCALE: float = 3.5
 ## Card ranges were compressed (infantry 5 cells, 100 m; rifle 300 m).
 const CARD_RANGE_SCALE: float = 3.0
-## Card speeds the same way: an APC card (2.6 cells/s) drives at VEHICLE_MPS.
-const CARD_SPEED_REF_MPS: float = 52.0
+## A vehicle without a gun does not follow an attack nearer to a known enemy.
+const UNARMED_WARY_M: float = 300.0
 ## Hit chance of a card vehicle's main gun at point blank and at max range.
 const MAIN_GUN_HIT_NEAR: float = 0.7
 const MAIN_GUN_HIT_FAR: float = 0.2
+## Shells at somebody the side's recon sees (Vision.marked) aim as if their
+## chance were this much better: they fall about 30% closer (starting value).
+const MARKED_LOB: float = 2.0
 ## Each point of armour above the weapon's penetration cuts damage this much
 ## more (rifle, penetration 0, against a tank's 14: about 5 %).
 const ARMOR_K: float = 1.4

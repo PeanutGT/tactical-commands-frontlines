@@ -216,6 +216,10 @@ func _draw() -> void:
 		if _units.selected.has(u.id):
 			col = UiTheme.TEXT
 		draw_rect(Rect2(p - Vector2.ONE * DOT_PX * 0.5, Vector2.ONE * DOT_PX), col)
+	for m: Sightings.Mark in SightingMarks.shown(_sim, view_side):
+		var p: Vector2 = place * m.at
+		if area.has_point(p):
+			draw_rect(Rect2(p - Vector2.ONE * WORLD_DOT_PX * 0.5, Vector2.ONE * WORLD_DOT_PX), Color(UiTheme.side_color(m.side), SightingMarks.alpha(_sim, m)), false, 1.0)
 	for d: Array in world_dots(_sim, view_side):
 		var p: Vector2 = place * (d[1] as Vector2)
 		if not area.has_point(p):

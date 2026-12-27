@@ -29,12 +29,21 @@ const POINT_SIGHT_M: float = 500.0
 ## ground near it changes (invalidate); the cache starts over past this many
 ## views.
 const MAX_CACHED_VIEWS: int = 4096
+## Recon squads and vehicles (Peanut, 2026-12-27; numbers are starting
+## values): one standing still that has not fired for FLASH_SEC is picked out
+## only from this share of a viewer's sight; whoever they see is marked for
+## the guns of their side; and whoever fires within their sight shows
+## himself to them for FLASH_SEC, whatever he hides in but smoke.
+const RECON_SPOT: float = 0.5
+const FLASH_SEC: float = 4.0
 
 var map: GameMap
 ## Fog per side (GameMap.Side), one Fog value per cell, row-major.
 var fog: Array[PackedByteArray] = []
 ## Enemy unit ids each side can see right now.
 var seen: Array[Dictionary] = [{}, {}]
+## Those of them a recon squad or vehicle of the side has eyes on.
+var marked: Array[Dictionary] = [{}, {}]
 ## Bumped on every recompute, so the view knows when to redraw.
 var revision: int = 0
 ## 煙霧彈 clouds over each cell (count), and the clouds as Vector3(x, y, radius)
@@ -82,8 +91,14 @@ class Eye:
 	var cell: Vector2i
 	var sight: float
 	var infantry: bool
+	var recon: bool
 	var moving: bool
+	## Fired within FLASH_SEC.
+	var flash: bool
 	var mods: UnitMods
+
+	func hidden() -> bool:
+		return recon and not moving and not flash
 
 
 func _init(p_map: GameMap) -> void:
@@ -205,15 +220,16 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = [], eyes: Array[Eye] 
 			f[i] = Fog.EXPLORED
 		_lit[side] = PackedInt32Array()
 		seen[side] = {}
+		marked[side] = {}
 	# From the bunker's roof, over the rest of the site.
 	_over_hq = true
 	for hq: CellGroup in map.hqs:
-		_watch(hq.owner, _view(Vector2i(hq.center.floor()), map.meters_to_cells(HQ_SIGHT_M), 1), units)
+		_watch(hq.owner, _view(Vector2i(hq.center.floor()), map.meters_to_cells(HQ_SIGHT_M), 1), units, hq.center, map.meters_to_cells(HQ_SIGHT_M))
 	_over_hq = false
 	for i: int in poi_owner.size():
 		if poi_owner[i] != CellGroup.NO_OWNER:
 			var p: CellGroup = map.pois[i]
-			_watch(poi_owner[i], _view(Vector2i(p.center.floor()), map.meters_to_cells(POINT_SIGHT_M), 0), units)
+			_watch(poi_owner[i], _view(Vector2i(p.center.floor()), map.meters_to_cells(POINT_SIGHT_M), 0), units, p.center, map.meters_to_cells(POINT_SIGHT_M))
 	for side: int in 2:
 		for d: Vector3 in drones[side]:
 			_watch(side, _disc(Vector2(d.x, d.y), d.z), units)
@@ -241,9 +257,9 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = [], eyes: Array[Eye] 
 		_spot_eyes(u.side, at, u.cell(), sight)
 	# Eyes of one side in one cell seeing as far (a section's vehicles, squads
 	# side by side) see the same: only the first looks.
-	var looked: Dictionary[Vector4i, bool] = {}
+	var looked: Dictionary[Array, bool] = {}
 	for e: Eye in eyes:
-		var key: Vector4i = Vector4i(e.side, e.cell.x, e.cell.y, roundi(e.sight * 100.0))
+		var key: Array = [e.side, e.cell.x, e.cell.y, roundi(e.sight * 100.0), e.recon]
 		if looked.has(key):
 			continue
 		looked[key] = true
@@ -253,15 +269,16 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = [], eyes: Array[Eye] 
 			if t.side != e.side and t.on_map() and t.is_alive() and not seen[e.side].has(t.id) \
 					and _spots_at(at_of(t), t.cell(), t.type.kind == UnitType.Kind.INFANTRY, t.mods, e.pos, e.cell, e.sight):
 				seen[e.side][t.id] = true
-		_spot_eyes(e.side, e.pos, e.cell, e.sight)
+		_spot_eyes(e.side, e.pos, e.cell, e.sight, e.recon)
 
 
 static func at_of(u: SimUnit) -> Vector2:
 	return Vector2(u.pos) / Simulation.SUBCELL
 
 
-## Squads and vehicles of the other side a viewer of `side` at `at` picks out.
-func _spot_eyes(side: int, at: Vector2, cell: Vector2i, sight: float) -> void:
+## Squads and vehicles of the other side a viewer of `side` at `at` picks out;
+## a `recon` one marks them too.
+func _spot_eyes(side: int, at: Vector2, cell: Vector2i, sight: float, recon: bool = false) -> void:
 	# Beyond sight (and the forest reveal) nothing is picked out: only the
 	# buckets within reach are looked through.
 	var reach: float = maxf(sight, map.meters_to_cells(FOREST_REVEAL_M)) + 1.0
@@ -275,9 +292,14 @@ func _spot_eyes(side: int, at: Vector2, cell: Vector2i, sight: float) -> void:
 			if not foes.has(b):
 				continue
 			for t: Eye in foes[b]:
-				if t.pos.distance_squared_to(at) <= reach2 and not seen[side].has(t.id) \
-						and _spots_at(t.pos, t.cell, t.infantry, t.mods, at, cell, sight):
+				if t.pos.distance_squared_to(at) > reach2 or (marked[side] if recon else seen[side]).has(t.id):
+					continue
+				if t.hidden() and t.pos.distance_to(at) > sight * RECON_SPOT:
+					continue
+				if _spots_at(t.pos, t.cell, t.infantry, t.mods, at, cell, sight) or (recon and t.flash and _lit_up(t.cell)):
 					seen[side][t.id] = true
+					if recon:
+						marked[side][t.id] = true
 
 
 ## Eyes of each side by EYE_BUCKET-cell square, for _spot_eyes.
@@ -291,9 +313,17 @@ func _bucket_eyes() -> void:
 		d[b].append(e)
 
 
+## Whether the current viewer looks at `cell` and no smoke lies on it.
+func _lit_up(cell: Vector2i) -> bool:
+	var i: int = map.index_of(cell)
+	return _stamp[i] == _serial and smoke[i] == 0
+
+
 ## A fixed lookout (HQ, held point, drone) lights `cells` for `side` and spots
-## the enemies standing in them, except in forest or smoke.
-func _watch(side: int, cells: PackedInt32Array, units: Array[SimUnit]) -> void:
+## the enemies standing in them, except in forest or smoke. One on the ground
+## at `at` seeing `sight` cells misses hidden recon further off; a drone
+## (no `sight`) does not.
+func _watch(side: int, cells: PackedInt32Array, units: Array[SimUnit], at: Vector2 = Vector2.ZERO, sight: float = 0.0) -> void:
 	_serial += 1
 	_light_view(side, cells)
 	for t: SimUnit in units:
@@ -303,7 +333,7 @@ func _watch(side: int, cells: PackedInt32Array, units: Array[SimUnit]) -> void:
 		if _stamp[i] == _serial and map.terrain_at(t.cell()) != Terrain.Type.FOREST and smoke[i] == 0:
 			seen[side][t.id] = true
 	for e: Eye in _eyes:
-		if e.side == side:
+		if e.side == side or (sight > 0.0 and e.hidden() and e.pos.distance_to(at) > sight * RECON_SPOT):
 			continue
 		var j: int = map.index_of(e.cell)
 		if _stamp[j] == _serial and map.terrain_at(e.cell) != Terrain.Type.FOREST and smoke[j] == 0:
