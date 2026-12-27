@@ -7,7 +7,7 @@ M['hecheng']=dict(src='magdeburg',title='河城（新）',sub='合併舊「河�
  zone=[(0,92),(40,82),(85,62),(120,56),(148,30),(185,14),(215,24),(240,54),(288,66),(288,196),(245,226),(200,244),(158,256),(122,244),(98,226),(60,216),(0,204)],
  hq=[(22,172),(266,138)],
  pts=[((48,116),'西門站',P),((86,122),'舊城市集',P),((78,158),'沉鐘坡',P),((80,204),'南岸街',P),
-  ((112,111),'西橋頭',N_),((146,108),'河心島',N_),((143,146),'島頸',N_),((128,182),'島南林園',N_),((168,90),'北橋',N_),((172,42),'河港',N_),((164,152),'東橋頭',N_),
+  ((112,111),'西橋頭',N_),((146,108),'河心島',N_),((143,146),'島頸',N_),((128,182),'島南林園',N_),((168,90),'北橋',N_),((165,42),'河港',N_),((164,152),'東橋頭',N_),
   ((206,114),'東市',E_),((216,142),'競技場',E_),((206,196),'東岸花園',E_),((248,98),'礦渣丘',E_)],
  roads=[('main',[(22,166),(34,160)]),('street',[(266,132),(262,118)]),('track',[(98,202),(112,196),(128,190)]),('track',[(152,182),(140,176)]),('street',[(256,140),(232,140),(204,140)])],
  fords=[(99,180),(154,182),(187,70),(176,57)],small=[(121,183)],bridges=[(124,135),(154,146),(158,85),(182,101),(97,202)],
@@ -21,7 +21,7 @@ M['gaotai']=dict(src='laon',title='高台（新）',sub='整座山城坐在高�
   ((186,80),'北鎮',E_),((214,130),'東郊',E_),((234,52),'齒輪倉區',E_),((160,58),'白房村',E_)],
  roads=[('main',[(38,234),(48,226),(60,232)]),('street',[(276,66),(270,68)]),('track',[(98,176),(104,188),(108,204),(118,218)]),('track',[(66,180),(82,176),(94,166)]),('track',[(176,196),(194,174),(206,150),(210,132)])],
  fords=[(136,242),(184,228)],small=[(174,238),(145,245)],bridges=[(165,234)],
- lm=[((168,138),'舊指揮院觀測塔：全圖最高的建築'),((114,184),'雙塔修院與廣場'),((132,158),'城牆與南城門'),((168,127),'纜車斜坡道與上下站'),((196,102),'扇形機車庫'),((130,176),'南坡風車排'),((80,142),'西堡砲台')],
+ lm=[((168,138),'舊指揮院觀測塔：全圖最高的建築'),((114,184),'雙塔修院與廣場'),((150,159),'城牆與南城門'),((168,127),'纜車斜坡道與上下站'),((196,102),'扇形機車庫'),((130,176),'南坡風車排'),((80,142),'西堡砲台')],
  zones=[('old',[(134,132),(162,134),(166,146),(154,156),(136,156)]),('old',[(84,132),(128,136),(108,150),(96,160),(82,146)]),('ind',[(202,20),(240,4),(262,40),(250,110),(204,100)]),('sub',[(146,54),(198,60),(200,98),(152,94)])])
 M['hegu']=dict(src='edertal',title='河谷（新）',sub='大壩下游的谷地，三個開闊區由窄口相連',old=[('hegu',(0,0,384,128))],
  zone=[(135,30),(150,12),(200,4),(240,18),(264,60),(262,110),(276,140),(288,148),(288,288),(166,288),(162,256),(150,222),(125,214),(95,224),(50,240),(0,224),(0,84),(24,72),(50,62),(78,54),(102,46)],
@@ -48,6 +48,18 @@ ZC={'old':(120,40,150),'ind':(240,130,0),'sub':(0,140,140)}
 RC={'main':((25,25,25),8),'street':((30,80,220),6),'track':((20,150,60),4)}
 OC={(0,200,0):(150,185,110),(0,100,0):(50,95,50),(0,0,0):(60,45,45),(128,128,128):(235,225,200),(0,0,255):(70,130,190),(255,0,0):(230,60,60),(0,200,255):(50,110,230),(120,170,200):(150,220,230),(160,82,45):(170,90,40),(255,255,0):(255,230,0),(255,0,255):(255,0,255)}
 def lab(dr,xy,t,f,fill=(0,0,0),an='mm'): dr.text(xy,t,font=f,fill=fill,anchor=an,stroke_width=4,stroke_fill=(255,255,255))
+ROCK=(104,84,74)
+def shut_off(im,k):
+    """Mountain blocks as hatched rock, cliffs as dark toothless lines."""
+    d=json.load(open(f'closed_{k}.json'));L=im.width
+    a=Image.fromarray(np.array([[255 if v=='#' else 0 for v in r] for r in d['closed']],'uint8')).resize((L,L),Image.BICUBIC).filter(ImageFilter.GaussianBlur(5)).point(lambda v:255 if v>127 else 0)
+    rock=Image.blend(im,Image.new('RGB',im.size,ROCK),.72);dr=ImageDraw.Draw(rock)
+    for t in range(-L,L,16): dr.line([(t,0),(t+L,L)],fill=(66,50,44),width=3)
+    im=Image.composite(rock,im,a)
+    im.paste((50,34,30),(0,0),ImageChops.subtract(a.filter(ImageFilter.MaxFilter(5)),a.filter(ImageFilter.MinFilter(3))))
+    dr=ImageDraw.Draw(im)
+    for x0,y0,x1,y1 in d['cliffs']: dr.line([(x0*K,y0*K),(x1*K,y1*K)],fill=(120,40,20),width=3)
+    return im
 def main(k):
     m=M[k];im=base(m['src'],roads=False);d=json.load(open('../../tools/real_map/'+m['src']+'.json',encoding='utf8'));L=N*K
     z=Image.new('L',(L,L),0);ImageDraw.Draw(z).polygon([(x*K,y*K) for x,y in m['zone']],fill=255);z=z.filter(ImageFilter.GaussianBlur(14)).point(lambda v:255 if v>127 else 0)
@@ -66,6 +78,7 @@ def main(k):
             if a!=kd: continue
             c,w=RC[kd]; pts=[(x*K,y*K) for x,y in l]
             dg.line(pts,fill=(90,90,90),width=3)
+    ro=shut_off(ro,k)
     big=ro.resize((L*2,L*2));dr=ImageDraw.Draw(big)
     for edge_ in (1,0):
         for kd in('track','street','main'):
@@ -77,7 +90,7 @@ def main(k):
     ro=big.resize((L,L),Image.LANCZOS)
     gr=gr.point(lambda v:int(v*.36)); im=Image.composite(ro,gr,z)
     edge=z.filter(ImageFilter.MaxFilter(7));edge=ImageChops.subtract(edge,z);im.paste((255,255,255),(0,0),edge)
-    H=L+470;out=Image.new('RGB',(L,H),(248,246,240));out.paste(im,(0,0));dr=ImageDraw.Draw(out)
+    H=L+520;out=Image.new('RGB',(L,H),(248,246,240));out.paste(im,(0,0));dr=ImageDraw.Draw(out)
     for x,y in [c[:2] for c in net['crossings'] if c[2]=='bridge']: dr.rectangle([x*K-11,y*K-11,x*K+11,y*K+11],fill=(255,215,40),outline=(0,0,0),width=3)
     for x,y in [c[:2] for c in net['crossings'] if c[2]=='ford']: dr.ellipse([x*K-10,y*K-10,x*K+10,y*K+10],fill=(255,0,200),outline=(255,255,255),width=2)
     for i,((x,y),n,o) in enumerate(m['pts']):
@@ -93,9 +106,12 @@ def main(k):
     y=y0+74
     for i,(_,n) in enumerate(m['lm']): dr.text((20,y+i*42),f"{'abcdefgh'[i]}  {n}",font=F(28),fill=(110,30,170))
     x=640
-    for i,(t,c,s) in enumerate([('主幹道',RC['main'][0],'l'),('街道／山路',RC['street'][0],'l'),('土路',RC['track'][0],'l'),('橋',(255,215,40),'b'),('渡口',(255,0,200),'o'),('密集老街區',(160,105,170),'b'),('工業區',(235,160,80),'b'),('住宅區',(90,170,165),'b')]):
+    for i,(t,c,s) in enumerate([('主幹道',RC['main'][0],'l'),('街道／山路',RC['street'][0],'l'),('土路',RC['track'][0],'l'),('橋',(255,215,40),'b'),('渡口',(255,0,200),'o'),('密集老街區',(160,105,170),'b'),('工業區',(235,160,80),'b'),('住宅區',(90,170,165),'b'),('不能走的山區',ROCK,'r'),('懸崖（要走道路或緩坡上去）',(120,40,20),'l')]):
         yy=y+18+i*42
         if s=='l': dr.line([(x,yy),(x+44,yy)],fill=c,width=8)
+        elif s=='r':
+            dr.rectangle([x+4,yy-15,x+40,yy+15],fill=c,outline=(50,34,30),width=2)
+            for j in (12,22,32): dr.line([(x+j-6,yy-13),(x+j+6,yy+13)],fill=(66,50,44),width=3)
         elif s=='b': dr.rectangle([x+8,yy-13,x+36,yy+13],fill=c,outline=(0,0,0),width=2)
         else: dr.ellipse([x+10,yy-12,x+34,yy+12],fill=c)
         dr.text((x+58,yy),t,font=F(27),fill=(0,0,0),anchor='lm')
