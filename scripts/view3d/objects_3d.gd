@@ -93,17 +93,18 @@ func _place(sim: Simulation, u: SimUnit) -> MeshInstance3D:
 	mi.name = "%s%d" % [MODEL_OF[u.type.object_id].to_pascal_case(), u.id]
 	mi.mesh = mesh_of(u.type.object_id)
 	mi.material_override = _materials[u.side]
-	mi.position = Vector3(at.x, _height(at, k), at.y)
+	mi.position = Vector3(at.x, stand_height(_field, at, k), at.y)
 	mi.rotation.y = atan2(-to.x, -to.y)
 	mi.scale = Vector3.ONE * k
 	add_child(mi)
 	return mi
 
 
-func _height(at: Vector2, k: float) -> float:
-	var middle: float = _field.ground_at(at)
+## Where a model in the middle of cell `at` stands, `k` its scale.
+static func stand_height(field: HeightField, at: Vector2, k: float) -> float:
+	var middle: float = field.ground_at(at)
 	var top: float = middle
 	for y: int in range(-2, 3):
 		for x: int in range(-2, 3):
-			top = maxf(top, _field.ground_at(at + Vector2(x, y) * REACH * 0.5 * k))
+			top = maxf(top, field.ground_at(at + Vector2(x, y) * REACH * 0.5 * k))
 	return minf(top, middle + LIFT_MAX * k)

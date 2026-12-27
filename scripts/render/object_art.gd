@@ -1,7 +1,8 @@
 class_name ObjectArt
 extends RefCounted
-## Map symbol of an object (FieldObject), drawn by both views:
-## a square in the side's colour with the object's letter; a blueprint is a
+## Map symbol of an object (FieldObject). The 3D view has models, so there
+## only a pennant in the side's colour and bars go with one (draw_mark). In the
+## 2D view: a square in the side's colour with the object's letter; a blueprint is a
 ## faint dashed square with a ring that fills as infantry builds it. A
 ## damaged object shows its health bar. Sizes are in pixels of one unit
 ## cell (`s`, already UnitLayer.UNIT_SCALE times a map cell).
@@ -10,6 +11,9 @@ const BOX: float = 0.62
 const BLUEPRINT_ALPHA: float = 0.35
 const DASHES: int = 4
 const BAR: Vector2 = Vector2(0.9, 0.1)
+const PENNANT: float = 0.32
+## The bar over a model is this much of the usual one.
+const MARK_BAR: float = 0.75
 
 
 static func draw(c: CanvasItem, u: SimUnit, p: Vector2, fill: Color, s: float) -> void:
@@ -30,11 +34,36 @@ static func draw(c: CanvasItem, u: SimUnit, p: Vector2, fill: Color, s: float) -
 		c.draw_rect(rect, fill, false, 2.0)
 		_letter(c, font, fs, p, letter, fill.lightened(0.3))
 	if u.hp < u.type.max_hp and not u.is_blueprint():
-		var size: Vector2 = BAR * s
-		var top: Vector2 = p + Vector2(-size.x * 0.5, -half - size.y - 3.0)
-		c.draw_rect(Rect2(top - Vector2.ONE, size + Vector2(2, 2)), UnitLayer.HP_BG)
-		var f: float = clampf(u.hp / u.type.max_hp, 0.0, 1.0)
-		c.draw_rect(Rect2(top, Vector2(size.x * f, size.y)), UnitLayer.HP_GOOD if f > UnitLayer.HP_MID_AT else UnitLayer.HP_BAD)
+		_health(c, u, p - Vector2(0.0, half + 3.0), s)
+
+
+## Above the model of `u`, at `p`: a pennant that says whose it is, on the
+## left end of a bar for how far a blueprint is or the health of a damaged one.
+static func draw_mark(c: CanvasItem, u: SimUnit, p: Vector2, fill: Color, s: float) -> void:
+	var high: float = maxf(PENNANT * s, 9.0)
+	var foot: Vector2 = p
+	if u.is_blueprint():
+		_bar(c, p, s * MARK_BAR, ObjectWorks.done_share(u), UnitLayer.WORK)
+	elif u.hp < u.type.max_hp:
+		_health(c, u, p, s * MARK_BAR)
+	if u.is_blueprint() or u.hp < u.type.max_hp:
+		foot += Vector2(-BAR.x * 0.5 * s * MARK_BAR, -maxf(BAR.y * s * MARK_BAR, 3.0))
+	var top: Vector2 = foot - Vector2(0.0, high)
+	c.draw_line(foot, top, UnitLayer.HP_BG, 2.0)
+	c.draw_colored_polygon(PackedVector2Array([top, top + Vector2(high * 0.8, high * 0.27), top + Vector2(0.0, high * 0.55)]), fill)
+
+
+static func _health(c: CanvasItem, u: SimUnit, foot: Vector2, s: float) -> void:
+	var f: float = clampf(u.hp / u.type.max_hp, 0.0, 1.0)
+	_bar(c, foot, s, f, UnitLayer.HP_GOOD if f > UnitLayer.HP_MID_AT else UnitLayer.HP_BAD)
+
+
+## A bar `share` full, the middle of its lower edge at `foot`.
+static func _bar(c: CanvasItem, foot: Vector2, s: float, share: float, color: Color) -> void:
+	var size: Vector2 = Vector2(BAR.x * s, maxf(BAR.y * s, 3.0))
+	var top: Vector2 = foot - Vector2(size.x * 0.5, size.y)
+	c.draw_rect(Rect2(top - Vector2.ONE, size + Vector2(2, 2)), UnitLayer.HP_BG)
+	c.draw_rect(Rect2(top, Vector2(size.x * share, size.y)), color)
 
 
 static func _letter(c: CanvasItem, font: Font, fs: int, p: Vector2, text: String, col: Color) -> void:

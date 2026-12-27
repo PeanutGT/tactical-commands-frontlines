@@ -31,6 +31,8 @@ var hq: Hq3D
 var scenery: Scenery3D
 ## Camps, anti-tank guns, hospitals and signal stations infantry built.
 var objects: Objects3D
+## Objects being built.
+var build_sites: BuildSites3D
 ## Points of interest: their districts on the ground, and their names.
 var point_signs: PointSigns = PointSigns.new()
 ## Supply range overlay on the ground (L), for `supply_side`.
@@ -84,6 +86,11 @@ func setup_map(p_map: GameMap, style: StylePack) -> void:
 		objects.name = "Objects"
 		add_child(objects)
 	objects.setup(terrain.field, style, scenery.material_of(Scenery3D.Family.OBJECT))
+	if build_sites == null:
+		build_sites = BuildSites3D.new()
+		build_sites.name = "BuildSites"
+		add_child(build_sites)
+	build_sites.setup(terrain.field, style, scenery.material_of(Scenery3D.Family.OBJECT))
 	view = View3D.new(camera, terrain.field, style.cell_px)
 	var home: float = ViewMath3D.home_yaw_of(map)
 	camera.set_home(home)
@@ -106,12 +113,15 @@ func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StyleP
 	units.setup(sim, layer, style, terrain.field)
 	hq.start_match(sim)
 	objects.clear()
+	build_sites.clear()
 	overlay.setup(sim, layer, units, view, style, selection)
 	point_signs.start_match(sim, view, terrain.chunks[0].material_override)
 	terrain.set_fog(fog.texture, style)
 	scenery.set_fog(fog.texture, style)
 	hq.set_fog(fog.texture, style)
 	objects.set_fog(fog.texture, style)
+	for m: ShaderMaterial in build_sites.materials():
+		FogLayer.set_uniforms(m, fog.texture, style)
 	scenery.start_match(sim.scenery)
 
 
@@ -142,11 +152,14 @@ func _process(delta: float) -> void:
 	scenery.set_lean(camera.lean())
 	hq.set_lean(camera.lean())
 	objects.set_lean(camera.lean())
+	for m: ShaderMaterial in build_sites.materials():
+		m.set_shader_parameter("lean", camera.lean())
 	hq.face(camera.yaw)
 	_refresh_soldiers(delta)
 	if _sim != null:
 		works.show_objects(_sim, _layer.shows)
 		objects.refresh(_sim, _layer.shows)
+		build_sites.refresh(_sim, _layer.shows, delta * match_speed)
 	if supply_shown and _sim != null and _sim.supply.revision != _supply_revision:
 		_update_supply()
 
@@ -164,6 +177,7 @@ func _refresh_soldiers(delta: float) -> void:
 		_soldiers.cards = units
 		units.use_models = true
 		_soldiers.focus = func() -> int: return _selection.focus_soldier
+		_soldiers.workplace = _workplace
 		_soldiers.setup(_sim.soldier_world, terrain.field)
 		_rounds = Rounds3D.new()
 		_rounds.name = "Rounds"
@@ -172,11 +186,20 @@ func _refresh_soldiers(delta: float) -> void:
 		_rounds.setup(_sim.soldier_world, terrain.field)
 	_soldiers.set_zoom(camera.px_per_cell * map.std_cells(1.0))
 	_soldiers.seen = camera.seen()
+	_soldiers.match_speed = match_speed
 	_soldiers.refresh(delta)
 	_rounds.seen = _soldiers.seen
 	_rounds.set_zoom(camera.px_per_cell)
 	_rounds.refresh(delta * match_speed)
 	scenery.set_units(_soldiers.men_at, _soldiers.cars_at, delta)
+
+
+## What squad `sq` is building or digging right now, in cells; Vector2.INF
+## when it does neither.
+func _workplace(sq: Squad) -> Vector2:
+	if _sim.build_queue.at_work.has(sq.id):
+		return Vision.at_of(_sim.unit(_sim.build_queue.at_work[sq.id]))
+	return _sim.squad_works.digging_at(sq.id)
 
 
 ## Whether the viewer sees a round of `side` at `at_m`: his own always,

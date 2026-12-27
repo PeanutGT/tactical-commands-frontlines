@@ -9,8 +9,10 @@ render_mode diffuse_lambert, specular_disabled;
 // y = soot 0..1, z = its own number 0..1 (tints, wind), w = hidden when > 0.5.
 
 // What the event does: 0 nothing, 1 a tree falls over, 2 a building sinks into
-// its own dust, 3 a heap of rubble rises.
+// its own dust, 3 a heap of rubble rises, 4 it is being built (BuildSites3D):
+// `built` of its pieces are there, CUSTOM0 = a piece's foot and its turn 0..1.
 uniform int event = 0;
+uniform float built : hint_range(0.0, 1.0) = 1.0;
 // Seconds since the map was built, as Scenery3D counts them.
 uniform float clock = 0.0;
 // Map size in cells.
@@ -96,6 +98,13 @@ void vertex() {
 		}
 	} else if (event == 3 && since >= 0.0) {
 		VERTEX.y *= smoothstep(0.35, 1.3, since);
+	} else if (event == 4) {
+		// Each piece drops into place in its turn.
+		float up = clamp((built * 1.06 - CUSTOM0.w) / 0.06, 0.0, 1.0);
+		VERTEX = mix(CUSTOM0.xyz, VERTEX, up) + vec3(0.0, up * (1.0 - up) * 0.5, 0.0);
+		if (up <= 0.0) {
+			VERTEX = vec3(0.0, -5.0, 0.0);
+		}
 	}
 	if (INSTANCE_CUSTOM.w > 0.5) {
 		VERTEX = vec3(0.0, -5.0, 0.0);
