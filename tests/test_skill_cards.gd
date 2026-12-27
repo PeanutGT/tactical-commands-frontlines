@@ -125,3 +125,26 @@ func test_wounded_get_up_before_the_dead_come_back() -> void:
 	_play(sim, &"field_mend", Vector2i(8, 6))
 	for i: int in 3:
 		check(sq.soldiers[i].state == Soldier.State.DEAD and sq.soldiers[i + 3].is_ok(), "the wounded first")
+
+
+func test_units_under_a_skill_are_marked() -> void:
+	var sim: Simulation = _sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(8, 6)) as Squad
+	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(9, 7)) as CombatVehicle
+	sim.step()
+	check(SkillMarks.active(sim, sq, true).is_empty(), "nothing to begin with")
+	for row: Array in [[&"fire_suppression", SkillMarks.Kind.RAPID], [&"field_mend", SkillMarks.Kind.MEND], [&"forced_march", SkillMarks.Kind.SPEED]]:
+		_play(sim, row[0], Vector2i(8, 6))
+		check(SkillMarks.active(sim, sq, true).has(row[1]) and SkillMarks.active(sim, tank, true).has(row[1]), "%s shows on both" % row[0])
+	_play(sim, &"aps", Vector2i(8, 6))
+	_play(sim, &"addon_armor", Vector2i(sim.world_cells(tank).floor()))
+	check(SkillMarks.active(sim, tank, true).has(SkillMarks.Kind.APS) and SkillMarks.active(sim, tank, true).has(SkillMarks.Kind.SHIELD), "both kinds of protection on the tank")
+	GeneralSkills.use(sim, P, 1)
+	check(SkillMarks.active(sim, sq, true).has(SkillMarks.Kind.AMBUSH), "伏擊 shows to its own side")
+	check(not SkillMarks.active(sim, sq, false).has(SkillMarks.Kind.AMBUSH), "not to the other")
+	_step(sim, 50.0)
+	sq.ambush_armed = false
+	tank.ambush_armed = false
+	check(SkillMarks.active(sim, sq, true).is_empty() and SkillMarks.active(sim, tank, true).is_empty(), "all gone when over")
+	GeneralSkills.use(sim, P, 0)
+	check(SkillMarks.active(sim, sq, true).has(SkillMarks.Kind.SPEED), "突破 shows as speed")

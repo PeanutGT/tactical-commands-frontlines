@@ -99,6 +99,12 @@ func draw(c: CanvasItem, to_screen: Callable, px_per_cell: float, selected: Dict
 				c.draw_string(UiTheme.stencil(800), foot, str(g + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, GROUP_FONT, Color(UiTheme.TEXT, alpha))
 
 
+## The mark's rectangle on screen this frame, by the card's first id; empty
+## when it is not drawn.
+func rect_of(id: int) -> Rect2:
+	return _rects.get(id, Rect2())
+
+
 ## First id of the card whose mark is under `screen`, or 0.
 func id_at(screen: Vector2) -> int:
 	for id: int in _rects:

@@ -105,6 +105,7 @@ func _draw() -> void:
 	SightingMarks.draw_all(self, _sim, _layer.view_side, to_screen)
 	TrainingMarks.draw_all(self, _sim, _layer.view_side, to_screen)
 	marks.draw(self, to_screen, ppc * _sim.std_cells(1.0), _layer.selected, armies)
+	SkillMarks.draw_all(self, _sim, _layer.view_side, to_screen, ppc * _sim.std_cells(1.0), marks)
 
 
 ## Muzzle flashes of the guns Units3D saw fire this frame.
