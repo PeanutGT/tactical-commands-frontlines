@@ -297,6 +297,12 @@ static func general_details(g: General) -> String:
 		roundi(g.skill_cooldown_sec())]
 
 
+## What a unit can do besides fighting, for its tooltip.
+const ABILITIES: Dictionary[StringName, String] = {
+	&"recovery_vehicle": "停下時每秒修理 180 m 內受損最重的一輛友軍車輛（對方也要停下，且 5 秒內沒被打）",
+}
+
+
 ## One-line stats for tooltips.
 static func card_details(id: StringName) -> String:
 	if Card.is_deploy(id):
@@ -309,6 +315,8 @@ static func card_details(id: StringName) -> String:
 		text += "\n傷害 %d｜射程 %.0f 格｜穿甲 %d｜壓制 %d" % [t.weapon.damage, t.weapon.range_m / MapScale.STANDARD_METERS_PER_CELL, t.weapon.penetration, t.weapon.suppression]
 	if t.transport_capacity > 0:
 		text += "\n可載步兵權重 %d" % t.transport_capacity
+	if ABILITIES.has(id):
+		text += "\n" + ABILITIES[id]
 	text += "\n維護費 %s" % Upkeep.text(id)
 	return text
 

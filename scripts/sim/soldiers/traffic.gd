@@ -20,6 +20,7 @@ const HALF_SIZE: Dictionary[StringName, Vector2] = {
 	&"spg": Vector2(15.0, 7.7), &"aa_vehicle": Vector2(13.6, 7.2), &"ifv": Vector2(14.1, 7.2),
 	&"heavy_tank": Vector2(16.7, 9.2), &"mrl": Vector2(16.0, 6.4), &"light_tank": Vector2(11.9, 6.3),
 	&"tank_destroyer": Vector2(14.5, 7.4), &"mortar": Vector2(11.9, 6.8), &"breakthrough_tank": Vector2(18.9, 10.5),
+	&"recovery_vehicle": Vector2(15.2, 7.9), &"bridge_layer": Vector2(15.6, 7.9),
 }
 ## Spots handed out to those sent to one place: side by side and one behind
 ## the other, seen along the way they come.

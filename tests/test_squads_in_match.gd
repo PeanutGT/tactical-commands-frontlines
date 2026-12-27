@@ -72,7 +72,7 @@ func test_which_cards_come_in_as_what() -> void:
 	check(Simulation.is_squad_card(&"infantry"), "infantry too")
 	check(Simulation.is_section_card(&"tank"), "tanks are single vehicles (1B)")
 	check(Simulation.is_section_card(&"spg"), "so is artillery")
-	check(not Simulation.is_section_card(&"bridge_layer"), "the bridge layer stays a card unit")
+	check(Simulation.is_section_card(&"bridge_layer") and Simulation.is_section_card(&"recovery_vehicle"), "and the support vehicles")
 	check(not Simulation.is_section_card(&"attack_heli"), "aircraft stay card units")
 
 

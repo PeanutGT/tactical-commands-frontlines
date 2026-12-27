@@ -82,6 +82,7 @@ class Eye:
 	var cell: Vector2i
 	var sight: float
 	var infantry: bool
+	var recon: bool
 	var moving: bool
 	var mods: UnitMods
 

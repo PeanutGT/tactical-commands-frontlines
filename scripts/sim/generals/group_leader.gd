@@ -213,8 +213,10 @@ static func _facing(from: Vector2, to: Vector2, sim: Simulation, side: int) -> V
 	return d.normalized() if d.length() >= 0.01 else Vector2.RIGHT
 
 
-## Rear rank: artillery and recon.
+## Rear rank: artillery, recon and whatever has no gun.
 static func is_rear(type: UnitType) -> bool:
+	if type.weapon == null:
+		return true
 	var r: FormationBonus.Role = FormationBonus.role_of(type)
 	return r == FormationBonus.Role.ARTILLERY or r == FormationBonus.Role.RECON
 

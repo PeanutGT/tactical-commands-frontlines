@@ -147,6 +147,8 @@ const CARD_DAMAGE_SCALE: float = 3.5
 const CARD_RANGE_SCALE: float = 3.0
 ## Card speeds the same way: an APC card (2.6 cells/s) drives at VEHICLE_MPS.
 const CARD_SPEED_REF_MPS: float = 52.0
+## A vehicle without a gun does not follow an attack nearer to a known enemy.
+const UNARMED_WARY_M: float = 300.0
 ## Hit chance of a card vehicle's main gun at point blank and at max range.
 const MAIN_GUN_HIT_NEAR: float = 0.7
 const MAIN_GUN_HIT_FAR: float = 0.2

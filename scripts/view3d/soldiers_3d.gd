@@ -224,8 +224,7 @@ func _add_cars(follow: float, delta: float) -> void:
 			_add_ring(xf.origin, CAR_RING_M * k / _mpc, RING)
 
 
-## Vehicles that are still card units (bridge layers, recovery vehicles,
-## supply trucks), placed by Units3D.
+## Vehicles that are still card units (supply trucks), placed by Units3D.
 func _add_card_vehicles() -> void:
 	for m: Array in cards.modelled:
 		var side: Color = SIDE_COLORS[m[2]]

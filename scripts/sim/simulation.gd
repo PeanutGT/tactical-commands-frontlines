@@ -170,11 +170,6 @@ class Shell:
 	var land_tick: int
 
 
-## Unit cards that stay one card unit (SimUnit) for now: their special
-## jobs (bridging, recovery) and aircraft are not in the soldiers' world yet.
-## Every other infantry card comes in as a squad of soldiers and every other
-## vehicle card as a section of single vehicles (Peanut, 2026-12-21: 1B 2B).
-const CARD_UNITS: Array[StringName] = [&"bridge_layer", &"recovery_vehicle"]
 ## Orders that replace what a squad or vehicle was doing (FIELD_JOB only when
 ## there is something to do).
 const NEW_ORDERS: Array[SimCommand.Kind] = [SimCommand.Kind.MOVE, SimCommand.Kind.ATTACK, SimCommand.Kind.STOP, SimCommand.Kind.HOLD,
@@ -457,6 +452,7 @@ func step() -> void:
 		world_orders.update()
 	t = _lap(&"soldier world", t)
 	ObjectWorks.update(self)
+	Recovery.update(self)
 	points.update(units, _world_presence())
 	t = _lap(&"objects+points", t)
 	_update_supply()
@@ -521,16 +517,20 @@ func group_units() -> Array[GroupUnit]:
 
 # --- Squads of individual soldiers (core_redesign.md section 10) -------------
 
+## Every infantry card comes in as a squad of soldiers and every ground
+## vehicle card as a section of single vehicles (Peanut, 2026-12-21: 1B 2B);
+## only aircraft are still card units (SimUnit).
+
 ## Whether unit card `id` comes in as a squad of individual soldiers.
 static func is_squad_card(id: StringName) -> bool:
 	var t: UnitType = UnitType.of(id)
-	return t != null and t.kind == UnitType.Kind.INFANTRY and not CARD_UNITS.has(id)
+	return t != null and t.kind == UnitType.Kind.INFANTRY
 
 
 ## Whether unit card `id` comes in as a section of single vehicles.
 static func is_section_card(id: StringName) -> bool:
 	var t: UnitType = UnitType.of(id)
-	return t != null and t.kind == UnitType.Kind.ARMOR and not CARD_UNITS.has(id)
+	return t != null and t.kind == UnitType.Kind.ARMOR
 
 
 ## Puts unit card `id` down for `side` on `cell`: a squad, the first vehicle
@@ -671,13 +671,21 @@ func _eye(e: GroupUnit, at: Vector2, infantry: bool, moving: bool) -> Vision.Eye
 	eye.pos = at
 	eye.cell = Vector2i(clampi(floori(at.x), 0, map.width - 1), clampi(floori(at.y), 0, map.height - 1))
 	eye.infantry = infantry
+	eye.recon = FormationBonus.role_of(e.type) == FormationBonus.Role.RECON
 	eye.moving = moving
 	eye.mods = e.mods
 	var m: float = e.type.vision_m * Vision.VISION_SCALE * e.mods.mult(UnitMods.Stat.VISION)
 	if not moving:
 		m *= e.mods.mult(UnitMods.Stat.VISION_STILL)
+	if map.terrain_at(eye.cell) == Terrain.Type.FOREST:
+		m *= e.mods.mult(UnitMods.Stat.VISION_FOREST)
 	eye.sight = MapScale.meters_to_cells(m + Vision.HEIGHT_BONUS_M * map.elevation_at(eye.cell), map.config.meters_per_cell)
 	return eye
+
+
+## Sight of `side`'s recon squads and vehicles.
+func recon_eyes(side: int) -> Array[Vision.Eye]:
+	return _world_eyes().filter(func(e: Vision.Eye) -> bool: return e.side == side and e.recon)
 
 
 ## Where squads (not riding, not broken) and vehicles stand for the capture

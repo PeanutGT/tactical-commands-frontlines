@@ -651,6 +651,7 @@ func suppress(s: Soldier, amount: float) -> void:
 func damage_vehicle(v: CombatVehicle, amount: float) -> void:
 	if v.dead:
 		return
+	v.hurt_tick = tick
 	var soaked: float = minf(v.shield, amount)
 	v.shield -= soaked
 	amount -= soaked
@@ -1411,7 +1412,8 @@ func _think_vehicle(v: CombatVehicle) -> void:
 	if v.dead:
 		v.in_contact = false
 		return
-	_scan(v.side, v.ground_pos(), v.reach_m() * v.mods.mult(UnitMods.Stat.RANGE), v.contact_squads, v.contact_vehicles,
+	var reach: float = v.reach_m() * v.mods.mult(UnitMods.Stat.RANGE) if v.is_armed() else SoldierRules.UNARMED_WARY_M
+	_scan(v.side, v.ground_pos(), reach, v.contact_squads, v.contact_vehicles,
 		v.weapon != null and v.weapon.indirect)
 	v.near_enemy = _last_scan_near
 	v.in_contact = not v.contact_squads.is_empty() or not v.contact_vehicles.is_empty()
