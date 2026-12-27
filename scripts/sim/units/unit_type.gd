@@ -126,8 +126,8 @@ const CARDS: Array = [
 ## men with heavy weapons are the slowest. The speed column above only serves
 ## the card units (SimUnit). All of it goes times FIELD_PACE.
 const FIELD_MPS: Dictionary[StringName, float] = {
-	&"infantry": 4.5, &"conscripts": 4.5, &"mech_infantry": 4.5, &"sf_recon": 4.9, &"sniper": 4.5,
-	&"javelin": 4.0, &"loitering": 4.0, &"bazooka": 4.0, &"thermobaric": 4.0,
+	&"infantry": 4.32, &"conscripts": 4.32, &"mech_infantry": 4.32, &"sf_recon": 5.28, &"sniper": 4.32,
+	&"javelin": 3.84, &"loitering": 3.84, &"bazooka": 3.84, &"thermobaric": 3.84,
 	&"scout_car": 12.3, &"light_tank": 10.0, &"apc": 9.0, &"ifv": 9.0, &"aa_vehicle": 8.5,
 	&"tank": 8.0, &"tank_destroyer": 8.0, &"recovery_vehicle": 8.0, &"mortar": 7.5,
 	&"bridge_layer": 7.0, &"mrl": 7.0, &"spg": 6.5, &"heavy_tank": 6.0, &"breakthrough_tank": 5.5,
