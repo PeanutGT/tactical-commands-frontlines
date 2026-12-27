@@ -128,7 +128,7 @@ const CARDS: Array = [
 const FIELD_MPS: Dictionary[StringName, float] = {
 	&"infantry": 4.5, &"conscripts": 4.5, &"mech_infantry": 4.5, &"sf_recon": 5.5, &"sniper": 4.5,
 	&"javelin": 4.0, &"loitering": 4.0, &"bazooka": 4.0, &"thermobaric": 4.0,
-	&"scout_car": 12.0, &"light_tank": 10.0, &"apc": 9.0, &"ifv": 9.0, &"aa_vehicle": 8.5,
+	&"scout_car": 16.0, &"light_tank": 10.0, &"apc": 9.0, &"ifv": 9.0, &"aa_vehicle": 8.5,
 	&"tank": 8.0, &"tank_destroyer": 8.0, &"recovery_vehicle": 8.0, &"mortar": 7.5,
 	&"bridge_layer": 7.0, &"mrl": 7.0, &"spg": 6.5, &"heavy_tank": 6.0, &"breakthrough_tank": 5.5,
 }
