@@ -194,6 +194,8 @@ var units: Array[SimUnit] = []
 ## Squads of individual soldiers (SQUAD_CARDS), in their own world; null
 ## until the first squad comes in (squad_world).
 var soldier_world: SoldierWorld = null
+## Where each side last saw enemies it has lost sight of.
+var sightings: Sightings = Sightings.new()
 ## Fire between it and the card units, support shells on it, its ammunition.
 var cross_fire: CrossFire
 ## Squads digging field works.
@@ -468,7 +470,9 @@ func step() -> void:
 		_break_bridge(b)
 	_update_scenery()
 	if _vision_dirty or (tick - 1) % VISION_TICKS == 0:
-		vision.update(units, poi_owner, _world_eyes())
+		var eyes: Array[Vision.Eye] = _world_eyes()
+		vision.update(units, poi_owner, eyes)
+		sightings.update(self, eyes)
 		_vision_dirty = false
 	t = _lap(&"vision", t)
 	_fire()
@@ -673,6 +677,7 @@ func _eye(e: GroupUnit, at: Vector2, infantry: bool, moving: bool) -> Vision.Eye
 	eye.infantry = infantry
 	eye.recon = FormationBonus.role_of(e.type) == FormationBonus.Role.RECON
 	eye.moving = moving
+	eye.flash = tick - e.fired_tick <= roundi(Vision.FLASH_SEC * TICK_RATE)
 	eye.mods = e.mods
 	var m: float = e.type.vision_m * Vision.VISION_SCALE * e.mods.mult(UnitMods.Stat.VISION)
 	if not moving:

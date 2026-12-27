@@ -297,9 +297,11 @@ static func general_details(g: General) -> String:
 		roundi(g.skill_cooldown_sec())]
 
 
+const RECON_TEXT: String = "偵察：靜止且沒開火時，敵人要靠近一半距離才看得到；看到的敵人會被標定，我方火砲落點更準；視野內開火的敵人藏不住"
 ## What a unit can do besides fighting, for its tooltip.
 const ABILITIES: Dictionary[StringName, String] = {
 	&"recovery_vehicle": "停下時每秒修理 180 m 內受損最重的一輛友軍車輛（對方也要停下，且 5 秒內沒被打）",
+	&"scout_car": RECON_TEXT, &"sf_recon": RECON_TEXT,
 }
 
 

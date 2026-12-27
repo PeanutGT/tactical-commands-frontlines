@@ -150,6 +150,9 @@ const UNARMED_WARY_M: float = 300.0
 ## Hit chance of a card vehicle's main gun at point blank and at max range.
 const MAIN_GUN_HIT_NEAR: float = 0.7
 const MAIN_GUN_HIT_FAR: float = 0.2
+## Shells at somebody the side's recon sees (Vision.marked) aim as if their
+## chance were this much better: they fall about 30% closer (starting value).
+const MARKED_LOB: float = 2.0
 ## Each point of armour above the weapon's penetration cuts damage this much
 ## more (rifle, penetration 0, against a tank's 14: about 5 %).
 const ARMOR_K: float = 1.4

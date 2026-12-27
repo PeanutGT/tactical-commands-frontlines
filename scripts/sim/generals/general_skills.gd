@@ -66,6 +66,7 @@ static func ambush_mult(u: GroupUnit, tick: int) -> float:
 
 ## `u` fires at `tick`: an armed ambush turns into its first volley.
 static func fired(u: GroupUnit, tick: int) -> void:
+	u.fired_tick = tick
 	if u.ambush_armed:
 		u.ambush_armed = false
 		u.ambush_tick = tick

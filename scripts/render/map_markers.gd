@@ -83,7 +83,9 @@ func _draw_training(s: float) -> void:
 	var place: Transform2D = Transform2D(-yaw, Vector2.ONE * k, 0.0, Vector2.ZERO)
 	draw_set_transform_matrix(place)
 	var back: Transform2D = place.affine_inverse()
-	TrainingMarks.draw_all(self, sim, view_side, func(cells: Vector2) -> Vector2: return back * (cells * s), TrainingMarks.BELOW_2D)
+	var to_place: Callable = func(cells: Vector2) -> Vector2: return back * (cells * s)
+	SightingMarks.draw_all(self, sim, view_side, to_place)
+	TrainingMarks.draw_all(self, sim, view_side, to_place, TrainingMarks.BELOW_2D)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 

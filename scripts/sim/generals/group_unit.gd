@@ -26,6 +26,8 @@ var aps_until: int = 0
 ## 伏擊 (GeneralSkills): waiting for its first shot, and the tick it fired it.
 var ambush_armed: bool = false
 var ambush_tick: int = -100000
+## When it last fired (GeneralSkills.fired).
+var fired_tick: int = -100000
 
 ## Where a squad or vehicle was told to go; its `target` is the free spot
 ## there it was given (`has_spot` once it has one, Traffic.spot_for).

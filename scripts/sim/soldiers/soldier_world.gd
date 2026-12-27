@@ -1979,7 +1979,8 @@ func _shoot_soldier(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 		_alert(t.squad, from)
 		if tactics[t.side]:
 			t.squad.under_fire_until = tick + roundi(Tactics.UNDER_FIRE_SEC * SoldierRules.TICK_RATE)
-	rounds.fire_at_man(w, mods, from, muzzle, shooter_side, t, _aim(w, mods, from, shooter_suppression, t.ground_pos(), on_move), scale)
+	rounds.fire_at_man(w, mods, from, muzzle, shooter_side, t,
+		_aim(w, mods, from, shooter_suppression, t.ground_pos(), on_move) * _marked(w, shooter_side, t.squad.id), scale)
 
 
 func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_suppression: float, v: CombatVehicle,
@@ -1991,7 +1992,13 @@ func _shoot_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, shooter_sup
 		v.face_until = tick + roundi(SoldierRules.FACE_THREAT_SEC * SoldierRules.TICK_RATE)
 		if tactics[v.side]:
 			Tactics.warn_section(self, v, from, v.face_until)
-	rounds.fire_at_vehicle(w, mods, from, muzzle, 1 - v.side, v, _aim(w, mods, from, shooter_suppression, v.ground_pos(), on_move), scale)
+	rounds.fire_at_vehicle(w, mods, from, muzzle, 1 - v.side, v,
+		_aim(w, mods, from, shooter_suppression, v.ground_pos(), on_move) * _marked(w, 1 - v.side, v.id), scale)
+
+
+## How much better shells of `side` fall on `id` for its recon seeing it.
+func _marked(w: SoldierWeapon, side: int, id: int) -> float:
+	return SoldierRules.MARKED_LOB if w.indirect and vision != null and vision.marked[side].has(id) else 1.0
 
 
 ## The shooter's chance to hit something standing still in the open at `at`;
