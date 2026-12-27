@@ -323,3 +323,19 @@ func test_bridge_decks_clear_their_banks() -> void:
 					worst = minf(worst, d.height(s) - under)
 		check(worst > 0.0, "%s: nothing comes through a deck (%.3f)" % [id, worst])
 		check(stands, "%s: units stand on the deck" % id)
+
+
+func test_every_object_goes_up_piece_by_piece() -> void:
+	for id: StringName in FieldObject.ids():
+		var whole: Mesh = BuildSites3D.model_of(id)
+		var made: ArrayMesh = BuildSites3D.pieces_of(id)
+		check(made.get_aabb().is_equal_approx(whole.get_aabb()), "%s ends up as its own model" % id)
+		var turns: Dictionary[float, bool] = {}
+		for surface: int in made.get_surface_count():
+			var custom: PackedFloat32Array = made.surface_get_arrays(surface)[Mesh.ARRAY_CUSTOM0]
+			for i: int in range(3, custom.size(), 4):
+				turns[custom[i]] = true
+				if custom[i] < 0.0 or custom[i] >= 1.0:
+					check(false, "%s: turn %f" % [id, custom[i]])
+					return
+		check(turns.size() > 3, "%s has %d pieces" % [id, turns.size()])

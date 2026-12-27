@@ -129,7 +129,7 @@ func move_line(units: Array[GroupUnit], from: Vector2, to: Vector2, queued: bool
 func move(e: GroupUnit, to: Vector2, queued: bool, attack: bool, face: Vector2 = Vector2.ZERO) -> void:
 	if e is Squad and (e as Squad).riding != null:
 		return
-	if queued and (_jobs.has(e.id) or not SquadLeader.idle(e) or _sim.squad_works.busy(e.id)):
+	if queued and (_jobs.has(e.id) or not SquadLeader.idle(e) or _working(e.id)):
 		if not _jobs.has(e.id):
 			var now: Job = Job.new()
 			now.goal = last_stop(e)
@@ -224,7 +224,7 @@ func _go_on(e: GroupUnit, j: Job) -> void:
 				_send(e, j.goal)
 		if j.engaged:
 			return
-	if not SquadLeader.idle(e) or _sim.squad_works.busy(e.id):
+	if not SquadLeader.idle(e) or _working(e.id):
 		return
 	if j.legs.is_empty():
 		if _turned(e, j.face):
@@ -237,6 +237,11 @@ func _go_on(e: GroupUnit, j: Job) -> void:
 	j.arrow = 0
 	e.cap_mps = 0.0
 	_send(e, j.goal)
+
+
+## Digging, or with something to build.
+func _working(id: int) -> bool:
+	return _sim.squad_works.busy(id) or _sim.build_queue.busy(id)
 
 
 ## Turns `e` to look along `face`; true once it does. A squad's men walk to

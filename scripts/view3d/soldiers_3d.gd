@@ -40,6 +40,14 @@ const RING_LIFT: float = 0.04
 ## second (per second), and the jump beyond which they do not glide (metres).
 const GLIDE: float = 14.0
 const GLIDE_MAX_M: float = 30.0
+## Men of a squad that builds or digs who go and do it (the others keep
+## watch), how far from the middle of it they stand (metres), how fast they
+## get there and back (metres a second), and how near counts as there. Only
+## the picture: the simulation has them in the squad's formation all along.
+const WORKERS: int = 4
+const WORK_RING_M: float = 17.0
+const WORK_WALK_MPS: float = 14.0
+const WORK_THERE_M: float = 0.5
 ## Room a batch starts with; it doubles when full.
 const BATCH_START: int = 32
 
@@ -76,6 +84,12 @@ var shown: Callable
 ## Callable() -> int, the one soldier picked (his ring is yellow).
 var selected: Dictionary[int, bool] = {}
 var focus: Callable
+## In a match: Callable(Squad) -> Vector2, what it is building or digging
+## (cells), Vector2.INF for nothing; and the game's speed.
+var workplace: Callable
+var match_speed: float = 1.0
+## Soldier id -> where he is drawn while he works or walks back, metres.
+var _off_at: Dictionary[int, Vector2] = {}
 ## In a match: Units3D, whose `modelled` card vehicles are drawn here too.
 var cards: Units3D
 var _field: HeightField
@@ -108,6 +122,7 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	_field = field
 	_mpc = world.map.config.meters_per_cell
 	_drawn_at.clear()
+	_off_at.clear()
 	_drawn_way.clear()
 	_drawn_turret.clear()
 	_scrap.clear()
@@ -143,7 +158,7 @@ func refresh(delta: float = 0.0) -> void:
 	men_at.clear()
 	cars_at.clear()
 	var follow: float = 1.0 - exp(-GLIDE * delta) if delta > 0.0 else 1.0
-	_add_men(follow)
+	_add_men(follow, delta)
 	_add_cars(follow, delta)
 	if cards != null:
 		_add_card_vehicles()
@@ -153,7 +168,7 @@ func refresh(delta: float = 0.0) -> void:
 	_frames.mm.visible_instance_count = _frames.used
 
 
-func _add_men(follow: float) -> void:
+func _add_men(follow: float, delta: float) -> void:
 	var focused: int = focus.call() if focus.is_valid() else -1
 	var k: float = MAN_SCALE * _zoom
 	var in_m: Rect2 = Rect2(seen.position * _mpc, seen.size * _mpc)
@@ -164,32 +179,81 @@ func _add_men(follow: float) -> void:
 		var picked: bool = selected.has(sq.id)
 		if sq.housed != null:
 			_add_frame(sq.housed.rect, RING if picked else SIDE_COLORS[sq.side])
+		var work: Vector2 = workplace.call(sq) * _mpc if workplace.is_valid() else Vector2.INF
+		var crew: Dictionary[int, Vector2] = {}
+		if work.is_finite():
+			crew = _crew(sq, work)
 		for s: Soldier in sq.soldiers:
 			if s.state == Soldier.State.DEAD or s.mounted:
 				continue
 			var want: Vector2 = s.ground_pos()
 			if in_m.has_area() and not in_m.has_point(want):
 				continue
+			var facing: Vector2 = s.facing
+			var walks: bool = false
+			var works: bool = false
+			if crew.has(s.id) or _off_at.has(s.id):
+				var spot: Vector2 = crew.get(s.id, want)
+				var from: Vector2 = _off_at.get(s.id, _drawn_at.get(s.id, want))
+				want = from.move_toward(spot, WORK_WALK_MPS * match_speed * delta) if delta > 0.0 else spot
+				walks = want.distance_to(spot) > WORK_THERE_M and s.is_ok()
+				works = crew.has(s.id) and not walks
+				if walks:
+					facing = (spot - from).normalized()
+				elif works:
+					facing = (work - want).normalized()
+				if crew.has(s.id) or walks:
+					_off_at[s.id] = want
+				else:
+					_off_at.erase(s.id)
 			var at: Vector2 = _glide(s.id, want, follow)
 			# Behind the walls; the frame says who is in there.
 			if _field.is_building(_world.map.cell_of_m(at)):
 				continue
 			var running: bool = false
 			var pose: UnitModels.Pose = UnitModels.Pose.STAND
-			if s.state == Soldier.State.WOUNDED or s.stance == Soldier.Stance.PRONE:
+			if walks or works:
+				running = walks
+			elif s.state == Soldier.State.WOUNDED or s.stance == Soldier.Stance.PRONE:
 				pose = UnitModels.Pose.PRONE
 			else:
 				running = s.moving
 				if s.stance == Soldier.Stance.CROUCH and not running:
 					pose = UnitModels.Pose.CROUCH
-			var xf: Transform3D = _xform(at, _swing(_drawn_way, s.id, s.facing, follow), k)
-			side.a = 0.05 + fposmod(s.id * 0.37, 0.9) if running else 0.0
+			var xf: Transform3D = _xform(at, _swing(_drawn_way, s.id, facing, follow), k)
+			var beat: float = 0.05 + fposmod(s.id * 0.37, 0.9)
+			side.a = beat if running else (-beat if works else 0.0)
 			var shade: Color = WOUNDED_SHADE if s.state == Soldier.State.WOUNDED else Color.WHITE
 			_batch(UnitModels.man(UnitModels.man_of(s), pose, _far_men)).add(xf, shade, side)
+			if works:
+				_batch(_shovel_mesh()).add(xf, Color.WHITE, side)
 			_drawn += 1
 			men_at.append(at / _mpc)
 			if picked:
 				_add_ring(xf.origin, MAN_RING_M * k / _mpc, RING_FOCUS if s.id == focused else RING)
+
+
+## Who of `sq` works at `work` (metres), and where each stands round it: the
+## nearest ones on their feet, spread so that their ways do not cross.
+func _crew(sq: Squad, work: Vector2) -> Dictionary[int, Vector2]:
+	var men: Array[Soldier] = []
+	for s: Soldier in sq.soldiers:
+		if s.is_ok() and not s.mounted and s.role != Soldier.Role.MEDIC:
+			men.append(s)
+	men.sort_custom(func(a: Soldier, b: Soldier) -> bool:
+		var da: float = a.ground_pos().distance_squared_to(work)
+		var db: float = b.ground_pos().distance_squared_to(work)
+		return da < db or (da == db and a.id < b.id))
+	men.resize(mini(men.size(), WORKERS))
+	var from: Vector2 = (sq.anchor - work).normalized() if sq.anchor.distance_to(work) > 1.0 else Vector2.DOWN
+	men.sort_custom(func(a: Soldier, b: Soldier) -> bool:
+		var da: float = (a.ground_pos() - work).dot(from.orthogonal())
+		var db: float = (b.ground_pos() - work).dot(from.orthogonal())
+		return da > db or (da == db and a.id < b.id))
+	var out: Dictionary[int, Vector2] = {}
+	for i: int in men.size():
+		out[men[i].id] = work + from.rotated((i - (men.size() - 1) * 0.5) * 0.75) * WORK_RING_M
+	return out
 
 
 func _add_cars(follow: float, delta: float) -> void:
@@ -307,7 +371,22 @@ func _make_batch(mesh: ArrayMesh, material: Material, shadows: bool) -> Batch:
 	return b
 
 
-## A flat ring of outer radius 1 on the ground.
+static var _shovel: ArrayMesh
+
+
+## A shovel in the hands of a man standing up (metres, as UnitModels).
+static func _shovel_mesh() -> ArrayMesh:
+	if _shovel == null:
+		var st: SurfaceTool = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k: int in 8:
+			BuildSites3D.box(st, Vector3(0.05, 1.3 - k * 0.11, 0.35 + k * 0.1), Vector3(0.07, 0.14, 0.13), Color(0.72, 0.52, 0.32), 0.0, 2.0)
+		BuildSites3D.box(st, Vector3(0.05, 0.38, 1.22), Vector3(0.3, 0.06, 0.36), Color(0.8, 0.82, 0.85), 0.0, 2.0)
+		st.generate_normals()
+		_shovel = st.commit()
+	return _shovel
+
+
 ## A flat square frame of side 1 round the middle.
 static func _frame_mesh() -> ArrayMesh:
 	const OUT: float = 0.5
@@ -320,6 +399,7 @@ static func _frame_mesh() -> ArrayMesh:
 	return _flat_mesh(verts)
 
 
+## A flat ring of outer radius 1 on the ground.
 static func _ring_mesh() -> ArrayMesh:
 	const STEPS: int = 20
 	const INNER: float = 0.86

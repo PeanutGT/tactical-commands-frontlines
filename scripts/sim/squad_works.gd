@@ -51,6 +51,14 @@ func left(id: int) -> int:
 	return _jobs[id].left if _jobs.has(id) else 0
 
 
+## Middle of the cell squad `id` is digging or wiring right now (cells),
+## Vector2.INF when it does not.
+func digging_at(id: int) -> Vector2:
+	if left(id) <= 0 or _jobs[id].queue.is_empty():
+		return Vector2.INF
+	return Vector2(_jobs[id].queue[0]) + Vector2(0.5, 0.5)
+
+
 ## Calls the job off; an unfinished repair gives its supply back.
 func cancel(id: int) -> void:
 	if _jobs.has(id) and _jobs[id].site == Site.REPAIR:

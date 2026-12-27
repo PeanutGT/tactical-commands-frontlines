@@ -8,6 +8,8 @@ extends RefCounted
 
 ## Builders this share of the reach away, or nearer, work from where they stand.
 const STAND_SHARE: float = 0.75
+## Middle to middle of two cells that touch at a corner, and a bit.
+const NEXT_CELL: float = 1.5
 
 
 ## Whether `side` may put object `id` down at `cell` (supply aside):
@@ -40,8 +42,18 @@ static func can_order(sim: Simulation, side: int, ids: PackedInt32Array, id: Str
 	return Simulation.Deploy.OK if sim.sides[side].supply >= FieldObject.cost(id) else Simulation.Deploy.NO_SUPPLY
 
 
-## The infantry among `ids` that goes to build at `cell`: the nearest ones
-## free to walk there, at most FieldObject.MAX_BUILDERS (more would not help).
+## How far from a blueprint its builders may stand (cells). Every cell next to
+## it is near enough, the diagonal ones too, however large the map's cells.
+static func reach_cells(map: GameMap) -> float:
+	return maxf(map.meters_to_cells(FieldObject.BUILD_REACH_M), NEXT_CELL)
+
+
+static func in_reach(sim: Simulation, sq: Squad, b: SimUnit) -> bool:
+	return sim.world_cells(sq).distance_to(Vector2(b.pos) / Simulation.SUBCELL) <= reach_cells(sim.map)
+
+
+## The infantry among `ids` that goes to build at `cell`: those with the
+## fewest blueprints still to build, then the nearest ones, free to walk there, at most FieldObject.MAX_BUILDERS (more would not help).
 static func builders(sim: Simulation, side: int, ids: PackedInt32Array, cell: Vector2i) -> PackedInt32Array:
 	var at: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)
 	var able: Array[GroupUnit] = []
@@ -55,6 +67,10 @@ static func builders(sim: Simulation, side: int, ids: PackedInt32Array, cell: Ve
 			continue
 		able.append(e)
 	able.sort_custom(func(x: GroupUnit, y: GroupUnit) -> bool:
+		var nx: int = sim.build_queue.count(x.id)
+		var ny: int = sim.build_queue.count(y.id)
+		if nx != ny:
+			return nx < ny
 		var dx: float = _cells_of(sim, x).distance_squared_to(at)
 		var dy: float = _cells_of(sim, y).distance_squared_to(at)
 		return dx < dy or (dx == dy and x.id < y.id))
@@ -70,7 +86,7 @@ static func builders(sim: Simulation, side: int, ids: PackedInt32Array, cell: Ve
 static func post_for(sim: Simulation, id: int, cell: Vector2i, taken: Array[Vector2i]) -> Vector2i:
 	var e: GroupUnit = sim.any_unit(id)
 	var at: Vector2 = _cells_of(sim, e)
-	var reach: float = sim.map.meters_to_cells(FieldObject.BUILD_REACH_M) * STAND_SHARE
+	var reach: float = reach_cells(sim.map) * STAND_SHARE
 	if at.distance_to(Vector2(cell) + Vector2(0.5, 0.5)) <= reach and not (e is Squad and (e as Squad).housed != null):
 		return Vector2i(-1, -1)
 	var best: Vector2i = cell
@@ -95,6 +111,11 @@ static func place(sim: Simulation, side: int, id: StringName, cell: Vector2i) ->
 	return u
 
 
+## How far a blueprint is, 0..1.
+static func done_share(b: SimUnit) -> float:
+	return clampf(1.0 - b.build_left / FieldObject.BUILD_TICKS, 0.0, 1.0)
+
+
 ## Finishes a blueprint at once: full health (less what it lost), and its
 ## effect starts (a camp feeds supply, wire is laid).
 static func finish(sim: Simulation, u: SimUnit) -> void:
@@ -108,6 +129,7 @@ static func finish(sim: Simulation, u: SimUnit) -> void:
 ## Once per tick: infantry builds blueprints, hospitals heal
 ## (once a second), those of a side that cannot pay its upkeep do not.
 static func update(sim: Simulation) -> void:
+	sim.build_queue.at_work.clear()
 	var blueprints: Array[SimUnit] = []
 	var hospitals: Array[SimUnit] = []
 	for u: SimUnit in sim.units:
@@ -213,7 +235,7 @@ static func _boost(u: GroupUnit, boosted: Dictionary[UnitMods, UnitMods]) -> voi
 ## not fighting, works on it: the quickest FieldObject.MAX_BUILDERS each add
 ## their share this tick (their group's works speed counts too).
 static func _build(sim: Simulation, blueprints: Array[SimUnit]) -> void:
-	var reach: float = sim.map.meters_to_cells(FieldObject.BUILD_REACH_M) * Simulation.SUBCELL
+	var reach: float = reach_cells(sim.map) * Simulation.SUBCELL
 	var reach2: float = reach * reach
 	var diggers: Array[SimUnit] = []
 	for u: SimUnit in sim.units:
@@ -226,7 +248,6 @@ static func _build(sim: Simulation, blueprints: Array[SimUnit]) -> void:
 			if sq.type.can_dig() and sq.riding == null and sq.housed == null and not sq.in_contact and not sq.moving and not sq.needs_path \
 					and not sq.is_wiped_out() and not sim.squad_works.busy(sq.id):
 				squads.append(sq)
-	var reach_cells: float = reach / Simulation.SUBCELL
 	for b: SimUnit in blueprints:
 		var paces: Array[float] = []
 		var wire: bool = b.type.object_id == &"obj_wire"
@@ -234,8 +255,10 @@ static func _build(sim: Simulation, blueprints: Array[SimUnit]) -> void:
 			if e.side == b.side and float((e.pos - b.pos).length_squared()) <= reach2:
 				paces.append(_pace(e, wire))
 		for sq: Squad in squads:
-			if sq.side == b.side and sim.world_cells(sq).distance_to(Vector2(b.pos) / Simulation.SUBCELL) <= reach_cells:
+			if sq.side == b.side and sim.world_cells(sq).distance_to(Vector2(b.pos) / Simulation.SUBCELL) <= reach / Simulation.SUBCELL \
+					and _free_for(sim, sq, b):
 				paces.append(_pace(sq, wire))
+				sim.build_queue.at_work[sq.id] = b.id
 		if paces.is_empty():
 			continue
 		paces.sort()
@@ -249,6 +272,13 @@ static func _build(sim: Simulation, blueprints: Array[SimUnit]) -> void:
 			b.build_left = 0.0
 			b.hp = minf(b.hp, b.type.max_hp)
 			_on_built(sim, b)
+
+
+## A squad told to build one blueprint after another does the one in hand
+## first; one with nothing to build helps wherever it stands.
+static func _free_for(sim: Simulation, sq: Squad, b: SimUnit) -> bool:
+	var own: SimUnit = sim.build_queue.current(sq.id)
+	return own == null or own == b
 
 
 static func _pace(e: GroupUnit, wire: bool) -> float:
