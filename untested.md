@@ -494,3 +494,8 @@
 ## Upkeep (`claude/project-thread-m6msp4`)
 
 - Not played by a person and no AI match was run with it (Peanut tests it). Watch whether income feels too slow late, and whether the AI still builds up enough to attack (it waits for 35 % of the weight cap, 60 % for a joint strike).
+
+## 兵種卡片圖示（claude/card-clarity）
+
+- 沒有人用過：圖示看不看得懂、「剋制／怕」和實際交戰感覺合不合。強弱是照對局數值估算（中距離、正面、無掩體、除以權重），不是對打結果。
+- 有兩種樣式（UnitButton.Look），等 Peanut 選；選好要刪掉另一種。

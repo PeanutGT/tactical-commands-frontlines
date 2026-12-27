@@ -166,5 +166,3 @@ func test_card_details_by_kind() -> void:
 	check(FormationScreen.card_details(&"deploy_light").contains("一直可用"), "deploy orders are always there")
 	for id: StringName in Card.pool():
 		check(FormationScreen.card_button_text(id).contains(Card.display_name(id)), "%s named" % id)
-	check(FormationScreen.unit_button_text(&"tank").contains(UnitType.of(&"tank").display_name), "unit named")
-	check(FormationScreen.unit_button_text(&"tank").contains(Upkeep.text(&"tank")), "with its upkeep")

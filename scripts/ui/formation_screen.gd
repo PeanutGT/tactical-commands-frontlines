@@ -26,6 +26,7 @@ const OTHER_CARDS: StringName = &"other"
 const OTHER_CARDS_TITLE: String = "其他"
 const GENERAL_MIN_HEIGHT: float = 84.0
 const HEADER_MIN_HEIGHT: float = 96.0
+const UNIT_CARD: Vector2 = Vector2(230, 82)
 
 var loadout: Loadout = Loadout.new()
 var page: Page = Page.GENERALS
@@ -179,18 +180,44 @@ func _build_units() -> void:
 		title.theme_type_variation = &"FactionTitle"
 		col.add_child(title)
 		_order_titles[order] = title
+		var grid: GridContainer = GridContainer.new()
+		grid.columns = 2
+		col.add_child(grid)
 		for id: StringName in DeployOrder.class_types(order):
-			var b: Button = _toggle_button(UiTheme.FRIEND)
-			b.text = unit_button_text(id)
-			b.tooltip_text = card_details(id)
+			var b: UnitButton = UnitButton.make(id, Card.weight(id), UNIT_CARD)
+			b.toggle_mode = true
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.toggled.connect(func(_on: bool) -> void: _on_unit(id))
-			col.add_child(b)
+			grid.add_child(b)
 			_unit_buttons[id] = b
+	_build_legend()
 
 
-## Unit page label: name, weight and upkeep.
-static func unit_button_text(id: StringName) -> String:
-	return "%s   權重 %d   維護 %s" % [Card.display_name(id), Card.weight(id), Upkeep.text(id)]
+## What the signs on the unit cards mean, in one line under them.
+func _build_legend() -> void:
+	var line: HBoxContainer = HBoxContainer.new()
+	line.add_theme_constant_override("separation", 8)
+	(%UnitPage as Control).add_child(line)
+	for role: int in UnitRatings.ROLE_NAMES.size():
+		_legend_entry(line, UnitGlyph.role(role as UnitRatings.Role, 18.0), UnitRatings.ROLE_NAMES[role])
+	if UnitButton.look == UnitButton.Look.COUNTERS:
+		_legend_entry(line, UnitGlyph.mark(true, 11.0), "剋制")
+		for target: int in UnitRatings.TARGET_NAMES.size():
+			_legend_entry(line, UnitGlyph.target(target as UnitRatings.Target, 18.0, UiTheme.GOOD), UnitRatings.TARGET_NAMES[target])
+		_legend_entry(line, UnitGlyph.mark(false, 11.0), "怕")
+	else:
+		for s: UnitGlyph.Stat in UnitButton.BAR_STATS:
+			_legend_entry(line, UnitGlyph.stat(s, 16.0, UiTheme.TEXT_DIM), UnitTip.NAMES[s])
+
+
+static func _legend_entry(line: HBoxContainer, icon: UnitGlyph, text: String) -> void:
+	line.add_child(icon)
+	var l: Label = Label.new()
+	l.text = text
+	l.theme_type_variation = &"Dim"
+	l.add_theme_font_size_override("font_size", 14)
+	line.add_child(l)
+	l.custom_minimum_size.x = l.get_minimum_size().x + 6.0
 
 
 ## "輕型部署令 3/4   費 2｜訓練 10 秒".

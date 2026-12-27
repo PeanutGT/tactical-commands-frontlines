@@ -136,10 +136,8 @@ func setup(sim: Simulation) -> void:
 		if not sim.sides[side].brings(id):
 			continue
 		var t: UnitType = UnitType.of(id)
-		var b: UnitButton = UnitButton.make(id, "%s %d" % [t.display_name, sim.armies[side].weight_of(t) if sim.armies[side] != null else t.weight])
-		b.theme_type_variation = &"SmallButton"
+		var b: UnitButton = UnitButton.make(id, sim.armies[side].weight_of(t) if sim.armies[side] != null else t.weight)
 		b.toggle_mode = true
-		b.tooltip_text = FormationScreen.card_details(id)
 		flow.add_child(b)
 		_entries[b] = [id, group]
 	refresh()

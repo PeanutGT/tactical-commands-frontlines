@@ -2,7 +2,7 @@ class_name DeployPicker
 extends PanelContainer
 ## Pops up when a deploy order (docs/core_redesign.md section 7) is dropped
 ## on the map: the groups in use, 新群組 and 閒置 and the unit
-## types the side brought for that order, with weight.
+## types the side brought for that order, as cards (UnitButton).
 ## Picking a type plays the order (`chosen`), which trains it at the point; right-click, Esc or 取消 calls
 ## it off (`cancelled`). Reads the simulation, never changes it.
 
@@ -11,6 +11,7 @@ signal cancelled
 
 ## The group buttons wrap at this width.
 const GROUPS_W: float = 480.0
+const UNIT_CARD: Vector2 = Vector2(238, 78)
 
 var side: int = GameMap.Side.PLAYER
 var _sim: Simulation
@@ -21,7 +22,7 @@ var group: int = Army.IDLE
 var _box: VBoxContainer
 var _groups: HFlowContainer
 var _title: Label
-var _types: VBoxContainer
+var _types: GridContainer
 
 
 func _ready() -> void:
@@ -34,8 +35,14 @@ func _ready() -> void:
 	_groups = HFlowContainer.new()
 	_groups.custom_minimum_size.x = GROUPS_W
 	_box.add_child(_groups)
-	_types = VBoxContainer.new()
+	_types = GridContainer.new()
+	_types.columns = 2
 	_box.add_child(_types)
+	var cancel: Button = Button.new()
+	cancel.text = "取消（右鍵）"
+	cancel.focus_mode = Control.FOCUS_NONE
+	cancel.pressed.connect(func() -> void: cancelled.emit())
+	_box.add_child(cancel)
 
 
 ## Opens for hand slot `slot` holding deploy order `card`, dropped at `cell`,
@@ -89,19 +96,13 @@ func _rebuild() -> void:
 		_types.add_child(none)
 	for o: Array in opts:
 		var t: UnitType = UnitType.of(o[0])
-		var b: UnitButton = UnitButton.make(o[0], "%s　權重 %d　維護 %s" % [t.display_name, a.weight_of(t) if a != null else t.weight, Upkeep.text(o[0])])
-		b.tooltip_text = FormationScreen.card_details(o[0])
+		var b: UnitButton = UnitButton.make(o[0], a.weight_of(t) if a != null else t.weight, UNIT_CARD)
 		if o[1] != Simulation.Deploy.OK:
 			b.disabled = true
-			b.text += "（%s）" % REFUSED.get(o[1], "不能出")
+			b.refusal = REFUSED.get(o[1], "不能出")
 		var id: StringName = o[0]
 		b.pressed.connect(func() -> void: chosen.emit(id, group))
 		_types.add_child(b)
-	var cancel: Button = Button.new()
-	cancel.text = "取消（右鍵）"
-	cancel.focus_mode = Control.FOCUS_NONE
-	cancel.pressed.connect(func() -> void: cancelled.emit())
-	_types.add_child(cancel)
 
 
 const REFUSED: Dictionary = {
