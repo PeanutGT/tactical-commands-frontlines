@@ -446,8 +446,9 @@ func test_wire_holds_a_squad_up_and_costs_one() -> void:
 	check_eq(FieldObject.cost(&"obj_wire"), 1, "costs 1")
 	var open: float = _crossing_sec(false)
 	var wired: float = _crossing_sec(true)
-	# 60 m of wire at a fifth of 4.5 m/s takes 67 s instead of 13.
-	check(wired - open > 40.0 and wired - open < 70.0, "wire costs about 50 s more (%.0f s, %.0f s)" % [open, wired])
+	# 60 m of wire at a fifth of the walking speed: four times the open walk on top.
+	var extra: float = 60.0 / UnitType.of(&"infantry").field_mps() * (1.0 / FieldWorks.WIRE_INFANTRY_SPEED - 1.0)
+	check(absf(wired - open - extra) < extra * 0.3, "wire costs about %.0f s more (%.0f s, %.0f s)" % [extra, open, wired])
 
 
 func test_comm_station_strengthens_group_bonuses_nearby() -> void:

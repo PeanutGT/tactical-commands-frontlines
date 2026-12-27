@@ -126,7 +126,7 @@ const CARDS: Array = [
 ## men with heavy weapons are the slowest. The speed column above only serves
 ## the card units (SimUnit). All of it goes times FIELD_PACE.
 const FIELD_MPS: Dictionary[StringName, float] = {
-	&"infantry": 4.5, &"conscripts": 4.5, &"mech_infantry": 4.5, &"sf_recon": 5.5, &"sniper": 4.5,
+	&"infantry": 4.5, &"conscripts": 4.5, &"mech_infantry": 4.5, &"sf_recon": 4.9, &"sniper": 4.5,
 	&"javelin": 4.0, &"loitering": 4.0, &"bazooka": 4.0, &"thermobaric": 4.0,
 	&"scout_car": 12.3, &"light_tank": 10.0, &"apc": 9.0, &"ifv": 9.0, &"aa_vehicle": 8.5,
 	&"tank": 8.0, &"tank_destroyer": 8.0, &"recovery_vehicle": 8.0, &"mortar": 7.5,
@@ -135,8 +135,8 @@ const FIELD_MPS: Dictionary[StringName, float] = {
 
 
 ## One knob for how fast everything moves, supply trucks too (Peanut,
-## 2026-12-27: units were too slow). A scout car makes 16 m/s with it.
-const FIELD_PACE: float = 1.3
+## 2026-12-27: units were too slow, twice). A scout car makes 20 m/s with it.
+const FIELD_PACE: float = 1.625
 
 
 ## Its speed in the soldiers' world (0 for buildings and aircraft).
