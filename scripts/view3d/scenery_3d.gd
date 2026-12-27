@@ -23,6 +23,7 @@ const TOWN_MODELS: PackedScene = preload("res://art/models/buildings.glb")
 const LANDMARK_MODELS: PackedScene = preload("res://art/models/landmarks.glb")
 const OLD_TOWN_MODELS: PackedScene = preload("res://art/models/oldtown.glb")
 const SITE_MODELS: PackedScene = preload("res://art/models/sites.glb")
+const VALLEY_MODELS: PackedScene = preload("res://art/models/valley.glb")
 const SHADER: Shader = preload("res://shaders/scenery.gdshader")
 
 ## How things behave (the shader's `event`) and when they are left out.
@@ -603,7 +604,7 @@ static func _has_mesh(model: String) -> bool:
 static func _load_meshes() -> void:
 	if not _meshes.is_empty():
 		return
-	for file: PackedScene in [MODELS, TOWN_MODELS, LANDMARK_MODELS, OLD_TOWN_MODELS, SITE_MODELS]:
+	for file: PackedScene in [MODELS, TOWN_MODELS, LANDMARK_MODELS, OLD_TOWN_MODELS, SITE_MODELS, VALLEY_MODELS]:
 		var scene: Node = file.instantiate()
 		for n: Node in scene.find_children("*", "MeshInstance3D", true, false):
 			_meshes[str(n.name)] = (n as MeshInstance3D).mesh

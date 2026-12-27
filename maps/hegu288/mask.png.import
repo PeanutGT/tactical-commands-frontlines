@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bo5c4lufglvwu"
+path="res://.godot/imported/mask.png-f29b055c65b39d3e3040bae8f11c03bf.image"
+
+[deps]
+
+source_file="res://maps/hegu288/mask.png"
+dest_files=["res://.godot/imported/mask.png-f29b055c65b39d3e3040bae8f11c03bf.image"]
+
+[params]
+

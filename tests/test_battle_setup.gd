@@ -54,7 +54,7 @@ func test_half_the_weight_cap_at_most() -> void:
 func test_weight_and_income_follow_the_number_of_points() -> void:
 	# Map, points, setup weight, supply per minute at the start before upkeep.
 	for row: Array in [["hecheng", 7, 28, 8.5], ["hecheng192", 11, 44, 14.9], ["gaotai", 11, 44, 14.9],
-			["hegu", 13, 52, 16.3], ["hewan", 14, 56, 17.0], ["heyi", 15, 60, 17.7]]:
+			["hegu", 13, 52, 16.3], ["hewan", 14, 56, 17.0], ["heyi", 15, 60, 17.7], ["hegu288", 15, 60, 17.7]]:
 		var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/%s" % row[0]), 1)
 		check_eq(sim.map.pois.size(), row[1], "%s: points" % row[0])
 		check_eq(BattleSetup.limit(sim), row[2], "%s: setup weight" % row[0])

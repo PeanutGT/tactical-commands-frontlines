@@ -38,6 +38,10 @@ enum Paving { NONE, BRICK, CONCRETE }
 var paving: PackedByteArray = PackedByteArray()
 ## 1 where a cell is in play, row-major; units never stand or path elsewhere.
 var playable: PackedByteArray = PackedByteArray()
+## 1 where a mountain stands in the battle zone (PlayArea.rock), row-major;
+## empty when the map has none. Out of play, and higher than all other ground.
+var mountain: PackedByteArray = PackedByteArray()
+const MOUNTAIN_LEVEL: int = 4
 ## Cover objects (map format v3), read by CoverField.
 var cover_objects: Array[CoverObject] = []
 var _cover_index: CoverIndex
@@ -155,6 +159,15 @@ func elevation_at(cell: Vector2i) -> int:
 	return elevation[index_of(cell)]
 
 
+func is_mountain(cell: Vector2i) -> bool:
+	return not mountain.is_empty() and mountain[index_of(cell)] == 1
+
+
+## Level up to which the cell with index `i` hides and stops what passes over it.
+func top_level(i: int) -> int:
+	return MOUNTAIN_LEVEL if not mountain.is_empty() and mountain[i] == 1 else elevation[i]
+
+
 func is_ramp(cell: Vector2i) -> bool:
 	return ramp[index_of(cell)] == 1
 
@@ -222,6 +235,7 @@ func set_play_mask(rgba: PackedByteArray, mask_w: int, mask_h: int) -> String:
 		return err[0]
 	play_area = area
 	playable = area.cells_in_play(width, height, tile)
+	mountain = area.cells_of_rock(width, height, tile)
 	return ""
 
 

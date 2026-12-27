@@ -1,10 +1,12 @@
 """Lays out the towns of 合議城 (maps/heyi) block by block.
 
-    python tools/lay_town.py <folder of save_roads.gd> [picture.png]
+    python tools/lay_town.py <folder of save_roads.gd> [picture.png] [--map=hegu288]
 
 A block is the ground between roads, water, large woods and the edge of the
 battle zone. tools/real_map/heyi_zones.json says what each one is, by any cell
 in it: old_town, plaza, terraces, industry or suburb; the rest is farm land.
+In hegu288_zones.json each zone is an outline [x, y, x, y, ...] instead: towns
+there end in the open, not at a road.
 
 old_town: street houses wall to wall round the block, each row on the line of
 its street, with a few gaps into the courtyard. plaza: open, the first one with
@@ -31,11 +33,14 @@ from scipy import ndimage as nd
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "real_map"))
 from lay_hedges import mix, write_cover
 from place_houses import (BRIDGE, CELL_M, CROPS, FORD, HOUSE, HQ, MAPS, PLAIN, POINT, ROAD, SPAWNS, WATER, Ground, house_turn, reach, settle)
-from heyi_sites import dress
+from heyi_sites import SITES, dress
+from hegu288_sites import SITES as VALLEY_SITES
 from make_heyi import dump
 
-DIR = MAPS / "heyi"
-ZONES = pathlib.Path(__file__).resolve().parent / "real_map" / "heyi_zones.json"
+NAME = next((a[6:] for a in sys.argv if a.startswith("--map=")), "heyi")
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+DIR = MAPS / NAME
+ZONES = pathlib.Path(__file__).resolve().parent / "real_map" / f"{NAME}_zones.json"
 FOREST = (0, 100, 0)
 FINE = 4
 # Woods from this many cells on part two blocks.
@@ -75,7 +80,7 @@ FARM_GAP = 13
 class Town:
     def __init__(self) -> None:
         self.d = json.loads((DIR / "map.json").read_text(encoding="utf-8"))
-        self.ground = Ground("heyi", sys.argv[1])
+        self.ground = Ground(NAME, ARGS[0])
         self.t = self.ground.t
         self.h, self.w = self.t.shape[:2]
         # A ramp counts to the level it leads up to (Terrain.ramp_level).
@@ -101,18 +106,34 @@ class Town:
         wood &= np.bincount(label.ravel())[label] > WOOD
         solid = np.kron(self.at(WATER, FORD, BRIDGE) | wood, np.ones((FINE, FINE), bool))
         self.label, _n = nd.label(self.play & (np.asarray(lines) == 0) & ~solid)
+        self.zone = {}
+        zones = json.loads(ZONES.read_text(encoding="utf-8"))
+        for name, spots in zones.items():
+            for spot in spots:
+                if len(spot) > 2:
+                    self.cut_out(name, spot)
         # The block each cell is in, its middle deciding; 0 = none.
         mid = FINE // 2
         self.block = self.label[mid::FINE, mid::FINE]
-        self.zone = {}
-        for name, spots in json.loads(ZONES.read_text(encoding="utf-8")).items():
-            for x, y in spots:
+        for name, spots in zones.items():
+            for x, y in (s for s in spots if len(s) == 2):
                 k = self.near(x, y)
                 if k in self.zone:
                     sys.exit(f"{name} {x},{y}: this block is {self.zone[k]} already")
                 self.zone[k] = name
         self.lots = []
         self.taken = np.zeros((self.h, self.w), bool)
+
+    def cut_out(self, name: str, outline: list) -> None:
+        """Makes the ground within `outline` blocks of their own."""
+        im = Image.new("L", (self.w * FINE, self.h * FINE), 0)
+        ImageDraw.Draw(im).polygon([v * FINE for v in outline], fill=255)
+        inside = np.asarray(im) > 0
+        for k in np.unique(self.label[inside & (self.label > 0)]):
+            if k not in self.zone:
+                new = int(self.label.max()) + 1
+                self.label = np.where(inside & (self.label == k), new, self.label)
+                self.zone[new] = name
 
     def coarse(self, fine, share: float):
         return fine.reshape(self.h, FINE, self.w, FINE).mean((1, 3)) > share
@@ -325,7 +346,7 @@ def main() -> None:
     before = town.at(HOUSE)
     town.t[before] = PLAIN
     unpaved = ~town.ground.paved & ~town.at(ROAD)
-    kept, props, objects, stores, laid = dress(town, unpaved, objects)
+    kept, props, objects, stores, laid = dress(town, unpaved, objects, SITES if NAME == "heyi" else VALLEY_SITES)
     old = town.of("old_town", "plaza")
     # Trees stay in the courtyards and yards only.
     town.t[old & town.at(FOREST) & (reach(town.street) < 4)] = PLAIN
@@ -348,15 +369,17 @@ def main() -> None:
         if block.any():
             halls(town, block)
     fort = np.zeros_like(old)
-    fort[105:138, 117:150] = True
+    if NAME == "heyi":
+        fort[105:138, 117:150] = True
     farmsteads(town, free & (town.block > 0) & ~fort & ~np.isin(town.block, list(town.zone)))
     open_yards(town, town.of("old_town", "terraces"), town.street)
-    spots = json.loads(ZONES.read_text(encoding="utf-8"))["plaza"]
-    square = town.block == town.near(*spots[0])
-    town.t[square & town.at(FOREST)] = PLAIN
-    y, x = np.argwhere(square).mean(0) + 0.5
-    town.put(round(x) - 1, round(y) - 1, 2, 2, 0.0, "fountain_a")
-    kept |= square
+    spots = json.loads(ZONES.read_text(encoding="utf-8")).get("plaza", [])
+    if spots:
+        square = town.block == town.near(*spots[0])
+        town.t[square & town.at(FOREST)] = PLAIN
+        y, x = np.argwhere(square).mean(0) + 0.5
+        town.put(round(x) - 1, round(y) - 1, 2, 2, 0.0, "fountain_a")
+        kept |= square
 
     paving = np.zeros_like(town.t)
     index = nd.distance_transform_edt(town.block == 0, return_distances=False, return_indices=True)
@@ -383,13 +406,13 @@ def main() -> None:
     objects = furnish(town, old, objects) + stores
     write_cover(DIR / "cover.json", objects)
     print(f"{len(town.lots)} buildings, {len(props)} props, {was} -> {len(objects)} objects")
-    if len(sys.argv) > 2:
+    if len(ARGS) > 1:
         im = town.t.copy()
         im[(paving.any(2)) & town.at(PLAIN)] = (150, 120, 105)
         for k, (x, y, w, h) in enumerate(lot[:4] for lot in town.lots):
             im[y:y + h, x:x + w] = [(200, 60, 40), (220, 150, 60), (90, 110, 190), (160, 60, 150)][k % 4]
         im[~town.ground.play] //= 3
-        Image.fromarray(im).resize((1728, 1728), 0).save(sys.argv[2])
+        Image.fromarray(im).resize((1728, 1728), 0).save(ARGS[1])
 
 
 if __name__ == "__main__":

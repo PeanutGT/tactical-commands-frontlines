@@ -1545,7 +1545,7 @@ func _trace(a: Vector2i, b: Vector2i) -> bool:
 		if c == b:
 			return true
 		var i: int = map.index_of(c)
-		if map.elevation[i] > top:
+		if map.top_level(i) > top:
 			return false
 		if Terrain.BLOCKS_SIGHT[map.terrain[i]]:
 			var house: int = scenery.building_at[i] if scenery != null else -1

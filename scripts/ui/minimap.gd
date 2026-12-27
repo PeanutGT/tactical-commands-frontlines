@@ -21,6 +21,7 @@ const FOG_EXPLORED: float = 0.45
 const SHADER: Shader = preload("res://shaders/minimap.gdshader")
 ## Darkening of ground outside the playable area.
 const OUTSIDE_DIM: float = 0.6
+const MOUNTAIN: Color = Color(0.40, 0.33, 0.29)
 
 ## GameMap.Side, or Viewer.ALL for no fog at all.
 var view_side: int = GameMap.Side.PLAYER:
@@ -143,6 +144,9 @@ static func ground_image(map: GameMap, style: StylePack) -> Image:
 static func _ground_color(map: GameMap, style: StylePack, c: Vector2i) -> Color:
 	var col: Color = style.terrain_colors[map.terrain_at(c)]
 	col = StylePack.shade(col, style.height_shade[clampi(map.elevation_at(c), 0, style.height_shade.size() - 1)])
+	if map.is_mountain(c):
+		# Striped, so that it reads as closed ground.
+		return MOUNTAIN if (c.x + c.y) % 6 < 4 else MOUNTAIN.darkened(0.35)
 	return col if map.is_playable(c) else col.darkened(OUTSIDE_DIM)
 
 

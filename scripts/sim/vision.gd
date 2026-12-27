@@ -443,7 +443,7 @@ func _ray(o: Vector2i, eo: int, to: Vector2i, r2: float, inner: int) -> void:
 		if c.x < 0 or c.y < 0 or c.x >= map.width or c.y >= map.height or float((c - o).length_squared()) > r2:
 			return
 		var i: int = c.y * map.width + c.x
-		var ec: int = map.elevation[i]
+		var ec: int = map.top_level(i)
 		if ridge <= maxi(eo, ec) and _trace_mark[i] != _trace_serial:
 			_trace_mark[i] = _trace_serial
 			_traced.append(i)

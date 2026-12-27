@@ -78,6 +78,8 @@ func build(map: GameMap, style: StylePack) -> void:
 		var area: Texture2D = ImageTexture.create_from_image(play_area_image(map.play_area))
 		_set_both("play_area", area)
 		detail.mat.set_shader_parameter("play_area", area)
+		if not map.play_area.rock.is_empty():
+			_mat.set_shader_parameter("rock_map", ImageTexture.create_from_image(rock_image(map.play_area)))
 	for c: MeshInstance3D in chunks:
 		c.queue_free()
 	chunks.clear()
@@ -99,12 +101,22 @@ func _set_both(param: StringName, value: Variant) -> void:
 	water.mat.set_shader_parameter(param, value)
 
 
-## One luminance texel per mask pixel: 1 in play, 0 out.
+## One luminance texel per mask pixel: 1 in play or on a mountain, 0 out.
 static func play_area_image(area: PlayArea) -> Image:
+	return _bits_image(area, area.bits, area.rock)
+
+
+## The mountains of a mask that has some, 1 on them.
+static func rock_image(area: PlayArea) -> Image:
+	return _bits_image(area, area.rock, PackedByteArray())
+
+
+## `on`, and `more` where it is not empty.
+static func _bits_image(area: PlayArea, on: PackedByteArray, more: PackedByteArray) -> Image:
 	var data: PackedByteArray = PackedByteArray()
 	data.resize(area.bits.size())
 	for i: int in area.bits.size():
-		data[i] = 255 if area.bits[i] == 1 else 0
+		data[i] = 255 if on[i] == 1 or (not more.is_empty() and more[i] == 1) else 0
 	return Image.create_from_data(area.width, area.height, false, Image.FORMAT_L8, data)
 
 

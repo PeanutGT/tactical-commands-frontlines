@@ -1062,3 +1062,11 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 - The AI counts units in training, fields only what leaves 2 a minute, and saves for a general only with 3.5 a minute left (`AiUpkeep`).
 - By calculation (about 0.075 upkeep per weight, from armies the AI fielded before the change): 7 points and weight 160 nets 9.6 a minute (18.0 before); 3 points and weight 100 nets 6.9 (12.2 before). Both slow down, the bigger army more.
 - Shown on the supply gauge, the deploy list, card tips, the setup title, the selection panel and the watch panel.
+
+## 河谷重製（2026-12-28，本機分支 `claude/remake-old-maps`，不在主資料夾）
+
+- 新地圖 `maps/hegu288`「河谷（新）」，照合議城的做法：德國 Edertal 大壩下游的真實地形，288×288 格，15 個據點。舊的 `maps/hegu` 保留。
+- 15 個據點：開場編制 60（舊圖 52），固定補給 10.5／分（舊圖 9.1）。
+- 7 組專屬地標（`tools/blender/make_valley.py` → `art/models/valley.glb`）：炸開的大壩、水力電廠、攔河閘、採砂場、木造教堂、石拱橋與磨坊、斷掉的鐵路高架橋。
+- 不能走的山：`mask.png` 裡灰階 85 = 山（`PlayArea.rock`、`GameMap.mountain`）。在 3D 裡隆起成岩山，不能走，也擋視線和子彈；小地圖上是棕色斜紋。沒有這種灰階的地圖不受影響。
+- 製作順序寫在 `tools/real_map/make_hegu288.py` 開頭。`lay_town.py` 多了 `--map=`。

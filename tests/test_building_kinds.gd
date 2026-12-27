@@ -1,7 +1,7 @@
 extends TestCase
 ## Which model each building is drawn with (BuildingKinds).
 
-const DIRS: Array[String] = ["res://maps/hegu", "res://maps/hewan", "res://maps/hecheng192", "res://maps/heyi"]
+const DIRS: Array[String] = ["res://maps/hegu", "res://maps/hewan", "res://maps/hecheng192", "res://maps/heyi", "res://maps/hegu288"]
 
 
 func _kinds(map: GameMap) -> BuildingKinds:

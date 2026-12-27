@@ -73,6 +73,14 @@ const UNIQUE: Dictionary[String, Vector2i] = {
 	"cooling_c": Vector2i(Kind.INDUSTRY, Plot.BLOCK),
 	"smalldome_a": Vector2i(Kind.CIVIC, Plot.HOUSE),
 	"dish_a": Vector2i(Kind.CIVIC, Plot.HOUSE),
+	"hydro_c": Vector2i(Kind.INDUSTRY, Plot.BLOCK),
+	"sifter_a": Vector2i(Kind.INDUSTRY, Plot.HOUSE),
+	"conveyor_b": Vector2i(Kind.INDUSTRY, Plot.LONG),
+	"heap_a": Vector2i(Kind.INDUSTRY, Plot.HOUSE),
+	"kirk_c": Vector2i(Kind.CIVIC, Plot.BLOCK),
+	"mill_b": Vector2i(Kind.CIVIC, Plot.LONG),
+	"viaduct_t": Vector2i(Kind.CIVIC, Plot.TINY),
+	"viaductend_t": Vector2i(Kind.CIVIC, Plot.TINY),
 }
 ## Only in towns of MID density and more.
 const TOWN_ONLY: Array[String] = ["office_a", "hotel_b", "offices_c"]

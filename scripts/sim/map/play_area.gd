@@ -4,9 +4,13 @@ extends RefCounted
 ## ground the battle may use, which need not be a rectangle. One mask pixel
 ## covers `cell_m` metres; a light opaque pixel is in play, a dark or
 ## transparent one is out. The mask may be finer than the terrain cells.
+## A grey near ROCK_GREY marks a mountain inside the battle zone: out of play
+## too, but it stands there, and nobody sees or shoots through it.
 
 ## Grey (red channel) from which an opaque pixel counts as in play.
 const IN_PLAY_GREY: int = 128
+## Greys from here up to IN_PLAY_GREY are mountains (tools draw them 85).
+const ROCK_GREY: int = 60
 ## Alpha below which a pixel counts as out of play.
 const OPAQUE_ALPHA: int = 128
 
@@ -15,6 +19,8 @@ var height: int = 0
 var cell_m: float = 0.0
 ## 1 = in play, row-major.
 var bits: PackedByteArray = PackedByteArray()
+## 1 = mountain, row-major; empty when the mask has none.
+var rock: PackedByteArray = PackedByteArray()
 
 
 ## Mask from RGBA8 pixels spanning `map_size_m`. Returns null and fills
@@ -39,7 +45,12 @@ static func from_rgba(rgba: PackedByteArray, p_width: int, p_height: int, map_si
 	a.cell_m = mx
 	a.bits.resize(p_width * p_height)
 	for i: int in p_width * p_height:
-		a.bits[i] = 1 if rgba[i * 4 + 3] >= OPAQUE_ALPHA and rgba[i * 4] >= IN_PLAY_GREY else 0
+		var grey: int = rgba[i * 4] if rgba[i * 4 + 3] >= OPAQUE_ALPHA else 0
+		a.bits[i] = 1 if grey >= IN_PLAY_GREY else 0
+		if grey >= ROCK_GREY and grey < IN_PLAY_GREY:
+			if a.rock.is_empty():
+				a.rock.resize(p_width * p_height)
+			a.rock[i] = 1
 	return a
 
 
@@ -54,6 +65,15 @@ func contains_m(p: Vector2) -> bool:
 ## Per terrain cell (`map_w` × `map_h` cells of `tile_m`): 1 when at least
 ## half of the mask pixels inside it are in play.
 func cells_in_play(map_w: int, map_h: int, tile_m: float) -> PackedByteArray:
+	return _cells_of(bits, map_w, map_h, tile_m)
+
+
+## Per terrain cell: 1 where at least half of it is mountain; empty without any.
+func cells_of_rock(map_w: int, map_h: int, tile_m: float) -> PackedByteArray:
+	return PackedByteArray() if rock.is_empty() else _cells_of(rock, map_w, map_h, tile_m)
+
+
+func _cells_of(on: PackedByteArray, map_w: int, map_h: int, tile_m: float) -> PackedByteArray:
 	var k: int = roundi(tile_m / cell_m)
 	var out: PackedByteArray = PackedByteArray()
 	out.resize(map_w * map_h)
@@ -63,7 +83,7 @@ func cells_in_play(map_w: int, map_h: int, tile_m: float) -> PackedByteArray:
 			for y: int in range(cy * k, cy * k + k):
 				var row: int = y * width
 				for x: int in range(cx * k, cx * k + k):
-					n += bits[row + x]
+					n += on[row + x]
 			out[cy * map_w + cx] = 1 if n * 2 >= k * k else 0
 	return out
 

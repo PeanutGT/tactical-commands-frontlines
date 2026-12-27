@@ -13,6 +13,7 @@ from place_houses import CELL_M, FORD, HOUSE, HQ, PLAIN, POINT, SPAWNS, WATER, r
 
 FOREST = (0, 100, 0)
 BRICK, CONCRETE = (200, 60, 50), (170, 170, 170)
+SOILS = ((0, 130, 110), (200, 220, 80), (100, 50, 0), (240, 190, 160))
 SIZE = {"a": (2, 2), "b": (3, 2), "c": (3, 3), "n": (2, 1), "t": (1, 1)}
 # Ground the props on land need free and level, in cells.
 SPREAD = {"garden_p": (3, 3), "stars_p": (3, 3), "flags_p": (2, 1), "lamps_p": (3, 1), "rails_p": (4, 2)}
@@ -86,7 +87,7 @@ SITES = {
 }
 
 
-def dress(town, unpaved, objects: list) -> tuple:
+def dress(town, unpaved, objects: list, sites: dict) -> tuple:
     """Lays every site out: puts its houses in `town`, and gives the cells it
     keeps, the props, its stores with the old ones, and its paving."""
     shape = (town.h, town.w)
@@ -94,18 +95,21 @@ def dress(town, unpaved, objects: list) -> tuple:
     flat = nd.maximum_filter(raw, 3) == nd.minimum_filter(raw, 3)
     kept = np.zeros(shape, bool)
     for b in town.d["buildings"]:
-        n = 2 if b["model"] in ("lock_a",) else 3
+        n = 2 if b["model"][-1] == "a" else 3
         kept[b["y"]:b["y"] + n, b["x"]:b["x"] + n] = True
     places = reach(town.at(POINT)) <= 2.5
     paving, props, stores = [], [], []
 
-    for name, s in SITES.items():
+    for name, s in sites.items():
         if "clear" in s:
             x0, y0, x1, y1 = s["clear"]
             box = np.zeros(shape, bool)
             box[y0:y1, x0:x1] = True
             box &= ~kept
             town.t[box & town.at(HOUSE, FOREST)] = PLAIN
+            if s.get("strip"):
+                # Fields and wet ground too.
+                town.t[box & town.at(*SOILS)] = PLAIN
             objects = [o for o in objects if not box[min(town.h - 1, int(o["y"] // CELL_M)), min(town.w - 1, int(o["x"] // CELL_M))]]
         if "ground" in s:
             colour, x, y, r = s["ground"]

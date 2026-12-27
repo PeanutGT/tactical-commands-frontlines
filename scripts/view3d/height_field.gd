@@ -13,6 +13,9 @@ extends RefCounted
 ## water (GroundMasks). Where the fine cells end their edges are straight, so
 ## they meet their plain neighbours without gaps.
 ##
+## Mountains (GameMap.mountain) rise above all that in ridges, highest far from
+## the ground in play.
+##
 ## Buildings stand BUILDING_H above their ground, bridge decks (BridgeDeck) at
 ## least DECK_H above their cells. View-only: the simulation never reads this.
 
@@ -37,7 +40,15 @@ const CLIFF_WANDER: float = 0.13
 ## Weights of the three nearest cells (quadratic B-spline) at each point.
 const SPLINE: Array[Vector3] = [Vector3(0.5, 0.5, 0.0), Vector3(0.28125, 0.6875, 0.03125), Vector3(0.125, 0.75, 0.125), Vector3(0.03125, 0.6875, 0.28125), Vector3(0.0, 0.5, 0.5)]
 
+## How far a mountain rises over the ground beside it (cells), over how many
+## cells from the ground in play, and how fast it falls off outside the zone.
+const PEAK: Vector2 = Vector2(2.2, 6.0)
+const PEAK_RUN: float = 8.0
+const PEAK_FALL: float = 5.0
+
 var _map: GameMap
+## Rise of the mountains at the grid points; empty without any.
+var _lift: PackedFloat32Array = PackedFloat32Array()
 ## Heights at the grid points, cliffs ignored: (width + 1) per row.
 var _grid: PackedFloat32Array = PackedFloat32Array()
 ## 1 where a cliff runs along a side of the cell.
@@ -62,6 +73,8 @@ func _init(map: GameMap) -> void:
 	_at_cliff.resize(width * height)
 	_fine_at.resize(width * height)
 	_fine_at.fill(-1)
+	if not map.mountain.is_empty():
+		_raise_mountains()
 	refresh(Rect2i(0, 0, width, height))
 	_deck_at.resize(width * height)
 	_deck_at.fill(-1)
@@ -80,7 +93,7 @@ func refresh(rect: Rect2i) -> void:
 		for x: int in range(r.position.x, r.end.x):
 			var i: int = (y * width + x) * 4
 			for k: int in 4:
-				corners[i + k] = _corner(Vector2i(x, y), CORNERS[k])
+				corners[i + k] = _corner(Vector2i(x, y), CORNERS[k]) + _lift_at(x + CORNERS[k].x, y + CORNERS[k].y)
 			_at_cliff[y * width + x] = 1 if _cliff_beside(Vector2i(x, y)) else 0
 	for y: int in range(r.position.y, r.end.y + 1):
 		for x: int in range(r.position.x, r.end.x + 1):
@@ -151,6 +164,9 @@ func grid_normal(x: int, y: int) -> Vector3:
 	var i: int = y * row + x
 	var dx: float = _grid[i - 1 if x > 0 else i] - _grid[i + 1 if x < width else i]
 	var dz: float = _grid[i - row if y > 0 else i] - _grid[i + row if y < height else i]
+	if not _lift.is_empty():
+		dx += _lift[i - 1 if x > 0 else i] - _lift[i + 1 if x < width else i]
+		dz += _lift[i - row if y > 0 else i] - _lift[i + row if y < height else i]
 	return Vector3.UP if dx == 0.0 and dz == 0.0 else Vector3(dx, 2.0, dz).normalized()
 
 
@@ -201,7 +217,7 @@ func surface_at(p: Vector2) -> float:
 
 ## Highest point anything can be at: top of the picking search.
 func max_height() -> float:
-	return 3.0 * ViewMath3D.LEVEL_H + ViewMath3D.BUILDING_H
+	return 3.0 * ViewMath3D.LEVEL_H + maxf(ViewMath3D.BUILDING_H, 0.0 if _lift.is_empty() else PEAK.y)
 
 
 func _corner(cell: Vector2i, off: Vector2i) -> float:
@@ -267,6 +283,75 @@ func _refine(x: int, y: int) -> void:
 		var f: PackedFloat32Array = _curve(near, masks.ford)
 		for k: int in POINTS * POINTS:
 			_fine[at + k] -= GroundMasks.dip(w[k], f[k])
+	if not _lift.is_empty() and maxf(maxf(_lift[g], _lift[g + 1]), maxf(_lift[g + width + 1], _lift[g + width + 2])) > 0.0:
+		for v: int in POINTS:
+			for u: int in POINTS:
+				_fine[at + v * POINTS + u] += lerpf(lerpf(_lift[g], _lift[g + 1], u * 0.25), lerpf(_lift[g + width + 1], _lift[g + width + 2], u * 0.25), v * 0.25)
+
+
+func _lift_at(x: int, y: int) -> float:
+	return 0.0 if _lift.is_empty() else _lift[y * (width + 1) + x]
+
+
+## Ridges and peaks over the mountain cells, down to nothing at the edge of the
+## ground in play, and falling off gently out of the zone.
+func _raise_mountains() -> void:
+	var row: int = width + 1
+	var from_play: PackedFloat32Array = PackedFloat32Array()
+	from_play.resize(row * (height + 1))
+	from_play.fill(99.0)
+	var from_rock: PackedFloat32Array = from_play.duplicate()
+	for y: int in height:
+		for x: int in width:
+			var i: int = y * width + x
+			var on: bool = _map.playable[i] == 1 or masks.wet[i] == 1
+			if not on and _map.mountain[i] == 0:
+				continue
+			for d: Vector2i in CORNERS:
+				var g: int = (y + d.y) * row + x + d.x
+				if on:
+					from_play[g] = 0.0
+				else:
+					from_rock[g] = 0.0
+	_spread_distance(from_play, row)
+	_spread_distance(from_rock, row)
+	var ridges: FastNoiseLite = FastNoiseLite.new()
+	ridges.seed = 11
+	ridges.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	ridges.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	ridges.fractal_octaves = 3
+	ridges.frequency = 0.045
+	_lift.resize(from_play.size())
+	for i: int in _lift.size():
+		if from_play[i] <= 0.0 or from_rock[i] >= PEAK_FALL:
+			continue
+		var peak: float = lerpf(PEAK.x, PEAK.y, clampf(ridges.get_noise_2d(i % row, i / row) * 0.5 + 0.5, 0.0, 1.0))
+		_lift[i] = peak * pow(minf(from_play[i] / PEAK_RUN, 1.0), 0.8) * (1.0 - smoothstep(0.0, PEAK_FALL, from_rock[i]))
+
+
+## Distances to the zeros of `d`, `row` values a row: two passes, near enough.
+static func _spread_distance(d: PackedFloat32Array, row: int) -> void:
+	var n: int = d.size()
+	for i: int in n:
+		var x: int = i % row
+		if x > 0:
+			d[i] = minf(d[i], d[i - 1] + 1.0)
+		if i >= row:
+			d[i] = minf(d[i], d[i - row] + 1.0)
+			if x > 0:
+				d[i] = minf(d[i], d[i - row - 1] + 1.414)
+			if x < row - 1:
+				d[i] = minf(d[i], d[i - row + 1] + 1.414)
+	for i: int in range(n - 1, -1, -1):
+		var x: int = i % row
+		if x < row - 1:
+			d[i] = minf(d[i], d[i + 1] + 1.0)
+		if i + row < n:
+			d[i] = minf(d[i], d[i + row] + 1.0)
+			if x < row - 1:
+				d[i] = minf(d[i], d[i + row + 1] + 1.414)
+			if x > 0:
+				d[i] = minf(d[i], d[i + row - 1] + 1.414)
 
 
 ## Turns the even slope across cliffs into steep faces.

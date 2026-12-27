@@ -62,6 +62,8 @@ uniform sampler2D paving_map : hint_default_black, filter_linear, repeat_disable
 // Screen pixels per cell at which ripe grain is one flat colour (x) and at
 // which it shows all its texture (y).
 uniform vec2 wheat_ppc = vec2(16.0, 60.0);
+// Mountains nobody can cross (PlayArea.rock), 1 on them.
+uniform sampler2D rock_map : hint_default_black, filter_linear, repeat_disable;
 
 // Layers of `ground`, in the order of StylePack.surface_textures.
 const float GRASS = 0.0;
@@ -290,10 +292,18 @@ vec3 ground_at(vec2 p, vec3 n, inout float pool) {
 	// Steep ground: rock, with grass left on its ledges.
 	float steep = smoothstep(rock_slope.x, rock_slope.y, n.y + (fine - 0.5) * 0.16);
 	steep *= 1.0 - smoothstep(0.0, 0.2, cover.r);
+	// Mountains: bare rock and scree all over, a little moss in the hollows.
+	float mountain = texture(rock_map, p / map_size).r;
+	mountain = smoothstep(0.35, 0.65, mountain + (fine - 0.5) * 0.3);
+	steep = max(steep, mountain * (1.0 - 0.35 * smoothstep(0.62, 0.8, value_noise(p * 0.35 + 80.0)) * (1.0 - steep)));
 	if (steep > 0.0) {
 		// Seen along whichever axis the face turns to.
 		vec2 side = abs(n.x) > abs(n.z) ? vec2(world_pos.z, -world_pos.y) : vec2(world_pos.x, -world_pos.y);
 		vec4 rock = material(ROCK, side * 1.2, dFdx(world_pos.xz) * 1.2, dFdy(world_pos.xz) * 1.2);
+		if (n.y > 0.8) {
+			rock = mix(rock, material(ROCK, p, dx, dy), smoothstep(0.8, 0.95, n.y));
+		}
+		rock.rgb *= mix(vec3(1.0), vec3(0.62, 0.61, 0.62), mountain);
 		c = over(c, rock, steep);
 	}
 	c.rgb = mix(vec3(dot(c.rgb, vec3(0.3, 0.59, 0.11))), c.rgb, saturation);

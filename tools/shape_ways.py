@@ -21,11 +21,11 @@ import paint_ground as ground
 
 MAPS = ground.MAPS
 # Most cells a river gains on each bank.
-GROW = {"hegu": 1.9, "hewan": 1.9, "heyi": 1.2}
+GROW = {"hegu": 1.9, "hewan": 1.9, "heyi": 1.2, "hegu288": 0.8}
 # Ponds smaller than this many cells stay as they are.
 POND = 60
 # Maps whose generator already draws the roads at their width.
-DRAWN = ("heyi",)
+DRAWN = ("heyi", "hegu288")
 
 
 def thin(m) -> np.ndarray:

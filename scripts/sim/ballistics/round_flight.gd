@@ -493,7 +493,7 @@ func _bullet_end(from: Vector2, way: Vector2, d: float, z0: float, slope: float,
 		var c: Vector2i = _map.cell_of_m(p)
 		if not _map.in_bounds(c):
 			return s
-		var over: float = z0 + slope * s - _map.elevation_at(c) * _map.level_height_m()
+		var over: float = z0 + slope * s - _map.top_level(_map.index_of(c)) * _map.level_height_m()
 		var kind: int = _map.terrain_at(c)
 		if over <= 0.0 or (over < BUILDING_M * _map.config.size_scale and Terrain.BLOCKS_SIGHT[kind]):
 			return s
