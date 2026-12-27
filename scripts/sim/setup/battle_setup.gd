@@ -36,11 +36,12 @@ const AI_POST_GAP: float = 20.0
 const AI_GROUP_POSTS: Array[int] = [0, 1, 2, 1, 0]
 
 
-## Every ground unit type that may be placed (no aircraft).
+## Every ground unit type that may be placed (no aircraft, none that
+## no deploy order fields).
 static func unit_ids() -> Array[StringName]:
 	var out: Array[StringName] = []
 	for id: StringName in UnitType.ids():
-		if UnitType.of(id).kind != UnitType.Kind.AIR:
+		if DeployOrder.order_for(id) != &"":
 			out.append(id)
 	return out
 

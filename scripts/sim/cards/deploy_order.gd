@@ -19,13 +19,16 @@ const DEFAULT_ROSTER: Dictionary[StringName, Array] = {
 ## LIGHT_MAX_COST, medium up to MEDIUM_MAX_COST, heavy above that.
 const LIGHT_MAX_COST: int = 3
 const MEDIUM_MAX_COST: int = 5
+## Ground types nobody can bring for now (Peanut, 2026-12-27): there are no
+## aircraft to shoot at and no temporary bridges to lay.
+const SHELVED: Array[StringName] = [&"aa_vehicle", &"bridge_layer"]
 
 
 ## Deploy order (Card.DEPLOY id) a unit type of `unit_id` falls under; &""
-## for air units and unknown ids.
+## for air units, SHELVED ones and unknown ids.
 static func order_for(unit_id: StringName) -> StringName:
 	var t: UnitType = UnitType.of(unit_id)
-	if t == null or t.kind == UnitType.Kind.AIR or t.structure:
+	if t == null or t.kind == UnitType.Kind.AIR or t.structure or SHELVED.has(unit_id):
 		return &""
 	if t.cost <= LIGHT_MAX_COST:
 		return &"deploy_light"
