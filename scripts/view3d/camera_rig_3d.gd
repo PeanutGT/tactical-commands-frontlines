@@ -1,20 +1,25 @@
 class_name CameraRig3D
 extends Camera3D
 ## Camera of the 3D view (docs/map_3d_plan.md section 6.2): orthographic,
-## tilted TILT_DEG down from level, turned `yaw` round the vertical axis by
-## the player. Pan and zoom as the 2D CameraController: wheel (or pinch)
-## zooms at the cursor; middle-drag or Space + left-drag pans; WASD / arrow
-## keys and screen-edge scrolling pan, always along the screen. Alt +
-## middle-drag, Alt + wheel or holding , / . turns the view round the middle
-## of the screen; the slash key turns it back to `home_yaw`, the player's
-## side at the bottom. The view stays on the map.
+## turned `yaw` round the vertical axis by the player and tilted by the zoom:
+## straight down from far away, lower and lower on the way in, TILT_NEAR above
+## the ground at the closest. Pan and zoom as the 2D CameraController: wheel
+## (or pinch) zooms at the cursor; middle-drag or Space + left-drag pans; WASD
+## / arrow keys and screen-edge scrolling pan, always along the screen. Holding
+## Q / E, Alt + middle-drag or Alt + wheel turns the view round the middle of
+## the screen; the slash key turns it back to `home_yaw`, the player's side at
+## the bottom. The view stays on the map.
 
 signal zoom_changed(zoom: float)
 
-## Pitch, measured from the ground: 90 looks straight down.
-const TILT_DEG: float = 75.0
-const TURN_LEFT_KEY: Key = KEY_COMMA
-const TURN_RIGHT_KEY: Key = KEY_PERIOD
+## Pitch, measured from the ground (90 looks straight down), far away and at
+## the closest zoom.
+const TILT_FAR: float = 90.0
+const TILT_NEAR: float = 30.0
+## Screen pixels per standard cell up to which the view looks straight down.
+const TOP_PX_PER_CELL: float = 14.0
+const TURN_LEFT_KEY: Key = KEY_Q
+const TURN_RIGHT_KEY: Key = KEY_E
 const HOME_KEY: Key = KEY_SLASH
 ## Turning speed: held key (degrees per second), Alt + drag (degrees per
 ## pixel), Alt + wheel (degrees per step), and back home (per second).
@@ -28,6 +33,8 @@ const MAX_PX_PER_CELL: float = 64.0
 ## Zooming out stops a little past "whole map fits".
 const MIN_ZOOM_FACTOR: float = 0.9
 const WHEEL_STEP: float = 1.15
+## How quickly the view follows the wheel (per second).
+const ZOOM_GLIDE: float = 12.0
 const KEY_PAN_SPEED: float = 900.0  # screen px per second
 const EDGE_PX: float = 14.0
 const EDGE_PAN_SPEED: float = 800.0
@@ -52,6 +59,11 @@ var bounds: Rect2 = Rect2()
 var target: Vector2 = Vector2.ZERO
 ## Screen pixels per cell; what the 2D view calls zoom × cell_px.
 var px_per_cell: float = 8.0
+## Pitch at the present zoom, degrees.
+var tilt: float = TILT_FAR
+## Callable(screen: Vector2) -> height of the ground there, so that zooming
+## keeps the hill under the cursor in place; without one, `target_y`.
+var height_under: Callable
 ## Height the target point sits at.
 var target_y: float = 0.0
 ## Turn round the vertical axis, radians in -PI..PI: 0 = north (-z) up,
@@ -68,6 +80,11 @@ var cell_px: int = 16
 var _dragging: bool = false
 var _turning: bool = false
 var _to_home: bool = false
+## Zoom the wheel asked for (0 = there already), and the screen point and
+## ground height that stay in place on the way.
+var _zoom_to: float = 0.0
+var _zoom_screen: Vector2 = Vector2.ZERO
+var _zoom_y: float = 0.0
 ## Where the view was last asked to look, before it was kept on the map, so
 ## turning there and back near the edge ends where it began.
 var _asked: Vector2 = Vector2.ZERO
@@ -78,7 +95,7 @@ var _mouse_inside: bool = true
 
 func _ready() -> void:
 	projection = PROJECTION_ORTHOGONAL
-	rotation = Vector3(-deg_to_rad(TILT_DEG), yaw, 0.0)
+	rotation = Vector3(-deg_to_rad(tilt), yaw, 0.0)
 	near = 0.5
 	far = DISTANCE * 2.0 + 20.0
 	get_window().mouse_entered.connect(func() -> void: _mouse_inside = true)
@@ -107,6 +124,7 @@ func set_covered(top: float, bottom: float) -> void:
 
 
 func fit() -> void:
+	_zoom_to = 0.0
 	var ppc: float = _fit_ppc()
 	_apply(ppc, _reach(ppc).get_center())
 
@@ -120,12 +138,37 @@ func zoom_2d() -> float:
 	return px_per_cell / float(cell_px)
 
 
-## Zooms to `next_ppc` keeping the ground under `screen` where it is.
+## The pitch at `ppc` pixels per cell: even steps of the wheel are even steps
+## of it, and the whole map is always seen from straight above.
+func tilt_at(ppc: float) -> float:
+	var top: float = TOP_PX_PER_CELL * max_px_per_cell / MAX_PX_PER_CELL
+	if map_size != Vector2.ZERO:
+		top = clampf(_fit_ppc(), top, max_px_per_cell * 0.5)
+	return lerpf(TILT_FAR, TILT_NEAR, clampf(log(ppc / top) / log(max_px_per_cell / top), 0.0, 1.0))
+
+
+## Zooms to `next_ppc` at once, keeping the ground under `screen` where it is.
 func zoom_at(next_ppc: float, screen: Vector2) -> void:
-	var before: Vector3 = ViewMath3D.ray_plane(project_ray_origin(screen), project_ray_normal(screen), target_y)
+	_zoom_to = 0.0
+	_zoom_about(next_ppc, screen, _height_at(screen))
+
+
+## Glides there instead, as the wheel does.
+func glide_to(next_ppc: float, screen: Vector2) -> void:
+	_zoom_y = _height_at(screen)
+	_zoom_screen = screen
+	_zoom_to = clampf(next_ppc, min_px_per_cell(), max_px_per_cell)
+
+
+func _height_at(screen: Vector2) -> float:
+	return float(height_under.call(screen)) if height_under.is_valid() else target_y
+
+
+func _zoom_about(next_ppc: float, screen: Vector2, y: float) -> void:
+	var before: Vector3 = ViewMath3D.ray_plane(project_ray_origin(screen), project_ray_normal(screen), y)
 	var z: float = clampf(next_ppc, min_px_per_cell(), max_px_per_cell)
 	_apply(z, target)
-	var after: Vector3 = ViewMath3D.ray_plane(project_ray_origin(screen), project_ray_normal(screen), target_y)
+	var after: Vector3 = ViewMath3D.ray_plane(project_ray_origin(screen), project_ray_normal(screen), y)
 	if before != ViewMath3D.NO_HIT and after != ViewMath3D.NO_HIT:
 		_apply(z, target + Vector2(before.x - after.x, before.z - after.z))
 
@@ -138,18 +181,19 @@ func center_on(cells: Vector2) -> void:
 ## Shows `cells_wide` cells across the screen (zoom clamped), centred on
 ## the ground point `cells`.
 func frame(cells: Vector2, cells_wide: float) -> void:
+	_zoom_to = 0.0
 	_apply(clampf(_view().x / cells_wide, min_px_per_cell(), max_px_per_cell), cells)
 
 
 func pan_screen(delta: Vector2) -> void:
-	var down: float = sin(deg_to_rad(TILT_DEG))
+	var down: float = sin(deg_to_rad(tilt))
 	_apply(px_per_cell, target - ViewMath3D.screen_to_ground(Vector2(delta.x, delta.y / down), yaw) / px_per_cell)
 
 
 ## Turns the view to `angle` (radians) round the point in its middle.
 func set_yaw(angle: float) -> void:
 	yaw = wrapf(angle, -PI, PI)
-	rotation = Vector3(-deg_to_rad(TILT_DEG), yaw, 0.0)
+	rotation = Vector3(-deg_to_rad(tilt), yaw, 0.0)
 	if map_size != Vector2.ZERO:
 		_apply(maxf(px_per_cell, min_px_per_cell()), _asked)
 
@@ -163,13 +207,14 @@ func turn(degrees: float) -> void:
 ## What a point `h` above the ground hides lies this times `h` further on
 ## (cells, map plane).
 func lean() -> Vector2:
-	return ViewMath3D.screen_to_ground(Vector2(0.0, -1.0 / tan(deg_to_rad(TILT_DEG))), yaw)
+	return ViewMath3D.screen_to_ground(Vector2(0.0, -1.0 / tan(deg_to_rad(tilt))), yaw)
 
 
 func _process(delta: float) -> void:
 	if map_size == Vector2.ZERO or not current:
 		return
 	_turn_by_keys(delta)
+	_glide_zoom(delta)
 	var dir: Vector2 = Vector2.ZERO
 	# Ctrl+A selects all units; it must not scroll.
 	if (Input.is_physical_key_pressed(KEY_A) and not Input.is_physical_key_pressed(KEY_CTRL)) or Input.is_physical_key_pressed(KEY_LEFT):
@@ -198,6 +243,17 @@ func _process(delta: float) -> void:
 	_pan_vel = CameraMath.smooth_pan(_pan_vel, dir.normalized() * speed, delta)
 	if _pan_vel != Vector2.ZERO:
 		pan_screen(-_pan_vel * delta)
+
+
+func _glide_zoom(delta: float) -> void:
+	if _zoom_to <= 0.0:
+		return
+	var left: float = log(_zoom_to / px_per_cell) * exp(-ZOOM_GLIDE * delta)
+	if absf(left) < 0.002:
+		left = 0.0
+	_zoom_about(_zoom_to * exp(-left), _zoom_screen, _zoom_y)
+	if left == 0.0:
+		_zoom_to = 0.0
 
 
 func _turn_by_keys(delta: float) -> void:
@@ -235,7 +291,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					if mb.alt_pressed:
 						turn(WHEEL_TURN * dir_sign * steps)
 					else:
-						zoom_at(px_per_cell * pow(WHEEL_STEP, dir_sign * steps), mb.position)
+						glide_to((_zoom_to if _zoom_to > 0.0 else px_per_cell) * pow(WHEEL_STEP, dir_sign * steps), mb.position)
 					get_viewport().set_input_as_handled()
 			MOUSE_BUTTON_MIDDLE:
 				_turning = mb.pressed and mb.alt_pressed
@@ -264,10 +320,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func _apply(ppc: float, at: Vector2) -> void:
 	var changed: bool = not is_equal_approx(ppc, px_per_cell)
 	px_per_cell = ppc
+	tilt = tilt_at(ppc)
+	rotation = Vector3(-deg_to_rad(tilt), yaw, 0.0)
 	var view: Vector2 = _view()
 	size = view.y / ppc
 	_asked = at
-	target = ViewMath3D.clamp_target_in(at, ViewMath3D.turned_footprint(ViewMath3D.footprint(view, size, TILT_DEG), yaw), _reach(ppc))
+	target = ViewMath3D.clamp_target_in(at, ViewMath3D.turned_footprint(ViewMath3D.footprint(view, size, tilt), yaw), _reach(ppc))
 	var look: Vector3 = Vector3(target.x, target_y, target.y)
 	position = look + basis.z * DISTANCE
 	if changed:
@@ -276,19 +334,19 @@ func _apply(ppc: float, at: Vector2) -> void:
 
 ## Ground the camera shows (cells), a little more than fits on the screen.
 func seen() -> Rect2:
-	var shown: Vector2 = ViewMath3D.turned_extent(ViewMath3D.footprint(_view(), size, TILT_DEG), yaw)
+	var shown: Vector2 = ViewMath3D.turned_extent(ViewMath3D.footprint(_view(), size, tilt), yaw)
 	return Rect2(target - shown * 0.5, shown).grow(SEEN_MARGIN)
 
 
 func _fit_ppc() -> float:
 	var view: Vector2 = _view()
 	view.y -= covered.x + covered.y
-	return view.y / ViewMath3D.fit_size(view, ViewMath3D.turned_extent(bounds.size, yaw), TILT_DEG)
+	return view.y / ViewMath3D.fit_size(view, ViewMath3D.turned_extent(bounds.size, yaw), TILT_FAR)
 
 
 ## What the view stays inside at `ppc` pixels per cell.
 func _reach(ppc: float) -> Rect2:
-	var room: Vector2 = covered / (ppc * sin(deg_to_rad(TILT_DEG)))
+	var room: Vector2 = covered / (ppc * sin(deg_to_rad(tilt_at(ppc))))
 	return ViewMath3D.with_room(bounds, room.x, room.y, yaw)
 
 

@@ -256,11 +256,15 @@ func set_units(men: PackedVector2Array, cars: PackedVector2Array, delta: float) 
 		return
 	_veil_wait = VEIL_SEC
 	_veil.fill(0)
-	for p: Vector2 in men:
-		# A little up the screen: the middle of the figure, not his boots.
-		_stamp(p + Vector2(0.0, -0.12), 1)
-	for p: Vector2 in cars:
-		_stamp(p + Vector2(0.0, -0.1), 2)
+	# All the ground a figure hides from the camera, not only where it stands.
+	var over: Vector2 = _lean * Soldiers3D.FIGURE_HIGH * _map.std_cells(1.0)
+	var steps: int = maxi(1, ceili(over.length() * VEIL_PER_CELL))
+	for i: int in steps:
+		var part: Vector2 = over * ((i + 0.5) / steps)
+		for p: Vector2 in men:
+			_stamp(p + part, 1)
+		for p: Vector2 in cars:
+			_stamp(p + part, 2)
 	_veil_img.set_data(_map.width * VEIL_PER_CELL, _map.height * VEIL_PER_CELL, false, Image.FORMAT_L8, _veil)
 	_veil_tex.update(_veil_img)
 
