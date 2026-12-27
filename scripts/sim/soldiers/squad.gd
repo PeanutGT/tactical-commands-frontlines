@@ -171,7 +171,7 @@ func strength() -> float:
 
 
 func top_mps() -> float:
-	return SoldierRules.WALK_MPS * mods.mult(UnitMods.Stat.SPEED)
+	return (type.field_mps() if type != null else SoldierRules.WALK_MPS) * mods.mult(UnitMods.Stat.SPEED)
 
 
 func is_alive() -> bool:

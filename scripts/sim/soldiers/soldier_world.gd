@@ -189,7 +189,7 @@ func add_section(side: int, at_m: Vector2, card: StringName) -> Array[CombatVehi
 		v.max_hp = t.max_hp / n * SoldierRules.CARD_DAMAGE_SCALE
 		v.hp = v.max_hp
 		v.armor = t.armor
-		v.speed_mps = SoldierRules.VEHICLE_MPS * t.speed_mps / SoldierRules.CARD_SPEED_REF_MPS
+		v.speed_mps = t.field_mps()
 		v.weapon = SoldierWeapon.from_card(t.weapon) if t.weapon != null else null
 		v.mg = SoldierWeapon.vehicle_mg() if v.weapon != null and not t.weapon.indirect and v.weapon.pierce >= MG_FROM_PIERCE else null
 		if v.weapon != null:
@@ -1673,8 +1673,8 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		# Under fire, soldiers dash for cover crouched and drop prone there.
 		if (to_cover or (patient != null and sq.in_contact)) and d > SoldierRules.CATCH_UP_M:
 			s.stance = Soldier.Stance.CROUCH
-		var speed: float = SoldierRules.WALK_MPS * _ground_speed(map.cell_of_m(here), false)
-		speed *= SoldierRules.STANCE_SPEED[s.stance] * sq.mods.mult(UnitMods.Stat.SPEED) * boost(sq)
+		var speed: float = sq.top_mps() * _ground_speed(map.cell_of_m(here), false)
+		speed *= SoldierRules.STANCE_SPEED[s.stance] * boost(sq)
 		if patient != null or behind:
 			speed *= SoldierRules.RUN_FACTOR
 		_move_soldier(s, to / d, minf(speed * dt, d))

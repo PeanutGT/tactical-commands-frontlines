@@ -303,6 +303,11 @@ const ABILITIES: Dictionary[StringName, String] = {
 }
 
 
+## How far a card's weapon reaches on the field: riflemen carry rifles.
+static func _reach_m(t: UnitType) -> float:
+	return SoldierRules.RIFLE_RANGE_M if SquadLoadout.is_rifle_card(t.id) else t.weapon.range_m * SoldierRules.CARD_RANGE_SCALE
+
+
 ## One-line stats for tooltips.
 static func card_details(id: StringName) -> String:
 	if Card.is_deploy(id):
@@ -310,9 +315,9 @@ static func card_details(id: StringName) -> String:
 	if not Card.is_unit(id):
 		return Card.text(id) + "\n效果結束回牌庫底部"
 	var t: UnitType = UnitType.of(id)
-	var text: String = "血 %d｜裝甲 %d｜組織 %d｜速度 %.1f 格/秒" % [t.max_hp, t.armor, t.max_org, t.speed_mps / MapScale.STANDARD_METERS_PER_CELL]
+	var text: String = "血 %d｜裝甲 %d｜速度 %.1f m/s｜視野 %d m" % [t.max_hp, t.armor, t.field_mps(), roundi(t.vision_m * Vision.VISION_SCALE)]
 	if t.weapon != null:
-		text += "\n傷害 %d｜射程 %.0f 格｜穿甲 %d｜壓制 %d" % [t.weapon.damage, t.weapon.range_m / MapScale.STANDARD_METERS_PER_CELL, t.weapon.penetration, t.weapon.suppression]
+		text += "\n傷害 %d｜射程 %d m｜穿甲 %d｜壓制 %d" % [t.weapon.damage, roundi(_reach_m(t)), t.weapon.penetration, t.weapon.suppression]
 	if t.transport_capacity > 0:
 		text += "\n可載步兵權重 %d" % t.transport_capacity
 	if ABILITIES.has(id):
