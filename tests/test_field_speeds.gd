@@ -38,6 +38,6 @@ func test_every_vehicle_outruns_men_on_foot() -> void:
 	var walk: float = UnitType.of(&"infantry").field_mps()
 	for id: StringName in UnitType.FIELD_MPS:
 		if UnitType.of(id).vehicle:
-			check(UnitType.FIELD_MPS[id] >= walk * 1.2, "%s" % id)
+			check(UnitType.of(id).field_mps() >= walk * 1.2, "%s" % id)
 	var truck: UnitType = UnitType.supply_truck()
-	check(truck.speed_mps * Simulation.SPEED_SCALE < 20.0, "nor does the supply truck fly")
+	check(truck.speed_mps * Simulation.SPEED_SCALE < 25.0, "nor does the supply truck fly")

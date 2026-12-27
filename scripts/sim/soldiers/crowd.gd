@@ -252,6 +252,11 @@ static func way_round(world: SoldierWorld, s: Soldier, here: Vector2, goal: Vect
 	if best == Vector2.INF:
 		s.climbs = true
 		return goal
+	if inside:
+		# Jostled into it: out by the nearest side, not on through it.
+		var out: Vector2 = beside(world.map, s.squad, here)
+		if out != here:
+			return out
 	return best
 
 

@@ -62,7 +62,7 @@ func test_walking_speed_is_in_metres_per_second() -> void:
 	w.order_move(sq, Vector2(700.0, 200.0))
 	run(w, 20.0)
 	var moved: float = sq.anchor.x - 100.0
-	var expected: float = SoldierRules.WALK_MPS * 20.0
+	var expected: float = sq.type.field_mps() * 20.0
 	check(absf(moved - expected) < expected * 0.1, "about %.0f m in 20 s, got %.0f" % [expected, moved])
 
 

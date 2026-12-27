@@ -124,19 +124,24 @@ const CARDS: Array = [
 ## open ground without bonuses (starting values, Peanut 2026-12-27: adjust the
 ## speeds). Every vehicle outruns men on foot, light and wheeled ones most;
 ## men with heavy weapons are the slowest. The speed column above only serves
-## the card units (SimUnit).
+## the card units (SimUnit). All of it goes times FIELD_PACE.
 const FIELD_MPS: Dictionary[StringName, float] = {
 	&"infantry": 4.5, &"conscripts": 4.5, &"mech_infantry": 4.5, &"sf_recon": 5.5, &"sniper": 4.5,
 	&"javelin": 4.0, &"loitering": 4.0, &"bazooka": 4.0, &"thermobaric": 4.0,
-	&"scout_car": 12.0, &"light_tank": 10.0, &"apc": 9.0, &"ifv": 9.0, &"aa_vehicle": 8.5,
+	&"scout_car": 12.3, &"light_tank": 10.0, &"apc": 9.0, &"ifv": 9.0, &"aa_vehicle": 8.5,
 	&"tank": 8.0, &"tank_destroyer": 8.0, &"recovery_vehicle": 8.0, &"mortar": 7.5,
 	&"bridge_layer": 7.0, &"mrl": 7.0, &"spg": 6.5, &"heavy_tank": 6.0, &"breakthrough_tank": 5.5,
 }
 
 
-## Its FIELD_MPS (0 for buildings and aircraft).
+## One knob for how fast everything moves, supply trucks too (Peanut,
+## 2026-12-27: units were too slow). A scout car makes 16 m/s with it.
+const FIELD_PACE: float = 1.3
+
+
+## Its speed in the soldiers' world (0 for buildings and aircraft).
 func field_mps() -> float:
-	return FIELD_MPS.get(id, 0.0)
+	return FIELD_MPS.get(id, 0.0) * FIELD_PACE
 
 
 ## Artillery that fires over buildings; everything else needs a clear line.
@@ -210,11 +215,11 @@ static func hq() -> UnitType:
 
 
 ## 運補車隊 truck (progress.md pacing decisions): one unarmed truck, 120
-## health, armour 1, weighs nothing, 18 m/s on the field (1.5 cells/s card
-## speed): faster than anything else, but no longer four times a tank. Organization and
+## health, armour 1, weighs nothing, 18 m/s times FIELD_PACE on the field
+## (1.5 cells/s card speed): faster than anything else, but no longer four times a tank. Organization and
 ## sight are starting values.
 static func supply_truck() -> UnitType:
-	var t: UnitType = UnitType.new(&"supply_truck", "運補卡車", Kind.ARMOR, MapScale.standard_cells_to_meters(1.5))
+	var t: UnitType = UnitType.new(&"supply_truck", "運補卡車", Kind.ARMOR, MapScale.standard_cells_to_meters(1.5) * FIELD_PACE)
 	t.faction = &"common"
 	t.echelon = Echelon.PLATOON
 	t.figures = 1
