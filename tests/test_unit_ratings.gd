@@ -4,7 +4,7 @@ extends TestCase
 
 const R: Dictionary = {&"infantry": UnitRatings.Role.ANTI_INFANTRY, &"javelin": UnitRatings.Role.ANTI_ARMOR,
 	&"tank": UnitRatings.Role.ASSAULT, &"mortar": UnitRatings.Role.ARTILLERY, &"scout_car": UnitRatings.Role.RECON,
-	&"apc": UnitRatings.Role.TRANSPORT, &"aa_vehicle": UnitRatings.Role.ANTI_AIR, &"bridge_layer": UnitRatings.Role.ENGINEER}
+	&"apc": UnitRatings.Role.TRANSPORT, &"recovery_vehicle": UnitRatings.Role.ENGINEER}
 
 
 func test_every_ground_type_is_rated() -> void:
@@ -16,6 +16,7 @@ func test_every_ground_type_is_rated() -> void:
 			var armed: bool = r.attack.max() > 0.0
 			check_eq(r.good.max() > 0, armed, "%s: an armed type is good at something" % id)
 	check(UnitRatings.of(&"attack_heli") == null, "no aircraft")
+	check(UnitRatings.of(&"aa_vehicle") == null, "nor what nobody can bring")
 
 
 func test_roles() -> void:
@@ -27,7 +28,6 @@ func test_counters() -> void:
 	check(UnitRatings.of(&"javelin").good[UnitRatings.Target.HEAVY] == 2, "missiles beat heavy armour")
 	check(UnitRatings.of(&"tank").weak_to.has(UnitRatings.Role.ANTI_ARMOR), "and tanks fear them")
 	check_eq(UnitRatings.of(&"sniper").attack[UnitRatings.Target.HEAVY], 0.0, "a sniper cannot shoot at tanks")
-	check_eq(UnitRatings.of(&"aa_vehicle").attack.max(), 0.0, "nor an anti-air vehicle at the ground")
 
 
 func test_guns_and_numbers_are_the_match_s() -> void:

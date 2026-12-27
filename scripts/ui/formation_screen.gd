@@ -207,7 +207,12 @@ func _build_legend() -> void:
 	var line: HBoxContainer = HBoxContainer.new()
 	line.add_theme_constant_override("separation", 8)
 	(%UnitPage as Control).add_child(line)
+	var roles: Dictionary[int, bool] = {}
+	for id: StringName in _unit_buttons:
+		roles[UnitRatings.of(id).role] = true
 	for role: int in UnitRatings.ROLE_NAMES.size():
+		if not roles.has(role):
+			continue
 		_legend_entry(line, UnitGlyph.role(role as UnitRatings.Role, 18.0), UnitRatings.ROLE_NAMES[role])
 	_legend_entry(line, UnitGlyph.mark(true, 11.0), "剋制")
 	for target: int in UnitRatings.TARGET_NAMES.size():

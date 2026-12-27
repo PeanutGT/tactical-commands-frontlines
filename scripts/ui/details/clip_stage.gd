@@ -38,6 +38,9 @@ var _clock: float = 0.0
 var _owed: float = 0.0
 ## Frames until the waiting take is set up, so the dark veil shows first.
 var _wait: int = 0
+## Worker task setting up the next take, -1 for none. Nothing else steps a
+## match meanwhile.
+var _task: int = -1
 
 
 func _init() -> void:
@@ -58,6 +61,7 @@ func _init() -> void:
 	_view.add_child(_camera)
 	_camera.make_current()
 	_bars = Control.new()
+	_bars.clip_contents = true
 	_bars.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bars.draw.connect(_draw_bars)
@@ -84,6 +88,7 @@ func play(p_clip: UnitClip) -> void:
 
 ## Ends the clip and lets its match go.
 func stop() -> void:
+	_join()
 	clip = null
 	if _sim != null:
 		_sim.dispose()
@@ -92,6 +97,12 @@ func stop() -> void:
 
 func _exit_tree() -> void:
 	stop()
+
+
+func _join() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
 
 
 func _cue() -> void:
@@ -105,6 +116,11 @@ func _process(delta: float) -> void:
 	if _wait > 0:
 		_wait -= 1
 		if _wait == 0:
+			_task = WorkerThreadPool.add_task(_prepare)
+		return
+	if _task >= 0:
+		if WorkerThreadPool.is_task_completed(_task):
+			_join()
 			_begin()
 		return
 	# The long frame a take is set up in does not count.
@@ -124,14 +140,18 @@ func _process(delta: float) -> void:
 		_cue()
 
 
-## Sets up a fresh take of the clip.
-func _begin() -> void:
+## Sets up a fresh take of the clip; half a second's work, off the main thread.
+func _prepare() -> void:
 	if _sim != null:
 		_sim.dispose()
 	_members = []
 	_sim = clip.make_match(_members)
 	for i: int in roundi(clip.start * Simulation.TICK_RATE):
 		clip.step(_sim, _members)
+
+
+## Puts the prepared take on the stage.
+func _begin() -> void:
 	if _terrain == null:
 		_terrain = Terrain3D.new()
 		_view.add_child(_terrain)
@@ -173,7 +193,7 @@ func _look(delta: float) -> void:
 
 ## Health of every squad and vehicle still in the fight.
 func _draw_bars() -> void:
-	if _sim == null or clip == null or _soldiers == null:
+	if _sim == null or clip == null or _soldiers == null or _wait > 0 or _task >= 0:
 		return
 	var mpc: float = _sim.map.config.meters_per_cell
 	for u: GroupUnit in UnitClip.units_in(_sim):
