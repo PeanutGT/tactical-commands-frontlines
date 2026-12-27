@@ -1,0 +1,19 @@
+{
+  "version": 3,
+  "id": "clips",
+  "name": "兵種片段",
+  "files": {
+    "terrain": "terrain.png",
+    "cover": "cover.json"
+  },
+  "tileM": 20.0,
+  "tacticalM": 5,
+  "coarseM": 40,
+  "weightCap": 500,
+  "deckSize": 8,
+  "handSize": 4,
+  "startSupply": 5,
+  "supplyCap": 15,
+  "timeLimitSec": 3600,
+  "startPoints": 0
+}

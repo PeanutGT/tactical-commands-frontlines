@@ -85,17 +85,47 @@ func test_unit_and_skill_pages() -> void:
 	for order: StringName in Card.deploy_ids():
 		types += DeployOrder.class_types(order).size()
 	check_eq(s._unit_buttons.size(), types, "a button per unit type")
-	check(s._unit_buttons[&"sniper"].disabled, "a fifth light type is greyed out")
-	_press(s._unit_buttons[&"apc"])
+	check(s._unit_buttons[&"sniper"].pale, "types left at home are paler")
+	s._unit_buttons[&"apc"].pressed.emit()
+	check_eq([s._menu_equip.text, s._menu_details.text], ["卸下", "詳情"], "a click asks what to do")
+	check(s.is_equipped(&"apc"), "and changes nothing yet")
+	s._menu_equip.pressed.emit()
 	check_eq(s.problem_text(), "輕型部署令要帶 4 種兵種，目前 3 種", "one short")
 	check((s.get_node("%Start") as Button).disabled, "no start")
-	check(not s._unit_buttons[&"sniper"].disabled, "room for it now")
-	_press(s._unit_buttons[&"sniper"])
+	s._unit_buttons[&"sniper"].pressed.emit()
+	check_eq(s._menu_equip.text, "裝備", "one left at home can be taken")
+	s._menu_equip.pressed.emit()
 	check(s.loadout.roster[&"deploy_light"].has(&"sniper") and not s.loadout.roster[&"deploy_light"].has(&"apc"), "swapped")
 	check_eq(s.problem_text(), "", "legal again")
 	_press(s._card_buttons[start.deck[0]])
 	check_eq(s.problem_text(), "技能牌要 8 張，目前 7 張", "deck short")
 	check(not s._card_buttons[start.deck[0]].button_pressed, "card shown out")
+	s.free()
+
+
+func test_a_fifth_type_replaces_one() -> void:
+	var s: FormationScreen = _screen(Loadout.starter(SIZE, GeneralCatalog.shared()))
+	s.show_page(FormationScreen.Page.UNITS)
+	s.equip(&"sniper")
+	check_eq(s.swapping, &"sniper", "no place left: it waits")
+	check(not s.is_equipped(&"sniper"), "not in yet")
+	s._unit_buttons[&"apc"].pressed.emit()
+	check(s.is_equipped(&"sniper") and not s.is_equipped(&"apc"), "the clicked one makes room")
+	check_eq(s.swapping, &"", "done")
+	check_eq(s.problem_text(), "", "still four")
+	s.equip(&"apc")
+	s._unit_buttons[&"tank"].pressed.emit()
+	check(s.is_equipped(&"tank") and not s.is_equipped(&"apc"), "one of another order does not")
+	s.free()
+
+
+func test_details_open_and_close() -> void:
+	var s: FormationScreen = _screen(Loadout.starter(SIZE, GeneralCatalog.shared()))
+	s._unit_buttons[&"tank"].pressed.emit()
+	s._menu_details.pressed.emit()
+	check(s._details.visible and s._details.unit_type == &"tank", "details of the clicked type")
+	s._details.close()
+	check(not s._details.visible, "closed")
 	s.free()
 
 

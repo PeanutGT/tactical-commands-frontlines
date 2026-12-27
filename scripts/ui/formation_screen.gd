@@ -18,7 +18,7 @@ enum Page { GENERALS, UNITS, SKILLS }
 
 const PAGE_HINTS: Array[String] = [
 	"四種專長各選一位將領，共 %d 位，整場就這幾位；同一欄點另一位就換人。專長、特質和指揮技都作用於全軍。",
-	"輕、中、重三張部署令一直可用，各帶 %d 種兵種；開戰後和布陣時只能出這裡選的。每種都能編入任何群組。",
+	"每張部署令帶 %d 種兵種，開戰後只能出這些。點兵種可以裝備或看詳情。",
 	"挑 %d 張技能牌組成牌庫，手牌 4 張輪替，用過回牌庫底部再抽；可跨勢力混搭，每張限一張。",
 ]
 ## Skill page column for cards outside Card.FACTIONS.
@@ -35,7 +35,14 @@ var _deck_size: int = 0
 var _catalog: GeneralCatalog
 var _general_buttons: Dictionary[StringName, Button] = {}
 var _card_buttons: Dictionary[StringName, Button] = {}
-var _unit_buttons: Dictionary[StringName, Button] = {}
+var _unit_buttons: Dictionary[StringName, UnitButton] = {}
+## Unit type waiting for one of the picked ones to make room; &"" for none.
+var swapping: StringName = &""
+var _unit_menu: PopupPanel
+var _menu_for: StringName = &""
+var _menu_equip: Button
+var _menu_details: Button
+var _details: UnitDetails
 var _order_titles: Dictionary[StringName, Label] = {}
 var _step_buttons: Array[Button] = []
 var _map_dirs: PackedStringArray = PackedStringArray()
@@ -103,6 +110,8 @@ func _grab_nodes() -> void:
 
 func show_page(p: Page) -> void:
 	page = p
+	swapping = &""
+	_hint.remove_theme_color_override("font_color")
 	for i: int in _pages.size():
 		_pages[i].visible = i == p
 		_step_buttons[i].set_pressed_no_signal(i == p)
@@ -187,7 +196,7 @@ func _build_units() -> void:
 			var b: UnitButton = UnitButton.make(id, Card.weight(id), UNIT_CARD)
 			b.toggle_mode = true
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.toggled.connect(func(_on: bool) -> void: _on_unit(id))
+			b.pressed.connect(_on_unit.bind(id))
 			grid.add_child(b)
 			_unit_buttons[id] = b
 	_build_legend()
@@ -200,14 +209,10 @@ func _build_legend() -> void:
 	(%UnitPage as Control).add_child(line)
 	for role: int in UnitRatings.ROLE_NAMES.size():
 		_legend_entry(line, UnitGlyph.role(role as UnitRatings.Role, 18.0), UnitRatings.ROLE_NAMES[role])
-	if UnitButton.look == UnitButton.Look.COUNTERS:
-		_legend_entry(line, UnitGlyph.mark(true, 11.0), "剋制")
-		for target: int in UnitRatings.TARGET_NAMES.size():
-			_legend_entry(line, UnitGlyph.target(target as UnitRatings.Target, 18.0, UiTheme.GOOD), UnitRatings.TARGET_NAMES[target])
-		_legend_entry(line, UnitGlyph.mark(false, 11.0), "怕")
-	else:
-		for s: UnitGlyph.Stat in UnitButton.BAR_STATS:
-			_legend_entry(line, UnitGlyph.stat(s, 16.0, UiTheme.TEXT_DIM), UnitTip.NAMES[s])
+	_legend_entry(line, UnitGlyph.mark(true, 11.0), "剋制")
+	for target: int in UnitRatings.TARGET_NAMES.size():
+		_legend_entry(line, UnitGlyph.target(target as UnitRatings.Target, 18.0, UiTheme.GOOD), UnitRatings.TARGET_NAMES[target])
+	_legend_entry(line, UnitGlyph.mark(false, 11.0), "怕")
 
 
 static func _legend_entry(line: HBoxContainer, icon: UnitGlyph, text: String) -> void:
@@ -371,9 +376,91 @@ func _on_card(id: StringName) -> void:
 	_refresh()
 
 
+## A click on a unit card: what to do with it, or, while a type waits for a
+## place (`swapping`), the one that makes room.
 func _on_unit(id: StringName) -> void:
-	loadout.toggle_unit(id)
+	var waiting: StringName = swapping
+	stop_swapping()
+	if waiting != &"" and is_equipped(id) and DeployOrder.order_for(id) == DeployOrder.order_for(waiting):
+		loadout.toggle_unit(id)
+		loadout.toggle_unit(waiting)
+		_refresh()
+		return
 	_refresh()
+	_open_menu(id)
+
+
+func is_equipped(id: StringName) -> bool:
+	return (loadout.roster.get(DeployOrder.order_for(id), []) as Array).has(id)
+
+
+## Takes unit type `id` along or leaves it out; with no place left, the next
+## click picks which one it replaces.
+func equip(id: StringName) -> void:
+	var picks: Array = loadout.roster.get(DeployOrder.order_for(id), [])
+	if not is_equipped(id) and picks.size() >= DeployOrder.PICKS:
+		swapping = id
+		_hint.text = "選一種換下，換成%s（右鍵取消）" % Card.display_name(id)
+		_hint.add_theme_color_override("font_color", UiTheme.GOOD)
+	else:
+		loadout.toggle_unit(id)
+	_refresh()
+
+
+func stop_swapping() -> void:
+	if swapping == &"":
+		return
+	show_page(page)
+
+
+## 裝備 (or 卸下) and 詳情, under the unit's card.
+func _open_menu(id: StringName) -> void:
+	if _unit_menu == null:
+		_unit_menu = PopupPanel.new()
+		add_child(_unit_menu)
+		var row: HBoxContainer = HBoxContainer.new()
+		_unit_menu.add_child(row)
+		_menu_equip = _menu_button(row, func() -> void: equip(_menu_for))
+		_menu_details = _menu_button(row, func() -> void: _details.open(_menu_for, is_equipped(_menu_for)))
+		_menu_details.text = "詳情"
+		_details = UnitDetails.new()
+		add_child(_details)
+		_details.equip_pressed.connect(equip)
+	_menu_for = id
+	_menu_equip.text = "卸下" if is_equipped(id) else "裝備"
+	if not is_inside_tree() or not is_visible_in_tree():
+		return
+	var card: Rect2 = _unit_buttons[id].get_global_rect()
+	var wide: Vector2 = Vector2(card.size.x, 48.0)
+	var at: Rect2 = get_viewport().get_screen_transform() * Rect2(Vector2(card.position.x, card.end.y + 2.0), wide)
+	if not get_window().gui_embed_subwindows:
+		at.position += Vector2(get_window().position)
+	else:
+		at = Rect2(Vector2(card.position.x, card.end.y + 2.0), wide)
+	_unit_menu.popup(Rect2i(at))
+
+
+func _menu_button(row: HBoxContainer, action: Callable) -> Button:
+	var b: Button = Button.new()
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func() -> void:
+		_unit_menu.hide()
+		action.call())
+	row.add_child(b)
+	return b
+
+
+func _input(event: InputEvent) -> void:
+	if swapping == &"" or not is_visible_in_tree():
+		return
+	var mb: InputEventMouseButton = event as InputEventMouseButton
+	var key: InputEventKey = event as InputEventKey
+	if (mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT) \
+			or (key != null and key.pressed and key.physical_keycode == KEY_ESCAPE):
+		stop_swapping()
+		_refresh()
+		get_viewport().set_input_as_handled()
 
 
 func _refresh() -> void:
@@ -391,7 +478,10 @@ func _refresh() -> void:
 	for id: StringName in _unit_buttons:
 		var picks: Array = loadout.roster.get(DeployOrder.order_for(id), [])
 		_unit_buttons[id].set_pressed_no_signal(picks.has(id))
-		_unit_buttons[id].disabled = not picks.has(id) and picks.size() >= DeployOrder.PICKS
+		var button: UnitButton = _unit_buttons[id]
+		# While one waits for a place, only what it may replace stands out.
+		button.pale = not picks.has(id) if swapping == &"" else id != swapping and (not picks.has(id) \
+				or DeployOrder.order_for(id) != DeployOrder.order_for(swapping))
 	_step_buttons[Page.GENERALS].text = "1 將領 %d/%d" % [loadout.generals.size(), GeneralRules.GENERALS]
 	_step_buttons[Page.UNITS].text = "2 部署令 %d/%d" % [units, DeployOrder.PICKS * Card.deploy_ids().size()]
 	_step_buttons[Page.SKILLS].text = "3 技能牌 %d/%d" % [loadout.deck.size(), _deck_size]

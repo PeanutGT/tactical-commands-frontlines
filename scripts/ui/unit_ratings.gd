@@ -93,7 +93,7 @@ static func _measure(t: UnitType, on: Dictionary, types: Dictionary[StringName, 
 	r.id = t.id
 	var foot: bool = t.kind == UnitType.Kind.INFANTRY
 	r.health = t.figures * SoldierRules.SOLDIER_HP if foot else t.max_hp * SoldierRules.CARD_DAMAGE_SCALE
-	r.speed_mps = SoldierRules.WALK_MPS if foot else SoldierRules.VEHICLE_MPS * t.speed_mps / SoldierRules.CARD_SPEED_REF_MPS
+	r.speed_mps = t.field_mps()
 	r.sight_m = t.vision_m * Vision.VISION_SCALE
 	r.carries = t.transport_capacity > 0
 	for w: SoldierWeapon in weapons(t):

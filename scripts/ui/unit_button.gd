@@ -5,10 +5,6 @@ extends Button
 ## beats it (red). Everything else is in the tooltip (UnitTip). All of it
 ## comes from UnitRatings, so it follows the unit's real numbers.
 
-## COUNTERS is the plain one; BARS shows its attack on each target and four
-## bars instead (two looks for Peanut to choose from).
-enum Look { COUNTERS, BARS }
-
 const CARD: Vector2 = Vector2(140, 58)
 const BAND_W: float = 28.0
 const SIGN_MOST: float = 23.0
@@ -16,11 +12,15 @@ const SIGN_MOST: float = 23.0
 const PICTURE_FROM: float = 72.0
 const BAR_STATS: Array[UnitGlyph.Stat] = [UnitGlyph.Stat.TOUGH, UnitGlyph.Stat.RANGE, UnitGlyph.Stat.SIGHT, UnitGlyph.Stat.SPEED]
 
-static var look: Look = Look.COUNTERS
 static var _art: Dictionary[StringName, UnitArt] = {}
 
 var unit_type: StringName = &""
 var weight: int = 0
+## Not among what is picked: drawn paler, but still there to be clicked.
+var pale: bool = false:
+	set(value):
+		pale = value
+		queue_redraw()
 ## Why it cannot be picked right now, instead of the signs; "" for none.
 var refusal: String = "":
 	set(value):
@@ -65,7 +65,7 @@ func _draw() -> void:
 	var r: UnitRatings = UnitRatings.of(unit_type)
 	if r == null:
 		return
-	var fade: float = 0.6 if disabled else 1.0
+	var fade: float = 0.6 if disabled or pale else 1.0
 	var role_col: Color = Color(UnitGlyph.ROLE_COLORS[r.role], fade)
 	draw_rect(Rect2(2, 2, BAND_W, size.y - 4), Color(role_col, 0.2 * fade))
 	draw_rect(Rect2(2, 2, 3, size.y - 4), role_col)
@@ -93,10 +93,8 @@ func _draw() -> void:
 	draw_string(font, Vector2(x, top + px * 0.36), name_text, HORIZONTAL_ALIGNMENT_LEFT, room, px, ink)
 	if refusal != "":
 		draw_string(font, Vector2(x, low + 5.0), refusal, HORIZONTAL_ALIGNMENT_LEFT, right - x, 13, UiTheme.BAD)
-	elif look == Look.COUNTERS:
-		_counters(r, x, low, right - x, fade)
 	else:
-		_bars(r, x, low, right, fade)
+		_counters(r, x, low, right - x, fade)
 
 
 ## ▲ what it beats, ▼ what beats it; very good: a second mark. As big as
@@ -127,17 +125,6 @@ func _counters(r: UnitRatings, x: float, y: float, room: float, fade: float) -> 
 	for kind: UnitRatings.Role in r.weak_to:
 		UnitGlyph.draw_role(self, kind, Vector2(x + px * 0.5, y - 1.0), px * 0.92, Color(UiTheme.BAD, fade))
 		x += px * 1.15
-
-
-func _bars(r: UnitRatings, x: float, y: float, right: float, fade: float) -> void:
-	var step: float = (right - x) / BAR_STATS.size()
-	for i: int in BAR_STATS.size():
-		var at: float = x + step * i
-		UnitGlyph.draw_stat(self, BAR_STATS[i], Vector2(at + 5.0, y), 10.0, Color(UiTheme.TEXT_DIM, fade))
-		var bar: Rect2 = Rect2(at + 12.0, y - 2.5, step - 16.0, 5.0)
-		draw_rect(bar, Color(0, 0, 0, 0.45))
-		bar.size.x *= share(r, BAR_STATS[i])
-		draw_rect(bar, Color(UiTheme.FRIEND, fade))
 
 
 func _picture(at: Vector2, px: float, fade: float) -> void:
