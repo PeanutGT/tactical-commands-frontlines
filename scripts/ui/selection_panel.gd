@@ -106,6 +106,17 @@ static func orders_text(sim: Simulation, id: int) -> Array[String]:
 	if n > 0:
 		out.append("排隊 %d 點" % n)
 	var sq: Squad = sim.squad(id)
+	var b: SimUnit = sim.build_queue.current(id)
+	if sq != null and b != null and b.is_blueprint():
+		var name: String = FieldObject.display_name(b.type.object_id)
+		if sim.build_queue.at_work.get(id, 0) == b.id:
+			out.append("建造%s %d%%" % [name, floori(ObjectWorks.done_share(b) * 100.0)])
+		elif sq.in_contact:
+			out.append("交戰中，%s停工" % name)
+		else:
+			out.append("前往建造%s" % name)
+		if sim.build_queue.count(id) > 1:
+			out.append("還有 %d 個待建" % (sim.build_queue.count(id) - 1))
 	if sq != null and sim.squad_works.bridge_done(sq) >= 0.0:
 		out.append("橋樑作業 %d%%" % roundi(sim.squad_works.bridge_done(sq) * 100.0))
 	return out

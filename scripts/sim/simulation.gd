@@ -200,6 +200,8 @@ var sightings: Sightings = Sightings.new()
 var cross_fire: CrossFire
 ## Squads digging field works.
 var squad_works: SquadWorks
+## Object blueprints the squads were told to build.
+var build_queue: BuildQueue
 ## Attack-moves, queued moves, arrows and retreats of squads and vehicles.
 var world_orders: WorldOrders
 var _seed: int = 1
@@ -287,6 +289,7 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	_seed = seed_value
 	cross_fire = CrossFire.new(self)
 	squad_works = SquadWorks.new(self)
+	build_queue = BuildQueue.new(self)
 	world_orders = WorldOrders.new(self)
 	_pathfinder = Pathfinder.new(map)
 	_pathfinder.prepare()
@@ -451,6 +454,7 @@ func step() -> void:
 		if tick % TICK_RATE == 0:
 			DigIn.update(self)
 		squad_works.update()
+		build_queue.update()
 		world_orders.update()
 	t = _lap(&"soldier world", t)
 	ObjectWorks.update(self)
@@ -758,6 +762,7 @@ func _run_world(cmd: SimCommand) -> void:
 	if cmd.kind in NEW_ORDERS and not queued:
 		for e: GroupUnit in mine:
 			world_orders.cancel(e)
+			build_queue.cancel(e.id)
 	match cmd.kind:
 		SimCommand.Kind.BUILD:
 			if not FieldWorks.is_buildable_kind(cmd.works) or not map.in_bounds(cmd.target):
@@ -800,6 +805,7 @@ func _run_world(cmd: SimCommand) -> void:
 			for e: GroupUnit in mine:
 				if e is Squad and squad_works.start(e as Squad):
 					world_orders.cancel(e)
+					build_queue.cancel(e.id)
 					_take_world(e)
 		SimCommand.Kind.STOP, SimCommand.Kind.HOLD:
 			for e: GroupUnit in mine:
@@ -1131,7 +1137,7 @@ func in_open(c: Vector2i) -> bool:
 func state_hash() -> int:
 	var parts: Array = [tick, rng.state, battle.hash_parts(), points.owner, points.taker, points.progress, points.presence, winner,
 		bridges.hp, bridges.broken, bridges.fuses, scenery.hash_parts(), map.works, map.works_hp, influence.hash_parts(), supply.hash_parts(),
-		squad_works.hash_parts(), world_orders.hash_parts()]
+		squad_works.hash_parts(), build_queue.hash_parts(), world_orders.hash_parts()]
 	for s: SideState in sides:
 		parts.append_array([s.supply, s.deck, s.hand, s.cooldowns])
 	for e: SupportEffect in effects:
@@ -1338,9 +1344,19 @@ func _run_build_object(cmd: SimCommand) -> void:
 	sides[cmd.side].supply -= cost
 	stats[cmd.side].supply_spent += cost
 	var crew: PackedInt32Array = ObjectWorks.builders(self, cmd.side, cmd.unit_ids, cmd.target)
-	ObjectWorks.place(self, cmd.side, cmd.object_id, cmd.target)
+	var b: SimUnit = ObjectWorks.place(self, cmd.side, cmd.object_id, cmd.target)
 	var taken: Array[Vector2i] = []
 	for id: int in crew:
+		var sq: Squad = squad(id)
+		if sq != null:
+			if not build_queue.busy(id):
+				squad_works.cancel(id)
+				world_orders.cancel(sq)
+				soldier_world.order_halt(sq)
+				Garrison.leave(soldier_world, sq)
+			_take_world(sq)
+			build_queue.add(sq, b)
+			continue
 		var one: PackedInt32Array = PackedInt32Array([id])
 		var post: Vector2i = ObjectWorks.post_for(self, id, cmd.target, taken)
 		if post.x < 0:

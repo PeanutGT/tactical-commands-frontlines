@@ -126,7 +126,7 @@ func _draw_object(s: float) -> void:
 	if not _sim.map.in_bounds(_cursor):
 		return
 	var at: Vector2 = (Vector2(_cursor) + Vector2(0.5, 0.5)) * s
-	draw_arc(at, _sim.map.meters_to_cells(FieldObject.BUILD_REACH_M) * s, 0.0, TAU, 32, REACH, 1.5, true)
+	draw_arc(at, ObjectWorks.reach_cells(_sim.map) * s, 0.0, TAU, 32, REACH, 1.5, true)
 	var ok: bool = ObjectWorks.can_place(_sim, side, card, _cursor)
 	draw_rect(Rect2(Vector2(_cursor) * s, Vector2(s, s)), OK if ok else BAD, false, 2.0)
 

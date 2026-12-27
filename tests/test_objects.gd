@@ -498,3 +498,105 @@ func test_same_seed_same_objects() -> void:
 		_run(sim, _sec(15.0))
 		hashes.append(sim.state_hash())
 	check_eq(hashes[0], hashes[1], "replay matches")
+
+
+# --- Orders carried out to the end ----------------------------------------------
+
+## Open ground in cells of 30 m, as on the maps with sizeScale 1.5.
+func _wide_sim() -> Simulation:
+	var rows: Array[String] = []
+	for y: int in 24:
+		rows.append("p".repeat(20) + ".".repeat(16) + "e".repeat(4))
+	var map: GameMap = map_from_rows(rows, [], 30.0)
+	map.config.weight_cap = 200
+	map.config.supply_cap = 100
+	var sim: Simulation = Simulation.new(map, 3)
+	sim.setup_side(P, DeckStore.starter(8))
+	sim.setup_side(E, DeckStore.ai_deck(8))
+	sim.sides[P].supply = 100.0
+	return sim
+
+
+func _open_blueprints(sim: Simulation) -> int:
+	return _objects(sim).filter(func(u: SimUnit) -> bool: return u.is_blueprint()).size()
+
+
+func test_a_squad_builds_from_every_side_on_large_cells() -> void:
+	for from: Vector2i in [Vector2i(3, 3), Vector2i(10, 3), Vector2i(17, 3), Vector2i(3, 10), Vector2i(17, 10), Vector2i(3, 17), Vector2i(10, 17), Vector2i(17, 17)]:
+		var sim: Simulation = _wide_sim()
+		var sq: Squad = sim.field_card(&"infantry", P, from) as Squad
+		sim.step()
+		_order(sim, [sq.id], &"obj_mg", Vector2i(10, 10))
+		_run(sim, _sec(100.0))
+		check_eq(_open_blueprints(sim), 0, "built coming from %s, it stands %.2f cells off" % [from, sim.world_cells(sq).distance_to(Vector2(10.5, 10.5))])
+
+
+func test_a_squad_builds_among_friends() -> void:
+	var sim: Simulation = _wide_sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(2, 2)) as Squad
+	for y: int in range(-1, 2):
+		for x: int in range(-1, 2):
+			sim.field_card(&"infantry", P, Vector2i(10 + x, 10 + y))
+	sim.step()
+	_order(sim, [sq.id], &"obj_mg", Vector2i(10, 10))
+	_run(sim, _sec(70.0))
+	check(sim.world_cells(sq).distance_to(Vector2(10.5, 10.5)) <= ObjectWorks.reach_cells(sim.map), "nobody's spot kept it away")
+	check_eq(_open_blueprints(sim), 0, "built")
+
+
+func test_blueprints_put_down_one_after_another_all_get_built() -> void:
+	var sim: Simulation = _wide_sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(8, 8)) as Squad
+	sim.step()
+	for c: Vector2i in [Vector2i(10, 10), Vector2i(14, 10), Vector2i(14, 14)]:
+		_order(sim, [sq.id], &"obj_mg", c)
+	check_eq(sim.build_queue.count(sq.id), 3, "three to build")
+	_run(sim, _sec(25.0))
+	check(not _objects(sim)[0].is_blueprint() and _objects(sim)[2].is_blueprint(), "the first one first")
+	_run(sim, _sec(75.0))
+	check_eq(_open_blueprints(sim), 0, "and then the others")
+	check(not sim.build_queue.busy(sq.id), "nothing left to do")
+
+
+func test_builders_share_blueprints_out() -> void:
+	var sim: Simulation = _wide_sim()
+	var ids: PackedInt32Array = PackedInt32Array()
+	for y: int in 4:
+		ids.append((sim.field_card(&"infantry", P, Vector2i(6, 6 + y * 2)) as Squad).id)
+	sim.step()
+	var first: PackedInt32Array = ObjectWorks.builders(sim, P, ids, Vector2i(10, 10))
+	sim.issue(SimCommand.build_object(P, first, &"obj_mg", Vector2i(10, 10)))
+	sim.step()
+	for id: int in ObjectWorks.builders(sim, P, ids, Vector2i(14, 10)):
+		check(not first.has(id), "squad %d has none yet" % id)
+
+
+func test_another_order_calls_building_off_and_a_queued_move_waits() -> void:
+	var sim: Simulation = _wide_sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(8, 8)) as Squad
+	sim.step()
+	_order(sim, [sq.id], &"obj_mg", Vector2i(10, 10))
+	var on: SimCommand = SimCommand.move(P, PackedInt32Array([sq.id]), Vector2i(3, 3))
+	on.queued = true
+	sim.issue(on)
+	_run(sim, _sec(80.0))
+	check_eq(_open_blueprints(sim), 0, "built before it walked on")
+	check(sim.world_cells(sq).distance_to(Vector2(3.5, 3.5)) < 1.0, "then it did")
+	_order(sim, [sq.id], &"obj_mg", Vector2i(14, 10))
+	check(sim.build_queue.busy(sq.id), "on its way to build")
+	sim.issue(SimCommand.move(P, PackedInt32Array([sq.id]), Vector2i(3, 14)))
+	_run(sim, 2)
+	check(not sim.build_queue.busy(sq.id), "called off")
+
+
+func test_the_panel_says_what_a_builder_does() -> void:
+	var sim: Simulation = _wide_sim()
+	var sq: Squad = sim.field_card(&"infantry", P, Vector2i(4, 10)) as Squad
+	sim.step()
+	_order(sim, [sq.id], &"obj_mg", Vector2i(10, 10))
+	check_eq(SelectionPanel.orders_text(sim, sq.id), ["前往建造機槍陣地"] as Array[String], "on its way")
+	for i: int in _sec(60.0):
+		sim.step()
+		if sim.build_queue.at_work.has(sq.id):
+			break
+	check(SelectionPanel.orders_text(sim, sq.id)[0].begins_with("建造機槍陣地"), "at work")

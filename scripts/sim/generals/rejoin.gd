@@ -49,7 +49,7 @@ static func _at_work(sim: Simulation, e: GroupUnit) -> bool:
 	if e is SimUnit:
 		var u: SimUnit = e
 		return u.retreating or u.board_id != 0 or u.unload_ticks > 0 or u.work != SimUnit.Work.NONE or not u.works_queue.is_empty()
-	if sim.world_orders.retreating(e.id) or sim.squad_works.busy(e.id):
+	if sim.world_orders.retreating(e.id) or sim.squad_works.busy(e.id) or sim.build_queue.busy(e.id):
 		return true
 	if e is Squad:
 		var sq: Squad = e
@@ -72,7 +72,7 @@ static func _done(sim: Simulation, e: GroupUnit) -> bool:
 static func _building(sim: Simulation, sq: Squad) -> bool:
 	if not sq.type.can_dig():
 		return false
-	var reach: float = sim.map.meters_to_cells(FieldObject.BUILD_REACH_M)
+	var reach: float = ObjectWorks.reach_cells(sim.map)
 	var goal: Vector2 = (sq.target if sq.moving or sq.needs_path else sq.anchor) / sim.map.config.meters_per_cell
 	for b: SimUnit in sim.units:
 		if b.side == sq.side and b.is_blueprint() and b.is_alive() and goal.distance_to(Vision.at_of(b)) <= reach:
