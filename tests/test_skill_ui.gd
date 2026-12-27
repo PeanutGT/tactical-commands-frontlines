@@ -41,6 +41,21 @@ func test_hand_bar_offers_three_orders_and_the_skill_hand() -> void:
 	bar.free()
 
 
+func test_card_keys_do_nothing_while_the_hand_is_hidden() -> void:
+	var bar: HandBar = (load("res://scenes/ui/hand_bar.tscn") as PackedScene).instantiate() as HandBar
+	bar.request_ready()
+	bar.notification(Node.NOTIFICATION_READY)
+	bar._sim = _sim()
+	bar.visible = false
+	for k: Key in HandBar.SLOT_KEYS + HandBar.DEPLOY_KEYS:
+		var key: InputEventKey = InputEventKey.new()
+		key.physical_keycode = k
+		key.pressed = true
+		bar._unhandled_key_input(key)
+		check_eq(bar.dragging_slot, -1, "%s picks nothing up" % OS.get_keycode_string(k))
+	bar.free()
+
+
 func test_picker_lists_what_was_brought() -> void:
 	var sim: Simulation = _sim()
 	var s: SideState = sim.sides[P]

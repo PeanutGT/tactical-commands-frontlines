@@ -14,7 +14,7 @@ signal start_pressed
 
 const REFUSED: Dictionary[BattleSetup.Result, String] = {
 	BattleSetup.Result.BAD_UNIT: "沒有帶這個兵種",
-	BattleSetup.Result.OVER_WEIGHT: "超過布陣權重（地圖上限的一半）",
+	BattleSetup.Result.OVER_WEIGHT: "超過布陣權重上限",
 	BattleSetup.Result.BAD_PLACE: "只能放在自己的補給範圍內",
 }
 ## Height of the scrolling unit list; leaves the selection readout free below.

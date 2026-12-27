@@ -1,5 +1,5 @@
 extends TestCase
-## Pre-battle deployment (布陣): free units up to half the map's weight cap,
+## Pre-battle deployment (布陣): free units up to 50 weight or half the map's cap,
 ## inside the side's own supply range, in a group or the
 ## idle slot; taken back freely; closed once the battle starts.
 
@@ -48,6 +48,14 @@ func test_half_the_weight_cap_at_most() -> void:
 				placed += 1
 	check(sim.field_weight(P) <= BattleSetup.limit(sim), "within the limit: %d" % sim.field_weight(P))
 	check(placed > 0, "some placed")
+
+
+func test_fifty_on_a_full_size_map() -> void:
+	var sim: Simulation = _sim()
+	sim.map.config.weight_cap = 200
+	check_eq(BattleSetup.limit(sim), 50, "50 of 200")
+	BattleSetup.auto(sim, E, 3)
+	check(sim.field_weight(E) <= 50, "the AI too: %d" % sim.field_weight(E))
 
 
 func test_take_back_and_closed_after_start() -> void:

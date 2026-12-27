@@ -5,7 +5,7 @@ extends Node2D
 ## group), left-drag box-selects,
 ## Shift adds, right-click moves (dragged: the selection lines up along the
 ## drag, facing its left-hand side; or attacks the enemy under the cursor),
-## Ctrl+right-click force-attacks any unit, right-click on an own transport
+## right-click on an own transport
 ## boards the selected infantry. Keys (section 12, listed in Hotkeys):
 ## 1–9 select a group and make it the current one (twice quickly also
 ## centres the camera; Ctrl puts the selection in that group, which makes a
@@ -19,7 +19,7 @@ extends Node2D
 ## position for the
 ## rest. K stops, R retreats, U unloads, Q then a click attack-moves there,
 ## Shift+right-click (or Shift with Q) queues the move after the current
-## ones, E cycles the fire stance (free / return fire / hold fire),
+## ones, E cycles the squads' posture (auto / stand / crouch / prone),
 ## Alt+right-click sends the selection forward as one attack arrow. Formation
 ## shapes, infantry's bridge / wire job and field works also have
 ## buttons (do_action): T with infantry selected: drag a line with the left
@@ -443,10 +443,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			var world: Vector2 = _pick_world(mb.position)
-			var t: SimUnit = _unit_at(world, -1 if mb.ctrl_pressed else 1 - side)
-			var ride: SimUnit = null if mb.ctrl_pressed else _unit_at(world, side)
+			var t: SimUnit = _unit_at(world, 1 - side)
+			var ride: SimUnit = _unit_at(world, side)
 			var foe: GroupUnit = _world_at(world, 1 - side)
-			var own_car: GroupUnit = null if mb.ctrl_pressed else _world_at(world, side)
+			var own_car: GroupUnit = _world_at(world, side)
 			if foe != null and t == null and not mb.alt_pressed:
 				_order_world_attack(foe)
 			elif own_car is CombatVehicle and (own_car as CombatVehicle).type.transport_capacity > 0 and _selected_squads().size() > 0:
@@ -704,7 +704,7 @@ func _note_retreat(ids: PackedInt32Array) -> void:
 	if zone == null:
 		order_note.emit("這張地圖沒有出兵區，不能撤退回收")
 	elif not _all_retreating(ids):
-		order_note.emit("撤退回收：回到出兵區後離場，退回一半費用（途中不再接受命令）")
+		order_note.emit("撤退回收：回到出兵區後離場，退回兵種費用的一半（途中不再接受命令）")
 
 
 ## Whether every one of `ids` is on its way home, so orders do nothing; says so.

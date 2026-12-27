@@ -191,10 +191,10 @@ func drag_card() -> StringName:
 
 
 ## F1-F4 pick up the card in that hand slot, F5-F7 a deploy order (pressing it
-## again puts it down).
+## again puts it down). Not while the hand is hidden (布陣).
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
-	if key == null or not key.pressed or key.echo or key.is_command_or_control_pressed() or key.shift_pressed:
+	if not visible or key == null or not key.pressed or key.echo or key.is_command_or_control_pressed() or key.shift_pressed:
 		return
 	var slot: int = SLOT_KEYS.find(key.physical_keycode)
 	if slot < 0 and DEPLOY_KEYS.has(key.physical_keycode):

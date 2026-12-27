@@ -187,6 +187,7 @@ func _ready() -> void:
 	_build_feedback_layers()
 	_markers.setup(map, style)
 	_grid.setup(map, style)
+	_grid.visibility_layer = Battle3D.DECAL_LAYER
 	_grid.visible = false
 	map_loaded.emit(map)
 	var play: Rect2 = map.play_bounds_cells(GameMap.VIEW_EDGE_M)
@@ -751,7 +752,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_MINUS, KEY_KP_SUBTRACT:
 			change_speed(-1)
 		KEY_G:
-			_grid.visible = not _grid.visible and not is_3d
+			_grid.visible = not _grid.visible
 		KEY_F, KEY_HOME:
 			view.fit()
 		SUPPLY_KEY:
@@ -958,7 +959,7 @@ func set_view_3d(on: bool) -> void:
 	_markers.places_shown = not on
 	if sim != null:
 		_show_supply()
-	_grid.visible = _grid.visible and not on
+	_grid.on_ground = on
 	if not on and _terrain_2d_stale:
 		_rebuild_terrain_2d()
 	_path_decals.active = on

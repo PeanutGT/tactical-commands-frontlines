@@ -1,8 +1,8 @@
 class_name BattleSetup
 extends RefCounted
 ## Pre-battle deployment (布陣), in the manner of tabletop wargames: before
-## the first tick each side puts units on the map for free, up to SHARE of
-## the map's weight cap, anywhere inside its own supply range, in any of its
+## the first tick each side puts units on the map for free, up to `limit`
+## of weight, anywhere inside its own supply range, in any of its
 ## groups or in none, and only unit types the side brought.
 ## Units can be taken back while setting up. The match starts when
 ## the simulation takes its first step; after that nothing here applies.
@@ -19,7 +19,9 @@ const START_GROUPS: int = 3
 
 enum Result { OK, STARTED, BAD_UNIT, OVER_WEIGHT, BAD_PLACE }
 
-## Share of the map's weight cap that may be placed before the battle.
+## Weight each side may place before the battle (Peanut, 2026-12-27; was half
+## the cap, 100), and at most this share of a small map's weight cap.
+const MAX_WEIGHT: int = 50
 const SHARE: float = 0.5
 ## The AI keeps this much of its own setup weight for infantry in the idle slot, to build.
 const AI_BUILDERS: int = 1
@@ -49,7 +51,7 @@ static func open(sim: Simulation) -> bool:
 
 ## Weight each side may place before the battle.
 static func limit(sim: Simulation) -> int:
-	return floori(sim.map.config.weight_cap * SHARE)
+	return mini(MAX_WEIGHT, floori(sim.map.config.weight_cap * SHARE))
 
 
 ## Whether `side` may put a `unit_type` in `group` (Army.IDLE: the idle slot)
