@@ -27,7 +27,11 @@ CREDIT = ("Shapes (c) OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/co
 # name: centre of the strip, direction of the map's +x (degrees clockwise
 # from north), cells and metres per cell.
 STRIPS = {"sedan": {"lat": 49.7007, "lon": 4.9351, "bearing": 208.3, "w": 384, "h": 128, "cell_m": 20.0},
-          "poznan": {"lat": 52.4180, "lon": 16.9390, "bearing": 90, "w": 288, "h": 288, "cell_m": 20.0}}
+          "poznan": {"lat": 52.4180, "lon": 16.9390, "bearing": 90, "w": 288, "h": 288, "cell_m": 20.0},
+          "magdeburg": {"lat": 52.127, "lon": 11.65, "bearing": 90, "w": 288, "h": 288, "cell_m": 20.0},
+          "laon": {"lat": 49.564, "lon": 3.624, "bearing": 90, "w": 288, "h": 288, "cell_m": 20.0},
+          "edertal": {"lat": 51.175, "lon": 9.092, "bearing": 90, "w": 288, "h": 288, "cell_m": 20.0},
+          "sedan_wide": {"lat": 49.703, "lon": 4.93, "bearing": 208.3, "w": 288, "h": 288, "cell_m": 20.0}}
 MARGIN = 6   # cells fetched beyond the edges
 DEM_STEP = 6  # cells between height samples
 
