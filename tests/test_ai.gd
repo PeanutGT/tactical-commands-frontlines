@@ -24,6 +24,7 @@ func _sim(seed_value: int = 2, rows: Array[String] = ROWS) -> Simulation:
 	map.config.start_supply = 5
 	map.config.supply_cap = 10
 	var sim: Simulation = Simulation.new(map, seed_value)
+	sim.economy_points = 13  # As on 河谷; two points alone would starve both sides.
 	sim.setup_side(P, DECK)
 	sim.setup_side(E, DECK)
 	return sim

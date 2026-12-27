@@ -19,9 +19,10 @@ const START_GROUPS: int = 3
 
 enum Result { OK, STARTED, BAD_UNIT, OVER_WEIGHT, BAD_PLACE }
 
-## Weight each side may place before the battle (Peanut, 2026-12-27; was half
-## the cap, 100), and at most this share of a small map's weight cap.
-const MAX_WEIGHT: int = 50
+## Weight each side may place before the battle for every point of interest
+## on the map, whoever holds it (Peanut, 2026-12-27), and at most this share
+## of the map's weight cap (all there is on a map without points).
+const WEIGHT_PER_POINT: int = 4
 const SHARE: float = 0.5
 ## The AI keeps this much of its own setup weight for infantry in the idle slot, to build.
 const AI_BUILDERS: int = 1
@@ -51,7 +52,8 @@ static func open(sim: Simulation) -> bool:
 
 ## Weight each side may place before the battle.
 static func limit(sim: Simulation) -> int:
-	return mini(MAX_WEIGHT, floori(sim.map.config.weight_cap * SHARE))
+	var most: int = floori(sim.map.config.weight_cap * SHARE)
+	return mini(WEIGHT_PER_POINT * sim.economy_points, most) if sim.economy_points > 0 else most
 
 
 ## Whether `side` may put a `unit_type` in `group` (Army.IDLE: the idle slot)

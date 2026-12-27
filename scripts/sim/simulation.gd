@@ -80,10 +80,13 @@ const ORG_RECOVER_PER_SEC: float = 3.0
 const ORG_RECOVER_HELD: float = 1.5
 const ORG_RECOVER_FOREST: float = 1.5
 const ORG_RECOVER_MOVING: float = 0.5
-## Section 6 supply per second: BASE + PER_POINT × points held, less the
-## army's upkeep (Upkeep, Peanut 2026-12-27; it took the place of income
+## Section 6 supply per second: a fixed part by how many points the map has,
+## whoever holds them (Peanut, 2026-12-27: 0.7 a minute each), and PER_POINT
+## × points held, less the army's upkeep (Upkeep, Peanut 2026-12-27; it took the place of income
 ## slowing by up to half with the weight on the field).
-const SUPPLY_BASE: float = 0.15
+const SUPPLY_BASE_PER_MAP_POINT: float = 0.7 / 60.0
+## The fixed part on a map without points.
+const SUPPLY_BASE_NO_POINTS: float = 0.15
 const SUPPLY_PER_POINT: float = 0.03
 ## Pacing (progress.md): every unit moves at 60% of its card speed, and unit
 ## weapons, support cards and the HQ gun do 70% of their listed damage.
@@ -187,6 +190,9 @@ const SQUAD_MG_FROM: int = 3
 const SQUAD_MEDIC_FROM: int = 4
 
 var map: GameMap
+## How many points the setup weight and the fixed income go by: the map's.
+## Tests on tiny maps set it to that of a real one.
+var economy_points: int = 0
 var rng: SimRng
 var tick: int = 0
 var units: Array[SimUnit] = []
@@ -279,6 +285,7 @@ var _supply_owners: Array[int] = []
 
 func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	map = p_map
+	economy_points = map.pois.size()
 	rng = SimRng.new(seed_value)
 	_seed = seed_value
 	cross_fire = CrossFire.new(self)
@@ -1168,9 +1175,14 @@ func points_held(side: int) -> int:
 	return poi_owner.count(side)
 
 
+## The part of the income both sides get whatever they hold.
+func supply_base() -> float:
+	return SUPPLY_BASE_PER_MAP_POINT * economy_points if economy_points > 0 else SUPPLY_BASE_NO_POINTS
+
+
 ## Section 6: supply per second coming in, before upkeep.
 func supply_income(side: int) -> float:
-	return SUPPLY_BASE + SUPPLY_PER_POINT * points_held(side)
+	return supply_base() + SUPPLY_PER_POINT * points_held(side)
 
 
 ## Supply per second after the army's upkeep; may be negative.

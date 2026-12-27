@@ -53,7 +53,7 @@ func test_every_card_has_an_upkeep_and_dearer_ones_cost_no_less() -> void:
 
 func test_net_is_income_less_the_upkeep_of_what_is_on_the_field() -> void:
 	var sim: Simulation = _sim()
-	_near(sim.supply_rate(P), Simulation.SUPPLY_BASE, "nobody there")
+	_near(sim.supply_rate(P), sim.supply_base(), "nobody there")
 	sim.field_card(&"infantry", P, Vector2i(1, 1))
 	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(2, 5)) as CombatVehicle
 	var whole: float = Upkeep.of_card(&"tank")
@@ -112,7 +112,7 @@ func test_a_broke_sides_hospital_stops() -> void:
 func test_the_ai_keeps_some_income_for_losses() -> void:
 	var sim: Simulation = _sim()
 	var left: float = AiUpkeep.net(sim, E)
-	_near(left, Simulation.SUPPLY_BASE * 60.0, "nothing to pay yet")
+	_near(left, sim.supply_base() * 60.0, "nothing to pay yet")
 	check(AiUpkeep.can_keep(&"tank", left), "affords a tank")
 	var tight: float = AiUpkeep.NET_FLOOR + Upkeep.of_card(&"infantry")
 	check(AiUpkeep.can_keep(&"infantry", tight), "still a squad")

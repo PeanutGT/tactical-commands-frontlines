@@ -29,6 +29,7 @@ func _sim(seed_value: int = 4, rows: Array[String] = ROWS) -> Simulation:
 	map.config.start_supply = 5
 	map.config.supply_cap = 10
 	var sim: Simulation = Simulation.new(map, seed_value)
+	sim.economy_points = 13  # As on 河谷; two points alone would starve both sides.
 	sim.setup_side(P, DeckStore.starter(8))
 	check(AiPlayer.setup(sim, E, seed_value).is_empty(), "the AI's 編成 is legal")
 	return sim
@@ -946,6 +947,7 @@ func test_ai_against_ai_replays() -> void:
 		map.config.start_supply = 5
 		map.config.supply_cap = 10
 		var sim: Simulation = Simulation.new(map, 9)
+		sim.economy_points = 13
 		AiPlayer.setup(sim, P, 1)
 		AiPlayer.setup(sim, E, 2)
 		var a: AiPlayer = AiPlayer.new(sim, P, AiPlayer.Difficulty.NORMAL, 1)

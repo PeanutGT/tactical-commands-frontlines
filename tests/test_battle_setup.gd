@@ -1,5 +1,5 @@
 extends TestCase
-## Pre-battle deployment (布陣): free units up to 50 weight or half the map's cap,
+## Pre-battle deployment (布陣): free units up to 4 weight per point on the map, half the cap at most,
 ## inside the side's own supply range, in a group or the
 ## idle slot; taken back freely; closed once the battle starts.
 
@@ -21,6 +21,7 @@ func _sim() -> Simulation:
 	map.config.weight_cap = 50
 	map.config.start_points = 1
 	var sim: Simulation = Simulation.new(map, 4)
+	sim.economy_points = 7
 	sim.setup_army(P, LINEUP)
 	sim.setup_army(E, LINEUP)
 	return sim
@@ -29,7 +30,7 @@ func _sim() -> Simulation:
 func test_places_for_free_inside_supply() -> void:
 	var sim: Simulation = _sim()
 	var supply: float = sim.sides[P].supply
-	check_eq(BattleSetup.limit(sim), 25, "half of 50")
+	check_eq(BattleSetup.limit(sim), 25, "half of 50, though 7 points would give 28")
 	var u: GroupUnit = BattleSetup.place(sim, P, &"tank", 0, Vector2i(4, 4))
 	check(u != null, "placed near home")
 	check_eq(sim.armies[P].group(u.id), 0, "under 賀蘭策")
@@ -50,12 +51,17 @@ func test_half_the_weight_cap_at_most() -> void:
 	check(placed > 0, "some placed")
 
 
-func test_fifty_on_a_full_size_map() -> void:
-	var sim: Simulation = _sim()
-	sim.map.config.weight_cap = 200
-	check_eq(BattleSetup.limit(sim), 50, "50 of 200")
-	BattleSetup.auto(sim, E, 3)
-	check(sim.field_weight(E) <= 50, "the AI too: %d" % sim.field_weight(E))
+func test_weight_and_income_follow_the_number_of_points() -> void:
+	# Map, points, setup weight, supply per minute at the start before upkeep.
+	for row: Array in [["hecheng", 7, 28, 8.5], ["hecheng192", 11, 44, 14.9], ["gaotai", 11, 44, 14.9],
+			["hegu", 13, 52, 16.3], ["hewan", 14, 56, 17.0], ["heyi", 15, 60, 17.7]]:
+		var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/%s" % row[0]), 1)
+		check_eq(sim.map.pois.size(), row[1], "%s: points" % row[0])
+		check_eq(BattleSetup.limit(sim), row[2], "%s: setup weight" % row[0])
+		for side: int in 2:
+			check(absf(sim.supply_income(side) * 60.0 - float(row[3])) < 0.01, "%s: income %.2f" % [row[0], sim.supply_income(side) * 60.0])
+			BattleSetup.auto(sim, side, 3)
+			check(sim.field_weight(side) <= row[2], "%s: placed %d" % [row[0], sim.field_weight(side)])
 
 
 func test_take_back_and_closed_after_start() -> void:
@@ -106,6 +112,7 @@ func test_the_ais_generals_start_at_different_points() -> void:
 	map.config.weight_cap = 60
 	map.config.start_points = 2
 	var sim: Simulation = Simulation.new(map, 4)
+	sim.economy_points = 13
 	sim.setup_army(P, LINEUP)
 	sim.setup_army(E, LINEUP)
 	BattleSetup.auto(sim, E, 3)

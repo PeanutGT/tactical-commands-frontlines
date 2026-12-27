@@ -33,6 +33,7 @@ func _sim(seed_value: int = 5) -> Simulation:
 	map.config.start_supply = 5
 	map.config.supply_cap = 10
 	var sim: Simulation = Simulation.new(map, seed_value)
+	sim.economy_points = 13  # As on 河谷; two points alone would starve both sides.
 	sim.setup_side(P, DECK)
 	sim.setup_side(E, DECK)
 	return sim
@@ -99,22 +100,23 @@ func test_setup_shuffles_and_deals_the_hand() -> void:
 
 func test_supply_rate_follows_upkeep_and_points() -> void:
 	var sim: Simulation = _sim()
-	check(_near(sim.supply_rate(P), 0.15), "empty field: 0.15/s")
+	var base: float = 13 * 0.7 / 60.0
+	check(_near(sim.supply_rate(P), base), "empty field: the fixed part")
 	for i: int in 3:
 		sim.spawn(UnitType.tank(), P, Vector2i(6 + i, 5))
-	check(_near(sim.supply_rate(P), 0.11), "3 platoons at 0.8 a minute: 0.11/s")
+	check(_near(sim.supply_rate(P), base - 0.04), "3 platoons at 0.8 a minute: -0.04/s")
 	for i: int in 3:
 		sim.spawn(UnitType.tank(), P, Vector2i(6 + i, 6))
-	check(_near(sim.supply_rate(P), 0.07), "6 platoons: 0.07/s")
+	check(_near(sim.supply_rate(P), base - 0.08), "6 platoons: -0.08/s")
 	sim.poi_owner[0] = P
-	check(_near(sim.supply_rate(P), 0.1), "one point held: +0.03/s")
-	check(_near(sim.supply_rate(E), 0.15), "the other side is unaffected")
+	check(_near(sim.supply_rate(P), base - 0.05), "one point held: +0.03/s")
+	check(_near(sim.supply_rate(E), base), "the other side is unaffected")
 
 
 func test_supply_grows_and_caps() -> void:
 	var sim: Simulation = _sim()
 	_run(sim, Simulation.TICK_RATE * 4)
-	check(_near(sim.sides[P].supply, 5.6), "5 + 4 s x 0.15")
+	check(_near(sim.sides[P].supply, 5.0 + 4.0 * sim.supply_base()), "5 + 4 s of the fixed part")
 	_run(sim, Simulation.TICK_RATE * 40)
 	check_eq(sim.sides[P].supply, 10.0, "stops at the map's cap")
 
@@ -131,7 +133,7 @@ func test_deploy_in_spawn_zone_draws_from_the_deck() -> void:
 	check_eq(u.type.id, &"infantry", "right unit")
 	check_eq(u.card, &"infantry", "remembers its card")
 	check_eq(u.cell(), Vector2i(1, 1), "where it was dropped")
-	check(_near(s.supply, 5.0 - 2.0 + Simulation.SUPPLY_BASE * Simulation.TICK_SEC), "cost paid after this tick's supply")
+	check(_near(s.supply, 5.0 - 2.0 + sim.supply_base() * Simulation.TICK_SEC), "cost paid after this tick's supply")
 	check_eq(s.hand, [&"javelin", &"apc", &"tank", &"scout_car"] as Array[StringName], "slot refilled from the top")
 	check_eq(s.deck, [&"mortar"] as Array[StringName], "deck shrinks")
 	check_eq(sim.field_weight(P), 3, "weight counts it (2 x 1.5)")
