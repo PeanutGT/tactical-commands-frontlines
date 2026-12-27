@@ -217,7 +217,7 @@ func _build_legend() -> void:
 	_legend_entry(line, UnitGlyph.mark(true, 11.0), "剋制")
 	for target: int in UnitRatings.TARGET_NAMES.size():
 		_legend_entry(line, UnitGlyph.target(target as UnitRatings.Target, 18.0, UiTheme.GOOD), UnitRatings.TARGET_NAMES[target])
-	_legend_entry(line, UnitGlyph.mark(false, 11.0), "怕")
+	_legend_entry(line, UnitGlyph.mark(false, 11.0), "劣")
 
 
 static func _legend_entry(line: HBoxContainer, icon: UnitGlyph, text: String) -> void:

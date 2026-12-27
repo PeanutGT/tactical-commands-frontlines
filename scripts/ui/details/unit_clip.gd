@@ -130,10 +130,10 @@ func _duel(id: StringName, r: UnitRatings) -> void:
 			caption = "對上步兵"
 		UnitRatings.Target.LIGHT:
 			cast.append(Cast.new(&"apc", E, 62, 19, 3))
-			caption = "對上輕裝甲"
+			caption = "對上輕型裝甲"
 		_:
 			cast.append(Cast.new(&"tank", E, 62, 19, 1 if foot else 3))
-			caption = "對上重裝甲"
+			caption = "對上重型裝甲"
 	if not foot:
 		cues.append(Cue.new(0.0, 0, Do.ATTACK, 55, 19))
 

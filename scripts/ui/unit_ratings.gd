@@ -11,7 +11,7 @@ enum Role { ANTI_INFANTRY, ANTI_ARMOR, ASSAULT, ARTILLERY, RECON, TRANSPORT, ANT
 enum Target { INFANTRY, LIGHT, HEAVY }
 
 const ROLE_NAMES: Array[String] = ["反步兵", "反裝甲", "主力", "火砲", "偵察", "載運", "防空", "工程"]
-const TARGET_NAMES: Array[String] = ["步兵", "輕裝甲", "重裝甲"]
+const TARGET_NAMES: Array[String] = ["步兵", "輕型裝甲", "重型裝甲"]
 ## Vehicles with this much armour are heavy, about where autocannons stop
 ## going through.
 const HEAVY_ARMOR: int = 10
@@ -34,6 +34,7 @@ var attack: Array[float] = [0.0, 0.0, 0.0]
 var good: Array[int] = [0, 0, 0]
 var weak_to: Array[Role] = []
 var health: float = 0.0
+var armor: int = 0
 ## Metres and metres per second in the match.
 var range_m: float = 0.0
 var sight_m: float = 0.0
@@ -93,6 +94,7 @@ static func _measure(t: UnitType, on: Dictionary, types: Dictionary[StringName, 
 	r.id = t.id
 	var foot: bool = t.kind == UnitType.Kind.INFANTRY
 	r.health = t.figures * SoldierRules.SOLDIER_HP if foot else t.max_hp * SoldierRules.CARD_DAMAGE_SCALE
+	r.armor = t.armor
 	r.speed_mps = t.field_mps()
 	r.sight_m = t.vision_m * Vision.VISION_SCALE
 	r.carries = t.transport_capacity > 0

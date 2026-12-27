@@ -50,7 +50,7 @@ func _make_custom_tooltip(_for_text: String) -> Object:
 
 ## Share of the best type's value, 0 to 1.
 static func share(r: UnitRatings, s: UnitGlyph.Stat) -> float:
-	var value: Callable = func(u: UnitRatings) -> float: return u.health
+	var value: Callable = func(u: UnitRatings) -> float: return u.armor
 	match s:
 		UnitGlyph.Stat.RANGE:
 			value = func(u: UnitRatings) -> float: return u.range_m

@@ -1,14 +1,16 @@
 class_name UnitTip
 extends VBoxContainer
 ## The details of a unit type, shown while the mouse rests on its card: what
-## it is for, a bar for its attack on each target and for its health, range,
+## it is for, a bar for its attack on each target and for its armour, range,
 ## sight and speed, and its costs. Bars are measured against the best type;
 ## numbers are the match's own (UnitRatings).
 
 const BAR: Vector2 = Vector2(130, 7)
 const SIGN: float = 16.0
+## By UnitRatings.Target (Peanut's words, 2026-12-27).
+const TARGETS: Array[String] = ["對地面步兵", "對輕型裝甲", "對重型裝甲"]
 const NAMES: Dictionary[UnitGlyph.Stat, String] = {
-	UnitGlyph.Stat.TOUGH: "耐打", UnitGlyph.Stat.RANGE: "射程", UnitGlyph.Stat.SIGHT: "視野", UnitGlyph.Stat.SPEED: "速度",
+	UnitGlyph.Stat.TOUGH: "裝甲", UnitGlyph.Stat.RANGE: "射程", UnitGlyph.Stat.SIGHT: "視野", UnitGlyph.Stat.SPEED: "速度",
 }
 
 
@@ -24,10 +26,10 @@ static func make(id: StringName, weight: int) -> UnitTip:
 	for target: int in UnitRatings.Target.size():
 		var value: Callable = func(u: UnitRatings) -> float: return u.attack[target]
 		tip._bar(UnitGlyph.target(target as UnitRatings.Target, SIGN, UiTheme.GOOD if r.good[target] > 0 else UiTheme.TEXT_DIM),
-			"打" + UnitRatings.TARGET_NAMES[target], r.attack[target] / maxf(0.001, UnitRatings.most(value)),
+			TARGETS[target], r.attack[target] / maxf(0.001, UnitRatings.most(value)),
 			"" if r.attack[target] > 0.0 else "不能打", UiTheme.GOOD if r.good[target] > 0 else UiTheme.TEXT_DIM)
 	var numbers: Dictionary[UnitGlyph.Stat, String] = {
-		UnitGlyph.Stat.TOUGH: "%d" % r.health,
+		UnitGlyph.Stat.TOUGH: "%d" % r.armor if r.armor > 0 else "無",
 		UnitGlyph.Stat.RANGE: "%d m" % r.range_m if r.range_m > 0.0 else "—",
 		UnitGlyph.Stat.SIGHT: "%d m" % r.sight_m,
 		UnitGlyph.Stat.SPEED: "%.1f m/s" % r.speed_mps,
@@ -37,13 +39,12 @@ static func make(id: StringName, weight: int) -> UnitTip:
 	if not r.weak_to.is_empty():
 		var weak: HBoxContainer = _row(tip)
 		weak.add_child(UnitGlyph.mark(false, 11.0))
-		_label(weak, "怕", 13, UiTheme.BAD)
+		_label(weak, "劣", 13, UiTheme.BAD)
 		for kind: UnitRatings.Role in r.weak_to:
 			weak.add_child(UnitGlyph.role(kind, SIGN, UiTheme.BAD))
 			_label(weak, UnitRatings.ROLE_NAMES[kind], 13)
 	var costs: PackedStringArray = PackedStringArray(["權重 %d" % weight, "維護 %s" % Upkeep.text(id)])
-	if t.armor > 0:
-		costs.append("裝甲 %d" % t.armor)
+	costs.append("血量 %d" % r.health)
 	if t.transport_capacity > 0:
 		costs.append("載步兵 %d" % t.transport_capacity)
 	_label(_row(tip), "　".join(costs), 13, UiTheme.TEXT_DIM)
@@ -69,7 +70,7 @@ static func _label(box: Container, text: String, px: int, col: Color = UiTheme.T
 func _bar(icon: UnitGlyph, text: String, share: float, number: String, col: Color) -> void:
 	var row: HBoxContainer = _row(self)
 	row.add_child(icon)
-	_label(row, text, 13).custom_minimum_size.x = 62.0
+	_label(row, text, 13).custom_minimum_size.x = 80.0
 	var back: ColorRect = ColorRect.new()
 	back.color = Color(0, 0, 0, 0.5)
 	back.custom_minimum_size = BAR
