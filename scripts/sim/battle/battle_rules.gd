@@ -11,18 +11,10 @@ const WIN_INDEX: float = 80.0
 const WIN_HOLD_SEC: float = 60.0
 const WIN_HOLD_TICKS: int = int(WIN_HOLD_SEC * Simulation.TICK_RATE)
 
-## Phases. Deploy: HQs shielded, the index stays at 0. Engage: the index
-## counts. Decisive: shields drop, from DECISIVE_SEC on or once enemy
-## fighting units have stayed within HQ_APPROACH_M of either HQ for
-## HQ_APPROACH_HOLD_SEC on end after deployment (task 11 balance, was any
-## enemy within 300 m: on 河城 and 高台 that dropped the shields around
-## minute 4 and most matches ended by HQ in 6–9 minutes).
+## Phases. Deploy: the index stays at 0. Engage: it counts, to the end of
+## the match (no time limit: Peanut). The HQs can be hit all along; what
+## stands round them guards them (HqDefence).
 const DEPLOY_SEC: float = 180.0
-## Matches have no time limit (Peanut); most AI matches end within minutes of
-## the shields dropping, so this sets how long a match is (was 12 minutes).
-const DECISIVE_SEC: float = 1440.0
-const HQ_APPROACH_M: float = 150.0
-const HQ_APPROACH_HOLD_SEC: int = 30
 
 ## Control level shown on the panel instead of a number: the control part
 ## (of CAPS[CONTROL]) from which 略優 / 優勢 / 大優 show. Dropping back a level

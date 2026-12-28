@@ -34,8 +34,8 @@ func test_growth_and_walls_and_loose_things() -> void:
 
 
 ## Distances of the rules stay in metres: a point is held from within 60 m of
-## its middle and an HQ approached within 150 m, on a grown map too.
-func test_capture_and_approach_keep_their_metres() -> void:
+## its middle, on a grown map too.
+func test_capture_keeps_its_metres() -> void:
 	for m: float in [50.0, 75.0]:
 		var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/hegu"), 3)
 		var point: int = sim.points.owner.find(CellGroup.NO_OWNER)
@@ -43,10 +43,6 @@ func test_capture_and_approach_keep_their_metres() -> void:
 		for i: int in CapturePoints.CAPTURE_TICKS + 5:
 			sim.step()
 		check_eq(sim.points.owner[point] == GameMap.Side.PLAYER, m < CapturePoints.RADIUS_M, "%d m from the point" % int(m))
-	for m: float in [135.0, 170.0]:
-		var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/hegu"), 3)
-		_squad_at(sim, Vector2(sim.hq[GameMap.Side.ENEMY].pos) / Simulation.SUBCELL, m)
-		check_eq(Battle._enemy_near_hq(sim), m < BattleRules.HQ_APPROACH_M, "%d m from the HQ" % int(m))
 
 
 ## A player squad standing `m` metres to the side of `at` (cells).

@@ -178,7 +178,7 @@ func test_no_push_on_the_hq_while_deploying() -> void:
 	var sim: Simulation = r[0]
 	var ai: AiPlayer = r[1]
 	check(sim.field_weight(E) >= sim.map.config.weight_cap * AiPlayer.ATTACK_AT, "army big enough")
-	check(not ai.pushes_for_hq(), "the HQ is shielded and the index does not count yet")
+	check(not ai.pushes_for_hq(), "the index does not count yet")
 	sim.battle.deploy_ticks = 0
 	check(ai.pushes_for_hq(), "after deployment it pushes")
 
@@ -200,9 +200,7 @@ func test_goes_for_the_hq_when_about_to_lose() -> void:
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
 	sim.battle.deploy_ticks = 0
 	sim.battle.index.total = float(BattleRules.WIN_INDEX)
-	check(not ai.pushes_for_hq(), "shields up: nothing to win at the HQ")
-	sim.battle.decisive_ticks = 0
-	check(ai.pushes_for_hq(), "shields down and the player holding +80: all in on the HQ")
+	check(ai.pushes_for_hq(), "the player holding +80: all in on the HQ")
 	sim.battle.index.total = 0.0
 	check(not ai.pushes_for_hq(), "a small army at an even index does not")
 

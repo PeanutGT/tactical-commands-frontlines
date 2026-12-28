@@ -65,6 +65,8 @@ var center: Vector2 = Vector2.ZERO
 var front: int = 1
 ## The bunker first.
 var facilities: Array[Facility] = []
+## The guns that guard it (HqDefence).
+var guns: Array[HqDefence.Gun] = []
 
 
 ## Smallest rectangle round the whole site.
@@ -101,6 +103,8 @@ static func supply_cells(map: GameMap, side: int) -> Array[Vector2i]:
 static func spread(map: GameMap) -> void:
 	for g: CellGroup in map.hqs:
 		map.hq_sites.append(_lay_out(map, g))
+	for s: HqSite in map.hq_sites:
+		s.guns = HqDefence.lay_out(map, s)
 
 
 static func _lay_out(map: GameMap, g: CellGroup) -> HqSite:
@@ -189,12 +193,13 @@ func _is_free(map: GameMap, kind: Kind, r: Rect2i, busy: Dictionary[Vector2i, bo
 	for c: Vector2i in cells_of(r.grow(1)):
 		if not Movement.passable(map, c, true) or map.elevation_at(c) != level or map.is_ramp(c):
 			return false
-		if r.has_point(c) and (not _is_open(map.terrain_at(c)) or map.works_at(c) != Works.Type.NONE or busy.has(c)):
+		if r.has_point(c) and (not is_open(map.terrain_at(c)) or map.works_at(c) != Works.Type.NONE or busy.has(c)):
 			return false
 	return true
 
 
-static func _is_open(t: int) -> bool:
+## Whether something may be set up on terrain `t`.
+static func is_open(t: int) -> bool:
 	return t == Terrain.Type.PLAIN or t == Terrain.Type.PLAYER_SPAWN or t == Terrain.Type.ENEMY_SPAWN
 
 
@@ -226,7 +231,7 @@ static func _nearest_open(map: GameMap, c: Vector2i) -> int:
 		for dx: int in range(-4, 5):
 			var n: Vector2i = c + Vector2i(dx, dy)
 			var d: int = dx * dx + dy * dy
-			if d < best_d and map.in_bounds(n) and _is_open(map.terrain_at(n)):
+			if d < best_d and map.in_bounds(n) and is_open(map.terrain_at(n)):
 				best = map.terrain_at(n)
 				best_d = d
 	return best

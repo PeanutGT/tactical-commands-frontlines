@@ -5,8 +5,8 @@ extends RefCounted
 
 ## Full names of the four parts, in BattleIndex.Part order.
 const PART_FULL_NAMES: Array[String] = ["控制區域", "戰果", "補給與戰線", "目標"]
-## Kinds the results screen lists; the first three always make the list.
-const ALWAYS: Array[BattleEvent.Kind] = [BattleEvent.Kind.DECISIVE, BattleEvent.Kind.HOLD_STARTED, BattleEvent.Kind.HOLD_BROKEN]
+## Kinds the results screen lists; these always make the list.
+const ALWAYS: Array[BattleEvent.Kind] = [BattleEvent.Kind.HOLD_STARTED, BattleEvent.Kind.HOLD_BROKEN]
 const SWINGS: Array[BattleEvent.Kind] = [BattleEvent.Kind.SITE, BattleEvent.Kind.TRUCK_LOST, BattleEvent.Kind.OBJECT_LOST]
 ## Parts named as where the lead came from, at most.
 const TOP_PARTS: int = 2
@@ -31,7 +31,7 @@ static func reason(end: Simulation.End, winner: int, battle: Battle) -> String:
 		Simulation.End.HQ_DESTROYED:
 			if winner == Simulation.DRAW:
 				return "雙方總部同時被摧毀，平手。"
-			return "%s總部在護盾解除後被摧毀。" % _side_word(1 - winner)
+			return "%s總部被摧毀。" % _side_word(1 - winner)
 		Simulation.End.TIME:
 			if idx.total == 0.0:
 				return "時間到，戰局指數持平，" + ("以總部剩餘耐久判定。" if winner != Simulation.DRAW else "雙方平手。")
@@ -39,7 +39,7 @@ static func reason(end: Simulation.End, winner: int, battle: Battle) -> String:
 	return ""
 
 
-## Up to `n` events worth a line: the shield drop and every hold won or
+## Up to `n` events worth a line: every hold won or
 ## broken, then the biggest swings of the index (key sites, supply trucks,
 ## objects); oldest first.
 static func key_events(timeline: BattleTimeline, n: int) -> Array[BattleEvent]:

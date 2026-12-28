@@ -1,7 +1,7 @@
 class_name BattlePanel
 extends Control
 ## Top-of-screen battle panel (docs/core_redesign.md section 3), drawn in
-## code: the clock with the phase and shield state (or the hold countdown),
+## code: the clock with the phase (or the hold countdown),
 ## each HQ's health, the battle index as one bar from −100 to +100 with the
 ## ±80 marks, then one line with its number in the middle and two parts on
 ## each side (control as a fuzzy level with a trend arrow, the rest as small
@@ -63,7 +63,7 @@ func _draw() -> void:
 		return
 	var w: float = PANEL_SIZE.x
 	var battle: Battle = _sim.battle
-	# Clock (time left, or time gone by without a limit), phase and shields.
+	# Clock (time left, or time gone by without a limit) and phase.
 	var t: float = _sim.time_left_sec()
 	var urgent: bool = t >= 0.0 and t < 60.0
 	draw_string(UiTheme.stencil(800), Vector2(0.0, 28.0), BattleText.clock(t if t >= 0.0 else floorf(float(_sim.tick) / Simulation.TICK_RATE)), HORIZONTAL_ALIGNMENT_CENTER, w, 26, UiTheme.UNKNOWN if urgent else UiTheme.TEXT)

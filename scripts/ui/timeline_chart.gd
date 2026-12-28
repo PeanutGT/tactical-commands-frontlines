@@ -1,8 +1,8 @@
 class_name TimelineChart
 extends Control
 ## The battle index over the match for the results screen: the total as a
-## thick line, the four parts as thin ones, the ±WIN_INDEX lines, the
-## moment the shields dropped and a tick for each key event. Reads a
+## thick line, the four parts as thin ones, the ±WIN_INDEX lines and
+## a tick for each key event. Reads a
 ## BattleTimeline; draws only.
 
 const TOTAL_COLOR: Color = UiTheme.TEXT
@@ -18,7 +18,6 @@ const TIME_LABELS: int = 6
 var timeline: BattleTimeline = BattleTimeline.new()
 var start_tick: int = 0
 var end_tick: int = 1
-var decisive_tick: int = -1
 var event_ticks: PackedInt32Array = PackedInt32Array()
 
 
@@ -26,7 +25,6 @@ func show_summary(s: ResultSummary) -> void:
 	timeline = s.timeline
 	start_tick = s.deploy_tick
 	end_tick = maxi(s.end_tick, start_tick + 1)
-	decisive_tick = s.decisive_tick
 	event_ticks = s.event_ticks
 	queue_redraw()
 
@@ -49,8 +47,6 @@ func _draw() -> void:
 	draw_line(point(start_tick, 0.0), point(end_tick, 0.0), UiTheme.EDGE, 1.0)
 	for v: float in [BattleRules.WIN_INDEX, -BattleRules.WIN_INDEX]:
 		draw_dashed_line(point(start_tick, v), point(end_tick, v), UiTheme.FRIEND if v > 0.0 else UiTheme.HOSTILE, 1.0, 6.0)
-	if decisive_tick >= start_tick:
-		draw_line(Vector2(point(decisive_tick, 0.0).x, area.position.y), Vector2(point(decisive_tick, 0.0).x, area.end.y), UiTheme.UNKNOWN, 1.0)
 	for t: int in event_ticks:
 		var x: float = point(t, 0.0).x
 		draw_line(Vector2(x, area.end.y - 6.0), Vector2(x, area.end.y), UiTheme.TEXT_DIM, 2.0)
@@ -98,4 +94,3 @@ func _legend() -> void:
 		x += 16.0
 		draw_string(font, Vector2(x, PAD + 12.0), labels[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
 		x += font.get_string_size(labels[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 14.0
-	draw_string(font, Vector2(size.x - PAD - 140.0, PAD + 12.0), "黃線：總部護盾解除", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)

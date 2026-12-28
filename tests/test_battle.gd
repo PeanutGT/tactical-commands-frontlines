@@ -1,8 +1,7 @@
 extends TestCase
 ## Match phases and the battle index in the simulation
-## (docs/core_redesign.md sections 2-3): deployment shields the HQs and
-## keeps the index at 0, the decisive phase drops the shields, and each of
-## the four parts reads the battle.
+## (docs/core_redesign.md sections 2-3): deployment keeps the index at 0, an
+## HQ can be hit from the first second, and each of the four parts reads the battle.
 
 const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
@@ -64,7 +63,7 @@ func _has_event(sim: Simulation, kind: BattleEvent.Kind) -> bool:
 	return false
 
 
-func test_deployment_shields_hqs_and_keeps_the_index_at_zero() -> void:
+func test_deployment_keeps_the_index_at_zero() -> void:
 	var sim: Simulation = _sim()
 	check_eq(sim.battle.deploy_ticks, 180 * SEC, "3 minutes by default")
 	sim.battle.deploy_ticks = 40 * SEC
@@ -73,75 +72,21 @@ func test_deployment_shields_hqs_and_keeps_the_index_at_zero() -> void:
 	_run(sim, 39 * SEC)
 	check(sim.influence.controlled_value(P) > sim.influence.controlled_value(E), "the player already controls more ground")
 	check_eq(sim.phase(), Battle.Phase.DEPLOY, "still deploying")
-	check(sim.hq_shielded(), "HQs shielded")
 	check_eq(sim.battle.index.total, 0.0, "index stays at 0")
 	check_eq(sim.battle.index.parts, PackedFloat32Array([0.0, 0.0, 0.0, 0.0]), "no part counts")
 	_run(sim, 2 * SEC)
 	check_eq(sim.phase(), Battle.Phase.ENGAGE, "engagement after 40 s")
-	check(sim.hq_shielded(), "shields stay up while engaging")
 	check(sim.battle.index.parts[BattleIndex.Part.CONTROL] > 0.0, "control counts now: %f" % sim.battle.index.parts[0])
 	check(_has_event(sim, BattleEvent.Kind.DEPLOY_OVER), "end of deployment is an event")
 
 
-func test_shielded_hq_takes_no_damage() -> void:
+func test_an_hq_can_be_hit_from_the_start() -> void:
 	var sim: Simulation = _sim()
-	# Tanks next to the HQ (they fall back once the HQ's guns break them).
 	var tank: SimUnit = sim.spawn(UnitType.tank(), E, Vector2i(9, 1))
 	tank.hp = 100000.0
 	_run(sim, SEC)
-	check_eq(sim.hq_hp(P), UnitType.HQ_HP, "untouched while shielded")
-	check(tank.target_id != sim.hq[P].id, "no unit picks a shielded HQ")
-	sim.battle.deploy_ticks = sim.tick
-	sim.battle.decisive_ticks = sim.tick
-	var second: SimUnit = sim.spawn(UnitType.tank(), E, Vector2i(8, 1))
-	second.hp = 100000.0
-	_run(sim, SEC)
-	check_eq(sim.phase(), Battle.Phase.DECISIVE, "decisive")
-	check(not sim.hq_shielded(), "shields down")
-	check(sim.hq_hp(P) < UnitType.HQ_HP, "now it takes damage: %f" % sim.hq_hp(P))
-
-
-func test_shields_drop_at_twenty_four_minutes() -> void:
-	var sim: Simulation = _sim()
-	check_eq(sim.battle.decisive_ticks, 1440 * SEC, "24 minutes by default")
-	sim.battle.deploy_ticks = 1 * SEC
-	sim.battle.decisive_ticks = 3 * SEC
-	_run(sim, 2 * SEC)
-	check_eq(sim.phase(), Battle.Phase.ENGAGE, "engaging at 2 s")
-	_run(sim, SEC)
-	check_eq(sim.phase(), Battle.Phase.DECISIVE, "decisive at 3 s")
-	check(_has_event(sim, BattleEvent.Kind.DECISIVE), "told as an event")
-
-
-func test_an_enemy_near_an_hq_after_deployment_drops_the_shields() -> void:
-	var sim: Simulation = _sim()
-	sim.battle.deploy_ticks = 2 * SEC
-	# 5.5 cells (110 m) from the player's HQ centre, inside 150 m.
-	sim.spawn(_dummy(), E, Vector2i(7, 1))
-	_run(sim, SEC)
-	check_eq(sim.phase(), Battle.Phase.DEPLOY, "not while deploying")
-	_run(sim, (BattleRules.HQ_APPROACH_HOLD_SEC - 1) * SEC)
-	check_eq(sim.phase(), Battle.Phase.ENGAGE, "a raid has to stay a while")
-	_run(sim, 2 * SEC)
-	check_eq(sim.phase(), Battle.Phase.DECISIVE, "decisive once it has stayed %d s" % BattleRules.HQ_APPROACH_HOLD_SEC)
-	var far: Simulation = _sim()
-	far.battle.deploy_ticks = 2 * SEC
-	# 8.5 cells (170 m) away.
-	far.spawn(_dummy(), E, Vector2i(10, 1))
-	_run(far, (BattleRules.HQ_APPROACH_HOLD_SEC + 5) * SEC)
-	check_eq(far.phase(), Battle.Phase.ENGAGE, "170 m is not near")
-
-
-func test_a_raid_that_leaves_starts_the_count_again() -> void:
-	var sim: Simulation = _sim()
-	sim.battle.deploy_ticks = 2 * SEC
-	var u: SimUnit = sim.spawn(_dummy(), E, Vector2i(7, 1))
-	_run(sim, (BattleRules.HQ_APPROACH_HOLD_SEC - 5) * SEC)
-	u.pos = Vector2i(22, 1) * Simulation.SUBCELL
-	_run(sim, 2 * SEC)
-	u.pos = Vector2i(7, 1) * Simulation.SUBCELL
-	_run(sim, (BattleRules.HQ_APPROACH_HOLD_SEC - 5) * SEC)
-	check_eq(sim.phase(), Battle.Phase.ENGAGE, "two short visits do not add up")
+	check_eq(sim.phase(), Battle.Phase.DEPLOY, "still deploying")
+	check(sim.hq_hp(P) < UnitType.HQ_HP, "no shield: %f" % sim.hq_hp(P))
 
 
 func test_soldier_value_splits_the_card_over_its_soldiers() -> void:

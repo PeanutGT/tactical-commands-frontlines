@@ -54,7 +54,6 @@ func test_timeline_samples_the_index_every_few_seconds() -> void:
 
 func test_timeline_closes_with_the_final_index() -> void:
 	var sim: Simulation = _battle_sim()
-	sim.battle.decisive_ticks = 12 * SEC
 	Orders.run(sim, 13.0)
 	sim.hq[E].hp = 0.0
 	Orders.run(sim, 0.1)
@@ -244,12 +243,12 @@ func test_key_events_are_the_biggest_moves_in_time_order() -> void:
 	b._add(_ev(30, BattleEvent.Kind.CONTROL_LEVEL, P, 0.0))
 	b._add(_ev(40, BattleEvent.Kind.SITE, P, 5.0))
 	b._add(_ev(50, BattleEvent.Kind.TRUCK_LOST, E, 1.0))
-	b._add(_ev(60, BattleEvent.Kind.DECISIVE, -1, 0.0))
+	b._add(_ev(60, BattleEvent.Kind.HOLD_STARTED, P, 0.0))
 	var picked: Array[BattleEvent] = ResultText.key_events(b.timeline, 3)
 	var ticks: Array[int] = []
 	for e: BattleEvent in picked:
 		ticks.append(e.tick)
-	check_eq(ticks, [20, 40, 60], "the shield drop always, then the two biggest swings, oldest first")
+	check_eq(ticks, [20, 40, 60], "a hold always, then the two biggest swings, oldest first")
 
 
 # --- World names ------------------------------------------------------------

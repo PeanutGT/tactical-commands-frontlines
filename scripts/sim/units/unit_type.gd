@@ -205,8 +205,6 @@ static func hq() -> UnitType:
 	var t: UnitType = UnitType.new(&"hq", "總部", Kind.ARMOR, 0.0)
 	t.structure = true
 	t.echelon = Echelon.COMPANY
-	# Task 11 balance: was 2000; with shields down at minute 4–6 on 河城 and
-	# 高台, HQs fell within about 3 minutes and most matches ended by minute 9.
 	t.max_hp = HQ_HP
 	t.max_org = 1000000.0
 	t.weight = 0

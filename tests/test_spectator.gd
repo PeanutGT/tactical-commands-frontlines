@@ -78,7 +78,7 @@ func test_words_name_the_sides_by_colour_while_watching() -> void:
 	]
 	SideNames.watching = false
 	check_eq(got, ["藍軍略優", "紅軍奪下東橋−3", "藍軍失去東橋−3", "紅軍補給車被擊毀+2",
-		"紅軍達−80，維持60秒即獲勝", "藍軍優勢被扳回", "紅軍總部在護盾解除後被摧毀。"] as Array[String], "no 我方 or 敵方")
+		"紅軍達−80，維持60秒即獲勝", "藍軍優勢被扳回", "紅軍總部被摧毀。"] as Array[String], "no 我方 or 敵方")
 	check_eq(SideNames.of(P), "我方", "back to the player's words")
 
 

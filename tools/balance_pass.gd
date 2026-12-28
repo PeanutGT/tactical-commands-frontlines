@@ -55,16 +55,11 @@ func _run_map(dir: String, matches: int, minutes: float, level: AiPlayer.Difficu
 		abs_total += absf(idx.total)
 		for i: int in 4:
 			parts[i] += absf(idx.parts[i])
-		var shields: String = "-"
-		for e: BattleEvent in sim.battle.timeline.events:
-			if e.kind == BattleEvent.Kind.DECISIVE:
-				shields = BattleText.clock(float(e.tick) / Simulation.TICK_RATE)
-				break
 		var peak: float = 0.0
 		for t: float in sim.battle.timeline.totals:
 			peak = t if absf(t) > absf(peak) else peak
-		print("%s seed %d: %.1f min, winner %s, end %s, shields down %s, index %.1f (peak %.1f) [%.1f %.1f %.1f %.1f], HQ %d/%d, kills %d/%d, lost %d/%d, objects lost %d" % [
-			map.config.name, seed_value, sim.tick / 1200.0, str(sim.winner), end, shields, idx.total, peak,
+		print("%s seed %d: %.1f min, winner %s, end %s, index %.1f (peak %.1f) [%.1f %.1f %.1f %.1f], HQ %d/%d, kills %d/%d, lost %d/%d, objects lost %d" % [
+			map.config.name, seed_value, sim.tick / 1200.0, str(sim.winner), end, idx.total, peak,
 			idx.parts[0], idx.parts[1], idx.parts[2], idx.parts[3], roundi(sim.hq_hp(0)), roundi(sim.hq_hp(1)),
 			sim.stats[0].kills, sim.stats[1].kills, sim.stats[0].lost, sim.stats[1].lost,
 			sim.battle.timeline.events.filter(func(e: BattleEvent) -> bool: return e.kind == BattleEvent.Kind.OBJECT_LOST).size()])

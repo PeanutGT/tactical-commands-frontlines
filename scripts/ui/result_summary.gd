@@ -12,9 +12,8 @@ var reason: String = ""
 ## WorldNames.map_line for the map.
 var world: String = ""
 var timeline: BattleTimeline
-## Ticks the index started counting, the shields dropped (-1: never) and the match ended.
+## Ticks the index started counting and the match ended.
 var deploy_tick: int = 0
-var decisive_tick: int = -1
 var end_tick: int = 0
 var event_ticks: PackedInt32Array = PackedInt32Array()
 ## "4:05　東橋失守−3", one per key event, oldest first.
@@ -34,10 +33,6 @@ static func from_sim(sim: Simulation, end: Simulation.End, winner: int) -> Resul
 	r.deploy_tick = b.deploy_ticks
 	r.end_tick = sim.tick
 	var names: PackedStringArray = BattleText.site_names(b, sim.map)
-	for e: BattleEvent in b.timeline.events:
-		if e.kind == BattleEvent.Kind.DECISIVE:
-			r.decisive_tick = e.tick
-			break
 	for e: BattleEvent in ResultText.key_events(b.timeline, EVENTS_SHOWN):
 		r.event_ticks.append(e.tick)
 		r.event_lines.append(ResultText.event_line(e, names))

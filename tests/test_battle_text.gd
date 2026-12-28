@@ -85,7 +85,6 @@ func test_other_events() -> void:
 	check_eq(BattleText.event_text(BattleEvent.make(0, BattleEvent.Kind.TRUCK_LOST, E, 2.0), none), "擊毀敵方補給車+2", "enemy truck")
 	check_eq(BattleText.event_text(BattleEvent.make(0, BattleEvent.Kind.TRUCK_LOST, P, -2.0), none), "我方補給車被擊毀−2", "own truck")
 	check_eq(BattleText.event_text(BattleEvent.make(0, BattleEvent.Kind.DEPLOY_OVER), none), "展開期結束，戰局指數開始計算", "deploy over")
-	check_eq(BattleText.event_text(BattleEvent.make(0, BattleEvent.Kind.DECISIVE), none), "總部護盾解除，進入決戰", "decisive")
 	check_eq(BattleText.event_text(BattleEvent.make(0, BattleEvent.Kind.HOLD_STARTED, P), none), "我方達+80，維持60秒即獲勝", "player holding")
 	check_eq(BattleText.event_text(BattleEvent.make(0, BattleEvent.Kind.HOLD_STARTED, E), none), "敵方達−80，60秒內要扳回", "enemy holding")
 	check_eq(BattleText.event_text(BattleEvent.make(0, BattleEvent.Kind.HOLD_BROKEN, P), none), "我方優勢被扳回", "player pulled back")
@@ -93,9 +92,8 @@ func test_other_events() -> void:
 
 
 func test_phase_line() -> void:
-	check_eq(BattleText.phase_line(Battle.Phase.DEPLOY, 42.0), "展開期　剩0:42｜總部護盾", "deploying")
-	check_eq(BattleText.phase_line(Battle.Phase.ENGAGE, 0.0), "交戰｜總部護盾", "engaging")
-	check_eq(BattleText.phase_line(Battle.Phase.DECISIVE, 0.0), "決戰｜護盾解除", "decisive")
+	check_eq(BattleText.phase_line(Battle.Phase.DEPLOY, 42.0), "展開期　剩0:42", "deploying")
+	check_eq(BattleText.phase_line(Battle.Phase.ENGAGE, 0.0), "交戰", "engaging")
 
 
 func _site(side: int, was: int, delta: float) -> BattleEvent:

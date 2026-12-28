@@ -944,9 +944,9 @@ func _defend() -> Dictionary[int, bool]:
 
 ## Whether to throw the army at the enemy HQ now (docs/core_redesign.md
 ## section 2). Never while deploying. Holding +80 already wins, so then it
-## keeps what it has. With the opponent holding +80 and the shields down,
+## keeps what it has. With the opponent holding +80,
 ## destroying the HQ is the way out, whatever the army's size. Otherwise once
-## the field is 70% full (shields drop as it nears the HQ).
+## the field is 70% full.
 func pushes_for_hq() -> bool:
 	if sim.phase() == Battle.Phase.DEPLOY:
 		return false
@@ -955,18 +955,18 @@ func pushes_for_hq() -> bool:
 		return false
 	if must_attack():
 		return true
-	# Nothing to win at a shielded HQ while points are left, and everyone
-	# going there makes one pile of the match.
-	if plans_attacks and sim.hq_shielded() and range(sim.map.pois.size()).any(func(i: int) -> bool: return sim.poi_owner[i] != side):
+	# Points come first: an HQ has guns of its own, and everyone going there
+	# makes one pile of the match. A front that locks sends a strike (AiStrike).
+	if plans_attacks and range(sim.map.pois.size()).any(func(i: int) -> bool: return sim.poi_owner[i] != side):
 		return false
 	return sim.field_weight(side) >= sim.map.config.weight_cap * ATTACK_AT
 
 
-## Behind on the battle index by enough to lose, with the HQs open: only
+## Behind on the battle index by enough to lose: only
 ## destroying the enemy HQ helps now.
 func must_attack() -> bool:
 	var own: float = sim.battle.index.total * (1.0 if side == GameMap.Side.PLAYER else -1.0)
-	return own <= -BattleRules.WIN_INDEX and not sim.hq_shielded()
+	return own <= -BattleRules.WIN_INDEX
 
 
 ## Section 12 rules 2 and 4: idle units take the nearest point the side does

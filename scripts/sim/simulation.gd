@@ -253,7 +253,7 @@ var influence: InfluenceMap
 var _influence_feed: InfluenceFeed = InfluenceFeed.new()
 ## Sources gathered at the start of the influence map's current period.
 var _influence_sources: Array[InfluenceSource] = []
-## Sections 2-3 of docs/core_redesign.md: phases, HQ shields, the battle index.
+## Sections 2-3 of docs/core_redesign.md: phases, the battle index.
 var battle: Battle
 ## Sections 5-6: each side's generals and groups (setup_army); null for a side
 ## playing without generals.
@@ -315,6 +315,7 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 			h.pos = Vector2i((g.center * SUBCELL).round())
 			h.prev_pos = h.pos
 			hq[g.owner] = h
+	HqDefence.man(self)
 	_claim_start_points()
 
 
@@ -945,8 +946,8 @@ func _record_control() -> void:
 				a.records[g].control_sec += 1
 
 
-## Section 2 of docs/core_redesign.md: an HQ destroyed (shields are down by
-## then) ends it at once; so does the battle index held at ±80 for 60 s;
+## Section 2 of docs/core_redesign.md: an HQ destroyed
+## ends it at once; so does the battle index held at ±80 for 60 s;
 ## when time runs out the index decides, then HQ health left, else a draw.
 func _check_end() -> void:
 	var lost: Array[bool] = [hq[0] != null and hq_hp(0) <= 0.0, hq[1] != null and hq_hp(1) <= 0.0]
@@ -971,18 +972,9 @@ func _leader() -> int:
 	return DRAW
 
 
-## Match phase now (deployment, engagement, decisive).
+## Match phase now (deployment, engagement).
 func phase() -> Battle.Phase:
 	return battle.phase(tick)
-
-
-## Whether HQs take no damage yet (until the decisive phase).
-func hq_shielded() -> bool:
-	return battle.shielded(tick)
-
-
-func _shielded(v: SimUnit) -> bool:
-	return v.type.id == &"hq" and hq_shielded()
 
 
 ## Health left on `side`'s HQ, 0 when it has none.
@@ -2424,7 +2416,7 @@ func _current_target(u: SimUnit) -> SimUnit:
 	var best_mult: float = 0.0
 	var best_d: int = 0
 	for t: SimUnit in units:
-		if t.side == u.side or not u.type.weapon.may_target(t.type.kind) or _shielded(t) or not _can_shoot(u, t):
+		if t.side == u.side or not u.type.weapon.may_target(t.type.kind) or not _can_shoot(u, t):
 			continue
 		# Shots that cannot get through the armour are not worth firing.
 		var m: float = pen_factor(u, t)
@@ -2524,7 +2516,7 @@ func support_strike(side: int, v: SimUnit, damage: float, penetration: int, supp
 ## `dmg` and `sup` before `v`'s cover. A building never loses organization;
 ## a 附加裝甲 shield soaks damage first.
 func _strike(side: int, v: SimUnit, dmg: float, sup: float, anti_armor: bool, from: Vector2i) -> void:
-	if not v.is_alive() or _shielded(v):
+	if not v.is_alive():
 		return
 	if side != v.side:
 		v.attacked_tick = tick

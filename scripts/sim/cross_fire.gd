@@ -89,7 +89,7 @@ func _pick(w: SoldierWorld, id: int, side: int, at: Vector2, reach: float, enemi
 	var best_at: Vector2 = Vector2.ZERO
 	var best_d2: float = reach * reach
 	for u: SimUnit in enemies:
-		if u.side == side or (u.type.id == &"hq" and _sim.hq_shielded()) or not _sim.vision.sees(side, u):
+		if u.side == side or not _sim.vision.sees(side, u):
 			continue
 		var p: Vector2 = _aim_at(w, u, at, best_d2)
 		if p != Vector2.INF:
