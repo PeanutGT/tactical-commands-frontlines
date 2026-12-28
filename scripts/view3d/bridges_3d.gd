@@ -9,14 +9,18 @@ extends Node3D
 const PIER_GAP: float = 1.6
 ## How much of each half still stands when the bridge is broken.
 const STUB_SHARE: float = 0.44
+## Width of a gangway, as a share of the bridge's.
+const GANGWAY_SHARE: float = 0.3
 
 var nodes: Array[MeshInstance3D] = []
 
 var _map: GameMap
+var _decks: Array[BridgeDeck] = []
 
 
 func build(field: HeightField, map: GameMap, mat: Material) -> void:
 	_map = map
+	_decks = field.decks
 	for n: MeshInstance3D in nodes:
 		n.queue_free()
 	nodes.clear()
@@ -26,17 +30,25 @@ func build(field: HeightField, map: GameMap, mat: Material) -> void:
 		mi.name = "Bridge_%d" % b.id
 		mi.material_override = mat
 		mi.mesh = _mesh(field.decks[k], false)
+		mi.set_meta(&"whole", mi.mesh)
 		mi.set_meta(&"wreck", _mesh(field.decks[k], true))
 		add_child(mi)
 		nodes.append(mi)
 
 
-## Bridges whose cells turned to water show their wreck.
+## Bridges whose cells turned to water show their wreck, those that can only
+## be crossed on foot (Bridges.Staged) a gangway over it.
 func refresh() -> void:
 	for k: int in nodes.size():
-		if nodes[k].has_meta(&"wreck") and is_broken(_map, _map.bridges[k]):
-			nodes[k].mesh = nodes[k].get_meta(&"wreck")
-			nodes[k].remove_meta(&"wreck")
+		var look: StringName = &"whole"
+		match _map.terrain_at(_map.bridges[k].cells[0]):
+			Terrain.Type.WATER:
+				look = &"wreck"
+			Terrain.Type.FORD:
+				look = &"gangway"
+				if not nodes[k].has_meta(look):
+					nodes[k].set_meta(look, _mesh(_decks[k], true, true))
+		nodes[k].mesh = nodes[k].get_meta(look)
 
 
 static func is_broken(map: GameMap, b: CellGroup) -> bool:
@@ -65,7 +77,7 @@ static func heading(map: GameMap, b: CellGroup) -> Vector2:
 
 ## Puts one bridge together. Along it, x of every part becomes a place between
 ## the ends of its span, whose heights the part follows, so ramps slope.
-static func _mesh(deck: BridgeDeck, wreck: bool) -> ArrayMesh:
+static func _mesh(deck: BridgeDeck, wreck: bool, gangway: bool = false) -> ArrayMesh:
 	var along: Vector2 = deck.along
 	var side: Vector2 = deck.side
 	var half: float = deck.half
@@ -87,6 +99,9 @@ static func _mesh(deck: BridgeDeck, wreck: bool) -> ArrayMesh:
 		_span(k, s, half)
 		if deck.main_road and not wreck and i > 0 and i < last - 1:
 			k.part(&"dash", s, 0.0, 1.0)
+	if gangway:
+		for i: int in range(1, last - 1):
+			_span(k, Vector4(deck.joints[i], deck.joints[i + 1], deck.heights[i] + 0.02, deck.heights[i + 1] + 0.02), half * GANGWAY_SHARE)
 	if wreck:
 		# Each half breaks off in the piece of deck its stub ends in.
 		for i: int in range(1, last - 1):

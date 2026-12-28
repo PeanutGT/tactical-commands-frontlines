@@ -100,6 +100,17 @@ func setup_match(sim: Simulation, units: UnitLayer, view: WorldView, style: Styl
 	report_feed.setup(sim)
 
 
+## A campaign level has started: no generals, reports or difficulty.
+func setup_level(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack) -> void:
+	minimap.setup(sim, units, view, style)
+	_make_room_for_minimap()
+	selection_panel.setup(sim, units)
+	enemy_panel.setup(sim, units)
+	enemy_panel.below = selection_panel
+	group_bar.visible = false
+	report_feed.visible = false
+
+
 ## A tall minimap pushes the command panel up.
 func _make_room_for_minimap() -> void:
 	var box: Vector2 = minimap.box_size(minimap.shown_cells())

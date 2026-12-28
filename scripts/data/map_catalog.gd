@@ -1,7 +1,7 @@
 class_name MapCatalog
 extends RefCounted
 ## Maps the player can pick before a match: every folder under res://maps
-## with a map.json, plus the last pick (kept in user://prefs.cfg with the AI
+## with a map.json (those of campaign levels aside), plus the last pick (kept in user://prefs.cfg with the AI
 ## difficulty and the way to win).
 
 const ROOT: String = "res://maps"
@@ -29,7 +29,7 @@ static func list() -> Array[Entry]:
 		if text == "":
 			continue
 		var json: Variant = JSON.parse_string(text)
-		if not (json is Dictionary):
+		if not (json is Dictionary) or (json as Dictionary).get("campaign", false):
 			continue
 		var e: Entry = Entry.new(dir, str((json as Dictionary).get("name", d)))
 		if dir == DEFAULT_DIR:

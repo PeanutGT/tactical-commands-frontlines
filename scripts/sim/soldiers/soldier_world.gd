@@ -950,6 +950,28 @@ func _find_path(from_m: Vector2, to_m: Vector2, vehicle: bool) -> PackedVector2A
 	return _path_m(cells, to_m)
 
 
+## The way a vehicle drives from `from_m` to `to_m`, as _find_path, but clear of
+## house corners (Traffic.smooth).
+func drive_way(from_m: Vector2, to_m: Vector2) -> PackedVector2Array:
+	var a: Vector2i = map.cell_of_m(from_m)
+	var b: Vector2i = map.cell_of_m(to_m)
+	if a == b:
+		return PackedVector2Array([to_m])
+	return _path_m(Traffic.smooth(map, a, _pathfinder.find_path(a, b, true)), to_m)
+
+
+## Sends `v` along `way`, a path found already; an empty one leaves it standing.
+func follow_way(v: CombatVehicle, way: PackedVector2Array) -> void:
+	order_halt(v)
+	if way.is_empty():
+		return
+	v.target = way[-1]
+	v.goal = v.target
+	v.has_spot = true
+	v.aside_times = 0
+	_give_path(v, way)
+
+
 # --- Squads and vehicles ---
 
 func _advance_squad(sq: Squad, dt: float) -> void:

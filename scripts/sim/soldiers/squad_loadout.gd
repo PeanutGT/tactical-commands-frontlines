@@ -27,6 +27,10 @@ static func is_rifle_card(card: StringName) -> bool:
 ## Gives `sq`'s soldiers their card's weapons.
 static func apply(sq: Squad) -> void:
 	var card: StringName = sq.type.id
+	if card == UnitType.VILLAGERS:
+		for s: Soldier in sq.soldiers:
+			s.weapon = SoldierWeapon.none()
+		return
 	var acc: float = ACCURACY.get(card, 1.0)
 	var special: bool = not is_rifle_card(card) and sq.type.weapon != null
 	for s: Soldier in sq.soldiers:

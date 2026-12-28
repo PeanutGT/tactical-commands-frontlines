@@ -61,7 +61,7 @@ func digging_at(id: int) -> Vector2:
 
 ## Calls the job off; an unfinished repair gives its supply back.
 func cancel(id: int) -> void:
-	if _jobs.has(id) and _jobs[id].site == Site.REPAIR:
+	if _jobs.has(id) and _jobs[id].site == Site.REPAIR and not _sim.bridges.in_stages(_jobs[id].bridge):
 		_sim.sides[_jobs[id].side].gain(Bridges.REPAIR_COST, _sim.map.config.supply_cap)
 	_drop(id)
 
@@ -86,7 +86,7 @@ func site_of(sq: Squad) -> Site:
 	if not sq.type.can_dig() or sq.riding != null or sq.housed != null:
 		return Site.NONE
 	var c: Vector2i = _sim.map.cell_of_m(sq.anchor)
-	if _standing_near(c) >= 0:
+	if _standing_near(c) >= 0 and not _sim.scripted:
 		return Site.DEMOLISH
 	if _sim.bridges.broken_near(c) >= 0:
 		return Site.REPAIR
@@ -119,11 +119,12 @@ func start(sq: Squad) -> bool:
 	if _jobs.has(sq.id) and _jobs[sq.id].site != Site.NONE:
 		return true
 	var site: Site = site_of(sq)
-	if site == Site.NONE or (site == Site.REPAIR and _sim.sides[sq.side].supply < Bridges.REPAIR_COST):
-		return false
 	var c: Vector2i = _sim.map.cell_of_m(sq.anchor)
+	var stages: bool = site == Site.REPAIR and _sim.bridges.in_stages(_sim.bridges.broken_near(c))
+	if site == Site.NONE or (site == Site.REPAIR and not stages and _sim.sides[sq.side].supply < Bridges.REPAIR_COST):
+		return false
 	var bridge: int = _standing_near(c) if site == Site.DEMOLISH else (_sim.bridges.broken_near(c) if site == Site.REPAIR else -1)
-	if bridge >= 0 and _taken(bridge, sq.side):
+	if bridge >= 0 and not stages and _taken(bridge, sq.side):
 		return false
 	cancel(sq.id)
 	_sim.soldier_world.order_halt(sq)
@@ -136,7 +137,7 @@ func start(sq: Squad) -> bool:
 	j.side = sq.side
 	j.health = _health(sq)
 	j.bridge = bridge
-	if site == Site.REPAIR:
+	if site == Site.REPAIR and not stages:
 		_sim.sides[sq.side].supply -= Bridges.REPAIR_COST
 	j.left = bridge_ticks(sq, site)
 	_jobs[sq.id] = j
@@ -163,6 +164,8 @@ static func bridge_ticks(sq: Squad, site: Site) -> int:
 func bridge_done(sq: Squad) -> float:
 	if not _jobs.has(sq.id) or _jobs[sq.id].site == Site.NONE:
 		return -1.0
+	if _jobs[sq.id].site == Site.REPAIR and _sim.bridges.in_stages(_jobs[sq.id].bridge):
+		return _sim.bridges.staged.share()
 	return clampf(1.0 - float(_jobs[sq.id].left) / bridge_ticks(sq, _jobs[sq.id].site), 0.0, 1.0)
 
 
@@ -179,6 +182,9 @@ func _update_bridge(sq: Squad, j: Job) -> void:
 		cancel(sq.id)
 		return
 	j.health = health
+	if j.site == Site.REPAIR and _sim.bridges.in_stages(j.bridge):
+		_repair_in_stages(sq, j)
+		return
 	j.left -= 1
 	if j.left > 0:
 		return
@@ -190,6 +196,31 @@ func _update_bridge(sq: Squad, j: Job) -> void:
 	else:
 		_sim.bridges.rebuild(j.bridge)
 		_sim._cells_changed(_sim.map.bridges[j.bridge].cells)
+
+
+## Squads on bridge `b` right now, by id.
+func repairing(b: int) -> Array[int]:
+	var out: Array[int] = []
+	for id: int in _jobs:
+		if _jobs[id].bridge == b and _jobs[id].site == Site.REPAIR:
+			out.append(id)
+	return out
+
+
+## A tick of `sq`'s share of the work on the bridge that comes back in stages.
+func _repair_in_stages(sq: Squad, j: Job) -> void:
+	var st: Bridges.Staged = _sim.bridges.staged
+	var first: bool = repairing(j.bridge)[0] == sq.id
+	st.done_sec += Simulation.TICK_SEC * (1.0 if first else Bridges.Staged.HELP) * sq.mods.mult(UnitMods.Stat.REPAIR_SPEED)
+	var cells: Array[Vector2i] = _sim.map.bridges[j.bridge].cells
+	if st.done_sec >= st.drive_sec:
+		for id: int in repairing(j.bridge):
+			_drop(id)
+		_sim.bridges.rebuild(j.bridge)
+		_sim._cells_changed(cells)
+	elif st.done_sec >= st.walk_sec and not _sim.bridges.open_to_walkers(j.bridge):
+		_sim.bridges.open_on_foot(j.bridge)
+		_sim._cells_changed(cells)
 
 
 ## Splits `cells` among the infantry squads in `squads`, round robin.
@@ -254,6 +285,8 @@ func update() -> void:
 		return
 	var mpc: float = _sim.map.config.meters_per_cell
 	for id: int in _jobs.keys():
+		if not _jobs.has(id):
+			continue  # Its bridge was finished together with another squad.
 		var sq: Squad = _sim.squad(id)
 		var j: Job = _jobs[id]
 		if sq == null or sq.is_wiped_out() or sq.riding != null:

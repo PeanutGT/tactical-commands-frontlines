@@ -25,7 +25,23 @@ const REPAIR_SHARE: float = 0.3
 ## Infantry this close to a broken bridge's cells can repair it.
 const REPAIR_REACH_CELLS: int = 2
 
+## A bridge that comes back in two stages (campaign): after `walk_sec` of one
+## squad's work people can cross on foot, after `drive_sec` vehicles too.
+## Each further squad adds HELP of the first one's pace.
+class Staged:
+	const HELP: float = 0.5
+	var bridge: int = -1
+	var walk_sec: float = 40.0
+	var drive_sec: float = 120.0
+	var done_sec: float = 0.0
+
+	func share() -> float:
+		return clampf(done_sec / drive_sec, 0.0, 1.0)
+
+
 var map: GameMap
+## Null in normal matches.
+var staged: Staged = null
 var hp: Array[float] = []
 var max_hp: Array[float] = []
 var broken: Array[bool] = []
@@ -94,6 +110,22 @@ func rebuild(i: int) -> void:
 	for k: int in cells.size():
 		map.terrain[map.index_of(cells[k])] = _original[i][k]
 	revision += 1
+
+
+## Whether bridge `i` is repaired in stages.
+func in_stages(i: int) -> bool:
+	return staged != null and i >= 0 and staged.bridge == i
+
+
+## First stage done: people on foot can cross bridge `i`, as over a ford.
+func open_on_foot(i: int) -> void:
+	for c: Vector2i in map.bridges[i].cells:
+		map.terrain[map.index_of(c)] = Terrain.Type.FORD
+	revision += 1
+
+
+func open_to_walkers(i: int) -> bool:
+	return broken[i] and map.terrain_at(map.bridges[i].cells[0]) == Terrain.Type.FORD
 
 
 ## Counts burning charges down; returns the bridges whose charge went off.

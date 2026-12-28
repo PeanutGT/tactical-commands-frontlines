@@ -59,7 +59,7 @@ func can_hold() -> bool:
 ## Infantry does the field jobs: trenches, blueprints, bridges, wire
 ## (Peanut, 2026-12-25: there are no engineers any more).
 func can_dig() -> bool:
-	return kind == Kind.INFANTRY and not structure
+	return kind == Kind.INFANTRY and not structure and id != VILLAGERS
 
 
 ## Soldiers or vehicles still standing at `hp`; a scratched formation keeps all.
@@ -139,8 +139,17 @@ const FIELD_MPS: Dictionary[StringName, float] = {
 const FIELD_PACE: float = 1.625
 
 
+## Units only a campaign level puts on the field (CrossingLevel): no card, in no
+## list to pick from, and with speeds of their own, metres a second.
+const TRUCK: StringName = &"supply_truck"
+const VILLAGERS: StringName = &"villagers"
+const LEVEL_MPS: Dictionary[StringName, float] = {TRUCK: 8.0, VILLAGERS: 4.5}
+
+
 ## Its speed in the soldiers' world (0 for buildings and aircraft).
 func field_mps() -> float:
+	if LEVEL_MPS.has(id):
+		return LEVEL_MPS[id]
 	return FIELD_MPS.get(id, 0.0) * FIELD_PACE
 
 
@@ -165,8 +174,12 @@ static func ids() -> Array[StringName]:
 	return out
 
 
-## A fresh copy of a card's stats; null for an unknown id.
+## A fresh copy of a card's (or level unit's) stats; null for an unknown id.
 static func of(card_id: StringName) -> UnitType:
+	if card_id == TRUCK:
+		return truck()
+	if card_id == VILLAGERS:
+		return villagers()
 	for row: Array in CARDS:
 		if row[0] == card_id:
 			return _from_row(row)
@@ -226,6 +239,24 @@ static func supply_truck() -> UnitType:
 	t.max_org = 80.0
 	t.weight = 0
 	t.vision_m = MapScale.standard_cells_to_meters(7.0)
+	return t
+
+
+## The same truck as one the player drives, with room for one squad.
+static func truck() -> UnitType:
+	var t: UnitType = supply_truck()
+	t.display_name = "卡車"
+	t.transport_capacity = scaled_weight(2)
+	return t
+
+
+## Nine people from the village: on foot like a squad, without weapons.
+static func villagers() -> UnitType:
+	var t: UnitType = UnitType.new(VILLAGERS, "村民", Kind.INFANTRY, 1.0)
+	t.faction = &"common"
+	t.figures = 9
+	t.weight = scaled_weight(2)
+	t.vision_m = MapScale.standard_cells_to_meters(5.0)
 	return t
 
 

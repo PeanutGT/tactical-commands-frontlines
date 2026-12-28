@@ -31,7 +31,7 @@ extends RefCounted
 ## for its supply cost and sends the infantry given there to build it.
 ## CANCEL_TRAINING calls off the unit in training with id `training`.
 enum Kind { MOVE, STOP, ATTACK, HOLD, DEPLOY, RETREAT, LOAD, UNLOAD, FIELD_JOB, BUILD, STANCE, ASSIGN, GROUP_ORDER, SET_PLAN, RELEASE,
-	GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION, GARRISON, BUILD_OBJECT, CANCEL_TRAINING }
+	GENERAL_SKILL, SQUAD_POSTURE, SQUAD_FORMATION, GARRISON, BUILD_OBJECT, CANCEL_TRAINING, VEHICLE_COLUMN }
 
 var kind: Kind = Kind.STOP
 var side: int = GameMap.Side.PLAYER
@@ -191,6 +191,13 @@ static func board(p_side: int, ids: PackedInt32Array, transport_id: int) -> SimC
 static func garrison(p_side: int, ids: PackedInt32Array, cell: Vector2i) -> SimCommand:
 	var c: SimCommand = _make(Kind.GARRISON, p_side, ids)
 	c.target = cell
+	return c
+
+
+## Vehicles drive as one column (VehicleColumn), or no longer do.
+static func vehicle_column(p_side: int, ids: PackedInt32Array, on: bool) -> SimCommand:
+	var c: SimCommand = _make(Kind.VEHICLE_COLUMN, p_side, ids)
+	c.stance = int(on)
 	return c
 
 

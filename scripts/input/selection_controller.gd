@@ -566,6 +566,12 @@ func do_action(action: StringName) -> void:
 	if ACTION_SHAPES.has(action):
 		# A squad's own formation: Formation's shapes minus NONE are Squad's.
 		var squads: PackedInt32Array = _selected_squads()
+		var cars: PackedInt32Array = _selected_cars()
+		if action == &"column" and cars.size() > 1 and not _any_on_foot(squads):
+			var on: bool = not _sim.columns.together(cars)
+			_sim.issue(SimCommand.vehicle_column(side, cars, on))
+			order_note.emit("車隊：排成縱列，之後一起走、一起停" if on else "車隊：解散縱列")
+			return
 		if not squads.is_empty():
 			_sim.issue(SimCommand.squad_formation(side, squads, int(ACTION_SHAPES[action]) - 1))
 			order_note.emit("隊形：%s" % Formation.NAMES[ACTION_SHAPES[action]])
@@ -628,6 +634,9 @@ func action_state(action: StringName) -> Array:
 		&"retreat":
 			return ["這張地圖沒有出兵區" if (_sim.map.player_spawn if side == GameMap.Side.PLAYER else _sim.map.enemy_spawn) == null else "", false, ""]
 		&"line", &"wedge", &"column":
+			if action == &"column" and not card and not _any_on_foot(squads):
+				var cars: PackedInt32Array = _selected_cars()
+				return ["" if cars.size() > 1 else "要選兩輛以上的車才能排成縱列", _sim.columns.together(cars), ""]
 			if squads.is_empty():
 				return ["" if card else "選到的都是車輛，沒有隊形", card and _formation.get(ids[0] if not ids.is_empty() else 0, 0) == ACTION_SHAPES[action], ""]
 			var shape: int = PendingOrders.stance(_sim, side, SimCommand.Kind.SQUAD_FORMATION, squads[0], _sim.squad(squads[0]).formation)
@@ -1124,6 +1133,8 @@ func _world_own() -> Array[GroupUnit]:
 	var out: Array[GroupUnit] = []
 	out.append_array(_sim.squads_of(side))
 	out.append_array(_sim.vehicles_of(side))
+	if not _sim.locked.is_empty():
+		out = out.filter(func(e: GroupUnit) -> bool: return not _sim.locked.has(e.id))
 	return out
 
 
@@ -1142,7 +1153,7 @@ func _world_at(world: Vector2, of_side: int) -> GroupUnit:
 	var best: GroupUnit = null
 	var best_d: float = reach
 	for v: CombatVehicle in _sim.soldier_world.vehicles:
-		if v.side != of_side or v.dead or not _sim.vision.sees_id(side, v.id, v.side):
+		if v.side != of_side or v.dead or _sim.locked.has(v.id) or not _sim.vision.sees_id(side, v.id, v.side):
 			continue
 		var d: float = v.ground_pos().distance_to(at)
 		if d <= best_d * 1.5:
@@ -1279,6 +1290,22 @@ func _selected_squads() -> PackedInt32Array:
 		if _sim.squad(id) != null:
 			out.append(id)
 	return out
+
+
+func _selected_cars() -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	for id: int in selected_ids():
+		if _sim.world_unit(id) is CombatVehicle:
+			out.append(id)
+	return out
+
+
+## Whether any of `squads` is not on board a vehicle.
+func _any_on_foot(squads: PackedInt32Array) -> bool:
+	for id: int in squads:
+		if _sim.squad(id).riding == null:
+			return true
+	return false
 
 
 func _order_world_attack(t: GroupUnit) -> void:

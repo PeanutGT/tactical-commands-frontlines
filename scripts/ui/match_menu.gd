@@ -75,6 +75,24 @@ func set_watching() -> void:
 	_back.text = "回觀戰設定"
 
 
+## Buttons for a campaign level: from the bridge break, or from the start.
+func set_level() -> void:
+	_again.text = "從斷橋重來"
+	_back.text = "整關重來"
+
+
+## The end of a campaign level: what happened, in words.
+func show_level_result(title: String, text: String, color: Color) -> void:
+	_title.text = title
+	_title.add_theme_color_override("font_color", color)
+	_subtitle.text = text
+	_subtitle.add_theme_color_override("font_color", UiTheme.TEXT)
+	_panel.add_theme_stylebox_override("panel", _panel_box(color))
+	results.visible = false
+	_resume.visible = false
+	visible = true
+
+
 ## The pause menu; `speed` is the current game speed shown under the title.
 func show_pause(speed: String) -> void:
 	_title.text = "選單"

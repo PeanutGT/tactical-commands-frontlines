@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://duk8a5dis64vt"
+path="res://.godot/imported/mask.png-4a2e98c3a9d5f6c635d751cbf9331bac.image"
+
+[deps]
+
+source_file="res://maps/hegu288_crossing/mask.png"
+dest_files=["res://.godot/imported/mask.png-4a2e98c3a9d5f6c635d751cbf9331bac.image"]
+
+[params]
+

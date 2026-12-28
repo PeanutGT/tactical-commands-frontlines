@@ -90,6 +90,14 @@ static func make(p_name: StringName, p_range: float, p_damage: float, p_cooldown
 	return w
 
 
+## Empty hands (villagers).
+static func none() -> SoldierWeapon:
+	var w: SoldierWeapon = make(&"none", 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+	w.vs_soldiers = false
+	w.vs_vehicles = false
+	return w
+
+
 static func rifle() -> SoldierWeapon:
 	return make(&"rifle", SoldierRules.RIFLE_RANGE_M, SoldierRules.RIFLE_DAMAGE, SoldierRules.RIFLE_COOLDOWN_SEC,
 		SoldierRules.RIFLE_HIT_NEAR, SoldierRules.RIFLE_HIT_FAR, SoldierRules.RIFLE_SUPPRESS)

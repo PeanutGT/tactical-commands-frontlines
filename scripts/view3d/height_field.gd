@@ -197,8 +197,10 @@ func stand_at(p: Vector2) -> float:
 	if not has(c):
 		return ground_at(p)
 	var k: int = _deck_at[c.y * width + c.x]
-	# Where the bridge is broken its cells are water.
-	if (k >= 0 or is_bridge(c)) and _map.terrain_at(c) not in [Terrain.Type.WATER, Terrain.Type.FORD]:
+	# Where the bridge is broken its cells are water; as a ford they carry a
+	# gangway.
+	var gangway: bool = k >= 0 and _map.terrain_at(c) == Terrain.Type.FORD and _map.bridges[k].cells.has(c)
+	if gangway or ((k >= 0 or is_bridge(c)) and _map.terrain_at(c) not in [Terrain.Type.WATER, Terrain.Type.FORD]):
 		var h: float = decks[k].height_over(p) if k >= 0 else NAN
 		if not is_nan(h):
 			return h

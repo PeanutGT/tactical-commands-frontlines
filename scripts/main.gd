@@ -35,6 +35,8 @@ const FIT_KEY: Key = KEY_M
 ## on the player's HQ with this many cells across the screen, not the whole map.
 const WIDE_ASPECT: float = 2.0
 const START_VIEW_CELLS: float = 120.0
+## Cells across the screen a campaign level opens with.
+const LEVEL_VIEW_CELLS: float = 46.0
 ## and with the HQ this many cells below the middle, looking at the front.
 const START_AHEAD_CELLS: float = 14.0
 ## Screen pixels the panels cover at the top and the bottom: in a match and
@@ -111,8 +113,16 @@ var _setup_control: SetupController
 var speed_index: int = DEFAULT_SPEED
 ## What the scene opens with after it is loaded (again). REMATCH and WATCH
 ## start the match straight away with what was saved.
-enum Opening { START, FORMATION, REMATCH, WATCH_SETUP, WATCH }
+## CAMPAIGN is the level 渡河 from its start, CAMPAIGN_BREAK from the bridge.
+enum Opening { START, FORMATION, REMATCH, WATCH_SETUP, WATCH, CAMPAIGN, CAMPAIGN_BREAK }
 static var _opening: Opening = Opening.START
+## `-- --campaign=crossing` (or crossing-break) opens the level, once.
+static var _campaign_arg_used: bool = false
+## The bridge had been looked at in the last try, for CAMPAIGN_BREAK.
+static var _bridge_looked: bool = false
+## The campaign level being played, or null.
+var level: CrossingLevel
+var _level_hud: CrossingHud
 var _start_menu: StartMenu
 var _watch_setup: WatchSetup
 var _drift_area: Rect2
@@ -182,6 +192,11 @@ func _ready() -> void:
 			map_dir = "res://maps".path_join(arg.trim_prefix("--map="))
 		elif arg.begins_with("--view="):
 			want_3d = arg.trim_prefix("--view=") != "2d"
+		elif arg.begins_with("--campaign=crossing") and not _campaign_arg_used:
+			_campaign_arg_used = true
+			_opening = Opening.CAMPAIGN_BREAK if arg.ends_with("-break") else Opening.CAMPAIGN
+	if _opening in [Opening.CAMPAIGN, Opening.CAMPAIGN_BREAK]:
+		map_dir = CrossingLevel.MAP_DIR
 	map = MapLoader.load_map(map_dir)
 	if map == null:
 		return
@@ -230,6 +245,8 @@ func _ready() -> void:
 				show_formation()
 		Opening.WATCH:
 			start_watch(WatchPlan.load_saved())
+		Opening.CAMPAIGN, Opening.CAMPAIGN_BREAK:
+			start_level(opening == Opening.CAMPAIGN_BREAK)
 
 
 func _build_start_screens() -> void:
@@ -240,6 +257,7 @@ func _build_start_screens() -> void:
 	_start_menu.setup(map, view, style.cell_px)
 	_start_menu.play_requested.connect(show_formation)
 	_start_menu.watch_requested.connect(show_watch_setup)
+	_start_menu.campaign_requested.connect(func() -> void: _reload(Opening.CAMPAIGN))
 	_start_menu.quit_requested.connect(func() -> void: get_tree().quit())
 	_start_menu.button_pressed.connect(click)
 	_watch_setup = WatchSetup.new()
@@ -379,11 +397,19 @@ func _build_menu() -> void:
 
 ## Same map, 編成 and difficulty again (or the same two AIs).
 func rematch() -> void:
+	if level != null:
+		_bridge_looked = level.looked() or (level.phase < CrossingLevel.Phase.CROSS and _bridge_looked)
+		_reload(Opening.CAMPAIGN_BREAK)
+		return
 	_reload(Opening.WATCH if is_watching() else Opening.REMATCH)
 
 
 ## Back to the 編成 screen, or to picking the two AIs.
 func back_to_menu() -> void:
+	if level != null:
+		_bridge_looked = false
+		_reload(Opening.CAMPAIGN)
+		return
 	_reload(Opening.WATCH_SETUP if is_watching() else Opening.FORMATION)
 
 
@@ -426,7 +452,7 @@ func change_speed(step: int) -> void:
 
 func set_speed(index: int) -> void:
 	speed_index = index
-	_hand.flash("遊戲速度 %s" % _speed_text())
+	_say("遊戲速度 %s" % _speed_text())
 	_update_speed_tag()
 
 
@@ -477,13 +503,9 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: Victor
 		BattleSetup.auto(sim, GameMap.Side.ENEMY, sim_seed)
 	_hud.set_difficulty(AiPlayer.NAMES[difficulty])
 	_start_view()
-	_selection.order_note.connect(_hand.flash)
-	_selection.focus_requested.connect(view.center_on)
-	_selection.mark_under = _battle3d.mark_under
-	_selection.figure_under = _battle3d.figure_under
+	_wire_orders()
 	_hand.setup(sim)
 	_hud.setup_match(sim, _units, view, style)
-	_hud.selection_panel.focus = func() -> int: return _selection.focus_soldier
 	_hud.group_bar.group_pressed.connect(_selection.select_group)
 	_hud.group_bar.order_pressed.connect(_selection.arm_group_order)
 	_hud.group_bar.plan_pressed.connect(_selection.set_group_plan)
@@ -492,9 +514,6 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: Victor
 	_hud.group_bar.new_group_pressed.connect(_selection.group_selection)
 	_hud.group_bar.member_pressed.connect(_selection.select_ids)
 	_selection.active_group_changed.connect(_hud.group_bar.set_active)
-	_hud.unit_actions.action_pressed.connect(_selection.do_action)
-	_hud.unit_actions.state_of = _selection.action_state
-	_selection.ordered.connect(func() -> void: sfx.play(&"order"))
 	_hand.drag_changed.connect(func(id: StringName) -> void:
 		_selection.end_build()
 		_deploy.set_card(id))
@@ -505,6 +524,55 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: Victor
 	_build_card_rework_ui()
 	_begin_setup()
 	_frame_start()
+
+
+## The selection, its orders and the command panel.
+func _wire_orders() -> void:
+	_selection.order_note.connect(_say)
+	_selection.focus_requested.connect(view.center_on)
+	_selection.mark_under = _battle3d.mark_under
+	_selection.figure_under = _battle3d.figure_under
+	_selection.ordered.connect(func() -> void: sfx.play(&"order"))
+	_hud.selection_panel.focus = func() -> int: return _selection.focus_soldier
+	_hud.unit_actions.action_pressed.connect(_selection.do_action)
+	_hud.unit_actions.state_of = _selection.action_state
+
+
+## A line for the player: over the hand, or in a level under its objective.
+func _say(text: String, bad: bool = false) -> void:
+	if _level_hud != null:
+		_level_hud.tell(text, bad)
+	else:
+		_hand.flash(text, bad)
+
+
+## Starts the campaign level 渡河, from its beginning or as the bridge breaks:
+## no opponent, deployment, cards, generals or score.
+func start_level(at_break: bool = false) -> void:
+	SideNames.watching = false
+	_new_sim()
+	level = CrossingLevel.new()
+	level.setup(sim, at_break, _bridge_looked)
+	_start_view()
+	_map_revision = -1
+	_wire_orders()
+	_hud.setup_level(sim, _units, view, style)
+	_menu.set_level()
+	_hand.visible = false
+	_hand.process_mode = Node.PROCESS_MODE_DISABLED
+	_level_hud = CrossingHud.new()
+	_level_hud.name = "CrossingHud"
+	_hud.add_child(_level_hud)
+	_hud.move_child(_level_hud, 0)
+	_level_hud.setup(level, view, style.cell_px)
+	# The objective is where the tag stands in a match.
+	_speed_tag.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_speed_tag.position.x -= 300.0
+	_speed_tag.position.y -= 44.0
+	_speed_tag.size = Vector2(600, 28)
+	_set_covered(COVERED_WATCH)
+	var at: Vector2 = CrossingLevel.BRIDGE_END if at_break else Vector2(26.0, 118.0)
+	view.frame(at * float(style.cell_px), LEVEL_VIEW_CELLS * float(style.cell_px))
 
 
 ## Starts a match between the two AIs of `plan` for the player to watch:
@@ -719,6 +787,8 @@ func _process(delta: float) -> void:
 		var ticks: int = 0
 		while _tick_time >= Simulation.TICK_SEC and ticks < MAX_TICKS_PER_FRAME and sim.winner == Simulation.NO_WINNER:
 			sim.step()
+			if level != null:
+				level.update()
 			if blue_ai != null:
 				blue_ai.update()
 			if ai != null:
@@ -785,7 +855,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		SUPPLY_KEY:
 			supply_shown = not supply_shown
 			_show_supply()
-			_hand.flash("補給範圍：%s（藍＝補給內，紅＝補給外：組織度不恢復、火力 -20%%）" % ("顯示" if supply_shown else "隱藏"))
+			_say("補給範圍：%s（藍＝補給內，紅＝補給外：組織度不恢復、火力 -20%%）" % ("顯示" if supply_shown else "隱藏"))
 		ALERT_KEY:
 			if is_watching():
 				next_fight()
@@ -920,7 +990,7 @@ func _check_under_attack() -> void:
 		_alert_cell = cell
 		_hud.minimap.ping(cell)
 		sfx.play(&"alert")
-		_hand.flash(("總部遭受攻擊！" if e.type.structure and not (e is SimUnit and (e as SimUnit).type.is_object()) else "我方%s遭受攻擊！" % e.type.display_name) + "（J 前往）", true)
+		_say(("總部遭受攻擊！" if e.type.structure and not (e is SimUnit and (e as SimUnit).type.is_object()) else "我方%s遭受攻擊！" % e.type.display_name) + "（J 前往）", true)
 		return
 
 
@@ -961,6 +1031,12 @@ func _rebuild_terrain_2d() -> void:
 
 
 func _show_result() -> void:
+	if level != null:
+		paused = false
+		_update_speed_tag()
+		sfx.play(&"victory" if level.won else &"defeat")
+		_menu.show_level_result("過河了" if level.won else "沒有過去", level.result_text(), UiTheme.GOOD if level.won else UiTheme.BAD)
+		return
 	var r: String = RESULT_TEXT[sim.winner] if sim.winner != Simulation.DRAW else RESULT_TEXT[2]
 	var col: Color = UiTheme.side_color(sim.winner) if sim.winner != Simulation.DRAW else UiTheme.UNKNOWN
 	if is_watching() and sim.winner != Simulation.DRAW:

@@ -204,6 +204,13 @@ var squad_works: SquadWorks
 var build_queue: BuildQueue
 ## Attack-moves, queued moves, arrows and retreats of squads and vehicles.
 var world_orders: WorldOrders
+## Vehicles driving in column.
+var columns: VehicleColumn
+## A campaign level runs this match (CrossingLevel): it alone decides who wins,
+## there is no score, everybody is in supply, squads blow no bridges, and the
+## `locked` squads and vehicles take no orders yet.
+var scripted: bool = false
+var locked: Dictionary[int, bool] = {}
 var _seed: int = 1
 ## Every command in the order it ran; with the seed this replays the match.
 var command_log: Array[SimCommand] = []
@@ -291,6 +298,7 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 	squad_works = SquadWorks.new(self)
 	build_queue = BuildQueue.new(self)
 	world_orders = WorldOrders.new(self)
+	columns = VehicleColumn.new(self)
 	_pathfinder = Pathfinder.new(map)
 	_pathfinder.prepare()
 	_subcells_per_tick_per_mps = MapScale.meters_to_cells(1.0, map.config.meters_per_cell) * SUBCELL / TICK_RATE * SPEED_SCALE
@@ -458,6 +466,7 @@ func step() -> void:
 		squad_works.update()
 		build_queue.update()
 		world_orders.update()
+		columns.update()
 	t = _lap(&"soldier world", t)
 	ObjectWorks.update(self)
 	Recovery.update(self)
@@ -653,6 +662,8 @@ func world_cells(e: GroupUnit) -> Vector2:
 
 ## A squad or vehicle standing in its side's supply.
 func world_supplied(e: GroupUnit) -> bool:
+	if scripted:
+		return true
 	var at: Vector2i = Vector2i(world_cells(e).floor())
 	if e is Squad and (e as Squad).housed != null:
 		at = (e as Squad).door
@@ -757,7 +768,7 @@ func _run_world(cmd: SimCommand) -> void:
 	var mine: Array[GroupUnit] = []
 	for id: int in cmd.unit_ids:
 		var e: GroupUnit = w.group_unit(id)
-		if e != null and e.side == cmd.side and e.is_alive() and not world_orders.retreating(id):
+		if e != null and e.side == cmd.side and e.is_alive() and not world_orders.retreating(id) and not locked.has(id):
 			mine.append(e)
 	if mine.is_empty():
 		return
@@ -792,7 +803,13 @@ func _run_world(cmd: SimCommand) -> void:
 				if t == null:
 					return
 				to = world_cells(t) * mpc if not (t is SimUnit) else Vision.at_of(t as SimUnit) * mpc
+			if not cmd.line:
+				mine = columns.take_move(mine, to, queued)
+				if mine.is_empty():
+					return
 			if cmd.line:
+				for e: GroupUnit in mine:
+					columns.leave(e.id)
 				world_orders.move_line(mine, to, (Vector2(cmd.target2) + Vector2(0.5, 0.5)) * mpc, queued, cmd.attack_move)
 				return
 			var from: Vector2 = Vector2.ZERO
@@ -807,6 +824,7 @@ func _run_world(cmd: SimCommand) -> void:
 				world_orders.together(mine)
 		SimCommand.Kind.RETREAT:
 			for e: GroupUnit in mine:
+				columns.leave(e.id)
 				world_orders.retreat(e)
 		SimCommand.Kind.FIELD_JOB:
 			for e: GroupUnit in mine:
@@ -816,6 +834,7 @@ func _run_world(cmd: SimCommand) -> void:
 					_take_world(e)
 		SimCommand.Kind.STOP, SimCommand.Kind.HOLD:
 			for e: GroupUnit in mine:
+				columns.halt(e.id)
 				w.order_halt(e)
 				if e is Squad and (e as Squad).housed != null:
 					_take_world(e)
@@ -823,6 +842,12 @@ func _run_world(cmd: SimCommand) -> void:
 					w.command_move(cmd.side, e.id, SquadLeader.pos_of(e))
 				if armies[e.side] != null:
 					armies[e.side].stay(e.id)
+		SimCommand.Kind.VEHICLE_COLUMN:
+			if cmd.stance > 0:
+				columns.form(mine)
+			else:
+				for e: GroupUnit in mine:
+					columns.leave(e.id)
 		SimCommand.Kind.GARRISON:
 			_garrison(mine, cmd.target)
 		SimCommand.Kind.LOAD:
@@ -881,6 +906,8 @@ func _update_leaders() -> void:
 
 ## Once a second: match stats and the score.
 func _update_battle() -> void:
+	if scripted:
+		return
 	for side: int in stats.size():
 		stats[side].peak_points = maxi(stats[side].peak_points, points.held_by(side))
 	battle.update(self)
@@ -967,6 +994,8 @@ func _record_control() -> void:
 ## it at once; so does winning on the score (VictoryScore);
 ## when time runs out the score decides, then HQ health left, else a draw.
 func _check_end() -> void:
+	if scripted:
+		return
 	var lost: Array[bool] = [hq[0] != null and hq_hp(0) <= 0.0, hq[1] != null and hq_hp(1) <= 0.0]
 	if lost[0] or lost[1]:
 		end_reason = End.HQ_DESTROYED
@@ -1169,6 +1198,9 @@ func state_hash() -> int:
 			u.build_left, u.dismantled, u.ambush_armed, u.ambush_tick])
 	if soldier_world != null:
 		parts.append(soldier_world.state_hash())
+	parts.append_array(columns.hash_parts())
+	if bridges.staged != null:
+		parts.append(bridges.staged.done_sec)
 	return hash(parts)
 
 
@@ -1225,7 +1257,7 @@ func supply_rate(side: int) -> float:
 ## Nothing in store and upkeep above income: no ammunition and no wounded
 ## back on their feet until that changes. Nobody is disbanded.
 func is_broke(side: int) -> bool:
-	return sides[side].supply <= 0.0 and supply_rate(side) < 0.0
+	return not scripted and sides[side].supply <= 0.0 and supply_rate(side) < 0.0
 
 
 ## Whether `side` could play the card in hand slot `slot` at `cell` now.

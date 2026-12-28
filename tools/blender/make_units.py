@@ -44,6 +44,7 @@ SKIN = rgb("cc9e7a")
 WHITE, RED, YELLOW = rgb("ebebe6"), rgb("cc1f1a"), rgb("e6b226")
 GUN, WOOD, OLIVE = rgb("37393a"), rgb("6d4c30"), rgb("667049")
 BLACK = rgb("1a1a19")
+CLOTH, CLOTH_D, STRAW, SACK = rgb("c9a45c"), rgb("5a4a3c"), rgb("e8cf86"), rgb("a8573f")
 
 
 class Unit(Model):
@@ -135,7 +136,7 @@ class Unit(Model):
 
 # --- Soldiers ----------------------------------------------------------------
 
-KINDS = ["rifle", "leader", "mg", "medic", "launcher", "sniper"]
+KINDS = ["rifle", "leader", "mg", "medic", "launcher", "sniper", "villager"]
 POSES = ["stand", "crouch", "prone"]
 
 
@@ -154,9 +155,12 @@ def limb(m, a, b, c, r, col, mask, col2, mask2):
 
 def torso(m, kind, lift):
     y = lift
-    m.paint(SHADE, CAMO).solid([oval(0.84 + y, 0.40, 0.28), oval(1.02 + y, 0.40, 0.27)])
+    m.paint(*((CLOTH_D, PLAIN) if kind == "villager" else (SHADE, CAMO))).solid([oval(0.84 + y, 0.40, 0.28), oval(1.02 + y, 0.40, 0.27)])
     m.paint(BODY, CAMO).solid([oval(1.02 + y, 0.41, 0.27), oval(1.3 + y, 0.60, 0.34), oval(1.47 + y, 0.62, 0.30), oval(1.56 + y, 0.26, 0.2)])
     # Vest with pouches, belt.
+    if kind == "villager":  # a plain coat to the hips
+        m.paint(CLOTH).solid([oval(0.78 + y, 0.50, 0.38), oval(1.04 + y, 0.46, 0.33), oval(1.3 + y, 0.62, 0.37), oval(1.48 + y, 0.62, 0.32), oval(1.57 + y, 0.3, 0.24)])
+        return
     m.paint(VEST).solid([oval(1.04 + y, 0.45, 0.33, 0.01), oval(1.28 + y, 0.52, 0.41, 0.01), oval(1.44 + y, 0.40, 0.36, 0.01)])
     if m.far:
         return
@@ -171,6 +175,9 @@ def torso(m, kind, lift):
 def pack(m, kind, y):
     """On the back of an upright body."""
     z = -0.31
+    if kind == "villager":  # a bundle
+        m.paint(SACK).tube((-0.2, 1.2 + y, z), (0.2, 1.2 + y, z), 0.2, 8, 0.17)
+        return
     if kind == "medic":
         m.paint(WHITE).blk((0, 1.24 + y, z), (0.48, 0.54, 0.28), 0.04)
         for sx, sz in ((0.34, 0.1), (0.1, 0.24)):
@@ -199,6 +206,10 @@ def head(m, kind, at):
     x, y, z = at
     m.paint(SKIN).solid([[(x + px * 0.9, y - 0.17, z + pz) for px, _, pz in oval(0, 0.2, 0.2, 0.03)],
                          [(px + x, y + 0.02, pz + z) for px, _, pz in oval(0, 0.24, 0.27, 0.03)]])
+    if kind == "villager":  # straw hat
+        m.paint(STRAW).tube((x, y - 0.01, z), (x, y + 0.03, z), 0.36, 12)
+        m.tube((x, y + 0.03, z), (x, y + 0.17, z), 0.19, 8, 0.15)
+        return
     col, mask = {"medic": (WHITE, PLAIN), "sniper": (BODY, CAMO)}.get(kind, (LIGHT, SIDE))
     m.paint(col, mask)
     if kind == "sniper":  # boonie hat
@@ -223,6 +234,8 @@ def head(m, kind, at):
 
 def weapon(m, kind, at, prone=False):
     x, y, z = at
+    if kind == "villager":
+        return
     if kind == "launcher":
         m.paint(OLIVE).tube((x, y, z - 0.7), (x, y, z + 0.8), 0.115, 8)
         for a, b, r in ((-0.76, -0.62, 0.155), (0.72, 0.9, 0.165)):
@@ -264,7 +277,7 @@ def weapon(m, kind, at, prone=False):
 
 def man(kind, pose, far):
     m = Unit("man_%s_%s" % (kind, pose), far, reach=0.5)
-    trousers = (SHADE, CAMO)
+    trousers = (CLOTH_D, PLAIN) if kind == "villager" else (SHADE, CAMO)
     if pose == "prone":
         for s in (-1, 1):
             hip, knee, foot = (s * 0.12, 0.16, -0.28), (s * 0.24, 0.13, -0.7), (s * 0.31, 0.11, -1.05)
@@ -310,7 +323,10 @@ def man(kind, pose, far):
         b = (s * elbow[0], elbow[1], elbow[2])
         if s < 0:
             b = (b[0] * 0.95, b[1], b[2] + 0.1)
-        limb(m, a, b, hands[s], 0.095, LIGHT, SIDE, BODY, CAMO)
+        if kind == "villager":
+            limb(m, a, b, hands[s], 0.095, CLOTH, PLAIN, CLOTH, PLAIN)
+        else:
+            limb(m, a, b, hands[s], 0.095, LIGHT, SIDE, BODY, CAMO)
         if kind == "medic" and not far:
             p = Vector(a).lerp(Vector(b), 0.45)
             d = (Vector(b) - Vector(a)).normalized() * 0.05
