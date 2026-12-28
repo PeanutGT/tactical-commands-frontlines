@@ -92,6 +92,9 @@ var view_side: int = GameMap.Side.PLAYER
 ## Fraction of the way from the last tick to the next one, 0..1.
 var alpha: float = 0.0
 var selected: Dictionary[int, bool] = {}
+## The enemy card the player is looking at (EnemyPanel): its squad, vehicles
+## or card unit, the one clicked first. Takes no orders.
+var inspected: Dictionary[int, bool] = {}
 ## Control group of a unit id (-1 none); set by main from SelectionController.
 var group_of: Callable = func(_id: int) -> int: return -1
 

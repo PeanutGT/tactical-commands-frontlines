@@ -5,6 +5,7 @@ extends Node2D
 ## group), left-drag box-selects,
 ## Shift adds, right-click moves (dragged: the selection lines up along the
 ## drag, facing its left-hand side; or attacks the enemy under the cursor),
+## left-click on an enemy looks at it (inspect) and leaves the selection,
 ## right-click on an own transport
 ## boards the selected infantry. Keys (section 12, listed in Hotkeys):
 ## 1–9 select a group and make it the current one (twice quickly also
@@ -155,7 +156,7 @@ func cursor_mode(screen: Vector2) -> int:
 	if has_sel and (_unit_at(world, 1 - side) != null or _world_at(world, 1 - side) != null):
 		return Cursors.Mode.ATTACK
 	var own: SimUnit = _unit_at(world, side)
-	if (own != null and _selectable(own)) or _world_at(world, side) != null:
+	if (own != null and _selectable(own)) or _world_at(world, side) != null or (not has_sel and enemy_at(world) != null):
 		return Cursors.Mode.SELECT
 	return Cursors.Mode.MOVE if has_sel else Cursors.Mode.NORMAL
 
@@ -1316,6 +1317,12 @@ func _select_click(world: Vector2, add: bool) -> void:
 	var best: SimUnit = _unit_at(world, side)
 	if best != null and not _selectable(best):
 		best = null
+	if best == null:
+		# Looking at an enemy leaves the selection, so it can still be sent at it.
+		var foe: GroupUnit = enemy_at(world)
+		inspect(foe)
+		if foe != null:
+			return
 	if not add:
 		_layer.selected.clear()
 	if best != null:
@@ -1324,6 +1331,28 @@ func _select_click(world: Vector2, add: bool) -> void:
 		else:
 			_layer.selected[best.id] = true
 	selection_changed.emit(_layer.selected.size())
+
+
+## The enemy squad, vehicle or card unit in sight under `world`, or null.
+func enemy_at(world: Vector2) -> GroupUnit:
+	var e: GroupUnit = _world_at(world, 1 - side)
+	return e if e != null else _unit_at(world, 1 - side)
+
+
+## Shows what is known of enemy `e` (EnemyPanel); null stops looking.
+func inspect(e: GroupUnit) -> void:
+	_layer.inspected.clear()
+	if e == null:
+		return
+	_layer.inspected[e.id] = true
+	if e is CombatVehicle:
+		for v: CombatVehicle in _sim.soldier_world.vehicles:
+			if v.section_key() == e.section_key():
+				_layer.inspected[v.id] = true
+
+
+func inspecting() -> bool:
+	return not _layer.inspected.is_empty()
 
 
 ## Selects own units whose ground point shows inside the screen rectangle.

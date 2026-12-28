@@ -16,6 +16,8 @@ enum Kind {
 var kind: Kind = Kind.TRACER
 var tick: int = 0
 var side: int = 0
+## Squad, vehicle or card unit that fired (RoundFlight.shooter).
+var by: int = 0
 var at: Vector3 = Vector3.ZERO
 var to: Vector3 = Vector3.ZERO
 var size: float = 0.0

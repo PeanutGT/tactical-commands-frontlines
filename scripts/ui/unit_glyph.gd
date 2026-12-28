@@ -5,7 +5,7 @@ extends Control
 ## bars measure (Stat). Each fits a square `size` across. As a Control it
 ## shows one of them, for the legend and the tooltip.
 
-enum Stat { TOUGH, RANGE, SIGHT, SPEED, WEIGHT }
+enum Stat { TOUGH, RANGE, SIGHT, SPEED, WEIGHT, HEALTH, AMMO, MORALE }
 
 const ROLE_COLORS: Array[Color] = [Color("ffd166"), Color("ff7f6e"), Color("80e0ff"), Color("ffa24a"),
 	Color("9be870"), Color("7fb2ff"), Color("d59bff"), Color("c3c8bf")]
@@ -120,6 +120,15 @@ static func draw_stat(c: CanvasItem, s: Stat, at: Vector2, px: float, col: Color
 		Stat.WEIGHT:  # a kettle weight
 			c.draw_arc(at + Vector2(0, -0.5) * h, h * 0.3, 0.0, TAU, 14, col, w, true)
 			c.draw_colored_polygon(_at(at, h, [-0.5, -0.25, 0.5, -0.25, 0.85, 0.85, -0.85, 0.85]), col)
+		Stat.HEALTH:  # a cross
+			c.draw_rect(Rect2(at + Vector2(-0.3, -0.9) * h, Vector2(0.6, 1.8) * h), col)
+			c.draw_rect(Rect2(at + Vector2(-0.9, -0.3) * h, Vector2(1.8, 0.6) * h), col)
+		Stat.AMMO:  # two rounds
+			for x: float in [-0.45, 0.45]:
+				c.draw_colored_polygon(_at(at, h, [x - 0.3, 0.9, x - 0.3, -0.3, x, -0.95, x + 0.3, -0.3, x + 0.3, 0.9]), col)
+		Stat.MORALE:  # a flag
+			c.draw_line(at + Vector2(-0.65, -0.95) * h, at + Vector2(-0.65, 0.95) * h, col, w)
+			c.draw_colored_polygon(_at(at, h, [-0.55, -0.9, 0.95, -0.4, -0.55, 0.15]), col)
 
 
 ## Green and pointing up for what it beats, red and down for what beats it.

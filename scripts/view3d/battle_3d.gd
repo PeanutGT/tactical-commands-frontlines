@@ -148,6 +148,14 @@ func figure_under(screen: Vector2) -> Vector2:
 	return _soldiers.figure_under(camera.project_ray_origin(screen), camera.project_ray_normal(screen), camera.lean())
 
 
+## Where a point of the match (metres, with height) is on the screen, as the
+## rounds are drawn; Vector2.INF when the 3D view cannot say.
+func screen_of(p: Vector3) -> Vector2:
+	if not visible or _rounds == null:
+		return Vector2.INF
+	return camera.unproject_position(_rounds.place(p))
+
+
 ## Shows or hides the supply range overlay.
 func set_supply_overlay(on: bool) -> void:
 	supply_shown = on
@@ -183,6 +191,7 @@ func _refresh_soldiers(delta: float) -> void:
 		add_child(_soldiers)
 		_soldiers.shown = func(id: int, side: int) -> bool: return Viewer.sees_id(_sim.vision, _layer.view_side, id, side)
 		_soldiers.selected = _layer.selected
+		_soldiers.inspected = _layer.inspected
 		_soldiers.cards = units
 		units.use_models = true
 		_soldiers.focus = func() -> int: return _selection.focus_soldier

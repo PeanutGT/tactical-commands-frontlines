@@ -672,6 +672,11 @@ func _world_eyes() -> Array[Vision.Eye]:
 	return out
 
 
+## How far squad or vehicle `e` sees from where it is, cells.
+func world_sight(e: GroupUnit) -> float:
+	return _eye(e, world_cells(e), e is Squad, (e as Squad).moving if e is Squad else (e as CombatVehicle).moving).sight
+
+
 func _eye(e: GroupUnit, at: Vector2, infantry: bool, moving: bool) -> Vision.Eye:
 	var eye: Vision.Eye = Vision.Eye.new()
 	eye.id = e.id

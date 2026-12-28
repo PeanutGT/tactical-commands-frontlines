@@ -87,7 +87,7 @@ static func draw_all(c: CanvasItem, sim: Simulation, viewer: int, to_screen: Cal
 		elif not near:
 			continue  # the section's first vehicle carries the icons
 		for i: int in kinds.size():
-			_icon(c, first + Vector2(i * STEP, 0.0), kinds[i])
+			draw_icon(c, first + Vector2(i * STEP, 0.0), kinds[i])
 
 
 static func _ring(c: CanvasItem, to_screen: Callable, at: Vector2, r: float, color: Color) -> void:
@@ -97,7 +97,7 @@ static func _ring(c: CanvasItem, to_screen: Callable, at: Vector2, r: float, col
 	c.draw_polyline(line, color, 2.0, true)
 
 
-static func _icon(c: CanvasItem, at: Vector2, kind: Kind) -> void:
+static func draw_icon(c: CanvasItem, at: Vector2, kind: Kind) -> void:
 	var col: Color = COLORS[kind]
 	c.draw_circle(at, ICON + 3.0, Color(UnitSymbol.INK, 0.8))
 	c.draw_arc(at, ICON + 3.0, 0.0, TAU, 24, col, 1.2, true)

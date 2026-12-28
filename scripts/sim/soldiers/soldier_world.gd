@@ -1830,6 +1830,7 @@ func aims(s: Soldier, at: Vector2) -> bool:
 	if at == s.ground_pos():
 		return true
 	s.aim = (at - s.ground_pos()).normalized()
+	s.aim_at = at
 	s.aim_until = tick + SoldierRules.AIM_HOLD_TICKS
 	return s.facing.dot(s.aim) >= SoldierRules.HAND_AIM_DOT
 
@@ -1951,8 +1952,10 @@ func laid(v: CombatVehicle, w: SoldierWeapon, at: Vector2) -> bool:
 	v.aim_until = tick + SoldierRules.AIM_HOLD_TICKS
 	if w == v.mg:
 		v.mg_aim = way
+		v.mg_aim_at = at
 		return v.mg_way.dot(way) >= SoldierRules.HAND_AIM_DOT
 	v.aim = way
+	v.aim_at = at
 	return v.turret.dot(v.aim) >= SoldierRules.AIM_DOT
 
 

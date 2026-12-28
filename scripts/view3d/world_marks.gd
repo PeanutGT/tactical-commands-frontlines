@@ -74,7 +74,8 @@ static func opacity(px_per_cell: float) -> float:
 
 ## `to_screen`: Callable(cells) -> screen pixels. `selected`: ids picked.
 ## `armies`: per side, the one whose group numbers show, or null.
-func draw(c: CanvasItem, to_screen: Callable, px_per_cell: float, selected: Dictionary[int, bool], armies: Array[Army]) -> void:
+## `inspected`: ids of the enemy card being looked at.
+func draw(c: CanvasItem, to_screen: Callable, px_per_cell: float, selected: Dictionary[int, bool], armies: Array[Army], inspected: Dictionary[int, bool] = {}) -> void:
 	_rects.clear()
 	var zoomed: float = opacity(px_per_cell)
 	if zoomed <= 0.0 and _hidden.is_empty():
@@ -93,6 +94,8 @@ func draw(c: CanvasItem, to_screen: Callable, px_per_cell: float, selected: Dict
 		_rects[m.ids[0]] = Rect2(at - half, half * 2.0 + Vector2(0, BAR_H + 4.0)).grow(2.0)
 		if selected.has(m.ids[0]):
 			c.draw_rect(Rect2(at - half, half * 2.0).grow(3.5), Color(UiTheme.TEXT, alpha), false, 2.0)
+		elif m.ids.has(inspected.keys()[0] if not inspected.is_empty() else 0):
+			c.draw_rect(Rect2(at - half * UnitSymbol.DIAMOND, half * 2.0 * UnitSymbol.DIAMOND).grow(3.5), Color(UiTheme.HOSTILE, alpha), false, 2.0)
 		UnitSymbol.draw(c, at, SYMBOL_H, m.type.id, m.side, alpha)
 		var drop: float = half.y * (1.0 if m.side == GameMap.Side.PLAYER else UnitSymbol.DIAMOND) + 3.0
 		var bar: Rect2 = Rect2(at + Vector2(-half.x, drop), Vector2(half.x * 2.0, BAR_H))
