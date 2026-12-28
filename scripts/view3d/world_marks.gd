@@ -3,7 +3,8 @@ extends RefCounted
 ## Map symbols floating over squads and vehicle sections in the 3D view: the
 ## unit's UnitSymbol, a strength bar under it and, on the player's own, the
 ## group's number. Shown only when zoomed out, where the figures are a few
-## pixels high; they fade away as the camera comes closer. Reads the
+## pixels high; they fade away as the camera comes closer, but stay over what
+## a hill hides from a camera low down. Reads the
 ## simulation, changes nothing; Overlay3D draws it.
 
 const SYMBOL_H: float = 14.0
@@ -26,11 +27,14 @@ var _wait: float = 0.0
 ## First id of a card -> its drawn place, cells.
 var _at: Dictionary[int, Vector2] = {}
 ## First id -> the mark's rectangle on screen this frame.
+## First ids of the cards a hill hides.
+var _hidden: Dictionary[int, bool] = {}
 var _rects: Dictionary[int, Rect2] = {}
 
 
-## Call once per frame before draw().
-func update(sim: Simulation, viewer: int, delta: float) -> void:
+## Call once per frame before draw(). `hidden`: Callable(cells) -> whether a
+## hill hides what stands there.
+func update(sim: Simulation, viewer: int, delta: float, hidden: Callable) -> void:
 	_wait -= delta
 	if _wait <= 0.0:
 		_wait = REFRESH_SEC
@@ -40,6 +44,10 @@ func update(sim: Simulation, viewer: int, delta: float) -> void:
 			if _at.has(m.ids[0]):
 				keep[m.ids[0]] = _at[m.ids[0]]
 		_at = keep
+		_hidden.clear()
+		for m: MemberStatus in _list:
+			if hidden.call(m.at):
+				_hidden[m.ids[0]] = true
 	var follow: float = 1.0 - exp(-GLIDE * delta)
 	for m: MemberStatus in _list:
 		var id: int = m.ids[0]
@@ -68,11 +76,14 @@ static func opacity(px_per_cell: float) -> float:
 ## `armies`: per side, the one whose group numbers show, or null.
 func draw(c: CanvasItem, to_screen: Callable, px_per_cell: float, selected: Dictionary[int, bool], armies: Array[Army]) -> void:
 	_rects.clear()
-	var alpha: float = opacity(px_per_cell)
-	if alpha <= 0.0:
+	var zoomed: float = opacity(px_per_cell)
+	if zoomed <= 0.0 and _hidden.is_empty():
 		return
 	var view: Rect2 = c.get_viewport_rect().grow(20.0)
 	for m: MemberStatus in _list:
+		var alpha: float = 1.0 if _hidden.has(m.ids[0]) else zoomed
+		if alpha <= 0.0:
+			continue
 		var at: Vector2 = to_screen.call(_at[m.ids[0]])
 		at.y -= LIFT_PX + LIFT_CELLS * px_per_cell
 		if not view.has_point(at):

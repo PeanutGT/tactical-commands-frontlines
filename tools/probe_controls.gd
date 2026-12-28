@@ -79,10 +79,10 @@ func _go() -> void:
 	await _wait(0.5)
 	_say("shift+right: old goal kept %s, queued %d" % [pair[0].target.distance_to(before) < 1.0, sim.world_orders.legs(pair[0].id).size()])
 	await _shot("03b_queued")
-	await _key(KEY_Q)
+	await _key(KEY_F)
 	await _click(Vector2(1000, 330))
 	await _wait(0.4)
-	_say("Q + click: attack-moving %s, queue dropped %s" % [sim.world_orders.attacking(pair[0].id), sim.world_orders.legs(pair[0].id).is_empty()])
+	_say("F + click: attack-moving %s, queue dropped %s" % [sim.world_orders.attacking(pair[0].id), sim.world_orders.legs(pair[0].id).is_empty()])
 	await _shot("03c_attack_move")
 	await _key(KEY_R)
 	await _wait(0.3)
@@ -115,7 +115,7 @@ func _go() -> void:
 		var v: CombatVehicle = sim.vehicles_of(0)[0]
 		sel.select_ids(PackedInt32Array([v.id]))
 		var n: int = _notes.size()
-		await _key(KEY_E)
+		await _key(KEY_N)
 		_say("E on a vehicle: note %s" % (_notes.size() > n))
 	# Box select, group key, order key, minimap, pause, card.
 	await _key(KEY_1)

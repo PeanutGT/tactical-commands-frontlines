@@ -17,6 +17,8 @@ const BUILDING_H: float = 0.9
 const DECK_H: float = 0.12
 ## Ray marching step when picking, in cells.
 const PICK_STEP: float = 0.25
+## Step when looking for a hill in front of something, in cells.
+const HIDE_STEP: float = 0.5
 const NO_HIT: Vector3 = Vector3(INF, INF, INF)
 
 
@@ -135,6 +137,26 @@ static func ray_plane(origin: Vector3, dir: Vector3, y: float) -> Vector3:
 	if absf(dir.y) < 0.000001:
 		return NO_HIT
 	return origin + dir * ((y - origin.y) / dir.y)
+
+
+## Whether `ground`, the point of the ground (cells) under the pointer, is on a
+## figure standing at `foot`, `high` cells high and `wide` round, seen by a
+## camera whose sight lines run `lean` further on for each cell of height.
+static func on_figure(ground: Vector2, foot: Vector2, high: float, wide: float, lean: Vector2) -> bool:
+	return Geometry2D.get_closest_point_to_segment(ground, foot, foot + lean * high).distance_to(ground) <= wide
+
+
+## Whether the ground `height_at(Vector2 cells) -> float` stands between a
+## camera (`lean` as for on_figure) and the point `y` high at `at`; nothing
+## is higher than `top`.
+static func behind_ground(at: Vector2, y: float, lean: Vector2, height_at: Callable, top: float) -> bool:
+	var rise: float = HIDE_STEP / maxf(lean.length(), 0.01)
+	var n: int = 1
+	while y + rise * n < top:
+		if float(height_at.call(at - lean * (rise * n))) > y + rise * n:
+			return true
+		n += 1
+	return false
 
 
 ## Keeps a camera looking at `target` (cells on the ground) with a ground

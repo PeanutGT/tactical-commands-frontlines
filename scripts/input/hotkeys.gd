@@ -4,6 +4,7 @@ extends RefCounted
 ## controller reads: 1–9 the player's groups (Ctrl puts the selection in one,
 ## Shift adds it to the selection, a double tap jumps the camera), 0 the idle
 ## slot, Z/X/C/V/B a group's orders, H hand back, Tab the next group, K stop.
+## F attack-move, N posture; Q and E turn the view (CameraRig3D).
 ## F1–F4 (hand) and F5–F7 (deploy orders) live in HandBar, the screen keys in
 ## main.
 
@@ -18,8 +19,8 @@ const NEXT_GROUP_KEY: Key = KEY_TAB
 const STOP_KEY: Key = KEY_K
 const RETREAT_KEY: Key = KEY_R
 const UNLOAD_KEY: Key = KEY_U
-const ATTACK_MOVE_KEY: Key = KEY_Q
-const FIRE_STANCE_KEY: Key = KEY_E
+const ATTACK_MOVE_KEY: Key = KEY_F
+const FIRE_STANCE_KEY: Key = KEY_N
 ## Field works on keys too (the selection panel has buttons for them).
 const BUILD_KEYS: Dictionary[Key, int] = {
 	KEY_T: Works.Type.TRENCH,

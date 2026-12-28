@@ -96,7 +96,7 @@ func test_ray_picks_cell_through_height_field() -> void:
 	var rows: Array[String] = ["......", "......", "......", "......"]
 	var heights: Array[String] = ["000000", "000000", "000222", "000222"]
 	var f: HeightField = HeightField.new(TestCase.map_from_rows(rows, heights))
-	var dir: Vector3 = Basis(Vector3.RIGHT, deg_to_rad(-CameraRig3D.TILT_DEG)) * Vector3.FORWARD
+	var dir: Vector3 = Basis(Vector3.RIGHT, deg_to_rad(-CameraRig3D.TILT_NEAR)) * Vector3.FORWARD
 	# Aim at the middle of cell (4, 3) on the plateau from far away.
 	var target: Vector3 = Vector3(4.5, f.ground_at(Vector2(4.5, 3.5)), 3.5)
 	var hit: Vector3 = ViewMath3D.ray_ground(target - dir * 50.0, dir, f.surface_at, f.max_height())
@@ -111,8 +111,8 @@ func test_clamp_target_keeps_view_on_map() -> void:
 
 func test_fit_size_shows_whole_map() -> void:
 	var view: Vector2 = Vector2(1600, 900)
-	var size: float = ViewMath3D.fit_size(view, Vector2(192, 192), CameraRig3D.TILT_DEG)
-	var fp: Vector2 = ViewMath3D.footprint(view, size, CameraRig3D.TILT_DEG)
+	var size: float = ViewMath3D.fit_size(view, Vector2(192, 192), CameraRig3D.TILT_FAR)
+	var fp: Vector2 = ViewMath3D.footprint(view, size, CameraRig3D.TILT_FAR)
 	check(fp.x >= 192.0 - 0.001 and fp.y >= 192.0 - 0.001, "footprint %s covers the map" % fp)
 	check(is_equal_approx(fp.y, 192.0) or is_equal_approx(fp.x, 192.0), "and just fits")
 
@@ -264,11 +264,40 @@ func test_minimap_frame_is_cut_not_squashed() -> void:
 func test_lean_is_where_the_sight_line_lands() -> void:
 	var rig: CameraRig3D = CameraRig3D.new()
 	for deg: float in [0.0, 70.0, 180.0, -130.0]:
-		rig.yaw = deg_to_rad(deg)
-		var look: Vector3 = -Basis.from_euler(Vector3(-deg_to_rad(CameraRig3D.TILT_DEG), rig.yaw, 0.0)).z
-		var hit: Vector3 = ViewMath3D.ray_plane(Vector3(5, 2, 5), look, 0.0)
-		check((Vector2(hit.x, hit.z) - Vector2(5, 5)).is_equal_approx(rig.lean() * 2.0), "%s: %s" % [deg, hit])
+		for tilt: float in [CameraRig3D.TILT_NEAR, 60.0, CameraRig3D.TILT_FAR]:
+			rig.yaw = deg_to_rad(deg)
+			rig.tilt = tilt
+			var look: Vector3 = -Basis.from_euler(Vector3(-deg_to_rad(tilt), rig.yaw, 0.0)).z
+			var hit: Vector3 = ViewMath3D.ray_plane(Vector3(5, 2, 5), look, 0.0)
+			check((Vector2(hit.x, hit.z) - Vector2(5, 5)).distance_to(rig.lean() * 2.0) < 0.001, "%s, %s: %s" % [deg, tilt, hit])
 	rig.free()
+
+
+func test_pitch_falls_evenly_on_the_way_in() -> void:
+	var rig: CameraRig3D = CameraRig3D.new()
+	check(is_equal_approx(rig.tilt_at(4.0), 90.0), "straight down from far away")
+	check(is_equal_approx(rig.tilt_at(CameraRig3D.TOP_PX_PER_CELL), 90.0), "still there where it starts to fall")
+	check(is_equal_approx(rig.tilt_at(CameraRig3D.MAX_PX_PER_CELL), 30.0), "30 degrees at the closest")
+	var first: float = rig.tilt_at(20.0) - rig.tilt_at(20.0 * CameraRig3D.WHEEL_STEP)
+	var later: float = rig.tilt_at(50.0) - rig.tilt_at(50.0 * CameraRig3D.WHEEL_STEP)
+	check(first > 0.0 and is_equal_approx(first, later), "each step of the wheel the same: %s, %s" % [first, later])
+	rig.free()
+
+
+func test_a_figure_seen_from_low_down_covers_ground_behind_it() -> void:
+	var lean: Vector2 = Vector2(0.0, -1.7)
+	check(ViewMath3D.on_figure(Vector2(5.0, 4.3), Vector2(5, 5), 0.5, 0.15, lean), "a click on his head means him")
+	check(not ViewMath3D.on_figure(Vector2(5.0, 3.8), Vector2(5, 5), 0.5, 0.15, lean), "one above it does not")
+	check(not ViewMath3D.on_figure(Vector2(5.0, 5.4), Vector2(5, 5), 0.5, 0.15, lean), "nor one before his feet")
+
+
+func test_a_hill_hides_what_is_behind_it() -> void:
+	var hill: Callable = func(p: Vector2) -> float: return 2.0 if p.y >= 10.0 and p.y <= 12.0 else 0.0
+	var low: Vector2 = Vector2(0.0, -1.7)
+	check(ViewMath3D.behind_ground(Vector2(5, 9), 0.5, low, hill, 3.0), "right behind it")
+	check(not ViewMath3D.behind_ground(Vector2(5, 4), 0.5, low, hill, 3.0), "far behind it")
+	check(not ViewMath3D.behind_ground(Vector2(5, 13), 0.5, low, hill, 3.0), "in front of it")
+	check(not ViewMath3D.behind_ground(Vector2(5, 9), 0.5, Vector2(0.0, -0.1), hill, 3.0), "seen from above")
 
 
 func test_own_side_starts_at_the_bottom() -> void:

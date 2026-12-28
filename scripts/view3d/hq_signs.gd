@@ -14,10 +14,11 @@ const BAR_H: float = 5.0
 const BAR_CELLS: float = 2.6
 ## The bar hangs over the bunker, not over the whole site.
 const BUNKER: Vector2 = Vector2(2.0, 3.0)
+const BUNKER_HIGH: float = 1.0
 
 
 ## `to_screen`: Callable(cells) -> screen pixels.
-static func draw(c: CanvasItem, sim: Simulation, to_screen: Callable, px_per_cell: float, yaw: float) -> void:
+static func draw(c: CanvasItem, sim: Simulation, to_screen: Callable, px_per_cell: float, yaw: float, tilt: float) -> void:
 	var far: float = WorldMarks.opacity(px_per_cell * sim.std_cells(1.0))
 	for hq: CellGroup in sim.map.hqs:
 		var h: SimUnit = sim.hq[hq.owner]
@@ -28,7 +29,8 @@ static func draw(c: CanvasItem, sim: Simulation, to_screen: Callable, px_per_cel
 		if far > 0.0:
 			_symbol(c, foot, hq.owner, share, far)
 		if far < 1.0:
-			var tall: float = ViewMath3D.turned_extent(BUNKER, yaw).y * 0.5 * px_per_cell
+			var down: float = deg_to_rad(tilt)
+			var tall: float = (ViewMath3D.turned_extent(BUNKER, yaw).y * 0.5 * sin(down) + BUNKER_HIGH * cos(down)) * px_per_cell
 			var width: float = BAR_CELLS * px_per_cell
 			_bar(c, foot + Vector2(-width * 0.5, -tall - 16.0), width, share, 1.0 - far)
 

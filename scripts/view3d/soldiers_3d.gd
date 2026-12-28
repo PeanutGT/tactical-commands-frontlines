@@ -13,6 +13,11 @@ extends Node3D
 
 const MAN_SCALE: float = 6.0
 const CAR_SCALE: float = 4.4
+## About how high men and vehicles are drawn close up, and how far from their
+## middle a click still means them (standard cells).
+const FIGURE_HIGH: float = 0.5
+const MAN_REACH: float = 0.16
+const CAR_REACH: float = 0.4
 ## Vehicles of a card unit stand closer together than those of a section.
 const CARD_CAR_SCALE: float = 3.4
 ## Below this many screen pixels per standard cell (20 m) figures grow, at most by ZOOM_MAX.
@@ -296,6 +301,24 @@ func _add_card_vehicles() -> void:
 		var xf: Transform2D = m[1]
 		cars_at.append(xf.origin)
 		_batch(UnitModels.car(m[0], _far_cars).hull).add(_xform(xf.origin * _mpc, -xf.y, CARD_CAR_SCALE * _zoom), Color.WHITE, side)
+
+
+## Where the man or vehicle drawn under the pointer stands (cells), by the ray
+## `from`, `dir` through it; Vector2.INF when there is none.
+func figure_under(from: Vector3, dir: Vector3, lean: Vector2) -> Vector2:
+	var std: float = 20.0 / _mpc
+	var best: Vector2 = Vector2.INF
+	var best_d: float = INF
+	for cars: bool in [false, true]:
+		var reach: float = (CAR_REACH if cars else MAN_REACH) * std
+		for foot: Vector2 in (cars_at if cars else men_at):
+			var hit: Vector3 = ViewMath3D.ray_plane(from, dir, _field.stand_at(foot))
+			var ground: Vector2 = Vector2(hit.x, hit.z)
+			var d: float = ground.distance_squared_to(foot + lean * FIGURE_HIGH * std * 0.5)
+			if d < best_d and ViewMath3D.on_figure(ground, foot, FIGURE_HIGH * std, reach, lean):
+				best = foot
+				best_d = d
+	return best
 
 
 ## Figures drawn this frame (for the prototype's readout).

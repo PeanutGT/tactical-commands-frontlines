@@ -39,7 +39,7 @@ func setup(sim: Simulation, layer: UnitLayer, units: Units3D, view: View3D, styl
 func _process(delta: float) -> void:
 	_time += delta
 	if _sim != null and is_visible_in_tree():
-		marks.update(_sim, _layer.view_side, delta)
+		marks.update(_sim, _layer.view_side, delta, _view.hidden)
 		queue_redraw()
 
 
@@ -96,7 +96,7 @@ func _draw() -> void:
 	_draw_shots(ppc)
 	_draw_flashes(s)
 	var to_screen: Callable = func(cells: Vector2) -> Vector2: return _view.world_to_screen(cells * float(_style.cell_px))
-	HqSigns.draw(self, _sim, to_screen, ppc, _view.camera.yaw)
+	HqSigns.draw(self, _sim, to_screen, ppc, _view.camera.yaw, _view.camera.tilt)
 	SightingMarks.draw_all(self, _sim, _layer.view_side, to_screen)
 	TrainingMarks.draw_all(self, _sim, _layer.view_side, to_screen)
 	marks.draw(self, to_screen, ppc * _sim.std_cells(1.0), _layer.selected, armies)

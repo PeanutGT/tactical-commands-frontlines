@@ -92,6 +92,7 @@ func setup_map(p_map: GameMap, style: StylePack) -> void:
 		add_child(build_sites)
 	build_sites.setup(terrain.field, style, scenery.material_of(Scenery3D.Family.OBJECT))
 	view = View3D.new(camera, terrain.field, style.cell_px)
+	view.figure_scale = map.std_cells(1.0)
 	var home: float = ViewMath3D.home_yaw_of(map)
 	camera.set_home(home)
 	# The light stays at the top left of the screen a match opens with.
@@ -139,6 +140,14 @@ func mark_under(screen: Vector2) -> GroupUnit:
 	return _sim.any_unit(id) if id != 0 else null
 
 
+## Where the man or vehicle whose figure is under `screen` stands (cells);
+## Vector2.INF without one, and from above, where the ground says it as well.
+func figure_under(screen: Vector2) -> Vector2:
+	if not visible or _soldiers == null or camera.tilt >= View3D.STEEP_DEG:
+		return Vector2.INF
+	return _soldiers.figure_under(camera.project_ray_origin(screen), camera.project_ray_normal(screen), camera.lean())
+
+
 ## Shows or hides the supply range overlay.
 func set_supply_overlay(on: bool) -> void:
 	supply_shown = on
@@ -154,7 +163,7 @@ func _process(delta: float) -> void:
 	objects.set_lean(camera.lean())
 	for m: ShaderMaterial in build_sites.materials():
 		m.set_shader_parameter("lean", camera.lean())
-	hq.face(camera.yaw)
+	hq.face(camera.yaw, camera.tilt)
 	_refresh_soldiers(delta)
 	if _sim != null:
 		works.show_objects(_sim, _layer.shows)

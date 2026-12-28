@@ -28,6 +28,7 @@ const HEARD_CLOSE_PX: float = 50.0
 const DEFAULT_SPEED: int = 1
 const VIEW_SETTING: String = "tcf/view/mode"
 const TOGGLE_VIEW_KEY: Key = KEY_F9
+const FIT_KEY: Key = KEY_M
 ## On a wide map (at least WIDE_ASPECT times as wide as deep) the match opens
 ## on the player's HQ with this many cells across the screen, not the whole map.
 const WIDE_ASPECT: float = 2.0
@@ -463,6 +464,7 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_selection.order_note.connect(_hand.flash)
 	_selection.focus_requested.connect(view.center_on)
 	_selection.mark_under = _battle3d.mark_under
+	_selection.figure_under = _battle3d.figure_under
 	_hand.setup(sim)
 	_hud.setup_match(sim, _units, view, style)
 	_hud.group_bar.group_pressed.connect(_selection.select_group)
@@ -755,7 +757,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			change_speed(-1)
 		KEY_G:
 			_grid.visible = not _grid.visible
-		KEY_F, KEY_HOME:
+		FIT_KEY, KEY_HOME:
 			view.fit()
 		SUPPLY_KEY:
 			supply_shown = not supply_shown

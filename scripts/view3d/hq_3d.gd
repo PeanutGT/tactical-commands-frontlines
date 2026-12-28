@@ -31,8 +31,9 @@ const BURNT: Array[float] = [0.0, 0.3, 0.5]
 
 const POLE_H: float = 1.7
 const FLAG: Vector2 = Vector2(0.66, 0.42)
-## The flag leans back this far, so it shows its face to a camera high above.
-const FLAG_LEAN: float = -0.95
+## The flag leans back by this share of the camera's pitch, so it shows its
+## face to a camera high above.
+const FLAG_LEAN: float = 0.72
 ## Fires burning at once besides the bunker's.
 const FIRES: int = 2
 
@@ -54,6 +55,7 @@ class Post:
 	var wrecked: Array[int] = []
 	var mark: MeshInstance3D
 	var pole: Node3D
+	var flag: MeshInstance3D
 	## The bunker's material, and the one of everything round it.
 	var bunker_material: ShaderMaterial
 	var material: ShaderMaterial
@@ -98,10 +100,12 @@ func set_lean(lean: Vector2) -> void:
 		p.bunker_material.set_shader_parameter("lean", lean)
 
 
-## Turns the flags broadside to a camera turned `yaw`.
-func face(yaw: float) -> void:
+## Turns the flags broadside to a camera turned `yaw` that looks `tilt`
+## degrees down.
+func face(yaw: float, tilt: float) -> void:
 	for p: Post in posts:
 		p.pole.rotation.y = yaw - p.root.rotation.y
+		_lean_flag(p.flag, tilt)
 
 
 func _process(_delta: float) -> void:
@@ -270,7 +274,12 @@ func _add_flag(p: Post, tint: Color) -> void:
 	var cloth: BoxMesh = BoxMesh.new()
 	cloth.size = Vector3(FLAG.x, FLAG.y, 0.02)
 	var flag: MeshInstance3D = _plain(p.pole, "Flag", cloth, tint.darkened(0.35))
-	flag.rotation.x = FLAG_LEAN
+	p.flag = flag
+	_lean_flag(flag, CameraRig3D.TILT_FAR)
+
+
+func _lean_flag(flag: MeshInstance3D, tilt: float) -> void:
+	flag.rotation.x = -deg_to_rad(tilt) * FLAG_LEAN
 	flag.position = Vector3(FLAG.x * 0.5, POLE_H - 0.03, 0.0) + flag.basis * Vector3(0.0, -FLAG.y * 0.5, 0.0)
 
 

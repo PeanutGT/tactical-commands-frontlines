@@ -17,8 +17,8 @@ extends Node2D
 ## left click on the map as its target (right-click or Esc calls it off). H
 ## hands group members back to their group (section 6) and toggles hold
 ## position for the
-## rest. K stops, R retreats, U unloads, Q then a click attack-moves there,
-## Shift+right-click (or Shift with Q) queues the move after the current
+## rest. K stops, R retreats, U unloads, F then a click attack-moves there,
+## Shift+right-click (or Shift with F) queues the move after the current
 ## ones, E cycles the squads' posture (auto / stand / crouch / prone),
 ## Alt+right-click sends the selection forward as one attack arrow. Formation
 ## shapes, infantry's bridge / wire job and field works also have
@@ -67,6 +67,9 @@ const OBJECT_REFUSED: Dictionary[Simulation.Deploy, String] = {
 
 ## Callable(screen) -> GroupUnit or null: the unit whose map symbol is there.
 var mark_under: Callable
+## Callable(screen: Vector2) -> cells where the figure drawn there stands, or
+## Vector2.INF: seen from low down a figure covers ground behind it.
+var figure_under: Callable
 var side: int = GameMap.Side.PLAYER
 ## Converts between the screen and the map; set by setup.
 var view: WorldView
@@ -90,7 +93,7 @@ var _object: StringName = SideState.EMPTY
 ## Line being dragged out (cells); _line_from.x < 0 before the press.
 var _line_from: Vector2i = Vector2i(-1, -1)
 var _line_to: Vector2i = Vector2i(-1, -1)
-## Q pressed: the next click attack-moves there.
+## F pressed: the next click attack-moves there.
 var _attack_armed: bool = false
 ## The 移動 button: the next click moves there.
 var _move_armed: bool = false
@@ -1079,7 +1082,7 @@ func _to_world(screen: Vector2) -> Vector2:
 
 
 ## Where a click at `screen` lands: on the squad or vehicle whose map symbol
-## is there, else on the ground.
+## is there, on the figure drawn there, else on the ground.
 func _pick_world(screen: Vector2) -> Vector2:
 	var e: GroupUnit = mark_under.call(screen) if mark_under.is_valid() else null
 	if e is Squad:
@@ -1088,7 +1091,8 @@ func _pick_world(screen: Vector2) -> Vector2:
 				return _px(s.ground_pos() / _sim.map.config.meters_per_cell)
 	elif e != null:
 		return _px(_sim.world_cells(e))
-	return _to_world(screen)
+	var stands: Vector2 = figure_under.call(screen) if figure_under.is_valid() else Vector2.INF
+	return _px(stands) if stands.is_finite() else _to_world(screen)
 
 
 ## Drops dead units from the selection; call after simulation ticks.
