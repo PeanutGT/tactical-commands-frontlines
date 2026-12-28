@@ -2811,8 +2811,8 @@ func _cells_changed(cells: Array[Vector2i], sight: bool = true) -> void:
 
 
 ## Shells landing at `at` (cells) wear down the works on every cell whose
-## centre is within `r` cells; works at 0 are gone (a trench filled in, wire
-## cut).
+## centre is within `r` cells; works at 0 are gone (wire cut). Trenches have no
+## durability and stay.
 func damage_works_near(at: Vector2, r: float, amount: float) -> void:
 	var cells: Array[Vector2i] = []
 	for y: int in range(floori(at.y - r), ceili(at.y + r) + 1):
@@ -2833,7 +2833,7 @@ func damage_works_cells(cells: Array[Vector2i], amount: float) -> void:
 		if not map.in_bounds(c):
 			continue
 		var i: int = map.index_of(c)
-		if map.works[i] == Works.Type.NONE:
+		if map.works[i] == Works.Type.NONE or map.works[i] == Works.Type.TRENCH:
 			continue
 		map.works_hp[i] -= dmg
 		if map.works_hp[i] <= 0:

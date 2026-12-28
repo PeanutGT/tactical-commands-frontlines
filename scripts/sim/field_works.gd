@@ -3,7 +3,7 @@ extends RefCounted
 ## Rules of field works (blend plan phase 1, docs/map_3d_plan.md section 7):
 ## infantry digs trenches and lays barbed wire cell by cell; a trench shelters
 ## infantry in it and hides it from afar, wire slows infantry crossing it;
-## tanks drive wire flat, infantry cuts it, and artillery wears both down.
+## tanks drive wire flat, infantry cuts it, and artillery wears it down; nothing destroys a trench.
 ## The works themselves live in GameMap.works / works_hp and only change
 ## through Simulation.change_cells. Distances are in metres.
 
