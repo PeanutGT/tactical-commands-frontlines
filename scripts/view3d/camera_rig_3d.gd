@@ -6,8 +6,8 @@ extends Camera3D
 ## the ground at the closest. Pan and zoom as the 2D CameraController: wheel
 ## (or pinch) zooms at the cursor; middle-drag or Space + left-drag pans; WASD
 ## / arrow keys and screen-edge scrolling pan, always along the screen. Holding
-## Q / E, Alt + middle-drag or Alt + wheel turns the view round the middle of
-## the screen; the slash key turns it back to `home_yaw`, the player's side at
+## Q / E, holding Alt while the mouse moves left or right (no button needed) or
+## Alt + wheel turns the view round the middle of the screen; the slash key turns it back to `home_yaw`, the player's side at
 ## the bottom. The view stays on the map.
 
 signal zoom_changed(zoom: float)
@@ -21,7 +21,7 @@ const TOP_PX_PER_CELL: float = 14.0
 const TURN_LEFT_KEY: Key = KEY_Q
 const TURN_RIGHT_KEY: Key = KEY_E
 const HOME_KEY: Key = KEY_SLASH
-## Turning speed: held key (degrees per second), Alt + drag (degrees per
+## Turning speed: held key (degrees per second), Alt + mouse (degrees per
 ## pixel), Alt + wheel (degrees per step), and back home (per second).
 const KEY_TURN_SPEED: float = 90.0
 const DRAG_TURN: float = 0.3
@@ -78,7 +78,9 @@ var covered: Vector2 = Vector2.ZERO
 var cell_px: int = 16
 
 var _dragging: bool = false
-var _turning: bool = false
+## Alt went down while the game had the focus and has not come up since: the
+## mouse turns the view. Alt+Tab away ends it, whatever the system says later.
+var _alt: bool = false
 var _to_home: bool = false
 ## Zoom the wheel asked for (0 = there already), and the screen point and
 ## ground height that stay in place on the way.
@@ -226,7 +228,7 @@ func _process(delta: float) -> void:
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
 		dir.y += 1.0
 	var speed: float = KEY_PAN_SPEED
-	if dir == Vector2.ZERO and _mouse_inside and not _dragging and not _turning and get_window().has_focus():
+	if dir == Vector2.ZERO and _mouse_inside and not _dragging and not _alt and get_window().has_focus():
 		var m: Vector2 = get_viewport().get_mouse_position()
 		var view: Vector2 = _view()
 		if m.x < EDGE_PX:
@@ -271,6 +273,35 @@ func _turn_by_keys(delta: float) -> void:
 		set_yaw(yaw + signf(left) * step if _to_home else home_yaw)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_alt = false
+		_dragging = false
+
+
+## Before the panels, so that the view goes on turning under them. A drag with
+## the left or right button (a box, a line, an arrow) keeps the view still.
+func _input(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	if key != null and key.keycode == KEY_ALT:
+		_alt = key.pressed
+		return
+	var mm: InputEventMouseMotion = event as InputEventMouseMotion
+	if mm != null and current and map_size != Vector2.ZERO:
+		var by: float = mouse_turn(mm)
+		if by != 0.0:
+			turn(by)
+
+
+## Degrees the mouse movement `mm` turns the view.
+func mouse_turn(mm: InputEventMouseMotion) -> float:
+	_alt = _alt and mm.alt_pressed
+	if not _alt or _dragging or mm.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT) != 0:
+		return 0.0
+	# The near ground follows the mouse.
+	return -mm.relative.x * DRAG_TURN
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if current and key != null and key.pressed and not key.echo and key.physical_keycode == HOME_KEY:
@@ -294,7 +325,6 @@ func _unhandled_input(event: InputEvent) -> void:
 						glide_to((_zoom_to if _zoom_to > 0.0 else px_per_cell) * pow(WHEEL_STEP, dir_sign * steps), mb.position)
 					get_viewport().set_input_as_handled()
 			MOUSE_BUTTON_MIDDLE:
-				_turning = mb.pressed and mb.alt_pressed
 				_dragging = mb.pressed and not mb.alt_pressed
 			MOUSE_BUTTON_LEFT:
 				if mb.pressed and Input.is_physical_key_pressed(KEY_SPACE):
@@ -303,10 +333,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif not mb.pressed and _dragging:
 					_dragging = false
 					get_viewport().set_input_as_handled()
-	elif event is InputEventMouseMotion and _turning:
-		# The near ground follows the mouse.
-		turn(-(event as InputEventMouseMotion).relative.x * DRAG_TURN)
-		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _dragging:
 		pan_screen((event as InputEventMouseMotion).relative)
 		get_viewport().set_input_as_handled()
