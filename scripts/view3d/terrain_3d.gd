@@ -134,6 +134,13 @@ func set_supply(tex: Texture2D, strength: float) -> void:
 	_set_both("supply_overlay", strength)
 
 
+## Where the shown side may build (ZoneImage), to draw its border; null hides
+## it.
+func set_zone(tex: Texture2D) -> void:
+	_set_both("zone", tex)
+	_set_both("zone_shown", tex != null)
+
+
 ## Map decals drawn over the ground (premultiplied alpha), or null for none.
 func set_decals(tex: Texture2D) -> void:
 	_set_both("decals", tex)

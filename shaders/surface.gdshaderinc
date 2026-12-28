@@ -28,6 +28,14 @@ uniform float supply_overlay : hint_range(0.0, 1.0) = 0.0;
 // Tints of ground in supply and out of it, and of the edge line between.
 uniform vec4 supplied_tint : source_color = vec4(0.25, 0.55, 1.0, 1.0);
 uniform vec4 cut_off_tint : source_color = vec4(0.95, 0.25, 0.15, 1.0);
+// Where the shown side may build (ZoneImage), one texel per cell: 1 = inside.
+// Only its border is drawn, with the supply overlay.
+uniform sampler2D zone : hint_default_black, filter_linear, repeat_disable;
+uniform bool zone_shown = false;
+// Colour of that border (white: sides, neutral points and groups have the
+// others), and half its width in screen pixels.
+uniform vec4 zone_line : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform float zone_line_px : hint_range(0.5, 6.0) = 1.6;
 // Playable area (map format v3), one texel per mask pixel spanning the map:
 // 1 = in play. White by default, so maps without a mask show no change.
 // Ground out of play is greyed and darkened by `outside_dim`.
@@ -84,6 +92,14 @@ vec3 overlaid(vec3 col, vec2 p) {
 		// tinted more lightly than ground in supply so the map stays readable.
 		float edge = 1.0 - smoothstep(0.0, 0.18, abs(s - 0.5));
 		col = mix(col, tint, supply_overlay * (mix(0.22, 0.4, inside) + 0.45 * edge));
+	}
+	if (zone_shown) {
+		// Pixels from the border, so the line is as thin near as far; a dark
+		// rim keeps it apart from the soft edge of the supply range.
+		float z = smooth_cells(zone, p).r;
+		float px = abs(z - 0.5) / max(fwidth(z), 0.0001);
+		col = mix(col, vec3(0.03, 0.02, 0.0), 0.75 * (1.0 - smoothstep(zone_line_px + 1.0, zone_line_px + 2.0, px)));
+		col = mix(col, zone_line.rgb, 1.0 - smoothstep(zone_line_px - 0.5, zone_line_px + 0.5, px));
 	}
 	float out_of_play = 1.0 - texture(play_area, uv).r;
 	float grey = dot(col, vec3(0.3, 0.59, 0.11));

@@ -787,7 +787,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		SUPPLY_KEY:
 			supply_shown = not supply_shown
 			_show_supply()
-			_hand.flash("補給範圍：%s（藍＝補給內，紅＝補給外：組織度不恢復、火力 -20%%）" % ("顯示" if supply_shown else "隱藏"))
+			_hand.flash("補給範圍與控制區邊界：%s" % ("顯示" if supply_shown else "隱藏"))
 		ALERT_KEY:
 			if is_watching():
 				next_fight()
@@ -827,8 +827,12 @@ func _on_escape() -> void:
 
 
 func _show_supply() -> void:
-	_battle3d.set_supply_overlay(supply_shown and is_3d)
+	# Nothing is controlled before the battle runs: no border during setup.
+	var with_zone: bool = supply_shown and not setting_up
+	_battle3d.set_supply_overlay(supply_shown and is_3d, with_zone)
+	_supply_2d.zone_shown = with_zone
 	_supply_2d.visible = supply_shown and not is_3d
+	_hud.range_legend.visible = with_zone
 
 
 ## Sounds and alerts for what happened in the ticks just run.

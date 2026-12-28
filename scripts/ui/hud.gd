@@ -12,7 +12,7 @@ const WATCH_HELP: String = """視野　1 全部　2 藍軍　3 紅軍（單看�
 時間　P 暫停　－／＋ 遊戲速度（0.5～3 倍）
 鏡頭　滾輪縮放；中鍵或空白鍵＋左鍵拖曳；WASD／方向鍵／邊緣捲動；點小地圖跳過去
 　　　旋轉（3D）：按住 Q 或 E；按住 Alt 左右移動滑鼠；Alt＋滾輪；斜線「/」轉回我方在下。拉遠是正上方俯視，越拉近視角越低
-J 跳到下一處交火　M 全圖　L 補給範圍（看全部時顯示藍軍的）
+J 跳到下一處交火　M 全圖　L 補給範圍與控制區邊界（看全部時顯示藍軍的）
 G 格線　F9 2D／3D　F10 收起說明　Esc 選單"""
 @onready var _info: Label = %Info
 @onready var _help: Label = %Help
@@ -26,9 +26,14 @@ G 格線　F9 2D／3D　F10 收起說明　Esc 選單"""
 @onready var report_feed: ReportFeed = %ReportFeed
 @onready var unit_actions: UnitActions = %UnitActions
 
+## The legend lies under the battle panel, which grows with its events.
+const LEGEND_TOP: float = 118.0
+
 ## How far the side panels of a watched match push down what is below them.
 var _watch_top: float = 0.0
 var _map: GameMap
+## What the L overlay's colours and lines mean, shown with it.
+var range_legend: RangeLegend = RangeLegend.new()
 var _zoom: float = 1.0
 var _cell: Vector2i = Vector2i(-1, -1)
 var _selected: int = 0
@@ -41,6 +46,12 @@ var _details: bool = false
 func _ready() -> void:
 	# The controls list lies over the panels at the bottom, not under them.
 	_help.z_index = 50
+	range_legend.visible = false
+	range_legend.add_theme_stylebox_override("panel", UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1))
+	add_child(range_legend)
+	range_legend.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	range_legend.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	range_legend.offset_top = LEGEND_TOP
 	_help.add_theme_stylebox_override("normal", UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1))
 
 
@@ -146,6 +157,7 @@ func set_difficulty(name: String) -> void:
 ## Call whenever the simulation has stepped: the panel and HQ health.
 func set_battle(sim: Simulation) -> void:
 	_battle_panel.set_battle(sim)
+	range_legend.offset_top = LEGEND_TOP + BattlePanel.EVENT_H * BattlePanel.recent_events(sim).size()
 	var hp: Array[float] = [sim.hq_hp(0), sim.hq_hp(1)]
 	if hp == _hq_hp:
 		return
