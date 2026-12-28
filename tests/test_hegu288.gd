@@ -161,3 +161,25 @@ func test_mountains_stand_above_the_ground_in_play() -> void:
 			top = maxf(top, field.ground_at(Vector2(i % map.width, i / map.width) + Vector2(0.5, 0.5)))
 	check(top > 4.0, "highest %.1f" % top)
 	check(top <= field.max_height(), "within max_height")
+
+
+## The track from the east bank town meets a bridge, not a ford: vehicles cross,
+## and lose the way once it is blown and have it back once it is rebuilt.
+func test_vehicles_cross_south_of_the_east_bank_town() -> void:
+	var map: GameMap = MapLoader.load_map("res://maps/hegu288")
+	var sim: Simulation = Simulation.new(map, 1)
+	var town: Vector2i = Vector2i(259, 184)
+	var island: Vector2i = Vector2i(253, 191)
+	var bridge: int = sim.bridges.at(Vector2i(256, 190))
+	check(bridge >= 0, "a bridge")
+	var metres: Array[float] = []
+	for state: int in 3:
+		if state == 1:
+			sim.bridges.set_broken(bridge)
+		elif state == 2:
+			sim.bridges.rebuild(bridge)
+		var way: Array[Vector2i] = Pathfinder.new(map).find_path(town, island, true)
+		metres.append(MapBalance.path_metres(town, way) if not way.is_empty() and way[-1] == island else INF)
+	check(metres[0] < 14.0, "straight over (%.1f cells)" % metres[0])
+	check(metres[1] > 50.0, "a long way round when blown (%.1f cells)" % metres[1])
+	check_eq(metres[2], metres[0], "rebuilt")
