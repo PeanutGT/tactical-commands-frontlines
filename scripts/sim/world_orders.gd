@@ -245,7 +245,7 @@ func _working(id: int) -> bool:
 
 
 ## Turns `e` to look along `face`; true once it does. A squad's men walk to
-## their new places by themselves, a hull turns on the spot, unless it is
+## their new places by themselves, a hull turns (Driving.face), unless it is
 ## turning its front to whoever shoots at it.
 func _turned(e: GroupUnit, face: Vector2) -> bool:
 	if face == Vector2.ZERO:
@@ -256,8 +256,7 @@ func _turned(e: GroupUnit, face: Vector2) -> bool:
 	var v: CombatVehicle = e
 	if _sim.soldier_world.tick < v.face_until:
 		return true
-	v.facing = SoldierCombat.turn(v.facing, face, SoldierRules.HULL_TURN)
-	return v.facing.is_equal_approx(face)
+	return Driving.face(_sim.soldier_world, v, face)
 
 
 ## Off the field, for half the card's cost back (a vehicle gives its share of

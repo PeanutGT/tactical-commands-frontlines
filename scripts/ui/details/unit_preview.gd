@@ -21,6 +21,7 @@ var _view: SubViewport
 var _camera: Camera3D
 var _table: Node3D
 var _paint: ShaderMaterial
+var _car_paint: ShaderMaterial
 var _held: bool = false
 
 
@@ -43,6 +44,7 @@ func _init() -> void:
 	_view.add_child(_table)
 	_paint = ShaderMaterial.new()
 	_paint.shader = preload("res://shaders/unit_model.gdshader")
+	_car_paint = Soldiers3D.vehicle_material()
 
 
 static func make_environment(sky: Color) -> WorldEnvironment:
@@ -92,10 +94,10 @@ func show_type(id: StringName) -> void:
 ## Both return how far the models reach from the middle, metres.
 func _add_car(id: StringName) -> float:
 	var c: UnitModels.Car = UnitModels.car(id)
-	_put(c.hull, Transform3D.IDENTITY)
+	_put(c.hull, Transform3D.IDENTITY, true)
 	var box: AABB = c.hull.get_aabb()
 	if c.turret != null:
-		_put(c.turret, Transform3D(Basis.IDENTITY, c.mount))
+		_put(c.turret, Transform3D(Basis.IDENTITY, c.mount), true)
 		box = box.merge(AABB(c.turret.get_aabb().position + c.mount, c.turret.get_aabb().size))
 	return maxf(maxf(-box.position.z, box.end.z), maxf(-box.position.x, box.end.x))
 
@@ -130,7 +132,7 @@ static func men_of(t: UnitType) -> Array[UnitModels.Man]:
 
 
 ## The unit shader reads the side from the instance data of a MultiMesh.
-func _put(mesh: Mesh, at: Transform3D) -> void:
+func _put(mesh: Mesh, at: Transform3D, car: bool = false) -> void:
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -139,10 +141,10 @@ func _put(mesh: Mesh, at: Transform3D) -> void:
 	mm.instance_count = 1
 	mm.set_instance_transform(0, at)
 	mm.set_instance_color(0, Color.WHITE)
-	mm.set_instance_custom_data(0, Color(Soldiers3D.SIDE_COLORS[GameMap.Side.PLAYER], 0.0))
+	mm.set_instance_custom_data(0, Color(0.0, 0.0, 0.0, GameMap.Side.PLAYER) if car else Color(Soldiers3D.SIDE_COLORS[GameMap.Side.PLAYER], 0.0))
 	var node: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	node.multimesh = mm
-	node.material_override = _paint
+	node.material_override = _car_paint if car else _paint
 	_table.add_child(node)
 
 

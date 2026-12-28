@@ -21,6 +21,7 @@ func _initialize() -> void:
 			_far = true
 	DirAccess.make_dir_recursive_absolute(_out)
 	_paint.shader = preload("res://shaders/unit_model.gdshader")
+	_car_paint = Soldiers3D.vehicle_material()
 	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.5, 0.56, 0.38)
@@ -51,6 +52,9 @@ func _initialize() -> void:
 	_men()
 
 
+var _car_paint: ShaderMaterial
+
+
 ## Vehicles four to a row, in turn blue and red.
 func _cars() -> void:
 	var i: int = 0
@@ -59,9 +63,9 @@ func _cars() -> void:
 			continue
 		var c: UnitModels.Car = UnitModels.car(id, _far)
 		var at: Transform3D = Transform3D(Basis(Vector3.UP, 0.5 if i % 2 else 0.9), Vector3((i % 5) * 9.5 - 19.0, 0.0, (i / 5) * 10.0 - 10.0))
-		_put(c.hull, at, i % 2)
+		_put(c.hull, at, i % 2, true)
 		if c.turret != null:
-			_put(c.turret, at * Transform3D(Basis(Vector3.UP, 0.3), c.mount), i % 2)
+			_put(c.turret, at * Transform3D(Basis(Vector3.UP, 0.3), c.mount), i % 2, true)
 		i += 1
 
 
@@ -72,7 +76,7 @@ func _men() -> void:
 			_put(UnitModels.man(kind, pose, _far), Transform3D(Basis(Vector3.UP, 0.6), Vector3(100.0 + kind * 2.0 - 6.0, 0.0, pose * 2.6 - 2.6)), kind % 2)
 
 
-func _put(mesh: Mesh, at: Transform3D, side: int) -> void:
+func _put(mesh: Mesh, at: Transform3D, side: int, car: bool = false) -> void:
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -81,10 +85,10 @@ func _put(mesh: Mesh, at: Transform3D, side: int) -> void:
 	mm.instance_count = 1
 	mm.set_instance_transform(0, at)
 	mm.set_instance_color(0, Color.WHITE)
-	mm.set_instance_custom_data(0, Color(Soldiers3D.SIDE_COLORS[side], 0.0))
+	mm.set_instance_custom_data(0, Color(0.1, 0.1, 0.5, side) if car else Color(Soldiers3D.SIDE_COLORS[side], 0.0))
 	var node: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	node.multimesh = mm
-	node.material_override = _paint
+	node.material_override = _car_paint if car else _paint
 	root.add_child(node)
 
 

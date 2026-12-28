@@ -1110,3 +1110,10 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 
 - 據點戰線, 雙方士氣 and 摧毀總部 are ticked before a match (`GoalPicker`, at least one); the first one reached wins. Default: 據點戰線 + 摧毀總部, as before. An older saved pick keeps its score and the HQ.
 - The battle panel, results totals and curves show only what is ticked. Without 摧毀總部 the AI never pushes for the HQ, and an HQ destroyed does not end the match.
+
+## Vehicles drive instead of sliding (2026-12-29, local branch `claude/vehicle-motion`)
+
+- `Driving` (scripts/sim/soldiers) moves every vehicle along its hull. Tracked ones turn on the spot when the way is far off their nose, otherwise in a curve. Wheeled ones (scout car, APC, rocket launcher) only turn while rolling, on their turning circle, and back up when there is no room. They gather speed and brake; top speeds are unchanged.
+- `VehicleRide` + `vehicle_model.gdshader` (view only): tracks and wheels turn with the way rolled, front wheels steer, the body tilts with the ground, dips and leans. Which parts move is marked by `tools/blender/make_units.py` in UV2.
+- `Traffic`: a vehicle that got nowhere now really slips through its friends after three tries (a new path used to reset the count).
+- `tools/film_driving.gd` films it, `tools/measure_driving.gd` counts late vehicles and sideways movement.

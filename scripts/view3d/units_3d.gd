@@ -28,7 +28,7 @@ var flashes: Array = []
 ## (cells), age]; TrackMarks draws them into the decal texture.
 var trails: Array = []
 ## Vehicles of this frame that have a 3D model (UnitModels), for Soldiers3D
-## to draw in place of the picture: [type id, Transform2D (cells), side].
+## to draw in place of the picture: [type id, Transform2D (cells), side, unit id].
 var modelled: Array[Array] = []
 ## Set once Soldiers3D draws `modelled`; until then they keep their picture.
 var use_models: bool = false
@@ -158,7 +158,7 @@ func _add_unit(u: SimUnit, delta: float) -> void:
 	var as_model: bool = use_models and UnitModels.has_car(u.type.id)
 	for xf: Transform2D in xforms:
 		if as_model:
-			modelled.append([u.type.id, xf, u.side])
+			modelled.append([u.type.id, xf, u.side, u.id])
 			continue
 		_push(art.body, PRIORITY_HULL, xf, box, LIFT_HULL, tint)
 		if art.turret != null:

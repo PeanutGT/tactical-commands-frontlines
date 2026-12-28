@@ -18,7 +18,7 @@ func _tank(w: SoldierWorld, side: int, at: Vector2) -> CombatVehicle:
 
 func test_hull_turns_before_it_drives_back() -> void:
 	var w: SoldierWorld = SoldierWorld.new(SquadsTest.open_map(), 1)
-	var v: CombatVehicle = w.add_vehicle(P, Vector2(400.0, 210.0))
+	var v: CombatVehicle = w.add_vehicle(P, Vector2(400.0, 210.0), &"tank")
 	w.order_vehicle_move(v, Vector2(100.0, 210.0))
 	SquadsTest.run(w, 1.0)
 	check(absf(v.pos.x - 400.0) < 0.5, "still turning on the spot: %s" % v.pos)

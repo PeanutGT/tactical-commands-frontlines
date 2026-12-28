@@ -80,6 +80,24 @@ var half: Vector2 = Traffic.half_size(&"apc")
 var steer: Vector2 = Vector2.ZERO
 var pace: float = 1.0
 var lean: float = 0.0
+## How it drives (Driving): turning circle and rear axles of wheeled ones
+## (zero: tracks), its speed along the hull (m/s, below 0 backwards), how far
+## the front wheels are turned (-1 left .. 1 right), and whether it backs into
+## its spot.
+var wheels: Vector2 = Vector2.ZERO
+var speed: float = 0.0
+var lock: float = 0.0
+var backs_in: bool = false
+## Turning round in tight space: 1 forward, -1 back, metres left of this leg,
+## since when; how long it has been up against something (seconds), and until
+## which tick it slides clear of it.
+var gear: float = 1.0
+var leg_left: float = 0.0
+var round_since: int = -100000
+var blocked: float = 0.0
+var assist_until: int = 0
+## When it last turned while standing (Driving.face).
+var faced_tick: int = -100000
 ## Off the straight lines of its path, and the cell and waypoint for which the
 ## way on was last checked.
 var strayed: bool = false
@@ -155,3 +173,7 @@ func reach_m() -> float:
 
 func ground_pos() -> Vector2:
 	return Vector2(pos.x, pos.y)
+
+
+func set_ground(at: Vector2, height: float) -> void:
+	pos = Vector3(at.x, at.y, height)

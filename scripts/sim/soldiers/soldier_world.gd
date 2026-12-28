@@ -159,12 +159,13 @@ func add_vehicle(side: int, at_m: Vector2, card: StringName = &"apc") -> CombatV
 	v.side = side
 	v.type = UnitType.of(card)
 	v.half = Traffic.half_size(card)
+	v.wheels = Driving.wheels_of(card)
 	v.weapon = SoldierWeapon.vehicle_mg()
 	v.facing = Vector2.RIGHT if side == GameMap.Side.PLAYER else Vector2.LEFT
 	v.turret = v.facing
 	v.mg_way = v.facing
 	v.target = at_m
-	v.pos = Vector3(at_m.x, at_m.y, _height(map.cell_of_m(at_m)))
+	v.pos = Vector3(at_m.x, at_m.y, ground_height(map.cell_of_m(at_m)))
 	vehicles.append(v)
 	return v
 
@@ -660,6 +661,7 @@ func damage_vehicle(v: CombatVehicle, amount: float) -> void:
 		v.hp = 0.0
 		v.dead = true
 		v.dead_tick = tick
+		v.speed = 0.0
 		v.moving = false
 		_unload(v, true)
 
@@ -734,7 +736,7 @@ func _update_scenery() -> void:
 		return
 	for v: CombatVehicle in vehicles:
 		if v.moving and not v.dead and (tick + v.id) % SoldierRules.VEHICLE_PUSH_TICKS == 0:
-			var step_m: float = v.speed_mps * _ground_speed(map.cell_of_m(v.ground_pos()), true) * SoldierRules.VEHICLE_PUSH_TICKS * SoldierRules.TICK_SEC
+			var step_m: float = v.speed_mps * ground_speed(map.cell_of_m(v.ground_pos()), true) * SoldierRules.VEHICLE_PUSH_TICKS * SoldierRules.TICK_SEC
 			scenery.drive_over(v.ground_pos(), v.armor, step_m)
 	while _broken_seen < scenery.broken_log.size():
 		cover.refresh_object(scenery.broken_log[_broken_seen])
@@ -919,6 +921,7 @@ func _give_path(e: RefCounted, path: PackedVector2Array) -> void:
 		v.moving = not path.is_empty() and not v.dead
 		v.steer = Vector2.ZERO
 		v.pace = 1.0
+		v.backs_in = false
 		v.strayed = false
 		v.line_index = -1
 		v.gain_index = -1
@@ -982,7 +985,7 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 	_update_bounds(sq, count, lag)
 	if not sq.under_way() or (sq.bounding and sq.bound_left <= 0.0):
 		return
-	var speed: float = sq.pace_mps() * _ground_speed(map.cell_of_m(sq.anchor), false)
+	var speed: float = sq.pace_mps() * ground_speed(map.cell_of_m(sq.anchor), false)
 	speed *= SoldierRules.STANCE_SPEED[_move_stance(sq)] * boost(sq)
 	if sq.bounding:
 		speed *= SoldierRules.RUN_FACTOR
@@ -996,7 +999,7 @@ func _advance_squad(sq: Squad, dt: float) -> void:
 
 ## Movement.terrain_speed, but full speed on ground nobody can enter: whoever
 ## clipped its edge (an HQ, a building corner) must get out, not stop for good.
-func _ground_speed(cell: Vector2i, vehicle: bool) -> float:
+func ground_speed(cell: Vector2i, vehicle: bool) -> float:
 	var f: float = Movement.terrain_speed(map, cell, vehicle)
 	return f if f > 0.0 else 1.0
 
@@ -1100,26 +1103,6 @@ func _walk_squad(sq: Squad, step: float) -> void:
 	sq.anchor = at
 
 
-## Moves a vehicle `step` metres along its path.
-func _walk(v: CombatVehicle, step: float) -> void:
-	var path: PackedVector2Array = v.path
-	var i: int = v.path_index
-	var at: Vector2 = v.ground_pos()
-	while step > 0.0 and i < path.size():
-		var to: Vector2 = path[i] - at
-		var d: float = to.length()
-		if step >= d:
-			at = path[i]
-			step -= d
-			i += 1
-		else:
-			at += to / d * step
-			step = 0.0
-	v.path_index = i
-	v.moving = i < path.size()
-	v.pos = Vector3(at.x, at.y, _height(map.cell_of_m(at)))
-
-
 func _move_stance(sq: Squad) -> int:
 	match sq.posture:
 		Squad.Posture.STAND:
@@ -1135,27 +1118,11 @@ func _advance_vehicle(v: CombatVehicle, dt: float) -> void:
 	if v.dead:
 		return
 	if v.under_way() and v.path_index < v.path.size():
-		var way: Vector2 = v.steer if v.steer != Vector2.ZERO else v.path[v.path_index] - v.ground_pos()
-		if v.reversing:
-			way = -way
-		if way.length_squared() > 0.0001:
-			v.facing = SoldierCombat.turn(v.facing, way.normalized(), SoldierRules.HULL_TURN)
-			if not v.strayed and v.facing.dot(way.normalized()) < SoldierRules.DRIVE_DOT:
-				return
-		var step_m: float = v.pace_mps() * _ground_speed(map.cell_of_m(v.ground_pos()), true) \
-			* boost(v) * v.pace * dt
-		if v.reversing:
-			step_m *= Tactics.BACK_OFF_SPEED
-		if v.strayed:
-			step_m *= maxf(Traffic.CRAB, v.facing.dot(way.normalized()))
-		if v.steer != Vector2.ZERO:
-			_go_round(v, step_m)
-		elif v.strayed:
-			_walk_back(v, step_m)
-		else:
-			_walk(v, step_m)
+		Driving.advance(self, v, dt)
 	elif tick < v.face_until and v.threat != v.ground_pos():
-		v.facing = SoldierCombat.turn(v.facing, (v.threat - v.ground_pos()).normalized(), SoldierRules.HULL_TURN)
+		Driving.face(self, v, (v.threat - v.ground_pos()).normalized())
+	elif v.faced_tick < tick - 1 and not v.needs_path:
+		v.speed = 0.0
 	if v.passengers != null:
 		for s: Soldier in v.passengers.soldiers:
 			if s.mounted:
@@ -1170,36 +1137,9 @@ func shove(v: CombatVehicle, by: Vector2) -> bool:
 	var c1: Vector2i = map.cell_of_m(to)
 	if c1 != c0 and not (map.in_bounds(c1) and Movement.can_step(map, c0, c1, true)):
 		return false
-	v.pos = Vector3(to.x, to.y, _height(c1))
+	v.set_ground(to, ground_height(c1))
 	v.strayed = true
 	return true
-
-
-## _walk for a vehicle off its line, where the straight way on may clip ground
-## it cannot enter: it stops there and its way is looked at again (Traffic).
-func _walk_back(v: CombatVehicle, step: float) -> void:
-	var was: Vector3 = v.pos
-	var index: int = v.path_index
-	_walk(v, step)
-	var c0: Vector2i = map.cell_of_m(Vector2(was.x, was.y))
-	var c1: Vector2i = map.cell_of_m(v.ground_pos())
-	if c1 != c0 and Movement.passable(map, c0, true) and not Movement.can_step(map, c0, c1, true):
-		v.pos = was
-		v.path_index = index
-		v.moving = true
-		v.line_cell = Vector2i(-1, -1)
-
-
-## Drives `v` `step` metres round someone (its `steer`); stops steering when
-## that would leave the ground it can drive on.
-func _go_round(v: CombatVehicle, step: float) -> void:
-	var c0: Vector2i = map.cell_of_m(v.ground_pos())
-	var to: Vector2 = v.ground_pos() + v.steer * step
-	var c1: Vector2i = map.cell_of_m(to)
-	if c1 != c0 and not (map.in_bounds(c1) and Movement.can_step(map, c0, c1, true)):
-		v.steer = Vector2.ZERO
-		return
-	v.pos = Vector3(to.x, to.y, _height(c1))
 
 
 func _mount(sq: Squad, v: CombatVehicle) -> void:
@@ -1674,7 +1614,7 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 		# Under fire, soldiers dash for cover crouched and drop prone there.
 		if (to_cover or (patient != null and sq.in_contact)) and d > SoldierRules.CATCH_UP_M:
 			s.stance = Soldier.Stance.CROUCH
-		var speed: float = sq.top_mps() * _ground_speed(map.cell_of_m(here), false)
+		var speed: float = sq.top_mps() * ground_speed(map.cell_of_m(here), false)
 		speed *= SoldierRules.STANCE_SPEED[s.stance] * boost(sq)
 		if patient != null or behind:
 			speed *= SoldierRules.RUN_FACTOR
@@ -2039,11 +1979,12 @@ func _aim(w: SoldierWeapon, mods: UnitMods, from: Vector2, suppression: float, a
 
 func _place(s: Soldier, p: Vector2) -> void:
 	var c: Vector2i = map.cell_of_m(p)
-	s.pos = Vector3(p.x, p.y, _height(c))
+	s.pos = Vector3(p.x, p.y, ground_height(c))
 	s.cover = cover.cover_at(p) if map.in_bounds(c) else 0.0
 
 
-func _height(c: Vector2i) -> float:
+## Height units on cell `c` stand at.
+func ground_height(c: Vector2i) -> float:
 	return map.elevation_at(c) * map.level_height_m() if map.in_bounds(c) else 0.0
 
 
