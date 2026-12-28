@@ -1,11 +1,11 @@
 extends SceneTree
-## Battle index cost and outcome (docs/core_redesign.md sections 2-3):
+## Cost of the battle score and outcome (docs/core_redesign.md sections 2-3):
 ##   godot --headless --path . --script res://tools/measure_battle.gd -- res://maps/hegu 15 7 [objects|generals]
 ## Plays AI against AI (map, minutes, seed) and times, once a second, a
 ## second Battle fed the same match (what the simulation runs every second)
 ## and the supply link check on its own with its cache cleared (the flood
 ## fill runs once per supply pass, about every 2 s, in the real game). Prints the whole step's cost, how
-## the match ended, and the index's peak and final parts. With `objects`,
+## the match ended, and the score. With `objects`,
 ## each side starts with one of every object card built in its spawn zone
 ## (the AI does not play object cards yet), to time what objects add. With
 ## `generals`, both sides start from the AI's own 編成 (AiPlayer.setup:
@@ -43,8 +43,6 @@ func _initialize() -> void:
 	var ai_worst: int = 0
 	var seconds: int = 0
 	var forced_floods: int = 0
-	var peak: float = 0.0
-	var low: float = 0.0
 	var peak_men: int = 0
 	var peak_cars: int = 0
 	var ticks: int = int(minutes * 60.0 * Simulation.TICK_RATE)
@@ -73,14 +71,16 @@ func _initialize() -> void:
 		var floods_before: int = sim.supply.rear_floods
 		sim.supply._rear_rev = [-1, -1]
 		t0 = Time.get_ticks_usec()
-		Battle.linked_share(sim, GameMap.Side.PLAYER)
-		Battle.linked_share(sim, GameMap.Side.ENEMY)
+		for side: int in 2:
+			var held: Array[Vector2i] = []
+			for i: int in sim.map.pois.size():
+				if sim.poi_owner[i] == side:
+					held.append(Vector2i(sim.map.pois[i].center.floor()))
+			sim.supply.linked_to_rear(side, sim.rear_cells(side), held)
 		dt = Time.get_ticks_usec() - t0
 		forced_floods += sim.supply.rear_floods - floods_before
 		link_total += dt
 		link_worst = maxi(link_worst, dt)
-		peak = maxf(peak, sim.battle.index.total)
-		low = minf(low, sim.battle.index.total)
 		if sim.soldier_world != null:
 			var men: int = 0
 			for so: Soldier in sim.soldier_world.soldiers:
@@ -90,11 +90,11 @@ func _initialize() -> void:
 			peak_cars = maxi(peak_cars, sim.vehicles_of(0).size() + sim.vehicles_of(1).size())
 	var n: float = maxf(1.0, float(sim.tick))
 	var s: float = maxf(1.0, float(seconds))
-	var idx: BattleIndex = sim.battle.index
+	var score: VictoryScore = sim.battle.score
 	print("map %s seed %d: %.1f min, winner %d, end %s" % [dir, seed_value, sim.tick / 1200.0, sim.winner,
 		Simulation.End.keys()[sim.end_reason]])
-	print("index final %.1f (control %.1f, war %.1f, supply %.1f, objective %.1f), range %.1f..%.1f, control level %d" % [
-		idx.total, idx.parts[0], idx.parts[1], idx.parts[2], idx.parts[3], low, peak, sim.battle.control_level])
+	print("points %.0f%%/%.0f%%, held %d/%d s, morale %.0f/%.0f" % [score.share[0] * 100.0, score.share[1] * 100.0,
+		score.hold_ticks[0] / Simulation.TICK_RATE, score.hold_ticks[1] / Simulation.TICK_RATE, score.morale[0], score.morale[1]])
 	for part: StringName in sim.profile_us:
 		print("  match %s: avg %.3f ms, worst %.3f ms" % [part, sim.profile_us[part] / n / 1000.0, sim.profile_worst_us[part] / 1000.0])
 	if sim.soldier_world != null:

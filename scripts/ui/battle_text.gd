@@ -1,54 +1,24 @@
 class_name BattleText
 extends RefCounted
-## Words for the battle panel (docs/core_redesign.md section 3), always from
-## the player's side: the fuzzy control level and its trend, key site names
-## by compass direction, and the recent events.
+## Words for the battle panel and the results: the two ways to win, point
+## names, and the recent events, from the player's side.
 
-## Names of control levels 1..3 (Battle.control_level).
-const LEVEL_NAMES: Array[String] = ["略優", "優勢", "大優"]
-## Short names of the four parts, in BattleIndex.Part order.
-const PART_NAMES: Array[String] = ["控制", "戰果", "補給", "目標"]
-## The control part has to move this much to show a rising or falling arrow.
-const TREND_STEP: float = 1.0
-## Seconds back the trend compares with.
-const TREND_SEC: int = 10
+## Per VictoryScore.Mode.
+const MODE_NAMES: Array[String] = ["據點戰線", "雙方士氣"]
+const MODE_HINTS: Array[String] = [
+	"占住 80% 的據點價值，守滿 5 分鐘就贏",
+	"雙方士氣各 1000，陣亡和據點較少都會扣，先歸零就輸",
+]
 const MINUS: String = "−"
-## Events whose words say which side they favour.
-const _WATCHED: Array[BattleEvent.Kind] = [BattleEvent.Kind.SITE, BattleEvent.Kind.TRUCK_LOST,
-	BattleEvent.Kind.OBJECT_LOST, BattleEvent.Kind.HOLD_STARTED, BattleEvent.Kind.HOLD_BROKEN]
 
 
-## "均勢", or which side leads and how much (Battle.control_level, −3..3),
-## without the number.
-static func control_level(level: int) -> String:
-	if level == 0:
-		return "均勢"
-	return SideNames.of(GameMap.Side.PLAYER if level > 0 else GameMap.Side.ENEMY) + LEVEL_NAMES[mini(absi(level), LEVEL_NAMES.size()) - 1]
-
-
-## The four parts for the results screen: "控制+18　戰果−5　補給+5　目標+20".
-static func result_parts(index: BattleIndex) -> String:
-	var bits: PackedStringArray = PackedStringArray()
-	for i: int in PART_NAMES.size():
-		bits.append(PART_NAMES[i] + signed(index.parts[i]))
-	return "　".join(bits)
-
-
-## Arrow for the control part now against TREND_SEC ago.
-static func trend(now: float, before: float) -> String:
-	if now - before >= TREND_STEP:
-		return "↑"
-	if before - now >= TREND_STEP:
-		return "↓"
-	return "→"
-
-
-## One name per Battle.sites entry: compass third of the map, then the kind
-## ("東橋", "西北高地"), numbered where two read the same.
-static func site_names(battle: Battle, map: GameMap) -> PackedStringArray:
+## One per map point: the map's own name, else its compass third
+## ("西北據點"), numbered where two read the same.
+static func point_names(map: GameMap) -> PackedStringArray:
 	var names: PackedStringArray = PackedStringArray()
-	for s: Battle.KeySite in battle.sites:
-		names.append(compass(s.center, map) + ("橋" if s.kind == Battle.SiteKind.BRIDGE else "高地"))
+	for i: int in map.pois.size():
+		var own: String = map.poi_name[i] if i < map.poi_name.size() else ""
+		names.append(own if own != "" else compass(map.pois[i].center, map) + "據點")
 	var out: PackedStringArray = names.duplicate()
 	for i: int in names.size():
 		if names.count(names[i]) < 2:
@@ -62,89 +32,43 @@ static func site_names(battle: Battle, map: GameMap) -> PackedStringArray:
 
 
 static func event_text(e: BattleEvent, names: PackedStringArray) -> String:
-	if SideNames.watching and _WATCHED.has(e.kind):
-		return _watched_text(e, names)
-	var p: int = GameMap.Side.PLAYER
+	var own: bool = e.side == GameMap.Side.PLAYER
+	var who: String = SideNames.of(e.side) if e.side != VictoryScore.NO_SIDE else ""
 	match e.kind:
 		BattleEvent.Kind.DEPLOY_OVER:
-			return "展開期結束，戰局指數開始計算"
-		BattleEvent.Kind.DECISIVE:
-			return "總部護盾解除，進入決戰"
-		BattleEvent.Kind.SITE:
-			var site: String = _site(e, names)
-			var words: String
-			if e.side == p:
-				words = "奪下" + site
-			elif e.side == GameMap.Side.ENEMY:
-				words = site + ("失守" if e.was == p else "被敵方佔領")
-			else:
-				words = site + "陷入爭奪" if e.was == p else "敵方失去" + site
-			return words + signed(e.delta)
+			return "展開期結束，開始計分"
+		BattleEvent.Kind.POINT:
+			var at: String = names[e.point] if e.point >= 0 and e.point < names.size() else "據點"
+			if e.side == VictoryScore.NO_SIDE:
+				return SideNames.of(e.was) + "失去" + at
+			if SideNames.watching:
+				return who + "奪下" + at
+			if own:
+				return "奪下" + at
+			return at + ("失守" if e.was == GameMap.Side.PLAYER else "被敵方佔領")
 		BattleEvent.Kind.TRUCK_LOST:
-			return ("我方補給車被擊毀" if e.side == p else "擊毀敵方補給車") + signed(e.delta)
+			return "擊毀敵方補給車" if not SideNames.watching and not own else who + "補給車被擊毀"
 		BattleEvent.Kind.OBJECT_LOST:
-			var what: String = _object(e)
-			return ("我方%s被摧毀" % what if e.side == p else "摧毀敵方" + what) + signed(e.delta)
+			var what: String = FieldObject.display_name(e.card) if e.card != &"" else "物件"
+			return "摧毀敵方" + what if not SideNames.watching and not own else "%s%s被摧毀" % [who, what]
 		BattleEvent.Kind.HOLD_STARTED:
-			if e.side == p:
-				return "我方達+%d，維持%d秒即獲勝" % [BattleRules.WIN_INDEX, BattleRules.WIN_HOLD_SEC]
-			return "敵方達%s%d，%d秒內要扳回" % [MINUS, BattleRules.WIN_INDEX, BattleRules.WIN_HOLD_SEC]
+			return "%s據點過線，開始倒數" % who
 		BattleEvent.Kind.HOLD_BROKEN:
-			return "我方優勢被扳回" if e.side == p else "扳回敵方優勢"
-		BattleEvent.Kind.CONTROL_LEVEL:
-			return "控制區域：" + control_level(e.level)
+			return "%s據點跌回線下，倒數回退" % who
+		BattleEvent.Kind.MORALE_LOW:
+			return "%s士氣快要崩潰" % who
 	return ""
 
 
-## The same for somebody watching: each side by its name, neither one "ours".
-static func _watched_text(e: BattleEvent, names: PackedStringArray) -> String:
-	match e.kind:
-		BattleEvent.Kind.SITE:
-			if e.side == BattleIndex.NO_SIDE:
-				return SideNames.of(e.was) + "失去" + _site(e, names) + signed(e.delta)
-			return SideNames.of(e.side) + "奪下" + _site(e, names) + signed(e.delta)
-		BattleEvent.Kind.TRUCK_LOST:
-			return SideNames.of(e.side) + "補給車被擊毀" + signed(e.delta)
-		BattleEvent.Kind.OBJECT_LOST:
-			return "%s%s被摧毀%s" % [SideNames.of(e.side), _object(e), signed(e.delta)]
-		BattleEvent.Kind.HOLD_STARTED:
-			return "%s達%s%d，維持%d秒即獲勝" % [SideNames.of(e.side), "+" if e.side == GameMap.Side.PLAYER else MINUS,
-				BattleRules.WIN_INDEX, BattleRules.WIN_HOLD_SEC]
-	return SideNames.of(e.side) + "優勢被扳回"
-
-
-static func _site(e: BattleEvent, names: PackedStringArray) -> String:
-	return names[e.site] if e.site >= 0 and e.site < names.size() else "要地"
-
-
-static func _object(e: BattleEvent) -> String:
-	return FieldObject.display_name(e.card) if e.card != &"" else "物件"
-
-
-## Phase and shield state; `deploy_left` is the seconds of deployment left.
+## The phase; `deploy_left` is the seconds of deployment left.
 static func phase_line(phase: Battle.Phase, deploy_left: float) -> String:
-	match phase:
-		Battle.Phase.DEPLOY:
-			return "展開期　剩%s｜總部護盾" % clock(deploy_left)
-		Battle.Phase.ENGAGE:
-			return "交戰｜總部護盾"
-	return "決戰｜護盾解除"
+	return "展開期　剩%s" % clock(deploy_left) if phase == Battle.Phase.DEPLOY else "交戰"
 
 
 ## "m:ss", rounding up.
 static func clock(sec: float) -> String:
 	var s: int = ceili(maxf(0.0, sec))
 	return "%d:%02d" % [s / 60, s % 60]
-
-
-## Whole number with its sign ("+3", "−3", "0").
-static func signed(v: float) -> String:
-	var n: int = roundi(v)
-	if n > 0:
-		return "+%d" % n
-	if n < 0:
-		return MINUS + str(-n)
-	return "0"
 
 
 ## Which third of the map `c` is in: 西北, 東, 中 and so on.

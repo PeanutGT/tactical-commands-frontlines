@@ -4,15 +4,15 @@ extends Control
 ## generals (one of each specialty), the unit types each deploy order may
 ## field (section 7: DeployOrder.PICKS for each) and the map's deck size of
 ## skill cards (any mix of factions, each once). Three pages switched by the step buttons on
-## top. Also picks the AI's difficulty and the map. Edits a Loadout; the
+## top. Also picks the AI's difficulty, the way to win and the map. Edits a Loadout; the
 ## layout lives in formation_screen.tscn, the lists are built from the data.
 
 ## 返回 was pressed; the picks stay on the screen.
 signal back_requested
-signal formation_confirmed(loadout: Loadout, difficulty: AiPlayer.Difficulty)
-## Another map was picked; the screen reloads on it, keeping the picks and
-## the difficulty.
-signal map_changed(map_dir: String, loadout: Loadout, difficulty: AiPlayer.Difficulty)
+signal formation_confirmed(loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: VictoryScore.Mode)
+## Another map was picked; the screen reloads on it, keeping the picks,
+## the difficulty and the way to win.
+signal map_changed(map_dir: String, loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: VictoryScore.Mode)
 
 enum Page { GENERALS, UNITS, SKILLS }
 
@@ -59,6 +59,7 @@ var _problem: Label
 var _start: Button
 var _difficulty: OptionButton
 var _map: OptionButton
+var _victory: OptionButton
 
 
 ## Fills the screen for a map with `deck_size` cards, starting from `initial` (kept as it is, even when illegal).
@@ -77,6 +78,12 @@ func setup(initial: Loadout, deck_size: int, difficulty: int = AiPlayer.Difficul
 	for n: String in AiPlayer.NAMES:
 		_difficulty.add_item(n)
 	_difficulty.select(clampi(difficulty, 0, AiPlayer.NAMES.size() - 1))
+	_victory.clear()
+	for i: int in BattleText.MODE_NAMES.size():
+		_victory.add_item(BattleText.MODE_NAMES[i])
+		_victory.set_item_tooltip(i, BattleText.MODE_HINTS[i])
+	_victory.item_selected.connect(pick_mode)
+	pick_mode(VictoryScore.Mode.FRONT)
 	_map.clear()
 	_map_dirs.clear()
 	for e: MapCatalog.Entry in maps:
@@ -89,6 +96,12 @@ func setup(initial: Loadout, deck_size: int, difficulty: int = AiPlayer.Difficul
 	(%Back as Button).pressed.connect(back_requested.emit)
 	_rebuild_group_rows()
 	show_page(Page.GENERALS)
+
+
+## Picks the way to win (VictoryScore.Mode).
+func pick_mode(mode: int) -> void:
+	_victory.select(mode)
+	_victory.tooltip_text = BattleText.MODE_HINTS[mode]
 
 
 ## Looked up here rather than with @onready, so setup() also works on a
@@ -106,6 +119,7 @@ func _grab_nodes() -> void:
 	_start = %Start
 	_difficulty = %Difficulty
 	_map = %Map
+	_victory = %Victory
 
 
 func show_page(p: Page) -> void:
@@ -503,11 +517,11 @@ func problem_text() -> String:
 
 
 func _on_map_selected(i: int) -> void:
-	map_changed.emit(_map_dirs[i], loadout.copy(), _difficulty.selected as AiPlayer.Difficulty)
+	map_changed.emit(_map_dirs[i], loadout.copy(), _difficulty.selected as AiPlayer.Difficulty, _victory.selected as VictoryScore.Mode)
 
 
 func _on_start() -> void:
 	if problem_text() != "":
 		return
 	visible = false
-	formation_confirmed.emit(loadout.copy(), _difficulty.selected as AiPlayer.Difficulty)
+	formation_confirmed.emit(loadout.copy(), _difficulty.selected as AiPlayer.Difficulty, _victory.selected as VictoryScore.Mode)

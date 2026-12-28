@@ -62,23 +62,23 @@ func test_drones_of_both_sides_show_in_the_whole_view() -> void:
 func test_words_name_the_sides_by_colour_while_watching() -> void:
 	SideNames.watching = true
 	var none: PackedStringArray = PackedStringArray()
-	var names: PackedStringArray = PackedStringArray(["東橋"])
-	var taken: BattleEvent = BattleEvent.make(0, BattleEvent.Kind.SITE, E, -3.0)
-	taken.site = 0
+	var names: PackedStringArray = PackedStringArray(["北村"])
+	var taken: BattleEvent = BattleEvent.make(0, BattleEvent.Kind.POINT, E, -3.0)
+	taken.point = 0
 	taken.was = P
-	var lost: BattleEvent = BattleEvent.make(0, BattleEvent.Kind.SITE, BattleIndex.NO_SIDE, -3.0)
-	lost.site = 0
+	var lost: BattleEvent = BattleEvent.make(0, BattleEvent.Kind.POINT, VictoryScore.NO_SIDE, -3.0)
+	lost.point = 0
 	lost.was = P
 	var got: Array[String] = [
-		BattleText.control_level(1), BattleText.event_text(taken, names), BattleText.event_text(lost, names),
+		BattleText.event_text(taken, names), BattleText.event_text(lost, names),
 		BattleText.event_text(BattleEvent.make(0, BattleEvent.Kind.TRUCK_LOST, E, 2.0), none),
 		BattleText.event_text(BattleEvent.make(0, BattleEvent.Kind.HOLD_STARTED, E), none),
 		BattleText.event_text(BattleEvent.make(0, BattleEvent.Kind.HOLD_BROKEN, P), none),
-		ResultText.reason(Simulation.End.HQ_DESTROYED, P, Battle.new(map_from_rows(Battles.ROWS))),
+		ResultText.reason(Simulation.End.HQ_DESTROYED, P),
 	]
 	SideNames.watching = false
-	check_eq(got, ["藍軍略優", "紅軍奪下東橋−3", "藍軍失去東橋−3", "紅軍補給車被擊毀+2",
-		"紅軍達−80，維持60秒即獲勝", "藍軍優勢被扳回", "紅軍總部在護盾解除後被摧毀。"] as Array[String], "no 我方 or 敵方")
+	check_eq(got, ["紅軍奪下北村", "藍軍失去北村", "紅軍補給車被擊毀", "紅軍據點過線，開始倒數",
+		"藍軍據點跌回線下，倒數回退", "紅軍總部被摧毀"] as Array[String], "no 我方 or 敵方")
 	check_eq(SideNames.of(P), "我方", "back to the player's words")
 
 

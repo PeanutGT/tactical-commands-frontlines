@@ -26,6 +26,8 @@ const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 3.0]
 const HEARD_FAR_PX: float = 4.0
 const HEARD_CLOSE_PX: float = 50.0
 const DEFAULT_SPEED: int = 1
+## Edges of sight and range on the ground: own, then the enemy's.
+const REACH_COLORS: Array[Color] = [Color(0.8, 0.95, 1.0, 0.6), Color(1.0, 0.75, 0.2, 0.9), Color(1.0, 0.75, 0.8, 0.5), Color(1.0, 0.25, 0.2, 0.9)]
 const VIEW_SETTING: String = "tcf/view/mode"
 const TOGGLE_VIEW_KEY: Key = KEY_F9
 const FIT_KEY: Key = KEY_M
@@ -130,6 +132,9 @@ var _cover_2d: CoverObjectsLayer
 var _play_area_2d: PlayAreaLayer
 var _supply_2d: SupplyLayer
 var _track_marks: TrackMarks
+## Sight and range of the selection and of the enemy looked at.
+var _reach: Array[ReachLayer] = []
+var _fire_lines: FireLines
 ## The supply range overlay is on (L), in whichever view shows.
 var supply_shown: bool = false
 ## Last under-attack alert: where (cell) and when (ms); J jumps there.
@@ -201,6 +206,7 @@ func _ready() -> void:
 	_formation.map_changed.connect(_on_map_changed)
 	_formation.setup(_saved_loadout(), map.config.deck_size,
 		MapCatalog.saved_difficulty(), MapCatalog.list(), map_dir)
+	_formation.pick_mode(MapCatalog.saved_mode())
 	_formation.back_requested.connect(_leave_formation)
 	_build_menu()
 	_build_start_screens()
@@ -219,7 +225,7 @@ func _ready() -> void:
 		Opening.REMATCH:
 			var again: Loadout = _saved_loadout()
 			if again.problem(map.config.deck_size, GeneralCatalog.shared()) == "":
-				start_match(again, MapCatalog.saved_difficulty())
+				start_match(again, MapCatalog.saved_difficulty(), MapCatalog.saved_mode())
 			else:
 				show_formation()
 		Opening.WATCH:
@@ -290,7 +296,7 @@ func _on_watch_requested(dir: String, plan: WatchPlan) -> void:
 		sim_seed = randi_range(1, 1 << 30)
 		start_watch(plan)
 		return
-	MapCatalog.save(dir, MapCatalog.saved_difficulty())
+	MapCatalog.save(dir, MapCatalog.saved_difficulty(), MapCatalog.saved_mode())
 	_reload(Opening.WATCH)
 
 
@@ -333,6 +339,15 @@ func _build_feedback_layers() -> void:
 	_supply_2d.name = "Supply2D"
 	_play_area_2d.add_sibling(_supply_2d)
 	_supply_2d.visible = false
+	for n: String in ["ReachEnemy", "ReachOwn"] as Array[String]:
+		var reach: ReachLayer = ReachLayer.new()
+		reach.name = n
+		reach.visible = false
+		_path_decals.add_sibling(reach)
+		_reach.push_front(reach)
+	_fire_lines = FireLines.new()
+	_fire_lines.name = "FireLines"
+	_order_marks.add_sibling(_fire_lines)
 	_track_marks = TrackMarks.new()
 	_track_marks.name = "TrackMarks"
 	_track_marks.visibility_layer = Battle3D.DECAL_LAYER
@@ -433,20 +448,21 @@ func _update_speed_tag() -> void:
 
 
 ## Another map picked on the 編成 screen: remember it and start the scene over.
-func _on_map_changed(dir: String, loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
+func _on_map_changed(dir: String, loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: VictoryScore.Mode) -> void:
 	DeckStore.save_loadout(loadout)
-	MapCatalog.save(dir, difficulty)
+	MapCatalog.save(dir, difficulty, mode)
 	_reload(Opening.FORMATION)
 
 
 ## Starts the match with the player's 編成 against the AI and its own 編成
 ## (AiLoadout: generals, unit types, skill cards).
-func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
+func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: VictoryScore.Mode = VictoryScore.Mode.FRONT) -> void:
 	if not practice:
 		DeckStore.save_loadout(loadout)
-		MapCatalog.save(map_dir, difficulty)
+		MapCatalog.save(map_dir, difficulty, mode)
 	SideNames.watching = false
 	_new_sim()
+	sim.battle.score.mode = mode
 	var err: Array[String] = loadout.start_side(sim, GameMap.Side.PLAYER)
 	if not err.is_empty():
 		push_warning("formation refused, using defaults: %s" % "; ".join(err))
@@ -467,6 +483,7 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty) -> void:
 	_selection.figure_under = _battle3d.figure_under
 	_hand.setup(sim)
 	_hud.setup_match(sim, _units, view, style)
+	_hud.selection_panel.focus = func() -> int: return _selection.focus_soldier
 	_hud.group_bar.group_pressed.connect(_selection.select_group)
 	_hud.group_bar.order_pressed.connect(_selection.arm_group_order)
 	_hud.group_bar.plan_pressed.connect(_selection.set_group_plan)
@@ -573,6 +590,10 @@ func _start_view() -> void:
 	_hud.minimap.focus_requested.connect(view.center_on)
 	_hud.report_feed.report_pressed.connect(_on_report_pressed)
 	_path_decals.setup(_units, style)
+	_reach[0].setup(sim, _units, _units.selected, style, REACH_COLORS[0], REACH_COLORS[1])
+	_reach[1].setup(sim, _units, _units.inspected, style, REACH_COLORS[2], REACH_COLORS[3])
+	_fire_lines.setup(sim, _units, view, style)
+	_fire_lines.place = _battle3d.screen_of
 	_units.group_of = _selection.group_of
 	_supply_2d.setup(sim, style)
 	_track_marks.setup(_battle3d.units, style)
@@ -691,6 +712,8 @@ func _process(delta: float) -> void:
 		engines = EngineSounds.running(sim, _units.view_side)
 	sfx.play_engines(engines, _heard, delta)
 	_battle3d.match_speed = SPEEDS[speed_index] if not paused else 0.0
+	_fire_lines.match_speed = _battle3d.match_speed
+	_scale_lines()
 	if sim != null and not paused and not setting_up:
 		_tick_time += delta * SPEEDS[speed_index]
 		var ticks: int = 0
@@ -794,6 +817,8 @@ func _on_escape() -> void:
 		_cancel_second_click()
 	elif _selection.busy():
 		return  # SelectionController cancels its own mode.
+	elif _selection.inspecting():
+		_selection.inspect(null)
 	else:
 		set_menu(not _menu.visible)
 	get_viewport().set_input_as_handled()
@@ -895,7 +920,7 @@ func _check_under_attack() -> void:
 		_alert_cell = cell
 		_hud.minimap.ping(cell)
 		sfx.play(&"alert")
-		_hand.flash(("總部遭受攻擊！" if e.type.structure else "我方%s遭受攻擊！" % e.type.display_name) + "（J 前往）", true)
+		_hand.flash(("總部遭受攻擊！" if e.type.structure and not (e is SimUnit and (e as SimUnit).type.is_object()) else "我方%s遭受攻擊！" % e.type.display_name) + "（J 前往）", true)
 		return
 
 
@@ -944,7 +969,7 @@ func _show_result() -> void:
 	_selection.show_pending = false
 	_update_speed_tag()
 	sfx.play(&"victory" if sim.winner == GameMap.Side.PLAYER or is_watching() else &"defeat")
-	_menu.show_result(r, ResultSummary.from_sim(sim, sim.end_reason, sim.winner), col, sim.stats)
+	_menu.show_result(r, ResultSummary.from_sim(sim, sim.end_reason, sim.winner), col)
 
 
 func _screen_cell(screen_pos: Vector2) -> Vector2i:
@@ -1054,3 +1079,15 @@ func _cancel_second_click() -> void:
 	_hand.set_prompt("")
 	_deploy.set_convoy(Vector2i(-1, -1))
 	_deploy.set_line(Vector2i(-1, -1))
+
+
+## Keeps lines on the ground as wide on screen at every zoom.
+func _scale_lines() -> void:
+	var px: float = 1.0 / maxf(view.screen_scale(), 0.001)
+	# Seen from low down, lines across the view look thinner.
+	if _battle3d.visible:
+		px /= sqrt(sin(deg_to_rad(_battle3d.camera.tilt)))
+	_path_decals.px = px
+	_grid.px = px
+	for r: ReachLayer in _reach:
+		r.set_texels(_battle3d.decal_texels if _battle3d.visible else 1.0)

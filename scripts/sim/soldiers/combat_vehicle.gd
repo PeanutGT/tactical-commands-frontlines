@@ -16,6 +16,9 @@ var aim: Vector2 = Vector2.ZERO
 var mg_way: Vector2 = Vector2.RIGHT
 var mg_aim: Vector2 = Vector2.ZERO
 var aim_until: int = 0
+## Where the targets of both stand, metres; for the view only.
+var aim_at: Vector2 = Vector2.ZERO
+var mg_aim_at: Vector2 = Vector2.ZERO
 ## Where the last anti-armour shot came from, faced until tick `face_until`.
 var threat: Vector2 = Vector2.ZERO
 var face_until: int = 0

@@ -34,7 +34,7 @@ func test_v1_map_loads_with_empty_works() -> void:
 	check_eq(Vector2i(map.width, map.height), Vector2i(128, 128), "old size")
 	check_eq(map.works.size(), 128 * 128, "works grid")
 	check_eq(map.works_hp.size(), 128 * 128, "works hp grid")
-	check_eq(map.works.count(Works.Type.NONE), 128 * 128, "no works")
+	check(_only_hq_works(map), "no works but those of the HQs")
 
 
 func test_v2_map_without_works_png() -> void:
@@ -44,7 +44,18 @@ func test_v2_map_without_works_png() -> void:
 	check_eq(Vector2i(map.width, map.height), Vector2i(192, 192), "size from the PNG")
 	check_eq(map.config.size, Vector2i(192, 192), "config size filled in")
 	check_eq(map.unknown_colors.size(), 0, "unknown colours")
-	check_eq(map.works.count(Works.Type.NONE), 192 * 192, "works.png absent: no works")
+	check(_only_hq_works(map), "works.png absent: no works but those of the HQs")
+
+
+## Whether every trench or wire of `map` lies in front of an HQ (HqDefence).
+func _only_hq_works(map: GameMap) -> bool:
+	for i: int in map.works.size():
+		if map.works[i] == Works.Type.NONE:
+			continue
+		var at: Vector2 = Vector2(i % map.width, i / map.width)
+		if not map.hq_sites.any(func(s: HqSite) -> bool: return s.center.distance_to(at) < 25.0):
+			return false
+	return true
 
 
 func test_v2_map_with_works_png() -> void:

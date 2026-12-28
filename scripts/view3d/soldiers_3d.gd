@@ -35,6 +35,8 @@ const SCRAP_HIGH: float = 0.24
 const SCRAP_RATE: float = 2.5
 const WRECK_SIDE: Color = Color(0.6, 0.55, 0.5)
 const RING: Color = Color(1.0, 1.0, 1.0)
+## Round the enemy being looked at.
+const RING_ENEMY: Color = Color(1.0, 0.35, 0.3)
 const RING_FOCUS: Color = Color(1.0, 0.85, 0.2)
 ## Ring radius in metres before the figure's scale, and its lift off the
 ## ground in cells.
@@ -89,6 +91,8 @@ var shown: Callable
 ## Callable() -> int, the one soldier picked (his ring is yellow).
 var selected: Dictionary[int, bool] = {}
 var focus: Callable
+## In a match: ids of the enemy card being looked at.
+var inspected: Dictionary[int, bool] = {}
 ## In a match: Callable(Squad) -> Vector2, what it is building or digging
 ## (cells), Vector2.INF for nothing; and the game's speed.
 var workplace: Callable
@@ -236,6 +240,8 @@ func _add_men(follow: float, delta: float) -> void:
 			men_at.append(at / _mpc)
 			if picked:
 				_add_ring(xf.origin, MAN_RING_M * k / _mpc, RING_FOCUS if s.id == focused else RING)
+			elif inspected.has(sq.id):
+				_add_ring(xf.origin, MAN_RING_M * k / _mpc, RING_ENEMY)
 
 
 ## Who of `sq` works at `work` (metres), and where each stands round it: the
@@ -291,6 +297,8 @@ func _add_cars(follow: float, delta: float) -> void:
 		cars_at.append(at / _mpc)
 		if selected.has(v.id) and not v.dead:
 			_add_ring(xf.origin, CAR_RING_M * k / _mpc, RING)
+		elif inspected.has(v.id) and not v.dead:
+			_add_ring(xf.origin, CAR_RING_M * k / _mpc, RING_ENEMY)
 
 
 ## Vehicles that are still card units (supply trucks), placed by Units3D.

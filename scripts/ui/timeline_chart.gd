@@ -1,101 +1,173 @@
 class_name TimelineChart
 extends Control
-## The battle index over the match for the results screen: the total as a
-## thick line, the four parts as thin ones, the ±WIN_INDEX lines, the
-## moment the shields dropped and a tick for each key event. Reads a
-## BattleTimeline; draws only.
+## One number of both sides over the match (BattleTimeline.Metric), for the
+## results screen, with marks for points taken, big battles and objects
+## destroyed (ResultSummary.Mark). Under the pointer it reads out the time,
+## both values and the marks there. Draws only.
 
-const TOTAL_COLOR: Color = UiTheme.TEXT
-## One per BattleIndex.Part.
-const PART_COLORS: Array[Color] = [Color("7fc8a9"), Color("e8a05c"), Color("8aa9e8"), Color("d6c35a")]
-const PAD: float = 8.0
-const LEGEND_H: float = 20.0
-## Room under the plot for the time labels.
-const AXIS_H: float = 16.0
-## Time labels along the bottom, at most.
-const TIME_LABELS: int = 6
+const LEFT: float = 52.0
+const RIGHT: float = 14.0
+const TOP: float = 26.0
+const BOTTOM: float = 26.0
+const GRID: int = 4
+## Steps the time axis may use, in minutes.
+const TIME_STEPS: Array[int] = [1, 2, 5, 10, 15, 30, 60]
+const TIME_LABELS: int = 8
+const MARK_PX: float = 14.0
+const MARK_NEAR: float = 8.0
 
-var timeline: BattleTimeline = BattleTimeline.new()
-var start_tick: int = 0
-var end_tick: int = 1
-var decisive_tick: int = -1
-var event_ticks: PackedInt32Array = PackedInt32Array()
+var summary: ResultSummary
+var metric: BattleTimeline.Metric = BattleTimeline.Metric.ARMY
+## Per ResultSummary.MarkKind.
+var shown: Array[bool] = [true, true, true]
+var _pointer: float = -1.0
+
+
+func _init() -> void:
+	mouse_exited.connect(func() -> void:
+		_pointer = -1.0
+		queue_redraw())
 
 
 func show_summary(s: ResultSummary) -> void:
-	timeline = s.timeline
-	start_tick = s.deploy_tick
-	end_tick = maxi(s.end_tick, start_tick + 1)
-	decisive_tick = s.decisive_tick
-	event_ticks = s.event_ticks
+	summary = s
 	queue_redraw()
 
 
-## Where (tick, value) sits in the chart, value −100..+100 bottom to top.
-func point(tick: int, value: float) -> Vector2:
-	var area: Rect2 = _plot()
-	var x: float = area.position.x + area.size.x * clampf(float(tick - start_tick) / float(end_tick - start_tick), 0.0, 1.0)
-	var y: float = area.position.y + area.size.y * (0.5 - value / (2.0 * BattleRules.MAX_INDEX))
-	return Vector2(x, y)
+func show_metric(m: BattleTimeline.Metric) -> void:
+	metric = m
+	queue_redraw()
+
+
+func show_marks(kind: ResultSummary.MarkKind, on: bool) -> void:
+	shown[kind] = on
+	queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_pointer = (event as InputEventMouseMotion).position.x
+		queue_redraw()
+
+
+## Top of the scale: the highest value rounded up to 1, 2, 4 or 5 × 10^n per
+## grid line; fixed for shares and morale.
+func top_value() -> float:
+	if metric == BattleTimeline.Metric.SHARE:
+		return 100.0
+	if metric == BattleTimeline.Metric.MORALE:
+		return BattleRules.MORALE_START
+	var most: float = 0.0
+	for side: int in 2:
+		for v: float in summary.timeline.series(metric, side):
+			most = maxf(most, v)
+	var step: float = maxf(1.0, most / GRID)
+	var unit: float = pow(10.0, floorf(log(step) / log(10.0)))
+	for m: float in [1.0, 2.0, 4.0, 5.0, 10.0]:
+		if m * unit >= step - 0.0001:
+			return m * unit * GRID
+	return most
+
+
+func point(tick: float, value: float) -> Vector2:
+	var a: Rect2 = _plot()
+	return Vector2(a.position.x + a.size.x * clampf(tick / maxf(1.0, summary.end_tick), 0.0, 1.0),
+		a.end.y - a.size.y * clampf(value / top_value(), 0.0, 1.0))
 
 
 func _plot() -> Rect2:
-	return Rect2(Vector2(PAD, PAD + LEGEND_H), size - Vector2(2.0 * PAD, 2.0 * PAD + LEGEND_H + AXIS_H))
+	return Rect2(LEFT, TOP, size.x - LEFT - RIGHT, size.y - TOP - BOTTOM)
 
 
 func _draw() -> void:
-	var area: Rect2 = _plot()
-	draw_rect(Rect2(Vector2.ZERO, size), UiTheme.GRAPHITE_LIGHT)
-	draw_line(point(start_tick, 0.0), point(end_tick, 0.0), UiTheme.EDGE, 1.0)
-	for v: float in [BattleRules.WIN_INDEX, -BattleRules.WIN_INDEX]:
-		draw_dashed_line(point(start_tick, v), point(end_tick, v), UiTheme.FRIEND if v > 0.0 else UiTheme.HOSTILE, 1.0, 6.0)
-	if decisive_tick >= start_tick:
-		draw_line(Vector2(point(decisive_tick, 0.0).x, area.position.y), Vector2(point(decisive_tick, 0.0).x, area.end.y), UiTheme.UNKNOWN, 1.0)
-	for t: int in event_ticks:
-		var x: float = point(t, 0.0).x
-		draw_line(Vector2(x, area.end.y - 6.0), Vector2(x, area.end.y), UiTheme.TEXT_DIM, 2.0)
-	if timeline.size() > 0:
-		for i: int in timeline.parts.size():
-			_polyline(timeline.parts[i], PART_COLORS[i], 1.5)
-		_polyline(timeline.totals, TOTAL_COLOR, 3.0)
-	_legend()
-	_time_axis(area)
-
-
-## Match clock under the plot: start, end and even steps between.
-func _time_axis(area: Rect2) -> void:
-	var font: Font = get_theme_default_font()
-	var fs: int = 12
-	for i: int in TIME_LABELS:
-		var t: int = start_tick + (end_tick - start_tick) * i / (TIME_LABELS - 1)
-		var text: String = BattleText.clock(float(t) / Simulation.TICK_RATE)
-		var w: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var x: float = clampf(point(t, 0.0).x - w / 2.0, area.position.x, area.end.x - w)
-		draw_string(font, Vector2(x, area.end.y + AXIS_H - 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
-
-
-func _polyline(values: PackedFloat32Array, color: Color, width: float) -> void:
-	if values.size() < 2:
-		if values.size() == 1:
-			draw_circle(point(timeline.ticks[0], values[0]), width, color)
+	if summary == null or summary.timeline.size() == 0:
 		return
+	var a: Rect2 = _plot()
+	var top: float = top_value()
+	for i: int in GRID + 1:
+		var v: float = top * i / GRID
+		var y: float = point(0.0, v).y
+		draw_line(Vector2(a.position.x, y), Vector2(a.end.x, y), UiTheme.EDGE, 1.0)
+		draw_string(UiTheme.text_font(), Vector2(0.0, y + 5.0), str(roundi(v)) + ("%" if metric == BattleTimeline.Metric.SHARE else ""), HORIZONTAL_ALIGNMENT_RIGHT, LEFT - 8.0, 13, UiTheme.TEXT_DIM)
+	_time_axis(a)
+	if metric == BattleTimeline.Metric.SHARE:
+		var line: float = point(0.0, BattleRules.WIN_SHARE * 100.0).y
+		draw_dashed_line(Vector2(a.position.x, line), Vector2(a.end.x, line), UiTheme.UNKNOWN, 1.0, 6.0)
+	for side: int in [1, 0]:
+		_line(side)
+	for m: ResultSummary.Mark in summary.marks:
+		if shown[m.kind]:
+			draw_mark(self, m.kind, mark_at(m), MARK_PX, UiTheme.side_color(m.side))
+	if _pointer >= a.position.x and _pointer <= a.end.x:
+		_readout(a)
+
+
+## Marks sit just over the line of the side they were good for.
+func mark_at(m: ResultSummary.Mark) -> Vector2:
+	var i: int = sample_at(m.tick)
+	return point(m.tick, summary.timeline.series(metric, m.side)[i]) - Vector2(0.0, MARK_PX)
+
+
+## Index of the last sample at or before `tick`.
+func sample_at(tick: float) -> int:
+	return maxi(0, summary.timeline.ticks.bsearch(int(tick), false) - 1)
+
+
+func _line(side: int) -> void:
+	var t: BattleTimeline = summary.timeline
+	var s: PackedFloat32Array = t.series(metric, side)
 	var pts: PackedVector2Array = PackedVector2Array()
-	for i: int in values.size():
-		pts.append(point(timeline.ticks[i], values[i]))
-	draw_polyline(pts, color, width, true)
+	for i: int in s.size():
+		pts.append(point(t.ticks[i], s[i]))
+	if pts.size() >= 2:
+		draw_polyline(pts, UiTheme.side_color(side), 2.5, true)
 
 
-func _legend() -> void:
-	var font: Font = get_theme_default_font()
-	var fs: int = 13
-	var x: float = PAD
-	var labels: Array[String] = ["總分"]
-	labels.append_array(ResultText.PART_FULL_NAMES)
-	labels.append("±%d" % roundi(BattleRules.WIN_INDEX))
-	for i: int in labels.size():
-		var c: Color = TOTAL_COLOR if i == 0 else (PART_COLORS[i - 1] if i <= PART_COLORS.size() else UiTheme.TEXT_DIM)
-		draw_rect(Rect2(x, PAD + 5.0, 12.0, 4.0), c)
-		x += 16.0
-		draw_string(font, Vector2(x, PAD + 12.0), labels[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
-		x += font.get_string_size(labels[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 14.0
-	draw_string(font, Vector2(size.x - PAD - 140.0, PAD + 12.0), "黃線：總部護盾解除", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
+func _time_axis(a: Rect2) -> void:
+	var minutes: float = summary.end_tick / (60.0 * Simulation.TICK_RATE)
+	var step: int = TIME_STEPS[-1]
+	for s: int in TIME_STEPS:
+		if minutes / s <= TIME_LABELS:
+			step = s
+			break
+	for m: int in range(0, floori(minutes) + 1, step):
+		var x: float = point(m * 60.0 * Simulation.TICK_RATE, 0.0).x
+		draw_string(UiTheme.text_font(), Vector2(x - 30.0, a.end.y + 18.0), "%d:00" % m, HORIZONTAL_ALIGNMENT_CENTER, 60.0, 13, UiTheme.TEXT_DIM)
+
+
+func _readout(a: Rect2) -> void:
+	var tick: float = (_pointer - a.position.x) / a.size.x * summary.end_tick
+	var i: int = sample_at(tick)
+	draw_line(Vector2(_pointer, a.position.y), Vector2(_pointer, a.end.y), UiTheme.TEXT_DIM, 1.0)
+	var lines: Array[Array] = [[BattleText.clock(tick / Simulation.TICK_RATE), UiTheme.TEXT]]
+	for side: int in 2:
+		lines.append(["%s　%d" % [SideNames.of(side), roundi(summary.timeline.series(metric, side)[i])], UiTheme.side_color(side)])
+	for m: ResultSummary.Mark in summary.marks:
+		if shown[m.kind] and absf(point(m.tick, 0.0).x - _pointer) <= MARK_NEAR:
+			lines.append([m.text, UiTheme.side_color(m.side)])
+	var w: float = 0.0
+	for l: Array in lines:
+		w = maxf(w, UiTheme.text_font().get_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x)
+	var box: Rect2 = Rect2(_pointer + 10.0, a.position.y, w + 16.0, lines.size() * 19.0 + 8.0)
+	if box.end.x > size.x:
+		box.position.x = _pointer - 10.0 - box.size.x
+	draw_style_box(UiTheme.panel(Color(UiTheme.GRAPHITE, 0.97), UiTheme.EDGE, 1), box)
+	for k: int in lines.size():
+		draw_string(UiTheme.text_font(), box.position + Vector2(8.0, 18.0 + k * 19.0), lines[k][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, lines[k][1])
+
+
+## The sign of a kind of mark, `h` pixels high centred on `c`.
+static func draw_mark(on: CanvasItem, kind: ResultSummary.MarkKind, c: Vector2, h: float, col: Color) -> void:
+	var r: float = h * 0.42
+	match kind:
+		ResultSummary.MarkKind.POINT:
+			BattlePanel.draw_flag(on, c, h, col)
+		ResultSummary.MarkKind.BATTLE:
+			# Two swords: thin blades, a guard across each near the hilt.
+			for s: float in [-1.0, 1.0]:
+				on.draw_line(c + Vector2(-s * r, r), c + Vector2(s * r, -r), col, 1.6, true)
+				var hilt: Vector2 = c + Vector2(-s * r * 0.55, r * 0.55)
+				on.draw_line(hilt + Vector2(-s, -1.0) * r * 0.4, hilt + Vector2(s, 1.0) * r * 0.4, col, 1.6, true)
+		ResultSummary.MarkKind.OBJECT:
+			on.draw_line(c - Vector2(r, r), c + Vector2(r, r), col, 3.5, true)
+			on.draw_line(c + Vector2(-r, r), c + Vector2(r, -r), col, 3.5, true)

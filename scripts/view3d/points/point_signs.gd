@@ -6,6 +6,8 @@ extends Control
 ## turns. Close up the flags go, as the unit marks do (WorldMarks.opacity),
 ## the borders turn faint, and the name moves off the units to the top of the
 ## capture area with the holder's sign before it.
+## Each HQ has a district too, in its side's colour for as long as it stands;
+## HqSigns names it.
 ## The minimap draws the same districts with draw_mini().
 
 const SHADER: Shader = preload("res://shaders/point_regions.gdshader")
@@ -16,6 +18,9 @@ const MOST: int = 32
 const NEAR_PPC: float = 20.0
 ## How solid the borders stay close up.
 const NEAR_LINES: float = 0.18
+## An HQ's district in the shader's `owners`: held, and tinted this many times
+## as strongly as a point's.
+const HQ_HELD: float = 2.0
 
 var regions: PointRegions
 var _sim: Simulation
@@ -63,6 +68,13 @@ func _paint() -> void:
 		owners.append(Vector4(o.r, o.g, o.b, 0.0 if s.owner == PointState.NOBODY else 1.0))
 		takers.append(Vector4(t.r, t.g, t.b, s.share))
 		places.append(Vector4(c.x, c.y, regions.depth[i], 1.0 if s.contested else 0.0))
+	for k: int in mini(_sim.map.hqs.size(), MOST - owners.size()):
+		var side: int = _sim.map.hqs[k].owner
+		var o: Color = PointState.color_of(side)
+		owners.append(Vector4(o.r, o.g, o.b, HQ_HELD if _sim.hq_hp(side) > 0.0 else 0.0))
+		takers.append(Vector4.ZERO)
+		# Nothing is taken there: its corner marks go where nobody sees them.
+		places.append(Vector4(-1000.0, -1000.0, 1.0, 0.0))
 	for list: PackedVector4Array in [owners, takers, places]:
 		list.resize(MOST)
 	var cam: CameraRig3D = _view.camera
@@ -183,6 +195,13 @@ func draw_mini(c: CanvasItem, place: Transform2D) -> void:
 		var at: Vector2 = place * _sim.map.pois[i].center
 		draw_glyph(c, at, 4.2, side, INK)
 		draw_glyph(c, at, 3.0, side, PointState.color_of(side))
+	for k: int in _sim.map.hqs.size():
+		var side: int = _sim.map.hqs[k].owner
+		if _sim.hq_hp(side) > 0.0:
+			var i: int = _sim.map.pois.size() + k
+			c.draw_set_transform_matrix(place)
+			c.draw_texture_rect(regions.shapes[i], Rect2(regions.boxes[i]), false, Color(PointState.color_of(side), 0.9))
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## The side's sign: a box for the player, a diamond for the enemy (APP-6

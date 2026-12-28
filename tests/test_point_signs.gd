@@ -59,6 +59,29 @@ func test_whole_map_is_shared_out_and_holds_every_capture_area() -> void:
 	check_eq(outside, 0, "capture areas lie in their own district")
 
 
+## Each HQ has a district of its own that its whole site and its guns lie in,
+## however near a point is; the points keep theirs.
+func test_every_hq_has_its_own_district() -> void:
+	for dir: String in ["gaotai", "hecheng", "hegu", "hegu288", "hewan", "heyi"]:
+		var map: GameMap = MapLoader.load_map("res://maps/" + dir)
+		var radius: float = CapturePoints.new(map).radius_cells
+		var r: PointRegions = PointRegions.new(map, radius)
+		check_eq(r.shapes.size(), map.pois.size() + map.hqs.size(), "%s: a shape each" % dir)
+		var astray: int = 0
+		for k: int in map.hqs.size():
+			var cells: Array[Vector2i] = map.hqs[k].cells.duplicate()
+			for g: HqDefence.Gun in map.hq_sites[k].guns:
+				cells.append(g.cell)
+			for c: Vector2i in cells:
+				if map.pois.any(func(p: CellGroup) -> bool: return p.center.distance_to(Vector2(c) + Vector2(0.5, 0.5)) < radius + 1.0):
+					continue
+				if r.at(c) != map.pois.size() + k:
+					astray += 1
+		check_eq(astray, 0, "%s: the site lies in the HQ's district" % dir)
+		for p: int in map.pois.size():
+			check_eq(r.at(Vector2i(map.pois[p].center)), p, "%s: point %d keeps its own" % [dir, p])
+
+
 func test_river_parts_districts() -> void:
 	var rows: Array[String] = []
 	for y: int in 9:

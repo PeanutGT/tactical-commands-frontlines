@@ -229,7 +229,7 @@ static func _come_in(sim: Simulation, t: Training) -> bool:
 	if at == NO_CELL:
 		return false
 	t.state = State.DONE
-	sim.stats[t.side].deployed += 1
+	sim.stats[t.side].note_deployed(t.unit_type)
 	sim.field_card(t.unit_type, t.side, at, t.group)
 	return true
 

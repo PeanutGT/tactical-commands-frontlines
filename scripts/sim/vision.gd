@@ -170,6 +170,16 @@ func _disc(centre: Vector2, r: float) -> PackedInt32Array:
 	return out
 
 
+## What somebody in `cell` sees `r` cells far, for the view (UnitReach).
+func cells_from(cell: Vector2i, r: float) -> PackedInt32Array:
+	return _view(cell, r, 0)
+
+
+## All ground within `r` cells of `centre`, whatever stands between.
+func disc(centre: Vector2, r: float) -> PackedInt32Array:
+	return _disc(centre, r)
+
+
 ## Forgets every cached view that could reach one of `cells`, after their
 ## terrain or height changed.
 func invalidate(cells: Array[Vector2i]) -> void:

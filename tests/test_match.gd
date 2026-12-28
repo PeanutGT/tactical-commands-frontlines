@@ -57,9 +57,7 @@ func test_hq_gun_shoots_nearby_enemies() -> void:
 
 func test_units_can_shoot_the_hq() -> void:
 	var sim: Simulation = _sim()
-	# Shields are down only in the decisive phase.
 	sim.battle.deploy_ticks = 0
-	sim.battle.decisive_ticks = 0
 	var tank: SimUnit = sim.spawn(UnitType.tank(), E, Vector2i(9, 1))
 	tank.hp = 100000.0
 	sim.step()
@@ -94,7 +92,7 @@ func test_time_runs_out() -> void:
 	sim.map.config.time_limit_sec = 2
 	sim.hq[E].hp -= 100.0
 	_run(sim, Simulation.TICK_RATE * 2)
-	check_eq(sim.winner, P, "index level: more HQ health left wins")
+	check_eq(sim.winner, P, "score level: more HQ health left wins")
 	check_eq(sim.end_reason, Simulation.End.TIME, "by time")
 	var level: Simulation = _sim()
 	level.map.config.time_limit_sec = 1
@@ -103,7 +101,7 @@ func test_time_runs_out() -> void:
 	check_eq(level.time_left_sec(), 0.0, "clock at zero")
 
 
-func test_time_runs_out_on_the_index() -> void:
+func test_time_runs_out_on_the_score() -> void:
 	var sim: Simulation = _sim()
 	sim.battle.deploy_ticks = SEC_TICKS
 	sim.map.config.time_limit_sec = 30
@@ -111,8 +109,8 @@ func test_time_runs_out_on_the_index() -> void:
 	sim.poi_owner[1] = E
 	sim.hq[E].hp -= 100.0
 	_run(sim, Simulation.TICK_RATE * 30)
-	check(sim.battle.index.total < 0.0, "the enemy leads on the index: %f" % sim.battle.index.total)
-	check_eq(sim.winner, E, "the index decides before HQ health")
+	check(sim.battle.score.lead(E) > 0.0, "the enemy leads: %f" % sim.battle.score.lead(E))
+	check_eq(sim.winner, E, "the score decides before HQ health")
 	check_eq(sim.end_reason, Simulation.End.TIME, "by time")
 
 

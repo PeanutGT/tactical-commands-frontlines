@@ -89,7 +89,7 @@ static func place(sim: Simulation, side: int, unit_type: StringName, group: int,
 	if check(sim, side, unit_type, group, cell) != Result.OK:
 		return null
 	var u: GroupUnit = sim.field_card(unit_type, side, cell, group if sim.armies[side] != null else Army.IDLE)
-	sim.stats[side].deployed += 1
+	sim.stats[side].note_deployed(unit_type)
 	return u
 
 
@@ -116,7 +116,7 @@ static func remove(sim: Simulation, side: int, unit_id: int) -> bool:
 	if u != null:
 		sim.units.erase(u)
 		sim._by_id.erase(u.id)
-	sim.stats[side].deployed -= 1
+	sim.stats[side].note_deployed(e.type.id, -1)
 	return true
 
 

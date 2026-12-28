@@ -20,7 +20,8 @@ G 格線　F9 2D／3D　F10 收起說明　Esc 選單"""
 @onready var _battle_panel: BattlePanel = %BattlePanel
 @onready var _result: Label = %Result
 @onready var minimap: Minimap = %Minimap
-@onready var _selection_panel: SelectionPanel = %SelectionPanel
+@onready var selection_panel: SelectionPanel = %SelectionPanel
+@onready var enemy_panel: EnemyPanel = %EnemyPanel
 @onready var group_bar: GroupBar = %GroupBar
 @onready var report_feed: ReportFeed = %ReportFeed
 @onready var unit_actions: UnitActions = %UnitActions
@@ -92,7 +93,9 @@ func keep_below(panels: Array[SideStatus]) -> void:
 func setup_match(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack) -> void:
 	minimap.setup(sim, units, view, style)
 	_make_room_for_minimap()
-	_selection_panel.setup(sim, units)
+	selection_panel.setup(sim, units)
+	enemy_panel.setup(sim, units)
+	enemy_panel.below = selection_panel
 	group_bar.setup(sim)
 	report_feed.setup(sim)
 
@@ -131,7 +134,7 @@ func set_selection(count: int) -> void:
 
 ## The deployment panel is up: a shorter selection readout fits below it.
 func set_setting_up(on: bool) -> void:
-	_selection_panel.max_rows = SelectionPanel.SETUP_ROWS if on else SelectionPanel.MAX_ROWS
+	selection_panel.max_rows = SelectionPanel.SETUP_ROWS if on else SelectionPanel.MAX_ROWS
 
 
 func set_difficulty(name: String) -> void:

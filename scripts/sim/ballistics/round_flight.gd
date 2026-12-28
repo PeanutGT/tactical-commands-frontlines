@@ -1026,6 +1026,7 @@ func _note(kind: ShotEvent.Kind, side: int, at: Vector3, to: Vector3, size: floa
 	e.kind = kind
 	e.tick = _world.tick
 	e.side = side
+	e.by = shooter
 	e.at = at
 	e.to = to
 	e.size = size

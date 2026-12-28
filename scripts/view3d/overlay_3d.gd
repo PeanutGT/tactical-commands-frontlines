@@ -99,7 +99,7 @@ func _draw() -> void:
 	HqSigns.draw(self, _sim, to_screen, ppc, _view.camera.yaw, _view.camera.tilt)
 	SightingMarks.draw_all(self, _sim, _layer.view_side, to_screen)
 	TrainingMarks.draw_all(self, _sim, _layer.view_side, to_screen)
-	marks.draw(self, to_screen, ppc * _sim.std_cells(1.0), _layer.selected, armies)
+	marks.draw(self, to_screen, ppc * _sim.std_cells(1.0), _layer.selected, armies, _layer.inspected)
 	SkillMarks.draw_all(self, _sim, _layer.view_side, to_screen, ppc * _sim.std_cells(1.0), marks)
 
 

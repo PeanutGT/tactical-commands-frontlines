@@ -37,7 +37,7 @@ const STUCK_SEC: float = 150.0
 const REST_SEC: float = 60.0
 const HELD_OUT_SEC: float = 420.0
 const HELD_OUT: float = 120.0
-## The enemy HQ counts as this share of its cost once its shields are down.
+## The enemy HQ counts as this share of its cost to a side that leads.
 const HQ_PULL: float = 0.35
 ## The group left at a place taken stays this long.
 const KEEP_SEC: float = 150.0
@@ -128,16 +128,22 @@ func _watch() -> void:
 		_beaten = 0
 
 
+## A locked front and an army big enough; at once, whatever its size, when
+## the enemy is winning on points.
 func _should_start(group_count: int) -> bool:
+	if ai.must_retake():
+		return group_count >= MIN_GROUPS + MIN_LEFT
 	return is_locked() and ai.sim.tick >= _rest_until and group_count >= MIN_GROUPS + MIN_LEFT \
 		and ai.sim.field_weight(ai.side) >= ai.sim.map.config.weight_cap * STRONG_AT
 
 
-## `targets` and, once its shields are down, the enemy HQ.
+## `targets`, and the enemy HQ for a side that holds more than half of the
+## points; one already on its way there goes on. Not while a point has to be
+## taken back.
 func _places(targets: Array[Vector2i]) -> Array[Vector2i]:
 	var hq: Vector2i = ai.enemy_hq_cell()
 	var out: Array[Vector2i] = targets.filter(func(t: Vector2i) -> bool: return t != hq)
-	if not ai.sim.hq_shielded():
+	if not ai.must_retake() and (ai.sim.points_held(ai.side) * 2 > ai.sim.map.pois.size() or (phase != Phase.NONE and target == hq)):
 		out.append(hq)
 	return out
 

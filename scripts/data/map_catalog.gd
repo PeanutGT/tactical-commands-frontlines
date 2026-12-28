@@ -2,7 +2,7 @@ class_name MapCatalog
 extends RefCounted
 ## Maps the player can pick before a match: every folder under res://maps
 ## with a map.json, plus the last pick (kept in user://prefs.cfg with the AI
-## difficulty).
+## difficulty and the way to win).
 
 const ROOT: String = "res://maps"
 const DEFAULT_DIR: String = "res://maps/gaotai"
@@ -48,10 +48,15 @@ static func saved_difficulty() -> int:
 	return int(_prefs().get_value("match", "difficulty", AiPlayer.Difficulty.NORMAL))
 
 
-static func save(map_dir: String, difficulty: int) -> void:
+static func saved_mode() -> VictoryScore.Mode:
+	return clampi(int(_prefs().get_value("match", "victory", VictoryScore.Mode.FRONT)), 0, VictoryScore.Mode.size() - 1) as VictoryScore.Mode
+
+
+static func save(map_dir: String, difficulty: int, mode: VictoryScore.Mode) -> void:
 	var cfg: ConfigFile = _prefs()
 	cfg.set_value("match", "map", map_dir)
 	cfg.set_value("match", "difficulty", difficulty)
+	cfg.set_value("match", "victory", mode)
 	cfg.save(PREFS)
 
 

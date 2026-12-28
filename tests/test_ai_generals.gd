@@ -348,7 +348,7 @@ func test_the_hq_waits_while_a_point_stands_open() -> void:
 	check(ai.pushes_for_hq(), "strong enough otherwise")
 
 
-func test_behind_shields_the_hq_waits_for_the_last_point() -> void:
+func test_the_hq_waits_for_the_last_point() -> void:
 	var sim: Simulation = _sim()
 	sim.map.config.weight_cap = 5
 	var g: int = _group_of(sim, AiPlayer.Role.ASSAULT)
@@ -923,8 +923,11 @@ func test_spare_supply_goes_into_an_observation_post_and_a_signal_station() -> v
 	for spare: bool in [false, true]:
 		var r: Array = _point_setup(0.0)
 		var sim: Simulation = r[0]
+		# Company for the signal station that does not drive off to the enemy HQ.
 		for i: int in 4:
-			sim.spawn(UnitType.tank(), E, Vector2i(46 + i, 5))
+			var parked: UnitType = UnitType.tank()
+			parked.speed_mps = 0.0
+			sim.spawn(parked, E, Vector2i(46 + i, 5))
 		for i: int in 150:
 			sim.sides[E].supply = AiObjects.SPARE_SUPPLY + 2.0 if spare else 2.5
 			_play(sim, r[2], 1.0)

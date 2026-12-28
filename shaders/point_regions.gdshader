@@ -1,13 +1,14 @@
 shader_type spatial;
 render_mode unshaded, depth_draw_never, shadows_disabled, fog_disabled;
-// Districts of the points of interest (PointRegions), as a second pass over
+// Districts of the points of interest and the HQs (PointRegions), as a second pass over
 // the ground's own material, so they lie exactly on it. A border in the
 // holder's colour fades inwards; as it is taken, the taker's colour closes in
 // from the border. Both keep off the middle, where the fighting is. Widths are in screen pixels.
 
 // Per cell: point index (255 none), distance to the border in 1/16 cells.
 uniform sampler2D regions : filter_nearest, repeat_disable;
-// Per point: holder's colour, a = 1 when held.
+// Per district: holder's colour, a = 1 when held, 2 for an HQ (a stronger
+// tint, and a full border against its own side's points too).
 uniform vec4 owners[32];
 // Per point: taker's colour, a = 0..1 of the way to being taken.
 uniform vec4 takers[32];
@@ -107,11 +108,12 @@ void fragment() {
 	vec3 col = holder.rgb;
 	// Border: quiet between two districts of one side and along the map's
 	// edge, broken where nobody holds the district.
-	bool quiet = rival == 255 || (rival < 32 && owners[rival].rgb == holder.rgb && takers[rival].a == 0.0 && taker.a == 0.0);
+	bool hq = holder.a > 1.5 || (rival < 32 && owners[rival].a > 1.5);
+	bool quiet = rival == 255 || (rival < 32 && !hq && owners[rival].rgb == holder.rgb && takers[rival].a == 0.0 && taker.a == 0.0);
 	float strong = quiet ? 0.45 : 1.0;
 	float broken = holder.a > 0.5 ? 1.0 : 0.25 + 0.75 * step(0.4, fract(slant / 16.0));
 	float line = band(px, 1.6, 1.5) * strong * broken;
-	float alpha = holder.a * fill + mix(0.14, 0.34, holder.a) * strong * exp(-px / 13.0);
+	float alpha = holder.a * fill + mix(0.14, 0.34, min(holder.a, 1.0)) * strong * exp(-px / 13.0);
 	// Being taken: hatching in from the border to the share done; fought over:
 	// both colours in a belt along it.
 	float hatch = 1.0 - smoothstep(1.4, 2.4, abs(mod(slant, 12.0) - 6.0));
