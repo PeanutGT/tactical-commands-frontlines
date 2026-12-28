@@ -15,7 +15,7 @@ extends Node3D
 ## ones (taking group members over), 1–9 pick a group (Ctrl+1–9 puts the
 ## selection in it), 0 the idle ones (Ctrl+0 takes them out of their group),
 ## Tab the next group, Z / X / C / V
-## then a left click give 攻擊 / 防守 / 掩護 / 迂迴 there, B 待命, H hands the
+## then a left click give 攻擊 / 防守 / 掩護 / 迂迴 there, Y 待命, H hands the
 ## picked ones back. The group bar (top left) also switches plans; the report
 ## feed (top right) jumps to a group. The buttons at the bottom set the picked
 ## squads' posture and formation.

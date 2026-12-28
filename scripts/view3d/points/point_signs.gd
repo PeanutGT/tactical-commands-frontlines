@@ -16,6 +16,9 @@ const MOST: int = 32
 ## Above this many screen pixels per cell the names are bigger and the corner
 ## marks of the capture area show.
 const NEAR_PPC: float = 20.0
+## Height of a flagpole and size of a point's sign on the minimap (pixels).
+const FLAG_PX: float = 62.0
+const MINI_PX: float = 4.8
 ## How solid the borders stay close up.
 const NEAR_LINES: float = 0.18
 ## An HQ's district in the shader's `owners`: held, and tinted this many times
@@ -102,7 +105,7 @@ func _draw() -> void:
 		if seen.has_point(foot):
 			var s: PointState = PointState.of(_sim, i)
 			if far > 0.0:
-				_draw_flag(foot, s, 44.0, far)
+				_draw_flag(foot, s, FLAG_PX, far)
 			var top: Vector2 = _view.world_to_screen((_sim.map.pois[i].center + up) * float(_view.cell_px))
 			_draw_name((top - Vector2(0.0, 30.0)).lerp(foot + Vector2(0.0, 18.0), far), s, ppc >= NEAR_PPC, 1.0 - far)
 
@@ -147,7 +150,7 @@ func _cloth(at: Vector2, size: Vector2, side: int, alpha: float) -> void:
 ## is going on and a bar with the count. `sign_alpha`: how solid the holder's
 ## sign before it is, while no flag shows who holds it.
 func _draw_name(at: Vector2, s: PointState, near: bool, sign_alpha: float) -> void:
-	var size: int = 18 if near else 14
+	var size: int = 22 if near else 18
 	var gap: float = size * 0.25
 	var font: Font = UiTheme.text_font()
 	var text: String = s.name if s.name != "" else "據點"
@@ -193,8 +196,8 @@ func draw_mini(c: CanvasItem, place: Transform2D) -> void:
 		c.draw_texture_rect(regions.shapes[i], box, false, Color(PointState.color_of(side), 0.3 if side == PointState.NOBODY else 0.6))
 		c.draw_set_transform_matrix(Transform2D.IDENTITY)
 		var at: Vector2 = place * _sim.map.pois[i].center
-		draw_glyph(c, at, 4.2, side, INK)
-		draw_glyph(c, at, 3.0, side, PointState.color_of(side))
+		draw_glyph(c, at, MINI_PX + 1.4, side, INK)
+		draw_glyph(c, at, MINI_PX, side, PointState.color_of(side))
 	for k: int in _sim.map.hqs.size():
 		var side: int = _sim.map.hqs[k].owner
 		if _sim.hq_hp(side) > 0.0:

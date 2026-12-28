@@ -300,6 +300,34 @@ func test_a_hill_hides_what_is_behind_it() -> void:
 	check(not ViewMath3D.behind_ground(Vector2(5, 9), 0.5, Vector2(0.0, -0.1), hill, 3.0), "seen from above")
 
 
+## Alt and the mouse turn the view without a button; a drag that means
+## something else, letting go and leaving the window all stop it.
+func test_alt_and_the_mouse_turn_the_view() -> void:
+	var rig: CameraRig3D = CameraRig3D.new()
+	var move: Callable = func(alt: bool, mask: int) -> float:
+		var mm: InputEventMouseMotion = InputEventMouseMotion.new()
+		mm.relative = Vector2(100.0, 40.0)
+		mm.alt_pressed = alt
+		mm.button_mask = mask
+		return rig.mouse_turn(mm)
+	var alt: Callable = func(down: bool) -> void:
+		var k: InputEventKey = InputEventKey.new()
+		k.keycode = KEY_ALT
+		k.pressed = down
+		rig._input(k)
+	check_eq(move.call(false, 0), 0.0, "the mouse alone does not turn it")
+	alt.call(true)
+	check(absf(move.call(true, 0) + 100.0 * CameraRig3D.DRAG_TURN) < 0.01, "Alt and the mouse do")
+	check_eq(move.call(true, MOUSE_BUTTON_MASK_LEFT), 0.0, "not while a box is drawn")
+	check_eq(move.call(true, MOUSE_BUTTON_MASK_RIGHT), 0.0, "nor a line")
+	alt.call(false)
+	check_eq(move.call(false, 0), 0.0, "Alt up ends it")
+	alt.call(true)
+	rig.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check_eq(move.call(true, 0), 0.0, "leaving the window too, even if Alt seems held on")
+	rig.free()
+
+
 func test_own_side_starts_at_the_bottom() -> void:
 	for id: String in ["gaotai", "hecheng", "hecheng192", "hegu", "hewan"]:
 		var map: GameMap = MapLoader.load_map("res://maps/" + id)

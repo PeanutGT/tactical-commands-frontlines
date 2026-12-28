@@ -33,10 +33,10 @@ func test_growth_and_walls_and_loose_things() -> void:
 	check_eq([bags.pos, bags.length_m, bags.depth_m, bags.tall], [Vector2(150.0, 60.0), 10.0, 2.0, 1.0], "sandbags")
 
 
-## Distances of the rules stay in metres: a point is held from within 60 m of
+## Distances of the rules stay in metres: a point is held from within 90 m of
 ## its middle, on a grown map too.
 func test_capture_keeps_its_metres() -> void:
-	for m: float in [50.0, 75.0]:
+	for m: float in [80.0, 105.0]:
 		var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/hegu"), 3)
 		var point: int = sim.points.owner.find(CellGroup.NO_OWNER)
 		_squad_at(sim, sim.map.pois[point].center, m)

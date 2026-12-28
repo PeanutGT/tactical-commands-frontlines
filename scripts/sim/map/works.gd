@@ -23,8 +23,8 @@ const RGB: Array[Vector3i] = [
 	Vector3i(128, 0, 255),
 ]
 
-## Durability a work starts with (placeholder until the blend is designed).
-const START_HP: Array[int] = [0, 100, 50, 200, 100]
+## Durability a work starts with. A trench has none: nothing destroys it.
+const START_HP: Array[int] = [0, 0, 50, 200, 100]
 
 ## Max RGB distance still counted as a works colour.
 const COLOR_TOLERANCE: int = 40

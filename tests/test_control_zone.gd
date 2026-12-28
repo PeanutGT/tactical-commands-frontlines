@@ -159,3 +159,25 @@ func test_blueprints_go_in_the_own_zone_inside_the_playable_area() -> void:
 	check(not sim.blueprint_cell_ok(P, Vector2i(20, 5)), "not outside the playable area")
 	check(not sim.blueprint_cell_ok(P, Vector2i(50, 3)), "not where nobody holds the ground")
 	check(not sim.blueprint_cell_ok(E, Vector2i(21, 3)), "not in the other side's zone")
+
+
+func test_the_drawn_border_encloses_the_ground_one_may_build_on() -> void:
+	var sim: Simulation = Simulation.new(map_from_rows(_rows()), 3)
+	sim.spawn(UnitType.infantry(), P, Vector2i(20, 2))
+	sim.spawn(UnitType.infantry(), E, Vector2i(45, 2))
+	var before: int = ZoneImage.revision(sim)
+	for t: int in 22 * Simulation.TICK_RATE:
+		sim.step()
+	check(ZoneImage.revision(sim) > before, "asks to be drawn again as time passes")
+	var hash_before: int = sim.state_hash()
+	for side: int in [P, E] as Array[int]:
+		var img: Image = ZoneImage.new().draw(sim, side)
+		check_eq(img.get_size(), Vector2i(sim.map.width, sim.map.height), "one texel per cell")
+		var wrong: int = 0
+		for y: int in sim.map.height:
+			for x: int in sim.map.width:
+				var c: Vector2i = Vector2i(x, y)
+				if sim.map.playable[sim.map.index_of(c)] == 1 and (img.get_pixel(x, y).r > 0.5) != sim.blueprint_cell_ok(side, c):
+					wrong += 1
+		check_eq(wrong, 0, "inside exactly where a blueprint may go")
+	check_eq(sim.state_hash(), hash_before, "drawing changes nothing")
