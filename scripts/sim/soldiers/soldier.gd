@@ -35,6 +35,8 @@ var suppression: float = 0.0
 var cover: float = 0.0
 ## Seconds until it can fire again.
 var cooldown: float = 0.0
+## Tick of his last shot (-1: none yet); the view shows it.
+var fired_tick: int = -1
 ## Seconds spent wounded (dies at BLEED_OUT_SEC).
 var bleed: float = 0.0
 ## Medic: seconds spent treating the current patient.

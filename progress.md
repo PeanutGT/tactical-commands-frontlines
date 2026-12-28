@@ -1110,3 +1110,12 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 
 - 據點戰線, 雙方士氣 and 摧毀總部 are ticked before a match (`GoalPicker`, at least one); the first one reached wins. Default: 據點戰線 + 摧毀總部, as before. An older saved pick keeps its score and the HQ.
 - The battle panel, results totals and curves show only what is ticked. Without 摧毀總部 the AI never pushes for the HQ, and an HQ destroyed does not end the match.
+
+## 步兵骨架與動作（2026-12-29，本機分支 `claude/infantry-models`，樣本：只有步槍兵）
+
+- `tools/blender/make_men.py` → `art/models/men.glb`：一副 19 根骨頭的骨架、每種兵一個網格（近、遠），23 段動作。姿勢只寫臀、腳、武器的位置，手腳自動跟上。新動作加在 `clips()`，新兵種加在 `KINDS`、`gear()`、`weapon()`。
+- `ManModels` 載入時把所有動作的每一格寫進一張貼圖（約 30 ms），`shaders/man_model.gdshader` 用它動頂點，所以幾百人仍是一種兵一次繪製。
+- `ManMotion` 決定每個人現在放哪一段：待命、瞄準、跑、射擊、換彈、中彈、臥倒與起身、挖掘、倒下、負傷。只在畫面層；模擬只多記 `Soldier.fired_tick`（最後開火的時刻）。
+- 陣亡的步槍兵會倒下，躺 14 秒後沉入地面（`Soldiers3D.DEAD_*`）。
+- 其他兵種還是舊模型（`UnitModels.man`），`ManModels.has` 分流。
+- 看動作：`tools/film_men.gd`；量成本：`tools/measure_men_view.gd`。630 人全在畫面上（420 個新步槍兵），RTX 3050 筆電：一格約 5.7 → 6.9 ms。

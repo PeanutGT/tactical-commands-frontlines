@@ -64,4 +64,7 @@ func _begin() -> void:
 
 func _look() -> void:
 	var px: float = _main.style.cell_px
+	# Closer than a player can go, when the picture asked for is that small.
+	var rig: CameraRig3D = _main._battle3d.camera
+	rig.max_px_per_cell = maxf(rig.max_px_per_cell, root.size.x / _arg(3, 30.0))
 	_main.view.frame(_at * px, _arg(3, 30.0) * px)
