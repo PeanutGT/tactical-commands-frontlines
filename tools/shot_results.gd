@@ -33,7 +33,7 @@ func _run() -> void:
 			var late: Simulation = _match(mode)
 			for i: int in late.poi_owner.size():
 				late.poi_owner[i] = GameMap.Side.PLAYER if late.map.poi_name[i] == "北村" else GameMap.Side.ENEMY
-			late.battle._update_points(late, late.tick)
+			late.battle.count_points(late, late.tick)
 			late.battle.score.leader = GameMap.Side.ENEMY
 			late.battle.score.hold_ticks[1] = 100 * Simulation.TICK_RATE
 			_panel(panels, late)
@@ -81,7 +81,7 @@ func _match(mode: VictoryScore.Mode) -> Simulation:
 	for i: int in sim.poi_owner.size():
 		sim.poi_owner[i] = sim.map.poi_home[i] if sim.map.poi_home[i] >= 0 else [0, 1, 1, -1][i % 4]
 	sim.tick = 60 * Simulation.TICK_RATE
-	b._update_points(sim, sim.tick)
+	b.count_points(sim, sim.tick)
 	for side: int in 2:
 		for k: int in TYPES.size():
 			sim.stats[side].note_deployed(TYPES[k], [22, 10, 7, 5, 4, 3, 3, 2][k] - side)

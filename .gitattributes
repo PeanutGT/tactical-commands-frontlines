@@ -1,0 +1,3 @@
+# Godot shows a CR inside a multi-line text of a scene as a line break of its own.
+*.tscn text eol=lf
+*.tres text eol=lf

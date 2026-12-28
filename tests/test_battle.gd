@@ -150,9 +150,9 @@ func test_a_truck_lost_is_an_event_and_a_loss() -> void:
 
 func test_points_changing_hands_are_events() -> void:
 	var sim: Simulation = _sim()
-	sim.battle.deploy_ticks = SEC
+	sim.battle.deploy_ticks = 2 * SEC
 	sim.poi_owner[0] = P
-	_run(sim, 2 * SEC)
+	_run(sim, 3 * SEC)
 	check(not _has_event(sim, BattleEvent.Kind.POINT), "not those held since deployment")
 	sim.poi_owner[0] = E
 	_run(sim, SEC)
@@ -185,6 +185,11 @@ func test_every_map_needs_an_enemy_point_to_win_on_points() -> void:
 		for side: int in 2:
 			var most: float = (all - home[1 - side]) / all
 			check(most < BattleRules.WIN_SHARE and most > 0.6, "%s side %d: %.2f without the enemy's own" % [dir, side, most])
+
+
+func test_points_held_from_the_start_count_before_the_first_step() -> void:
+	var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/hegu"), 1)
+	check(sim.battle.score.share[P] > 0.0 and sim.battle.score.share[E] > 0.0, "shown while setting up: %s" % str(sim.battle.score.share))
 
 
 func test_bridges_are_held_by_control() -> void:

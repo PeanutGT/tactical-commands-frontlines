@@ -317,6 +317,7 @@ func _init(p_map: GameMap, seed_value: int = 1) -> void:
 			hq[g.owner] = h
 	HqDefence.man(self)
 	_claim_start_points()
+	battle.count_points(self, 0)
 
 
 ## Each side starts holding the map's start_points points nearest its spawn

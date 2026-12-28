@@ -90,6 +90,7 @@ static func airborne_weight() -> int:
 static func drop_squads(sim: Simulation, side: int, cell: Vector2i) -> void:
 	for c: Vector2i in airborne_cells(sim, cell):
 		sim.field_card(AIRBORNE_UNIT, side, c)
+		sim.stats[side].note_deployed(AIRBORNE_UNIT)
 
 
 ## Foot cells for the paradrop around `cell`, nearest first (up to 40 tried).

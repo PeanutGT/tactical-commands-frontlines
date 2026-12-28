@@ -121,7 +121,7 @@ func lost_value(sim: Simulation, side: int) -> float:
 func update(sim: Simulation) -> void:
 	var tick: int = sim.tick
 	_update_crossings(sim)
-	_update_points(sim, tick)
+	count_points(sim, tick)
 	if phase(tick) != Phase.DEPLOY:
 		_update_score(sim, tick)
 	if tick >= _next_sample:
@@ -240,7 +240,7 @@ func _update_crossings(sim: Simulation) -> void:
 
 
 ## Each side's share of the points, and an event for each that changed hands.
-func _update_points(sim: Simulation, tick: int) -> void:
+func count_points(sim: Simulation, tick: int) -> void:
 	var held: Array[float] = [0.0, 0.0]
 	var all: float = 0.0
 	for i: int in point_worth.size():
