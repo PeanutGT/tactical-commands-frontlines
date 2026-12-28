@@ -12,7 +12,7 @@ extends Node2D
 ## centres the camera; Ctrl puts the selection in that group, which makes a
 ## new one when it is empty, Shift adds the group to the selection), 0
 ## selects the idle units (Ctrl+0 takes the selection out of its group), Tab
-## moves on to the next group. Z / X / C / V / B give a group's order (攻擊 /
+## moves on to the next group. Z / X / C / V / Y give a group's order (攻擊 /
 ## 防守 / 掩護 / 迂迴 / 待命) to the selection's group, or the current one when
 ## the selection is not all in one group; every order but 待命 then waits for a
 ## left click on the map as its target (right-click or Esc calls it off). H
@@ -34,6 +34,8 @@ extends Node2D
 signal selection_changed(count: int)
 ## A short note for the player about an order (some units cannot hurt the target).
 signal order_note(text: String)
+## Works or a field object got their place and no more are wanted.
+signal build_placed
 ## An order went out from a mouse click (for the acknowledgement sound).
 signal ordered
 ## Ask the camera to centre on a world point (double-tapped group).
@@ -561,6 +563,10 @@ func do_action(action: StringName) -> void:
 	if FieldObject.is_object(action):
 		_start_object(action)
 		return
+	if action == UnitActions.BUILD:
+		# The page itself is UnitActions' business; this is B without infantry.
+		order_note.emit("要先選步兵")
+		return
 	if ids.is_empty():
 		return
 	if ACTION_SHAPES.has(action):
@@ -893,6 +899,7 @@ func _place_object(cell: Vector2i, more: bool) -> void:
 	_sim.issue(SimCommand.build_object(side, ObjectWorks.builders(_sim, side, ids, cell), _object, cell))
 	if not more:
 		end_build()
+		build_placed.emit()
 
 
 ## Mouse buttons while placing works; true when the click was used.
@@ -916,6 +923,7 @@ func _build_click(mb: InputEventMouseButton) -> bool:
 		if not ids.is_empty() and _sim.map.in_bounds(_line_from):
 			_sim.issue(SimCommand.build(side, ids, _line_from, _line_to, _build_kind))
 		end_build()
+		build_placed.emit()
 	queue_redraw()
 	return true
 

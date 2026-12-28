@@ -494,6 +494,8 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: Victor
 	_selection.active_group_changed.connect(_hud.group_bar.set_active)
 	_hud.unit_actions.action_pressed.connect(_selection.do_action)
 	_hud.unit_actions.state_of = _selection.action_state
+	_hud.unit_actions.refused.connect(_hand.flash)
+	_selection.build_placed.connect(_hud.unit_actions.show_build.bind(false))
 	_selection.ordered.connect(func() -> void: sfx.play(&"order"))
 	_hand.drag_changed.connect(func(id: StringName) -> void:
 		_selection.end_build()

@@ -1,6 +1,6 @@
 extends TestCase
 ## v1.1 keys (docs/core_redesign.md section 12): 1–9 groups, 0 the idle
-## slot, F1–F4 hand, F5–F7 deploy orders, Z/X/C/V/B the group's
+## slot, F1–F4 hand, F5–F7 deploy orders, Z/X/C/V/Y the group's
 ## orders, H, Tab. No key does two jobs.
 
 const P: int = GameMap.Side.PLAYER
@@ -20,7 +20,8 @@ func test_order_keys_match_section_12() -> void:
 	check_eq(Hotkeys.order_kind(KEY_X), GroupOrder.Kind.DEFEND, "X defend")
 	check_eq(Hotkeys.order_kind(KEY_C), GroupOrder.Kind.SCREEN, "C screen")
 	check_eq(Hotkeys.order_kind(KEY_V), GroupOrder.Kind.FLANK, "V flank")
-	check_eq(Hotkeys.order_kind(KEY_B), GroupOrder.Kind.STANDBY, "B standby")
+	check_eq(Hotkeys.order_kind(KEY_Y), GroupOrder.Kind.STANDBY, "Y standby")
+	check_eq(Hotkeys.order_kind(KEY_B), -1, "B builds")
 	check_eq(Hotkeys.order_kind(KEY_Q), -1, "Q is no order")
 
 

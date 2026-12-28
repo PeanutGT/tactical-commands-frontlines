@@ -166,3 +166,38 @@ func test_the_build_page_and_back() -> void:
 	panel.set_selection(2)
 	check(shown.call().has(&"move"), "a new selection starts with the orders")
 	panel.free()
+
+
+## B opens the page, the numbers pick from it and Esc goes back; off the page
+## the numbers are the groups' again.
+func test_build_page_keys() -> void:
+	var panel: UnitActions = UnitActions.new()
+	panel._ready()
+	var state: Dictionary = {}
+	panel.state_of = func(a: StringName) -> Array: return state.get(a, ["", false, ""])
+	var sent: Array[StringName] = []
+	var why: Array[String] = []
+	panel.action_pressed.connect(func(a: StringName) -> void: sent.append(a))
+	panel.refused.connect(func(t: String) -> void: why.append(t))
+	var press: Callable = func(code: Key, ctrl: bool = false) -> bool:
+		var k: InputEventKey = InputEventKey.new()
+		k.physical_keycode = code
+		k.ctrl_pressed = ctrl
+		k.pressed = true
+		return panel.take_key(k)
+	panel.set_selection(0)
+	check(press.call(KEY_B) and not panel._build_page, "nothing selected: no page")
+	check_eq(sent, [&"build"] as Array[StringName], "and the player is told")
+	panel.set_selection(1)
+	check(not press.call(KEY_1), "1 is group 1 while the orders show")
+	check(press.call(KEY_B) and panel._build_page, "B opens the page")
+	check(press.call(KEY_1) and press.call(KEY_3), "numbers pick")
+	check_eq(sent.slice(1), [&"trench", &"obj_mg"] as Array[StringName], "in the order of the page")
+	check(not press.call(KEY_1, true), "Ctrl+1 still makes a group")
+	state[&"obj_wire"] = ["補給不足", false, ""]
+	check(press.call(KEY_2) and sent.size() == 3 and why.size() == 1, "too dear: says so")
+	state[&"obj_mg"] = ["", true, ""]
+	check(not press.call(KEY_ESCAPE) and panel._build_page, "Esc first calls off the placing")
+	state.clear()
+	check(press.call(KEY_ESCAPE) and not panel._build_page, "then closes the page")
+	panel.free()

@@ -3,8 +3,9 @@ extends RefCounted
 ## The v1.1 keys (docs/core_redesign.md section 12) that the selection
 ## controller reads: 1–9 the player's groups (Ctrl puts the selection in one,
 ## Shift adds it to the selection, a double tap jumps the camera), 0 the idle
-## slot, Z/X/C/V/B a group's orders, H hand back, Tab the next group, K stop.
-## F attack-move, N posture; Q and E turn the view (CameraRig3D).
+## slot, Z/X/C/V/Y a group's orders, H hand back, Tab the next group, K stop.
+## F attack-move, N posture; B turns to the 建造 page, whose buttons then have
+## the number keys (UnitActions); Q and E turn the view (CameraRig3D).
 ## F1–F4 (hand) and F5–F7 (deploy orders) live in HandBar, the screen keys in
 ## main.
 
@@ -12,7 +13,7 @@ const GROUP_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7,
 const IDLE_KEY: Key = KEY_0
 const ORDER_KEYS: Dictionary[Key, GroupOrder.Kind] = {
 	KEY_Z: GroupOrder.Kind.ATTACK, KEY_X: GroupOrder.Kind.DEFEND, KEY_C: GroupOrder.Kind.SCREEN,
-	KEY_V: GroupOrder.Kind.FLANK, KEY_B: GroupOrder.Kind.STANDBY,
+	KEY_V: GroupOrder.Kind.FLANK, KEY_Y: GroupOrder.Kind.STANDBY,
 }
 const HAND_BACK_KEY: Key = KEY_H
 const NEXT_GROUP_KEY: Key = KEY_TAB
@@ -21,6 +22,8 @@ const RETREAT_KEY: Key = KEY_R
 const UNLOAD_KEY: Key = KEY_U
 const ATTACK_MOVE_KEY: Key = KEY_F
 const FIRE_STANCE_KEY: Key = KEY_N
+## Opens and closes the 建造 page (UnitActions reads it).
+const BUILD_PAGE_KEY: Key = KEY_B
 ## Field works on keys too (the selection panel has buttons for them).
 const BUILD_KEYS: Dictionary[Key, int] = {
 	KEY_T: Works.Type.TRENCH,
@@ -68,6 +71,6 @@ static func all_keys() -> Array[Key]:
 	out.append(IDLE_KEY)
 	out.append_array(ORDER_KEYS.keys())
 	out.append_array([HAND_BACK_KEY, NEXT_GROUP_KEY, STOP_KEY, RETREAT_KEY, UNLOAD_KEY,
-		ATTACK_MOVE_KEY, FIRE_STANCE_KEY])
+		ATTACK_MOVE_KEY, FIRE_STANCE_KEY, BUILD_PAGE_KEY])
 	out.append_array(BUILD_KEYS.keys())
 	return out
