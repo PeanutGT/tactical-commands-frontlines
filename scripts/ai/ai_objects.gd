@@ -334,9 +334,8 @@ func _anchor() -> Vector2:
 	var held: Array[Vector2] = ai.held_points_by_front()
 	var enemy: Vector2 = Vector2(ai.enemy_hq_cell())
 	var best: Vector2 = held[0] if not held.is_empty() else sim.home_centre(ai.side)
-	for k: int in sim.battle.sites.size():
-		var s: Battle.KeySite = sim.battle.sites[k]
-		if s.kind == Battle.SiteKind.BRIDGE and sim.battle.site_holder[k] == ai.side \
-				and s.center.distance_squared_to(enemy) < best.distance_squared_to(enemy):
-			best = s.center
+	for k: int in sim.battle.crossings.size():
+		var at: Vector2 = sim.battle.crossings[k].center
+		if sim.battle.crossing_holder[k] == ai.side and at.distance_squared_to(enemy) < best.distance_squared_to(enemy):
+			best = at
 	return best

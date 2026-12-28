@@ -56,7 +56,7 @@ func _initialize() -> void:
 		dir.get_file(), seed_value, sim.tick / 1200.0, sim.winner, men[0], all_men[0], men[1], all_men[1],
 		cars[0], all_cars[0], cars[1], all_cars[1], w.shots_fired, w.hits, sum / 1000.0 / times.size(),
 		times[int(times.size() * 0.99)] / 1000.0, 100.0 * over / times.size()])
-	print("ended by %s; HQ shields down at %.1f min, HQ health %.0f and %.0f; points changed hands %d times, %d after minute 6; index %.0f" % [
-		Simulation.End.keys()[sim.end_reason], open_at, sim.hq_hp(0), sim.hq_hp(1), flips, flips_late, sim.battle.index.total])
+	print("ended by %s; HQ shields down at %.1f min, HQ health %.0f and %.0f; points changed hands %d times, %d after minute 6; lead %.2f" % [
+		Simulation.End.keys()[sim.end_reason], open_at, sim.hq_hp(0), sim.hq_hp(1), flips, flips_late, sim.battle.score.lead(0)])
 	sim.dispose()
 	quit()

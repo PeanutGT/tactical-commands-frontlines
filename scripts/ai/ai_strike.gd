@@ -128,16 +128,21 @@ func _watch() -> void:
 		_beaten = 0
 
 
+## A locked front and an army big enough; at once, whatever its size, when
+## the enemy is winning on points.
 func _should_start(group_count: int) -> bool:
+	if ai.must_retake():
+		return group_count >= MIN_GROUPS + MIN_LEFT
 	return is_locked() and ai.sim.tick >= _rest_until and group_count >= MIN_GROUPS + MIN_LEFT \
 		and ai.sim.field_weight(ai.side) >= ai.sim.map.config.weight_cap * STRONG_AT
 
 
-## `targets` and, once its shields are down, the enemy HQ.
+## `targets` and, once its shields are down, the enemy HQ (not while a point
+## has to be taken back).
 func _places(targets: Array[Vector2i]) -> Array[Vector2i]:
 	var hq: Vector2i = ai.enemy_hq_cell()
 	var out: Array[Vector2i] = targets.filter(func(t: Vector2i) -> bool: return t != hq)
-	if not ai.sim.hq_shielded():
+	if not ai.sim.hq_shielded() and not ai.must_retake():
 		out.append(hq)
 	return out
 

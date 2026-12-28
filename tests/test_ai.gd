@@ -143,6 +143,8 @@ func test_cut_off_units_fall_back_into_supply() -> void:
 
 func test_the_final_push_goes_as_an_attack_arrow() -> void:
 	var sim: Simulation = _sim()
+	# On the front, holding every point is winning already and it would stay.
+	sim.battle.score.mode = VictoryScore.Mode.MORALE
 	sim.battle.deploy_ticks = 0
 	sim.poi_owner[0] = E
 	sim.poi_owner[1] = E
@@ -178,7 +180,7 @@ func test_no_push_on_the_hq_while_deploying() -> void:
 	var sim: Simulation = r[0]
 	var ai: AiPlayer = r[1]
 	check(sim.field_weight(E) >= sim.map.config.weight_cap * AiPlayer.ATTACK_AT, "army big enough")
-	check(not ai.pushes_for_hq(), "the HQ is shielded and the index does not count yet")
+	check(not ai.pushes_for_hq(), "the HQ is shielded and nothing counts yet")
 	sim.battle.deploy_ticks = 0
 	check(ai.pushes_for_hq(), "after deployment it pushes")
 
@@ -188,23 +190,42 @@ func test_holds_its_lead_instead_of_pushing() -> void:
 	var sim: Simulation = r[0]
 	var ai: AiPlayer = r[1]
 	sim.battle.deploy_ticks = 0
-	# The enemy's own view: −80 on the player's scale is +80 for it.
-	sim.battle.index.total = -float(BattleRules.WIN_INDEX)
-	check(not ai.pushes_for_hq(), "at +80 it holds what it has")
-	sim.battle.index.total = -79.0
-	check(ai.pushes_for_hq(), "below +80 it pushes")
+	sim.battle.score.share = [0.2, 0.8]
+	check(not ai.pushes_for_hq(), "over the line it holds what it has")
+	sim.battle.score.share = [0.25, 0.75]
+	check(ai.pushes_for_hq(), "below it pushes")
+	sim.battle.score.mode = VictoryScore.Mode.MORALE
+	sim.battle.score.morale = [200.0, 600.0]
+	check(not ai.pushes_for_hq(), "the player's morale nearly gone: hold too")
 
 
-func test_goes_for_the_hq_when_about_to_lose() -> void:
+func test_takes_a_point_back_when_the_player_is_over_the_line() -> void:
+	var r: Array = _ready_to_push()
+	var sim: Simulation = r[0]
+	var ai: AiPlayer = r[1]
+	sim.battle.deploy_ticks = 0
+	sim.battle.decisive_ticks = 0
+	sim.battle.score.share = [0.85, 0.15]
+	check(ai.must_retake(), "the count is running against it")
+	check(not ai.pushes_for_hq(), "a point is nearer than the HQ")
+	var hq: Vector2i = ai.enemy_hq_cell()
+	check(not ai.strike._places([Vector2i(6, 2)] as Array[Vector2i]).has(hq), "nor does a strike go there")
+	check(ai.strike._should_start(AiStrike.MIN_GROUPS + AiStrike.MIN_LEFT), "a strike starts at once")
+	sim.battle.score.share = [0.5, 0.5]
+	check(not ai.strike._should_start(AiStrike.MIN_GROUPS + AiStrike.MIN_LEFT), "otherwise only on a locked front")
+
+
+func test_goes_for_the_hq_when_its_morale_is_nearly_gone() -> void:
 	var sim: Simulation = _sim()
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
 	sim.battle.deploy_ticks = 0
-	sim.battle.index.total = float(BattleRules.WIN_INDEX)
+	sim.battle.score.mode = VictoryScore.Mode.MORALE
+	sim.battle.score.morale = [700.0, 200.0]
 	check(not ai.pushes_for_hq(), "shields up: nothing to win at the HQ")
 	sim.battle.decisive_ticks = 0
-	check(ai.pushes_for_hq(), "shields down and the player holding +80: all in on the HQ")
-	sim.battle.index.total = 0.0
-	check(not ai.pushes_for_hq(), "a small army at an even index does not")
+	check(ai.pushes_for_hq(), "shields down and nearly out: all in on the HQ")
+	sim.battle.score.morale = [700.0, 700.0]
+	check(not ai.pushes_for_hq(), "a small army when level does not")
 
 
 ## ROWS with a river down the middle and a 2×2 bridge.
@@ -221,17 +242,20 @@ const BRIDGE_ROWS: Array[String] = [
 func test_heads_for_bridges_it_does_not_control() -> void:
 	var sim: Simulation = _sim(2, BRIDGE_ROWS)
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
-	check_eq(sim.battle.sites.size(), 1, "the bridge is a key site")
-	var bridge: Vector2i = Vector2i(sim.battle.sites[0].center.floor())
+	check_eq(sim.battle.crossings.size(), 1, "one bridge")
+	var bridge: Vector2i = Vector2i(sim.battle.crossings[0].center.floor())
 	check(ai.targets().has(bridge), "the bridge is a target: %s" % str(ai.targets()))
-	sim.battle.site_holder[0] = E
+	sim.battle.crossing_holder[0] = E
 	check(not ai.targets().has(bridge), "not once its ground is the AI's")
+	sim.battle.crossing_holder[0] = VictoryScore.NO_SIDE
+	sim.battle.score.share = [0.9, 0.1]
+	check(not ai.targets().has(bridge), "nor while a point has to be taken back")
 
 
 func test_a_bridge_it_stands_on_with_nobody_near_is_done() -> void:
 	var sim: Simulation = _sim(2, BRIDGE_ROWS)
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
-	var bridge: Vector2i = Vector2i(sim.battle.sites[0].center.floor())
+	var bridge: Vector2i = Vector2i(sim.battle.crossings[0].center.floor())
 	ai.commander.look()
 	check(ai.targets().has(bridge), "a target while nobody is there")
 	var u: SimUnit = sim.spawn(UnitType.infantry(), E, bridge)
@@ -250,15 +274,15 @@ func test_a_bridge_it_stands_on_with_nobody_near_is_done() -> void:
 	check(ai.targets().has(bridge), "and as long as the enemy is near")
 
 
-func test_trailing_on_the_index_pulls_towards_key_sites() -> void:
+func test_trailing_pulls_towards_points_worth_more() -> void:
 	var sim: Simulation = _sim(2, BRIDGE_ROWS)
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
-	var bridge: Vector2i = Vector2i(sim.battle.sites[0].center.floor())
 	var from: Vector2 = Vector2(30.0, 4.0)
-	var plain: float = from.distance_to(Vector2(bridge))
-	sim.battle.index.total = -10.0
-	check_eq(ai.target_distance(from, bridge), plain, "leading: plain distance")
-	sim.battle.index.total = 10.0
-	check_eq(ai.target_distance(from, bridge), plain * 0.5, "trailing: key sites count half as far")
-	var point: Vector2i = Vector2i(sim.map.pois[1].center.floor())
-	check_eq(ai.target_distance(from, point), from.distance_to(Vector2(point)), "a low point is no key site")
+	var rich: Vector2i = Vector2i(sim.map.pois[0].center.floor())
+	var poor: Vector2i = Vector2i(sim.map.pois[1].center.floor())
+	sim.battle.point_worth = PackedFloat32Array([3.0, 1.0])
+	sim.battle.score.share = [0.4, 0.6]
+	check_eq(ai.target_distance(from, rich), from.distance_to(Vector2(rich)), "leading: plain distance")
+	sim.battle.score.share = [0.6, 0.4]
+	check(absf(ai.target_distance(from, rich) - from.distance_to(Vector2(rich)) * 2.0 / 3.0) < 0.001, "trailing: mean 2 over its 3")
+	check_eq(ai.target_distance(from, poor), from.distance_to(Vector2(poor)), "one worth less is no nearer")

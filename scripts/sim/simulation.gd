@@ -145,7 +145,7 @@ const ARMY_COMMANDS: Array[SimCommand.Kind] = [SimCommand.Kind.ASSIGN,
 ## POINT_FULL: the point already trains as many units as it can (Training).
 enum Deploy { OK, NOT_IN_HAND, NO_SUPPLY, OVER_WEIGHT, BAD_PLACE, BAD_UNIT, POINT_FULL }
 ## How the match was decided (docs/core_redesign.md section 2).
-enum End { NONE, HQ_DESTROYED, INDEX, TIME }
+enum End { NONE, HQ_DESTROYED, POINTS, MORALE, TIME }
 
 
 ## One shot fired this tick, for drawing tracers and blasts.
@@ -253,7 +253,7 @@ var influence: InfluenceMap
 var _influence_feed: InfluenceFeed = InfluenceFeed.new()
 ## Sources gathered at the start of the influence map's current period.
 var _influence_sources: Array[InfluenceSource] = []
-## Sections 2-3 of docs/core_redesign.md: phases, HQ shields, the battle index.
+## Sections 2-3 of docs/core_redesign.md: phases, HQ shields, the score.
 var battle: Battle
 ## Sections 5-6: each side's generals and groups (setup_army); null for a side
 ## playing without generals.
@@ -872,31 +872,42 @@ func _update_leaders() -> void:
 			GroupLeader.think(self, a)
 
 
-## Once a second: match stats and the battle index.
+## Once a second: match stats and the score.
 func _update_battle() -> void:
 	for side: int in stats.size():
 		stats[side].peak_points = maxi(stats[side].peak_points, points.held_by(side))
 	battle.update(self)
 	if battle.phase(tick) != Battle.Phase.DEPLOY:
 		_record_control()
-	for side: int in stats.size():
-		var t: float = battle.index.total * (1.0 if side == GameMap.Side.PLAYER else -1.0)
-		stats[side].peak_index = maxi(stats[side].peak_index, roundi(t))
 
 
 ## Dead unit `u` for the group records: a loss for its group, a kill for
 ## the group of whoever shot it last (support strikes credit nobody).
 func _record_kill(u: GroupUnit) -> void:
-	stats[u.side].lost += 1
-	stats[1 - u.side].kills += 1
 	var a: Army = armies[u.side]
 	if a != null and a.group(u.id) != Army.IDLE:
 		a.records[a.group(u.id)].losses += 1
 	var by: int = (u as SimUnit).attacker_id if u is SimUnit else 0
 	by = by if by != 0 else u.hurt_by
+	var killer: StringName = _killer_type(by, 1 - u.side)
+	stats[u.side].note_lost(u.type.id, killer)
+	stats[1 - u.side].note_kill(killer)
 	var ka: Army = armies[1 - u.side]
 	if ka != null and ka.group(by) != Army.IDLE:
 		ka.records[ka.group(by)].kills += 1
+
+
+## Unit type of `side`'s unit `id` for the loss table; MatchStats.OTHER for
+## support fire, buildings, objects and anything else.
+func _killer_type(id: int, side: int) -> StringName:
+	if id == 0:
+		return MatchStats.OTHER
+	var e: GroupUnit = world_unit(id)
+	if e == null:
+		e = unit(id)
+	if e == null or e.side != side or e.type.structure:
+		return MatchStats.OTHER
+	return e.type.id
 
 
 ## Records squads with nobody left standing and platoons whose last vehicle
@@ -946,26 +957,27 @@ func _record_control() -> void:
 
 
 ## Section 2 of docs/core_redesign.md: an HQ destroyed (shields are down by
-## then) ends it at once; so does the battle index held at ±80 for 60 s;
-## when time runs out the index decides, then HQ health left, else a draw.
+## then) ends it at once; so does winning on the score (VictoryScore);
+## when time runs out the score decides, then HQ health left, else a draw.
 func _check_end() -> void:
 	var lost: Array[bool] = [hq[0] != null and hq_hp(0) <= 0.0, hq[1] != null and hq_hp(1) <= 0.0]
 	if lost[0] or lost[1]:
 		end_reason = End.HQ_DESTROYED
 		winner = DRAW if lost[0] and lost[1] else (1 if lost[0] else 0)
-	elif battle.won != BattleIndex.NO_SIDE:
-		end_reason = End.INDEX
+	elif battle.won != VictoryScore.NO_SIDE:
+		end_reason = End.POINTS if battle.score.mode == VictoryScore.Mode.FRONT else End.MORALE
 		winner = battle.won
 	elif map.config.time_limit_sec > 0 and tick >= map.config.time_limit_sec * TICK_RATE:
 		end_reason = End.TIME
 		winner = _leader()
 	if winner != NO_WINNER:
-		battle.close(tick)
+		battle.close(self)
 
 
 func _leader() -> int:
-	if battle.index.total != 0.0:
-		return 0 if battle.index.total > 0.0 else 1
+	var lead: float = battle.score.lead(0)
+	if lead != 0.0:
+		return 0 if lead > 0.0 else 1
 	if hq_hp(0) != hq_hp(1):
 		return 0 if hq_hp(0) > hq_hp(1) else 1
 	return DRAW
@@ -1385,7 +1397,7 @@ func _run_deploy(cmd: SimCommand) -> void:
 	stats[cmd.side].cards_played += 1
 	stats[cmd.side].supply_spent += cost
 	if Card.is_unit(cmd.card) or cmd.card == &"supply_convoy":
-		stats[cmd.side].deployed += 1
+		stats[cmd.side].note_deployed(&"supply_truck" if cmd.card == &"supply_convoy" else UnitType.of(cmd.card).id)
 	if Card.is_unit(cmd.card):
 		var u: SimUnit = spawn(UnitType.of(cmd.card), cmd.side, cmd.target)
 		u.card = cmd.card
@@ -2587,6 +2599,8 @@ func _remove_gone() -> void:
 		if not u.is_alive():
 			deaths.append(u)
 			battle.note_gone(u, true, tick)
+			if u.type.is_object() and not u.is_blueprint():
+				stats[1 - u.side].objects_destroyed += 1
 			if not u.type.structure:
 				_record_kill(u)
 			if not u.passengers.is_empty():

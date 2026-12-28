@@ -120,12 +120,11 @@ func look() -> void:
 		if lost > 0.0:
 			_losses.append([_own[id][0], lost, now])
 	_own = own
-	for s: Battle.KeySite in ai.sim.battle.sites:
-		if s.kind == Battle.SiteKind.BRIDGE:
-			for id: int in _own:
-				if (_own[id][0] as Vector2).distance_to(s.center) <= BRIDGE_CELLS:
-					_bridge_tick[Vector2i(s.center.floor())] = now
-					break
+	for c: Battle.Crossing in ai.sim.battle.crossings:
+		for id: int in _own:
+			if (_own[id][0] as Vector2).distance_to(c.center) <= BRIDGE_CELLS:
+				_bridge_tick[Vector2i(c.center.floor())] = now
+				break
 	while not _losses.is_empty() and now - int(_losses[0][2]) > _ticks(LOSS_HALF_SEC * 4.0):
 		_losses.pop_front()
 

@@ -21,6 +21,7 @@ var _story: Label
 var _maps: HFlowContainer
 var _dirs: Array[String] = []
 var _levels: Array[Array] = [[], []]
+var _modes: Array[Button] = []
 var _generals: Array[VBoxContainer] = [null, null]
 var _start: Button
 
@@ -89,6 +90,11 @@ func set_difficulty(side: int, level: int) -> void:
 	_refresh()
 
 
+func set_mode(mode: VictoryScore.Mode) -> void:
+	plan.mode = mode
+	_refresh()
+
+
 func reroll(side: int) -> void:
 	plan.reroll(side, _map.config)
 	_refresh()
@@ -110,6 +116,8 @@ func _show_map(map: GameMap) -> void:
 
 
 func _refresh() -> void:
+	for i: int in _modes.size():
+		_modes[i].set_pressed_no_signal(i == plan.mode)
 	for side: int in 2:
 		for i: int in _levels[side].size():
 			(_levels[side][i] as Button).set_pressed_no_signal(i == plan.difficulty[side])
@@ -172,6 +180,20 @@ func _build_middle(parent: Control) -> void:
 	_maps.add_theme_constant_override("h_separation", 8)
 	_maps.add_theme_constant_override("v_separation", 8)
 	box.add_child(_maps)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	_label(row, "勝利條件", 14, UiTheme.TEXT_DIM)
+	var group: ButtonGroup = ButtonGroup.new()
+	for i: int in BattleText.MODE_NAMES.size():
+		var b: Button = _button(row, BattleText.MODE_NAMES[i], set_mode.bind(i))
+		b.toggle_mode = true
+		b.button_group = group
+		b.tooltip_text = BattleText.MODE_HINTS[i]
+		b.custom_minimum_size = Vector2(120, 40)
+		b.add_theme_stylebox_override("pressed", UiTheme.panel(UiTheme.GRAPHITE_LIGHT, UiTheme.TEXT, 2))
+		_modes.append(b)
 	_start = _button(box, "開始觀戰", func() -> void: watch_requested.emit(map_dir, plan))
 	_start.theme_type_variation = &"StartButton"
 	_start.custom_minimum_size = Vector2(260, 54)

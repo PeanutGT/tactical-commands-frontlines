@@ -1,5 +1,12 @@
 # Progress
 
+## 勝利條件二選一與新結算畫面（2026-12-28，本機分支 `claude/victory-modes`，從 d1d34e7 開出，未推送）
+- Peanut：重新設計計分；A 據點戰線與 B 雙方士氣都做，開戰前可選；結算選 D 三個分頁。規則見 `docs/core_redesign.md` 第 3、9 節，數字是我抓的起始值
+- 拿掉戰局指數（`BattleIndex`）；新的是 `VictoryScore`。選擇存在玩家設定，觀戰另外存
+- 面板 `BattlePanel`；結算 `ResultsView`（`ResultTotals`、`LossTable`、`TimelineChart`）；每種兵種的投入、損失、擊毀記在 `MatchStats.by_type`
+- 工具：`tools/shot_results.gd` 用假資料拍面板與結算，不跑對戰
+- 之後要和拿掉總部護盾的分支合併，兩邊改到同一批檔案
+
 ## 遊玩視角：Q／E 旋轉、拉近變低（2026-12-28，本機分支 `claude/play-camera`，從 054bb88 開出，未推送）
 - Peanut：WASD 移動不變，Q、E 轉向，拉近時從俯視慢慢變成約 30°。滾輪每格降的角度相同（`CameraRig3D.tilt_at`），滾輪改成滑順縮放；鏡頭仍是正交投影，所以沒有地平線
 - 換鍵：攻擊移動 Q → F，步兵姿勢 E → N，全圖 F → M（Home 不變）；拿掉逗號、句號旋轉

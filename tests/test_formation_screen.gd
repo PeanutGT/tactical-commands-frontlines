@@ -132,11 +132,14 @@ func test_details_open_and_close() -> void:
 func test_start_hands_over_the_picks() -> void:
 	var s: FormationScreen = _screen(Loadout.starter(SIZE, GeneralCatalog.shared()))
 	var got: Array = []
-	s.formation_confirmed.connect(func(l: Loadout, d: AiPlayer.Difficulty) -> void: got.append([l, d]))
+	s.formation_confirmed.connect(func(l: Loadout, d: AiPlayer.Difficulty, m: VictoryScore.Mode) -> void: got.append([l, d, m]))
+	check_eq(s._victory.selected, VictoryScore.Mode.FRONT, "據點戰線 unless picked otherwise")
+	s.pick_mode(VictoryScore.Mode.MORALE)
 	(s.get_node("%Start") as Button).pressed.emit()
 	check_eq(got.size(), 1, "confirmed once")
 	var l: Loadout = got[0][0]
 	check_eq(l.generals, s.loadout.generals, "with the picked generals")
+	check_eq(got[0][2], VictoryScore.Mode.MORALE, "and the way to win")
 	check(not s.visible, "screen closes")
 	s.free()
 

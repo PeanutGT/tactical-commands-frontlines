@@ -1,8 +1,7 @@
 extends TestCase
-## Match phases and the battle index in the simulation
-## (docs/core_redesign.md sections 2-3): deployment shields the HQs and
-## keeps the index at 0, the decisive phase drops the shields, and each of
-## the four parts reads the battle.
+## Match phases and the score in the simulation (docs/core_redesign.md
+## sections 2-3): deployment shields the HQs and the score stands still, the
+## decisive phase drops the shields, points and losses feed VictoryScore.
 
 const P: int = GameMap.Side.PLAYER
 const E: int = GameMap.Side.ENEMY
@@ -15,15 +14,6 @@ const ROWS: Array[String] = [
 	"ppp..yyy........................yyy..eee",
 	"ppp..................................eee",
 	"ppp..................................eee",
-]
-## The player's point (left) on high ground, the other one low.
-const HEIGHTS: Array[String] = [
-	"0000000000000000000000000000000000000000",
-	"0000011100000000000000000000000000000000",
-	"0000011100000000000000000000000000000000",
-	"0000011100000000000000000000000000000000",
-	"0000000000000000000000000000000000000000",
-	"0000000000000000000000000000000000000000",
 ]
 ## A river with a 2×3 bridge in the middle; no HQs or points.
 const BRIDGE_ROWS: Array[String] = [
@@ -64,23 +54,23 @@ func _has_event(sim: Simulation, kind: BattleEvent.Kind) -> bool:
 	return false
 
 
-func test_deployment_shields_hqs_and_keeps_the_index_at_zero() -> void:
+func test_deployment_shields_hqs_and_keeps_the_score_still() -> void:
 	var sim: Simulation = _sim()
 	check_eq(sim.battle.deploy_ticks, 180 * SEC, "3 minutes by default")
 	sim.battle.deploy_ticks = 40 * SEC
 	sim.poi_owner[0] = P
 	sim.poi_owner[1] = P
 	_run(sim, 39 * SEC)
-	check(sim.influence.controlled_value(P) > sim.influence.controlled_value(E), "the player already controls more ground")
 	check_eq(sim.phase(), Battle.Phase.DEPLOY, "still deploying")
 	check(sim.hq_shielded(), "HQs shielded")
-	check_eq(sim.battle.index.total, 0.0, "index stays at 0")
-	check_eq(sim.battle.index.parts, PackedFloat32Array([0.0, 0.0, 0.0, 0.0]), "no part counts")
+	check_eq(sim.battle.score.share, [1.0, 0.0] as Array[float], "the shares show already")
+	check_eq(sim.battle.score.hold_ticks, [0, 0] as Array[int], "but nothing counts")
 	_run(sim, 2 * SEC)
 	check_eq(sim.phase(), Battle.Phase.ENGAGE, "engagement after 40 s")
 	check(sim.hq_shielded(), "shields stay up while engaging")
-	check(sim.battle.index.parts[BattleIndex.Part.CONTROL] > 0.0, "control counts now: %f" % sim.battle.index.parts[0])
+	check(sim.battle.score.hold_ticks[P] > 0, "now it counts")
 	check(_has_event(sim, BattleEvent.Kind.DEPLOY_OVER), "end of deployment is an event")
+	check(_has_event(sim, BattleEvent.Kind.HOLD_STARTED), "so is going over the line")
 
 
 func test_shielded_hq_takes_no_damage() -> void:
@@ -155,8 +145,9 @@ func test_soldier_value_splits_the_card_over_its_soldiers() -> void:
 	check_eq(Battle.soldiers_lost(u), 2, "half strength: 2 of 4 down")
 
 
-func test_war_counts_soldier_value_lost_after_deployment() -> void:
+func test_soldier_value_lost_counts_after_deployment() -> void:
 	var sim: Simulation = _sim()
+	sim.battle.score.mode = VictoryScore.Mode.MORALE
 	sim.battle.deploy_ticks = 2 * SEC
 	var early: SimUnit = sim.spawn(_dummy(10), E, Vector2i(20, 4))
 	var late: SimUnit = sim.spawn(_dummy(8, 1, 10000.0, 4), E, Vector2i(20, 3))
@@ -164,15 +155,15 @@ func test_war_counts_soldier_value_lost_after_deployment() -> void:
 	var scratched: SimUnit = sim.spawn(_dummy(6, 1, 100.0, 3), E, Vector2i(21, 4))
 	early.hp = 0.0
 	_run(sim, 3 * SEC)
-	check_eq(sim.battle.index.parts[BattleIndex.Part.WAR], 0.0, "a loss while deploying does not count")
+	check_eq(sim.battle.score.morale[E], 1000.0, "a loss while deploying does not count")
 	late.hp = 0.0
 	hurt.hp = 50.0
 	scratched.hp = 90.0
 	_run(sim, SEC)
-	# 4 soldiers × 2 + 2 soldiers × 1 = 10 of the 40 that maxes the part: 25 × 10 / 40.
-	check(absf(sim.battle.index.parts[BattleIndex.Part.WAR] - 6.25) < 0.001, "war +6.25, got %f" % sim.battle.index.parts[1])
+	# 4 soldiers × 2 + 2 soldiers × 1.
 	check_eq(sim.battle.lost_value(sim, E), 10.0, "soldier value lost")
 	check_eq(sim.battle.lost_value(sim, P), 0.0, "player lost nothing")
+	check_eq(sim.battle.score.morale, [1000.0, 980.0] as Array[float], "2 morale each")
 
 
 func test_a_unit_driven_off_counts_only_its_soldiers_down() -> void:
@@ -198,126 +189,93 @@ func test_a_friendly_kill_is_an_own_loss() -> void:
 	check_eq(sim.battle.lost_value(sim, P), 6.0, "its card value counts against the player")
 
 
-func test_supply_part_reads_supply_range_and_trucks() -> void:
-	# Widened so the enemy's home supply (900 m) does not reach x 20.
-	var sim: Simulation = _sim(widen_rows(ROWS, 20, 50))
+func test_a_truck_lost_is_an_event_and_a_loss() -> void:
+	var sim: Simulation = _sim()
 	sim.battle.deploy_ticks = SEC
-	sim.poi_owner[0] = P
-	# In the player's supply (next to its point); the enemy's unit far from
-	# anything the enemy holds.
-	sim.spawn(_dummy(), P, Vector2i(9, 4))
-	sim.spawn(_dummy(), E, Vector2i(20, 4))
 	_run(sim, 2 * SEC)
-	check_eq(Battle.supplied_share(sim, P), 1.0, "all player strength supplied")
-	check_eq(Battle.supplied_share(sim, E), 0.0, "enemy cut off")
-	check(absf(sim.battle.index.parts[BattleIndex.Part.SUPPLY] - 10.0) < 0.001, "0.5 × 20, got %f" % sim.battle.index.parts[2])
 	var truck: SimUnit = sim.spawn(UnitType.supply_truck(), E, Vector2i(30, 4))
 	truck.card = &"supply_convoy"
 	truck.convoy_goal = SimUnit.GOAL_HQ
 	truck.hp = 0.0
 	_run(sim, SEC)
-	check_eq(sim.battle.trucks_lost[E], 1, "a truck lost")
-	check(absf(sim.battle.index.parts[BattleIndex.Part.SUPPLY] - 12.0) < 0.001, "+0.3 × 20 / 3, got %f" % sim.battle.index.parts[2])
 	check(_has_event(sim, BattleEvent.Kind.TRUCK_LOST), "told as an event")
-	check(absf(sim.battle.index.parts[BattleIndex.Part.WAR] - 25.0 / 40.0) < 0.001, "the truck's card counts as war value too")
+	check_eq(sim.battle.lost_value(sim, E), float(Card.cost(&"supply_convoy")), "its card's value")
 
 
-func test_supply_part_reads_points_cut_off_from_the_rear() -> void:
+func test_points_changing_hands_are_events() -> void:
 	var sim: Simulation = _sim()
-	sim.battle.deploy_ticks = SEC
-	# The enemy holds the point next to the player's HQ; a band of player
-	# strength across the whole map stands between it and the enemy's rear.
-	sim.poi_owner[0] = E
-	for y: int in [0, 2, 4]:
-		sim.spawn(_dummy(0, 10), P, Vector2i(20, y))
-	_run(sim, 2 * SEC)
-	check_eq(Battle.linked_share(sim, E), 1.0, "linked while the band is not yet controlled")
-	check_eq(Battle.linked_share(sim, P), 1.0, "holding nothing: nothing cut off")
-	_run(sim, 25 * SEC)
-	for y: int in 6:
-		check_eq(sim.influence.controller_at(Vector2i(20, y)), P, "band controlled at row %d" % y)
-	check_eq(Battle.linked_share(sim, E), 0.0, "the enemy's point is cut off from its rear")
-	check(absf(sim.battle.index.parts[BattleIndex.Part.SUPPLY] - 4.0) < 0.001, "0.2 × 20 for the cut-off point, got %f" % sim.battle.index.parts[2])
-
-
-func test_control_level_changes_are_events() -> void:
-	var sim: Simulation = _sim()
-	sim.battle.deploy_ticks = 40 * SEC
-	sim.poi_owner[0] = P
-	sim.poi_owner[1] = P
-	_run(sim, 39 * SEC)
-	check_eq(sim.battle.control_level, 0, "no level while deploying")
-	_run(sim, 3 * SEC)
-	check(sim.battle.control_level > 0, "the player leads on control: %d (part %f)" % [sim.battle.control_level, sim.battle.index.parts[0]])
-	var found: bool = false
-	for e: BattleEvent in sim.battle.events:
-		if e.kind == BattleEvent.Kind.CONTROL_LEVEL:
-			found = e.side == P and e.level == sim.battle.control_level
-	check(found, "the new level is an event")
-
-
-func test_control_level_holds_near_its_threshold() -> void:
-	check_eq(Battle.next_control_level(4.9, 0), 0, "under 5: level")
-	check_eq(Battle.next_control_level(6.0, 0), 1, "slight edge")
-	check_eq(Battle.next_control_level(4.5, 1), 1, "just under 5 keeps it")
-	check_eq(Battle.next_control_level(3.9, 1), 0, "a point under drops it")
-	check_eq(Battle.next_control_level(16.0, 1), 2, "rising is at once")
-	check_eq(Battle.next_control_level(14.5, 2), 2, "kept")
-	check_eq(Battle.next_control_level(13.9, 2), 1, "dropped one level")
-	check_eq(Battle.next_control_level(-6.0, 1), -1, "swung to the enemy")
-	check_eq(Battle.next_control_level(-30.0, 0), -3, "enemy large lead")
-
-
-func test_objective_counts_high_ground_points() -> void:
-	var sim: Simulation = _sim(ROWS, HEIGHTS)
-	check_eq(sim.battle.sites.size(), 1, "only the high point is a key site")
 	sim.battle.deploy_ticks = SEC
 	sim.poi_owner[0] = P
 	_run(sim, 2 * SEC)
-	check_eq(sim.battle.index.parts[BattleIndex.Part.OBJECTIVE], 20.0, "the one key site: +20")
+	check(not _has_event(sim, BattleEvent.Kind.POINT), "not those held since deployment")
 	sim.poi_owner[0] = E
 	_run(sim, SEC)
-	check_eq(sim.battle.index.parts[BattleIndex.Part.OBJECTIVE], -20.0, "lost to the enemy: −20")
-	var last: BattleEvent = sim.battle.events[sim.battle.events.size() - 1]
-	check_eq([last.kind, last.side, last.was, last.site], [BattleEvent.Kind.SITE, E, P, 0], "site event")
-	check_eq(last.delta, -40.0, "swing of 40")
+	var last: BattleEvent = sim.battle.events.back()
+	check_eq([last.kind, last.side, last.was, last.point], [BattleEvent.Kind.POINT, E, P, 0], "taken by the enemy")
+	check_eq(last.delta, -100.0, "half of the map from one side to the other")
 
 
-func test_objective_counts_bridges_by_control() -> void:
+func test_points_count_what_the_map_says_they_are_worth() -> void:
+	var map: GameMap = map_from_rows(ROWS)
+	map.poi_value[0] = 1.0
+	map.poi_value[1] = 4.0
+	var sim: Simulation = Simulation.new(map, 4)
+	sim.poi_owner[1] = P
+	_run(sim, SEC)
+	check(absf(sim.battle.score.share[P] - 0.8) < 0.001, "4 of 5: %f" % sim.battle.score.share[P])
+	check(sim.battle.score.over_line(P), "which is over the line")
+
+
+func test_every_map_needs_an_enemy_point_to_win_on_points() -> void:
+	for dir: String in ["hegu288", "heyi", "hegu", "hewan"]:
+		var map: GameMap = MapLoader.load_map("res://maps/" + dir)
+		var battle: Battle = Battle.new(map)
+		var all: float = 0.0
+		var home: Array[float] = [0.0, 0.0]
+		for i: int in battle.point_worth.size():
+			all += battle.point_worth[i]
+			if map.poi_home[i] >= 0:
+				home[map.poi_home[i]] += battle.point_worth[i]
+		for side: int in 2:
+			var most: float = (all - home[1 - side]) / all
+			check(most < BattleRules.WIN_SHARE and most > 0.6, "%s side %d: %.2f without the enemy's own" % [dir, side, most])
+
+
+func test_bridges_are_held_by_control() -> void:
 	var sim: Simulation = _sim(BRIDGE_ROWS)
-	check_eq(sim.battle.sites.size(), 1, "the bridge is a key site")
+	check_eq(sim.battle.crossings.size(), 1, "one bridge")
 	sim.battle.deploy_ticks = SEC
 	sim.spawn(_dummy(0, 5), P, Vector2i(17, 3))
 	_run(sim, 10 * SEC)
-	check_eq(sim.battle.site_holder[0], BattleIndex.NO_SIDE, "contested for the first 20 s")
+	check_eq(sim.battle.crossing_holder[0], VictoryScore.NO_SIDE, "contested for the first 20 s")
 	_run(sim, 15 * SEC)
-	check_eq(sim.battle.site_holder[0], P, "controlled")
-	check_eq(sim.battle.index.parts[BattleIndex.Part.OBJECTIVE], 20.0, "+20")
+	check_eq(sim.battle.crossing_holder[0], P, "controlled")
 
 
-func test_holding_80_for_60_seconds_wins_the_match() -> void:
-	var sim: Simulation = _sim(ROWS, HEIGHTS)
-	sim.battle.deploy_ticks = 25 * SEC
+func test_holding_the_points_for_five_minutes_wins_the_match() -> void:
+	var sim: Simulation = _sim()
+	sim.battle.deploy_ticks = SEC
 	sim.poi_owner[0] = P
 	sim.poi_owner[1] = P
-	# Player strength well forward but short of the enemy HQ's own ground (a
-	# unit inside the enemy's control zone would be cut off from supply).
-	sim.spawn(_dummy(0, 10), P, Vector2i(24, 4))
-	# An enemy squad cut off in the middle, and 40 of value about to be lost
-	# (weightless, so they hold no ground).
-	sim.spawn(_dummy(0, 0), E, Vector2i(20, 4))
-	var doomed: SimUnit = sim.spawn(_dummy(40, 0), E, Vector2i(20, 3))
-	_run(sim, 26 * SEC)
-	doomed.hp = 0.0
-	for i: int in 3:
-		var t: SimUnit = sim.spawn(UnitType.supply_truck(), E, Vector2i(18 + i, 5))
-		t.convoy_goal = SimUnit.GOAL_HQ
-		t.hp = 0.0
+	_run(sim, 299 * SEC)
+	check_eq(sim.winner, Simulation.NO_WINNER, "not yet")
+	_run(sim, 2 * SEC)
+	check_eq(sim.winner, P, "300 s: the player wins")
+	check_eq(sim.end_reason, Simulation.End.POINTS, "on points")
+
+
+func test_running_out_of_morale_loses_the_match() -> void:
+	var sim: Simulation = _sim()
+	sim.battle.score.mode = VictoryScore.Mode.MORALE
+	sim.battle.deploy_ticks = SEC
+	var a: SimUnit = sim.spawn(_dummy(400), P, Vector2i(20, 4))
+	var b: SimUnit = sim.spawn(_dummy(100), P, Vector2i(20, 3))
+	_run(sim, 2 * SEC)
+	a.hp = 0.0
 	_run(sim, SEC)
-	check(sim.battle.index.total >= 80.0, "index past +80: %s" % str(sim.battle.index.parts))
-	_run(sim, 58 * SEC)
-	check_eq(sim.winner, Simulation.NO_WINNER, "59 s held: not yet")
+	check_eq(sim.winner, Simulation.NO_WINNER, "200 left")
+	check(_has_event(sim, BattleEvent.Kind.MORALE_LOW), "a warning")
+	b.hp = 0.0
 	_run(sim, SEC)
-	check_eq(sim.winner, P, "60 s held: the player wins")
-	check_eq(sim.end_reason, Simulation.End.INDEX, "by the battle index")
-	check(sim.stats[P].peak_index >= 80, "peak index kept for the results: %d" % sim.stats[P].peak_index)
+	check_eq(sim.winner, E, "none left")
+	check_eq(sim.end_reason, Simulation.End.MORALE, "by morale")

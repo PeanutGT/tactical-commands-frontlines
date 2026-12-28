@@ -63,10 +63,9 @@ const TRENCH_AHEAD: float = 2.5
 ## Attack arrows: at least this many idle units, within this of each other.
 const ARROW_MIN: int = 3
 const ARROW_SPREAD_CELLS: float = 12.0
-## While its side trails on the battle index, key sites (bridges, high
-## ground; Battle.sites) count as this share of their distance when idle
-## units pick where to go, to win the objective part back.
-const KEY_SITE_PULL: float = 0.5
+## While its side trails on the score, points worth more than most count as
+## down to this share of their distance when idle units pick where to go.
+const WORTH_PULL: float = 0.5
 ## Longest barrage line the AI draws, cells (Support caps it too).
 const BARRAGE_SPAN_CELLS: float = 8.0
 ## Own men stay at least this far from the edge of its own shells (cells).
@@ -943,18 +942,17 @@ func _defend() -> Dictionary[int, bool]:
 
 
 ## Whether to throw the army at the enemy HQ now (docs/core_redesign.md
-## section 2). Never while deploying. Holding +80 already wins, so then it
-## keeps what it has. With the opponent holding +80 and the shields down,
-## destroying the HQ is the way out, whatever the army's size. Otherwise once
-## the field is 70% full (shields drop as it nears the HQ).
+## section 2). Never while deploying, nor when the score alone wins or a
+## point has to be taken back first. About to lose on morale, destroying the
+## HQ is the way out, whatever the army's size. Otherwise once the field is
+## 70% full (shields drop as it nears the HQ).
 func pushes_for_hq() -> bool:
 	if sim.phase() == Battle.Phase.DEPLOY:
 		return false
-	var own: float = sim.battle.index.total * (1.0 if side == GameMap.Side.PLAYER else -1.0)
-	if own >= BattleRules.WIN_INDEX:
-		return false
 	if must_attack():
 		return true
+	if is_winning() or must_retake():
+		return false
 	# Nothing to win at a shielded HQ while points are left, and everyone
 	# going there makes one pile of the match.
 	if plans_attacks and sim.hq_shielded() and range(sim.map.pois.size()).any(func(i: int) -> bool: return sim.poi_owner[i] != side):
@@ -962,11 +960,27 @@ func pushes_for_hq() -> bool:
 	return sim.field_weight(side) >= sim.map.config.weight_cap * ATTACK_AT
 
 
-## Behind on the battle index by enough to lose, with the HQs open: only
-## destroying the enemy HQ helps now.
+## Nearly there on the score: over the point line, or the enemy's morale
+## almost gone. It then keeps what it has.
+func is_winning() -> bool:
+	var s: VictoryScore = sim.battle.score
+	if s.mode == VictoryScore.Mode.FRONT:
+		return s.over_line(side)
+	return s.morale[1 - side] <= BattleRules.MORALE_LOW and s.lead(side) > 0.0
+
+
+## 據點戰線 with the enemy over the line: one point back stops its count,
+## which is nearer than its HQ.
+func must_retake() -> bool:
+	var s: VictoryScore = sim.battle.score
+	return s.mode == VictoryScore.Mode.FRONT and s.over_line(1 - side)
+
+
+## 雙方士氣 with its own nearly gone and the HQs open: only destroying the
+## enemy HQ helps now.
 func must_attack() -> bool:
-	var own: float = sim.battle.index.total * (1.0 if side == GameMap.Side.PLAYER else -1.0)
-	return own <= -BattleRules.WIN_INDEX and not sim.hq_shielded()
+	var s: VictoryScore = sim.battle.score
+	return s.mode == VictoryScore.Mode.MORALE and s.morale[side] <= BattleRules.MORALE_LOW and s.lead(side) < 0.0 and not sim.hq_shielded()
 
 
 ## Section 12 rules 2 and 4: idle units take the nearest point the side does
@@ -1082,18 +1096,17 @@ func targets_or_hq() -> Array[Vector2i]:
 
 ## Where idle units head (docs/core_redesign.md sections 3 and 8): points
 ## the side does not hold, then bridges whose ground it does not control
-## (its own control zone is its own to know). The nearest to home first, so
+## (its own control zone is its own to know; none while a point has to be
+## taken back). The nearest to home first, so
 ## that both sides choose alike whatever order the map lists them in.
 func targets() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for i: int in sim.map.pois.size():
 		if sim.poi_owner[i] != side:
 			out.append(Vector2i(sim.map.pois[i].center.floor()))
-	for k: int in sim.battle.sites.size():
-		var s: Battle.KeySite = sim.battle.sites[k]
-		var at: Vector2i = Vector2i(s.center.floor())
-		if s.kind == Battle.SiteKind.BRIDGE and sim.battle.site_holder[k] != side \
-				and not (plans_attacks and commander.bridge_done(at)):
+	for k: int in 0 if must_retake() else sim.battle.crossings.size():
+		var at: Vector2i = Vector2i(sim.battle.crossings[k].center.floor())
+		if sim.battle.crossing_holder[k] != side and not (plans_attacks and commander.bridge_done(at)):
 			out.append(at)
 	var home: Vector2 = sim.home_centre(side)
 	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
@@ -1103,21 +1116,25 @@ func targets() -> Array[Vector2i]:
 	return out
 
 
-## Distance from `from` to target `t` for picking one: halved
-## (KEY_SITE_PULL) for a key site while the side trails on the index.
+## Distance from `from` to target `t` for picking one: shorter, down to
+## WORTH_PULL of it, for a point worth more than most while the side trails
+## on the score.
 func target_distance(from: Vector2, t: Vector2i) -> float:
 	var d: float = from.distance_to(Vector2(t))
-	var own: float = sim.battle.index.total * (1.0 if side == GameMap.Side.PLAYER else -1.0)
-	if own < 0.0 and _is_key_site(t):
-		d *= KEY_SITE_PULL
+	if sim.battle.score.lead(side) < 0.0:
+		d *= _worth_pull(t)
 	return d
 
 
-func _is_key_site(t: Vector2i) -> bool:
-	for s: Battle.KeySite in sim.battle.sites:
-		if Vector2i(s.center.floor()) == t:
-			return true
-	return false
+func _worth_pull(t: Vector2i) -> float:
+	var worth: PackedFloat32Array = sim.battle.point_worth
+	var all: float = 0.0
+	var own: float = 0.0
+	for i: int in worth.size():
+		all += worth[i]
+		if Vector2i(sim.map.pois[i].center.floor()) == t:
+			own = worth[i]
+	return clampf(all / worth.size() / own, WORTH_PULL, 1.0) if own > 0.0 else 1.0
 
 
 ## Where a card unit, squad or vehicle is, in cells.

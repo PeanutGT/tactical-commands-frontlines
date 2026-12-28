@@ -177,6 +177,15 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 40)
 layout_mode = 2
 
+[node name="VictoryLabel" type="Label" parent="Root/Bottom"]
+layout_mode = 2
+text = "勝利條件"
+
+[node name="Victory" type="OptionButton" parent="Root/Bottom"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 40)
+layout_mode = 2
+
 [node name="DifficultyLabel" type="Label" parent="Root/Bottom"]
 layout_mode = 2
 text = "AI 難度"

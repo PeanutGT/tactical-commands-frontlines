@@ -1,36 +1,31 @@
 class_name BattlePanel
 extends Control
-## Top-of-screen battle panel (docs/core_redesign.md section 3), drawn in
-## code: the clock with the phase and shield state (or the hold countdown),
-## each HQ's health, the battle index as one bar from −100 to +100 with the
-## ±80 marks, then one line with its number in the middle and two parts on
-## each side (control as a fuzzy level with a trend arrow, the rest as small
-## bars). The newest events hang below for a while and then go, so a quiet
-## panel covers little of the map. The player's side is on
-## the left, so a lead fills from the middle toward the side that has it.
+## Top-of-screen battle panel, drawn in code: the clock, each HQ's health,
+## and the score of the way to win that was picked (VictoryScore). 據點戰線:
+## one cell per point, as wide as it is worth, the player's from the left and
+## the enemy's from the right, with a yellow line for each side to get past
+## and the countdown once one has. 雙方士氣: what each side has left, points
+## held, and who is being worn down. The newest events hang below for a while.
 ## Reads the simulation; never changes it.
 
 const PANEL_SIZE: Vector2 = Vector2(660, 102)
 const PAD: float = 12.0
-const BAR_Y: float = 52.0
-const BAR_H: float = 10.0
-const ROWS_Y: float = 70.0
-const COLUMNS: int = 5
-## Column of each part; the middle one is the index's number.
-const PART_COLUMN: Array[int] = [0, 1, 3, 4]
-const COLUMN_GAP: float = 16.0
+const BAR_Y: float = 42.0
+const BAR_H: float = 18.0
+const LOW_Y: float = 90.0
+const HQ_BAR: Vector2 = Vector2(170, 6)
+const MORALE_W: float = 58.0
 const EVENT_H: float = 17.0
 const EVENTS_SHOWN: int = 2
 ## How long an event stays on screen.
 const EVENT_SEC: float = 25.0
-const PART_NAMES: Array[String] = ["控制區域", "戰果", "補給與戰線", "目標"]
+const EMPTY: Color = Color("5c636b")
 
 var _sim: Simulation
-var _site_names: PackedStringArray = PackedStringArray()
+var _names: PackedStringArray = PackedStringArray()
 var _hq_max: Array[float] = [0.0, 0.0]
-## Control part once a second, newest last, for the trend arrow.
-var _control_history: PackedFloat32Array = PackedFloat32Array()
-var _last_second: int = -1
+## Point indices from the player's home to the enemy's.
+var _order: Array[int] = []
 
 
 func _init() -> void:
@@ -43,17 +38,37 @@ func _init() -> void:
 func set_battle(sim: Simulation) -> void:
 	if sim != _sim:
 		_sim = sim
-		_site_names = BattleText.site_names(sim.battle, sim.map)
+		_names = BattleText.point_names(sim.map)
 		_hq_max = [sim.hq_hp(0), sim.hq_hp(1)]
-		_control_history.clear()
-		_last_second = -1
-	var second: int = sim.tick / Simulation.TICK_RATE
-	if second != _last_second:
-		_last_second = second
-		_control_history.append(sim.battle.index.parts[BattleIndex.Part.CONTROL])
-		if _control_history.size() > BattleText.TREND_SEC + 1:
-			_control_history.remove_at(0)
+		_order = home_to_home(sim)
 	queue_redraw()
+
+
+## Points in order from the player's home to the enemy's.
+static func home_to_home(sim: Simulation) -> Array[int]:
+	var way: Vector2 = sim.home_centre(GameMap.Side.ENEMY) - sim.home_centre(GameMap.Side.PLAYER)
+	var out: Array[int] = []
+	out.assign(range(sim.map.pois.size()))
+	out.sort_custom(func(a: int, b: int) -> bool:
+		var da: float = sim.map.pois[a].center.dot(way)
+		var db: float = sim.map.pois[b].center.dot(way)
+		return da < db or (da == db and a < b))
+	return out
+
+
+## The bar's cells from the left: [owner, share of the bar], the player's
+## points first, then nobody's, then the enemy's.
+static func cells(sim: Simulation, order: Array[int]) -> Array[Array]:
+	var worth: PackedFloat32Array = sim.battle.point_worth
+	var all: float = 0.0
+	for w: float in worth:
+		all += w
+	var out: Array[Array] = []
+	for owner_id: int in [GameMap.Side.PLAYER, CellGroup.NO_OWNER, GameMap.Side.ENEMY]:
+		for i: int in order:
+			if sim.poi_owner[i] == owner_id and worth[i] > 0.0:
+				out.append([owner_id, worth[i] / all])
+	return out
 
 
 func _draw() -> void:
@@ -61,78 +76,79 @@ func _draw() -> void:
 	draw_style_box(UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1), Rect2(Vector2.ZERO, PANEL_SIZE + Vector2(0.0, EVENT_H * fresh.size())))
 	if _sim == null:
 		return
-	var w: float = PANEL_SIZE.x
-	var battle: Battle = _sim.battle
-	# Clock (time left, or time gone by without a limit), phase and shields.
+	# Clock: time left, or time gone by without a limit.
 	var t: float = _sim.time_left_sec()
 	var urgent: bool = t >= 0.0 and t < 60.0
-	draw_string(UiTheme.stencil(800), Vector2(0.0, 28.0), BattleText.clock(t if t >= 0.0 else floorf(float(_sim.tick) / Simulation.TICK_RATE)), HORIZONTAL_ALIGNMENT_CENTER, w, 26, UiTheme.UNKNOWN if urgent else UiTheme.TEXT)
-	var deploy_left: float = float(battle.deploy_ticks - _sim.tick) / Simulation.TICK_RATE
-	var index: BattleIndex = battle.index
-	if index.leader != BattleIndex.NO_SIDE:
-		var left: float = float(BattleRules.WIN_HOLD_TICKS - index.hold_ticks) / Simulation.TICK_RATE
-		var who: String = SideNames.of(index.leader)
-		draw_string(UiTheme.text_font(), Vector2(0.0, 45.0), "%s維持中，剩 %s" % [who, BattleText.clock(left)], HORIZONTAL_ALIGNMENT_CENTER, w, 13, UiTheme.side_color(index.leader))
-	else:
-		draw_string(UiTheme.text_font(), Vector2(0.0, 44.0), BattleText.phase_line(_sim.phase(), deploy_left), HORIZONTAL_ALIGNMENT_CENTER, w, 12, UiTheme.TEXT_DIM.lightened(0.25))
+	_middle(BattleText.clock(t if t >= 0.0 else floorf(float(_sim.tick) / Simulation.TICK_RATE)), 31.0, UiTheme.stencil(800), 28, UiTheme.UNKNOWN if urgent else UiTheme.TEXT)
 	for side: int in 2:
 		_draw_hq(side)
-	_draw_total(battle.index)
-	for i: int in BattleIndex.Part.size():
-		_draw_part(i, battle.index.parts[i])
+	if _sim.battle.score.mode == VictoryScore.Mode.MORALE:
+		_draw_morale(_sim.battle.score)
+	else:
+		_draw_front(_sim.battle.score)
+	if _sim.phase() == Battle.Phase.DEPLOY:
+		var left: float = float(_sim.battle.deploy_ticks - _sim.tick) / Simulation.TICK_RATE
+		_middle("展開期　%s" % BattleText.clock(left), LOW_Y - 4.0, UiTheme.text_font(), 14, UiTheme.TEXT_DIM.lightened(0.25))
 	_draw_events(fresh)
 
 
-## Side name and HQ health in the top corner on that side.
-func _draw_hq(side: int) -> void:
-	var color: Color = UiTheme.side_color(side)
-	var left: bool = side == GameMap.Side.PLAYER
-	var x: float = PAD if left else PANEL_SIZE.x - PAD - 150.0
-	var align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT
-	var hp: float = _sim.hq_hp(side)
-	draw_string(UiTheme.text_font(), Vector2(x, 22.0), "%s總部 %d" % [SideNames.of(side), ceili(hp)], align, 150.0, 13, color)
-	var track: Rect2 = Rect2(x, 28.0, 150.0, 3.0)
-	draw_rect(track, Color(color, 0.15))
-	var share: float = hp / _hq_max[side] if _hq_max[side] > 0.0 else 0.0
-	var fill: float = track.size.x * share
-	draw_rect(Rect2(x if left else x + track.size.x - fill, 28.0, fill, 3.0), Color(color, 0.75))
-
-
-## The whole index: fill from the middle, ±80 marks, the number.
-func _draw_total(index: BattleIndex) -> void:
+func _draw_front(s: VictoryScore) -> void:
 	var bar: Rect2 = Rect2(PAD, BAR_Y, PANEL_SIZE.x - 2.0 * PAD, BAR_H)
-	_draw_signed_bar(bar, index.total, BattleRules.MAX_INDEX)
-	var mid: float = bar.position.x + bar.size.x * 0.5
-	for s: float in [-1.0, 1.0]:
-		var x: float = mid - s * bar.size.x * 0.5 * BattleRules.WIN_INDEX / BattleRules.MAX_INDEX
-		draw_line(Vector2(x, BAR_Y - 3.0), Vector2(x, BAR_Y + BAR_H + 3.0), UiTheme.UNKNOWN, 2.0)
-	var lead: int = _lead_side(index.total)
-	var color: Color = UiTheme.side_color(lead) if lead >= 0 else UiTheme.TEXT
-	var col: Rect2 = _column(2)
-	draw_string(UiTheme.text_font(), col.position + Vector2(0.0, 22.0), "戰局", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UiTheme.TEXT)
-	draw_string(UiTheme.stencil(800), col.position + Vector2(0.0, 25.0), BattleText.signed(index.total), HORIZONTAL_ALIGNMENT_RIGHT, col.size.x, 26, color)
-
-
-static func _column(i: int) -> Rect2:
-	var w: float = (PANEL_SIZE.x - 2.0 * PAD - COLUMN_GAP * (COLUMNS - 1)) / COLUMNS
-	return Rect2(PAD + i * (w + COLUMN_GAP), ROWS_Y, w, PANEL_SIZE.y - ROWS_Y)
-
-
-## One part: its name and, for control, a level in words with an arrow, for
-## the rest the number and a bar.
-func _draw_part(i: int, value: float) -> void:
-	var col: Rect2 = _column(PART_COLUMN[i])
-	draw_string(UiTheme.text_font(), col.position + Vector2(0.0, 11.0), PART_NAMES[i], HORIZONTAL_ALIGNMENT_LEFT, col.size.x, 12, UiTheme.TEXT_DIM.lightened(0.25))
-	var lead: int = _lead_side(value)
-	var color: Color = UiTheme.side_color(lead) if lead >= 0 else UiTheme.TEXT
-	if i == BattleIndex.Part.CONTROL:
-		var level: int = _sim.battle.control_level
-		color = UiTheme.side_color(_lead_side(float(level))) if level != 0 else UiTheme.TEXT
-		var before: float = _control_history[0] if not _control_history.is_empty() else value
-		draw_string(UiTheme.text_font(), col.position + Vector2(0.0, 26.0), BattleText.control_level(level) + BattleText.trend(value, before), HORIZONTAL_ALIGNMENT_LEFT, col.size.x, 13, color)
+	var x: float = bar.position.x
+	for c: Array in cells(_sim, _order):
+		var w: float = float(c[1]) * bar.size.x
+		draw_rect(Rect2(x, bar.position.y, maxf(1.0, w - 2.0), bar.size.y), EMPTY if c[0] == CellGroup.NO_OWNER else UiTheme.side_color(c[0]))
+		x += w
+	# Each side fills from its own end, so its line is towards the other.
+	for share: float in [BattleRules.WIN_SHARE, 1.0 - BattleRules.WIN_SHARE]:
+		var at: float = bar.position.x + bar.size.x * share
+		draw_line(Vector2(at, bar.position.y - 4.0), Vector2(at, bar.end.y + 4.0), UiTheme.GRAPHITE, 6.0)
+		draw_line(Vector2(at, bar.position.y - 4.0), Vector2(at, bar.end.y + 4.0), UiTheme.UNKNOWN, 3.0)
+	for side: int in 2:
+		_corner(side, LOW_Y, "%d%%" % floori(s.share[side] * 100.0 + 0.001), UiTheme.stencil(800), 24, UiTheme.side_color(side))
+	# The one counting now, else whichever still has some of its count left.
+	var who: int = s.leader if s.leader != VictoryScore.NO_SIDE else (0 if s.hold_ticks[0] >= s.hold_ticks[1] else 1)
+	if s.hold_ticks[who] <= 0:
 		return
-	draw_string(UiTheme.stencil(700), col.position + Vector2(0.0, 11.0), BattleText.signed(value), HORIZONTAL_ALIGNMENT_RIGHT, col.size.x, 15, color)
-	_draw_signed_bar(Rect2(col.position + Vector2(0.0, 18.0), Vector2(col.size.x, 6.0)), value, BattleRules.CAPS[i])
+	var col: Color = Color(UiTheme.side_color(who), 1.0 if s.leader != VictoryScore.NO_SIDE else 0.5)
+	var text: String = BattleText.clock(s.hold_left_sec(who))
+	var tw: float = UiTheme.stencil(800).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+	_draw_stopwatch(Vector2((PANEL_SIZE.x - tw) * 0.5 - 14.0, LOW_Y - 9.0), 8.0, col)
+	_middle(text, LOW_Y, UiTheme.stencil(800), 26, col)
+
+
+func _draw_morale(s: VictoryScore) -> void:
+	var half: float = PANEL_SIZE.x * 0.5 - PAD - MORALE_W - 4.0
+	for side: int in 2:
+		var col: Color = UiTheme.side_color(side)
+		_corner(side, BAR_Y + 18.0, str(ceili(s.morale[side])), UiTheme.stencil(800), 24, col)
+		var left: bool = side == GameMap.Side.PLAYER
+		var track: Rect2 = Rect2(PAD + MORALE_W if left else PANEL_SIZE.x * 0.5 + 4.0, BAR_Y, half, BAR_H)
+		draw_rect(track, Color(col, 0.2))
+		var fill: float = half * s.morale[side] / BattleRules.MORALE_START
+		draw_rect(Rect2(track.end.x - fill if left else track.position.x, BAR_Y, fill, BAR_H), col)
+		var fx: float = PAD + 5.0 if left else PANEL_SIZE.x - PAD - 34.0
+		draw_flag(self, Vector2(fx, LOW_Y - 6.0), 13.0, UiTheme.TEXT_DIM)
+		draw_string(UiTheme.stencil(700), Vector2(fx + 12.0, LOW_Y), str(_sim.points_held(side)), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UiTheme.TEXT)
+	if _sim.phase() == Battle.Phase.DEPLOY:
+		return
+	for side: int in 2:
+		var drain: float = s.drain_per_min(side)
+		if drain >= 0.05:
+			_middle("%s據點較少　每分鐘 %s%s" % [SideNames.of(side), BattleText.MINUS, String.num(drain, 1)], LOW_Y - 2.0, UiTheme.text_font(), 14, UiTheme.side_color(side))
+
+
+## A house and its health bar in the top corner on that side.
+func _draw_hq(side: int) -> void:
+	var col: Color = UiTheme.side_color(side)
+	var left: bool = side == GameMap.Side.PLAYER
+	var c: Vector2 = Vector2(PAD + 9.0 if left else PANEL_SIZE.x - PAD - 9.0, 20.0)
+	draw_polyline(PackedVector2Array([c + Vector2(-8, -1), c + Vector2(0, -8), c + Vector2(8, -1), c + Vector2(8, 8), c + Vector2(-8, 8), c + Vector2(-8, -1)]), col, 2.0, true)
+	draw_rect(Rect2(c + Vector2(-2, 2), Vector2(4, 6)), col)
+	var track: Rect2 = Rect2(Vector2(PAD + 26.0 if left else PANEL_SIZE.x - PAD - 26.0 - HQ_BAR.x, 18.0), HQ_BAR)
+	draw_rect(track, Color(col, 0.2))
+	var share: float = clampf(_sim.hq_hp(side) / _hq_max[side], 0.0, 1.0) if _hq_max[side] > 0.0 else 0.0
+	draw_rect(Rect2(track.position.x if left else track.end.x - HQ_BAR.x * share, track.position.y, HQ_BAR.x * share, HQ_BAR.y), col)
 
 
 ## Events of the last EVENT_SEC, newest first, at most EVENTS_SHOWN.
@@ -150,30 +166,27 @@ static func recent_events(sim: Simulation) -> Array[BattleEvent]:
 func _draw_events(events: Array[BattleEvent]) -> void:
 	for k: int in events.size():
 		var e: BattleEvent = events[k]
-		var y: float = PANEL_SIZE.y + k * EVENT_H + 10.0
-		var lead: int = _lead_side(e.delta)
-		var color: Color = UiTheme.side_color(lead) if lead >= 0 else UiTheme.TEXT
+		var color: Color = UiTheme.TEXT if e.delta == 0.0 else UiTheme.side_color(0 if e.delta > 0.0 else 1)
 		var when: String = BattleText.clock(float(e.tick) / Simulation.TICK_RATE)
-		draw_string(UiTheme.text_font(), Vector2(PAD, y), "%s　%s" % [when, BattleText.event_text(e, _site_names)], HORIZONTAL_ALIGNMENT_CENTER, PANEL_SIZE.x - 2.0 * PAD, 13, color if k == 0 else Color(color, 0.7))
+		_middle("%s　%s" % [when, BattleText.event_text(e, _names)], PANEL_SIZE.y + k * EVENT_H + 10.0, UiTheme.text_font(), 13, color if k == 0 else Color(color, 0.7))
 
 
-## Track from −cap to +cap: the player's lead fills leftward from the middle.
-func _draw_signed_bar(r: Rect2, value: float, cap: float) -> void:
-	draw_rect(r, UiTheme.GRAPHITE_LIGHT)
-	var mid: float = r.position.x + r.size.x * 0.5
-	var share: float = clampf(value / cap, -1.0, 1.0) if cap > 0.0 else 0.0
-	var fill: float = absf(share) * r.size.x * 0.5
-	if share > 0.0:
-		draw_rect(Rect2(mid - fill, r.position.y, fill, r.size.y), UiTheme.side_color(GameMap.Side.PLAYER))
-	elif share < 0.0:
-		draw_rect(Rect2(mid, r.position.y, fill, r.size.y), UiTheme.side_color(GameMap.Side.ENEMY))
-	draw_line(Vector2(mid, r.position.y - 2.0), Vector2(mid, r.end.y + 2.0), UiTheme.TEXT_DIM, 1.0)
+func _middle(text: String, y: float, font: Font, px: int, col: Color) -> void:
+	draw_string(font, Vector2(0.0, y), text, HORIZONTAL_ALIGNMENT_CENTER, PANEL_SIZE.x, px, col)
 
 
-## GameMap.Side a value favours, or -1 at 0.
-static func _lead_side(v: float) -> int:
-	if v > 0.0:
-		return GameMap.Side.PLAYER
-	if v < 0.0:
-		return GameMap.Side.ENEMY
-	return -1
+func _corner(side: int, y: float, text: String, font: Font, px: int, col: Color) -> void:
+	draw_string(font, Vector2(PAD, y), text, HORIZONTAL_ALIGNMENT_LEFT if side == GameMap.Side.PLAYER else HORIZONTAL_ALIGNMENT_RIGHT, PANEL_SIZE.x - 2.0 * PAD, px, col)
+
+
+func _draw_stopwatch(c: Vector2, r: float, col: Color) -> void:
+	draw_arc(c, r, 0.0, TAU, 24, col, 2.0, true)
+	draw_line(c, c + Vector2(0.0, -r * 0.6), col, 2.0, true)
+	draw_line(c + Vector2(-3.0, -r - 3.0), c + Vector2(3.0, -r - 3.0), col, 2.0)
+
+
+## A flag `h` pixels high centred on `c`.
+static func draw_flag(on: CanvasItem, c: Vector2, h: float, col: Color) -> void:
+	var top: Vector2 = c + Vector2(-h * 0.35, -h * 0.5)
+	on.draw_line(top, top + Vector2(0.0, h), col, 2.0)
+	on.draw_rect(Rect2(top, Vector2(h * 0.8, h * 0.55)), col)
