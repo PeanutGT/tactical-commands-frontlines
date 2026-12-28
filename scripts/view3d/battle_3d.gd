@@ -8,12 +8,13 @@ extends Node3D
 ##
 ## Map decals: MapMarkers, DeployOverlay and PathDecals draw in world pixels
 ## on visibility layer DECAL_LAYER. The decal SubViewport shares the main 2D
-## world but sees only that layer, scaled to DECAL_PX_PER_CELL, and the
+## world but sees only that layer and only the ground on screen, turned and
+## scaled as the camera sees it (DecalWindow), so lines are as sharp as the
+## screen at every zoom; the
 ## terrain shader lays the result over the ground.
 
 ## Visibility layer (bit value) of 2D nodes drawn onto the 3D ground.
 const DECAL_LAYER: int = 2
-const DECAL_PX_PER_CELL: int = 8
 
 @onready var camera: CameraRig3D = $Camera
 @onready var terrain: Terrain3D = $Terrain
@@ -40,6 +41,9 @@ var supply_shown: bool = false
 var supply_side: int = GameMap.Side.PLAYER
 ## Game speed, for what moves between two ticks (0 while paused).
 var match_speed: float = 1.0
+## Texels of the decal picture per pixel of the interface.
+var decal_texels: float = 1.0
+var _cell_px: float = 16.0
 
 ## How strongly the supply overlay tints the ground.
 const SUPPLY_OVERLAY_STRENGTH: float = 0.55
@@ -100,10 +104,10 @@ func setup_map(p_map: GameMap, style: StylePack) -> void:
 	camera.max_px_per_cell = CameraRig3D.MAX_PX_PER_CELL / map.std_cells(1.0)
 	camera.setup(Vector2(map.width, map.height), ViewMath3D.LEVEL_H, style.cell_px, map.play_bounds_cells(GameMap.VIEW_EDGE_M))
 	_decals.world_2d = get_viewport().world_2d
-	_decals.size = Vector2i(map.width, map.height) * DECAL_PX_PER_CELL
-	_decals.canvas_transform = Transform2D().scaled(Vector2.ONE * float(DECAL_PX_PER_CELL) / float(style.cell_px))
+	_cell_px = float(style.cell_px)
 	_decals.canvas_cull_mask = DECAL_LAYER
 	terrain.set_decals(_decals.get_texture())
+	_aim_decals()
 
 
 func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StylePack, selection: SelectionController) -> void:
@@ -148,6 +152,14 @@ func figure_under(screen: Vector2) -> Vector2:
 	return _soldiers.figure_under(camera.project_ray_origin(screen), camera.project_ray_normal(screen), camera.lean())
 
 
+## Where a point of the match (metres, with height) is on the screen, as the
+## rounds are drawn; Vector2.INF when the 3D view cannot say.
+func screen_of(p: Vector3) -> Vector2:
+	if not visible or _rounds == null:
+		return Vector2.INF
+	return camera.unproject_position(_rounds.place(p))
+
+
 ## Shows or hides the supply range overlay.
 func set_supply_overlay(on: bool) -> void:
 	supply_shown = on
@@ -155,7 +167,18 @@ func set_supply_overlay(on: bool) -> void:
 	_update_supply()
 
 
+## Points the decal picture at the ground on screen.
+func _aim_decals() -> void:
+	var w: DecalWindow = DecalWindow.of(camera, get_viewport().get_visible_rect().size, Vector2(get_window().size))
+	if _decals.size != w.size:
+		_decals.size = w.size
+	_decals.canvas_transform = w.from_cells * Transform2D().scaled(Vector2.ONE / _cell_px)
+	decal_texels = w.texels
+	terrain.set_decal_window(w.to_uv())
+
+
 func _process(delta: float) -> void:
+	_aim_decals()
 	scenery.set_zoom(camera.px_per_cell)
 	terrain.detail.set_zoom(camera.px_per_cell)
 	scenery.set_lean(camera.lean())
@@ -183,6 +206,7 @@ func _refresh_soldiers(delta: float) -> void:
 		add_child(_soldiers)
 		_soldiers.shown = func(id: int, side: int) -> bool: return Viewer.sees_id(_sim.vision, _layer.view_side, id, side)
 		_soldiers.selected = _layer.selected
+		_soldiers.inspected = _layer.inspected
 		_soldiers.cards = units
 		units.use_models = true
 		_soldiers.focus = func() -> int: return _selection.focus_soldier

@@ -26,6 +26,8 @@ const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 3.0]
 const HEARD_FAR_PX: float = 4.0
 const HEARD_CLOSE_PX: float = 50.0
 const DEFAULT_SPEED: int = 1
+## Edges of sight and range on the ground: own, then the enemy's.
+const REACH_COLORS: Array[Color] = [Color(0.8, 0.95, 1.0, 0.6), Color(1.0, 0.75, 0.2, 0.9), Color(1.0, 0.75, 0.8, 0.5), Color(1.0, 0.25, 0.2, 0.9)]
 const VIEW_SETTING: String = "tcf/view/mode"
 const TOGGLE_VIEW_KEY: Key = KEY_F9
 const FIT_KEY: Key = KEY_M
@@ -130,6 +132,9 @@ var _cover_2d: CoverObjectsLayer
 var _play_area_2d: PlayAreaLayer
 var _supply_2d: SupplyLayer
 var _track_marks: TrackMarks
+## Sight and range of the selection and of the enemy looked at.
+var _reach: Array[ReachLayer] = []
+var _fire_lines: FireLines
 ## The supply range overlay is on (L), in whichever view shows.
 var supply_shown: bool = false
 ## Last under-attack alert: where (cell) and when (ms); J jumps there.
@@ -334,6 +339,15 @@ func _build_feedback_layers() -> void:
 	_supply_2d.name = "Supply2D"
 	_play_area_2d.add_sibling(_supply_2d)
 	_supply_2d.visible = false
+	for n: String in ["ReachEnemy", "ReachOwn"] as Array[String]:
+		var reach: ReachLayer = ReachLayer.new()
+		reach.name = n
+		reach.visible = false
+		_path_decals.add_sibling(reach)
+		_reach.push_front(reach)
+	_fire_lines = FireLines.new()
+	_fire_lines.name = "FireLines"
+	_order_marks.add_sibling(_fire_lines)
 	_track_marks = TrackMarks.new()
 	_track_marks.name = "TrackMarks"
 	_track_marks.visibility_layer = Battle3D.DECAL_LAYER
@@ -469,6 +483,7 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: Victor
 	_selection.figure_under = _battle3d.figure_under
 	_hand.setup(sim)
 	_hud.setup_match(sim, _units, view, style)
+	_hud.selection_panel.focus = func() -> int: return _selection.focus_soldier
 	_hud.group_bar.group_pressed.connect(_selection.select_group)
 	_hud.group_bar.order_pressed.connect(_selection.arm_group_order)
 	_hud.group_bar.plan_pressed.connect(_selection.set_group_plan)
@@ -575,6 +590,10 @@ func _start_view() -> void:
 	_hud.minimap.focus_requested.connect(view.center_on)
 	_hud.report_feed.report_pressed.connect(_on_report_pressed)
 	_path_decals.setup(_units, style)
+	_reach[0].setup(sim, _units, _units.selected, style, REACH_COLORS[0], REACH_COLORS[1])
+	_reach[1].setup(sim, _units, _units.inspected, style, REACH_COLORS[2], REACH_COLORS[3])
+	_fire_lines.setup(sim, _units, view, style)
+	_fire_lines.place = _battle3d.screen_of
 	_units.group_of = _selection.group_of
 	_supply_2d.setup(sim, style)
 	_track_marks.setup(_battle3d.units, style)
@@ -693,6 +712,8 @@ func _process(delta: float) -> void:
 		engines = EngineSounds.running(sim, _units.view_side)
 	sfx.play_engines(engines, _heard, delta)
 	_battle3d.match_speed = SPEEDS[speed_index] if not paused else 0.0
+	_fire_lines.match_speed = _battle3d.match_speed
+	_scale_lines()
 	if sim != null and not paused and not setting_up:
 		_tick_time += delta * SPEEDS[speed_index]
 		var ticks: int = 0
@@ -796,6 +817,8 @@ func _on_escape() -> void:
 		_cancel_second_click()
 	elif _selection.busy():
 		return  # SelectionController cancels its own mode.
+	elif _selection.inspecting():
+		_selection.inspect(null)
 	else:
 		set_menu(not _menu.visible)
 	get_viewport().set_input_as_handled()
@@ -1056,3 +1079,15 @@ func _cancel_second_click() -> void:
 	_hand.set_prompt("")
 	_deploy.set_convoy(Vector2i(-1, -1))
 	_deploy.set_line(Vector2i(-1, -1))
+
+
+## Keeps lines on the ground as wide on screen at every zoom.
+func _scale_lines() -> void:
+	var px: float = 1.0 / maxf(view.screen_scale(), 0.001)
+	# Seen from low down, lines across the view look thinner.
+	if _battle3d.visible:
+		px /= sqrt(sin(deg_to_rad(_battle3d.camera.tilt)))
+	_path_decals.px = px
+	_grid.px = px
+	for r: ReachLayer in _reach:
+		r.set_texels(_battle3d.decal_texels if _battle3d.visible else 1.0)

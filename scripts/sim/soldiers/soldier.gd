@@ -22,6 +22,8 @@ var facing: Vector2 = Vector2.RIGHT
 ## contact until tick `aim_until`.
 var aim: Vector2 = Vector2.ZERO
 var aim_until: int = 0
+## Where that target stands, metres, while `aim` is not zero; for the view only.
+var aim_at: Vector2 = Vector2.ZERO
 var hp: float = SoldierRules.SOLDIER_HP
 var morale: float = SoldierRules.MORALE_START
 var stance: Stance = Stance.STAND

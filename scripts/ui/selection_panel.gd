@@ -2,7 +2,8 @@ class_name SelectionPanel
 extends Control
 ## Bottom-left readout of the selected units. One unit: name, strength,
 ## health and organization bars with numbers, status and weapon. One squad or
-## vehicle: its symbol, strength and ammunition bars and how its men are.
+## vehicle: a figure per man or vehicle, bars for health, ammunition and
+## morale, and what its type beats and fears (UnitReadout).
 ## Several: one row per squad, vehicle section or card unit with small bars. Reads the simulation, never changes it.
 
 ## Ammunition bar of squads and vehicles.
@@ -14,10 +15,16 @@ const MAX_ROWS: int = 8
 ## While the deployment panel stands above it (SetupPanel.ROWS_H leaves room for this many).
 const SETUP_ROWS: int = 4
 const BAR_H: float = 6.0
+## Height with one squad or section selected, and with one card unit.
+const ONE_H: float = 146.0
+const CARD_H: float = 116.0
 
 ## Rows shown before the rest is only counted.
 var max_rows: int = MAX_ROWS
+## Callable() -> id of the one soldier picked, 0 for none.
+var focus: Callable
 var _sim: Simulation
+var _toggles: ViewToggles
 var _units: UnitLayer
 ## What is selected, one entry per squad, section or card unit.
 var _cards: Array[MemberStatus] = []
@@ -26,6 +33,10 @@ var _cards: Array[MemberStatus] = []
 func setup(sim: Simulation, units: UnitLayer) -> void:
 	_sim = sim
 	_units = units
+	if _toggles == null:
+		_toggles = ViewToggles.new()
+		add_child(_toggles)
+		_toggles.position = Vector2(WIDTH - PAD - ViewToggles.WIDTH, 35.0)
 
 
 func _process(_delta: float) -> void:
@@ -36,10 +47,12 @@ func _process(_delta: float) -> void:
 	if not visible:
 		return
 	var n: int = _cards.size()
-	var h: float = 116.0 if n == 1 else PAD * 2.0 + 24.0 + ROW_H * mini(n, max_rows) + (16.0 if n > max_rows else 0.0)
+	var h: float = (CARD_H if _sim.unit(_cards[0].ids[0]) != null else ONE_H) if n == 1 else PAD * 2.0 + 24.0 + ROW_H * mini(n, max_rows) + (16.0 if n > max_rows else 0.0)
 	# Anchored to the bottom edge: grow upwards from offset_bottom.
 	offset_top = offset_bottom - h
 	offset_right = offset_left + WIDTH
+	# Beside the figures, or in the head of the list.
+	_toggles.position.y = 35.0 if n == 1 else 7.0
 	queue_redraw()
 
 
@@ -67,21 +80,69 @@ func _draw() -> void:
 		_draw_member(_cards[0])
 
 
-## One squad or vehicle section.
+## One squad or vehicle section; with one soldier picked, the bars are his.
 func _draw_member(m: MemberStatus) -> void:
 	var font: Font = UiTheme.text_font()
 	var w: float = WIDTH - PAD * 2.0
 	draw_rect(Rect2(0, 0, 4, size.y), UiTheme.faction_color(m.type.faction))
-	UnitSymbol.draw(self, Vector2(PAD + 15.0, 21.0), 18.0, m.type.id, m.side)
-	draw_string(font, Vector2(PAD + 38.0, 27), m.type.display_name, HORIZONTAL_ALIGNMENT_LEFT, w * 0.6, 17, UiTheme.TEXT)
-	draw_string(font, Vector2(PAD, 108), "維護費 %.2f/分" % upkeep(_sim, [m] as Array[MemberStatus]), HORIZONTAL_ALIGNMENT_RIGHT, w, 12, UiTheme.TEXT_DIM)
-	draw_string(UiTheme.stencil(700), Vector2(PAD, 27), "%d/%d" % [m.count, m.full], HORIZONTAL_ALIGNMENT_RIGHT, w, 18, UiTheme.TEXT)
-	_bar_line(Vector2(PAD, 44), w, "兵力", m.strength * 100.0, 100.0, MemberStatus.strength_color(m.strength))
-	_bar_line(Vector2(PAD, 64), w, "彈藥", m.ammo * 100.0, 100.0, AMMO_COLOR)
-	draw_string(font, Vector2(PAD, 92), "、".join([MemberStatus.DOING_NAMES[m.doing]] + orders_text(_sim, m.ids[0])), HORIZONTAL_ALIGNMENT_LEFT, w, 13, MemberStatus.DOING_COLORS[m.doing])
-	var sq: Squad = _sim.any_unit(m.ids[0]) as Squad
+	UnitReadout.head(self, PAD, w, m.type, m.side, "%d/%d" % [m.count, m.full])
+	var e: GroupUnit = _sim.any_unit(m.ids[0])
+	var sq: Squad = e as Squad
+	var man: Soldier = _focused(sq)
+	var colors: Array[Color] = []
+	var cars: PackedFloat32Array = PackedFloat32Array()
 	if sq != null:
-		draw_string(font, Vector2(PAD, 108), SquadMarks.summary(sq), HORIZONTAL_ALIGNMENT_LEFT, w, 12, UiTheme.TEXT_DIM)
+		for s: Soldier in sq.soldiers:
+			colors.append(SquadMarks.MARK_COLORS[SquadMarks.state_of(s)])
+	else:
+		for v: CombatVehicle in _sim.soldier_world.vehicles:
+			if v.section_key() == e.section_key():
+				colors.append(SquadMarks.MARK_COLORS[SquadMarks.Mark.DEAD if v.dead else SquadMarks.Mark.OK])
+				cars.append(v.strength())
+	UnitReadout.figures(self, Vector2(PAD, 47.0), w - ViewToggles.WIDTH - 6.0, UnitRatings.target_of(m.type), colors, cars, sq.soldiers.find(man) if man != null else -1)
+	var half: float = (w - 12.0) * 0.5
+	var right: float = PAD + half + 12.0
+	var hp: float = m.strength if man == null else man.hp / man.max_hp()
+	var ammo: float = m.ammo if man == null else man.weapon.ammo_share()
+	UnitReadout.gauge(self, Vector2(PAD, 60.0), half, UnitGlyph.Stat.HEALTH, hp, MemberStatus.strength_color(hp), str(ceili(hp * 100.0)))
+	UnitReadout.gauge(self, Vector2(right, 60.0), half, UnitGlyph.Stat.AMMO, ammo, AMMO_COLOR, str(ceili(ammo * 100.0)))
+	if sq != null:
+		var spirit: float = morale(sq) if man == null else man.morale / man.max_morale()
+		UnitReadout.gauge(self, Vector2(PAD, 78.0), half, UnitGlyph.Stat.MORALE, spirit, MemberStatus.strength_color(spirit), str(ceili(spirit * 100.0)))
+	var kinds: Array[SkillMarks.Kind] = SkillMarks.active(_sim, e, true)
+	var room: float = UnitReadout.effects(self, size.x - PAD, 87.0, kinds)
+	if not _sim.world_supplied(e):
+		draw_string(font, Vector2(right, 91.0), "補給外", HORIZONTAL_ALIGNMENT_LEFT, room - right, 13, UiTheme.BAD)
+	UnitReadout.traits(self, PAD, 108.0, w, m.type.id)
+	var words: Array[String] = [MemberStatus.DOING_NAMES[m.doing]]
+	for id: int in m.ids:
+		var v: CombatVehicle = _sim.any_unit(id) as CombatVehicle
+		if v != null and v.passengers != null:
+			words.append("載%s" % v.passengers.type.display_name)
+	draw_string(font, Vector2(PAD, 137.0), "、".join(words + orders_text(_sim, m.ids[0])), HORIZONTAL_ALIGNMENT_LEFT, w - 76.0, 13, MemberStatus.DOING_COLORS[m.doing])
+	draw_string(font, Vector2(PAD, 137.0), "維護 %.2f/分" % upkeep(_sim, [m] as Array[MemberStatus]), HORIZONTAL_ALIGNMENT_RIGHT, w, 12, UiTheme.TEXT_DIM)
+
+
+## The one soldier picked, when he is in `sq`.
+func _focused(sq: Squad) -> Soldier:
+	var id: int = focus.call() if focus.is_valid() else 0
+	if sq == null or id == 0:
+		return null
+	for s: Soldier in sq.soldiers:
+		if s.id == id and s.state != Soldier.State.DEAD:
+			return s
+	return null
+
+
+## Mean morale of the men still fit, 0..1.
+static func morale(sq: Squad) -> float:
+	var sum: float = 0.0
+	var n: int = 0
+	for s: Soldier in sq.soldiers:
+		if s.is_ok():
+			sum += s.morale / s.max_morale()
+			n += 1
+	return sum / maxi(1, n)
 
 
 ## Supply a minute `cards` cost to keep as they stand.

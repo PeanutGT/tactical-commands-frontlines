@@ -13,10 +13,13 @@ uniform sampler2D use_map : filter_linear, repeat_disable;
 // soil: R = marsh, G = standing crops, B = mud, A = sand.
 uniform sampler2D soil_map : hint_default_transparent, filter_linear, repeat_disable;
 #include "res://shaders/fog.gdshaderinc"
-// Map decals (MapMarkers, DeployOverlay, move paths) drawn over the whole
-// map, premultiplied by alpha; `has_decals` is false until it exists.
-uniform sampler2D decals : source_color, filter_linear;
+// Map decals (MapMarkers, DeployOverlay, move paths) drawn over the
+// ground on screen, premultiplied by alpha; `has_decals` is false until it
+// exists. decal_u, decal_v: cells (x, y, 1) to its u and v (DecalWindow).
+uniform sampler2D decals : source_color, filter_linear, repeat_disable;
 uniform bool has_decals = false;
+uniform vec3 decal_u = vec3(0.0);
+uniform vec3 decal_v = vec3(0.0);
 // Supply range of the side being shown (SupplyNet), one texel per cell:
 // 1 = in supply, 0 = cut off. Filtered so the edge of the range is soft.
 uniform sampler2D supply : filter_linear;
@@ -69,7 +72,8 @@ float dip(float water, float ford) {
 vec3 overlaid(vec3 col, vec2 p) {
 	vec2 uv = p / map_size;
 	if (has_decals) {
-		vec4 d = texture(decals, uv);
+		vec2 at = vec2(dot(vec3(p, 1.0), decal_u), dot(vec3(p, 1.0), decal_v));
+		vec4 d = texture(decals, at) * step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5);
 		col = col * (1.0 - d.a) + d.rgb;
 	}
 	if (supply_overlay > 0.0) {

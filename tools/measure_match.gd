@@ -2,8 +2,8 @@ extends SceneTree
 ## One whole AI match, for comparing versions of the fighting rules:
 ##   godot --headless --path . --script res://tools/measure_match.gd -- res://maps/hegu 11 15
 ## Arguments: map, seed, minutes at most. Prints how long it took, who won,
-## how (End), what each side lost, the time per tick, when the HQs lost their
-## shield and how often a point changed hands.
+## how (End), what each side lost, the time per tick and how often a point
+## changed hands.
 
 
 func _initialize() -> void:

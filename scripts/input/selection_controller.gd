@@ -5,6 +5,7 @@ extends Node2D
 ## group), left-drag box-selects,
 ## Shift adds, right-click moves (dragged: the selection lines up along the
 ## drag, facing its left-hand side; or attacks the enemy under the cursor),
+## left-click on an enemy looks at it (inspect) and leaves the selection,
 ## right-click on an own transport
 ## boards the selected infantry. Keys (section 12, listed in Hotkeys):
 ## 1–9 select a group and make it the current one (twice quickly also
@@ -155,7 +156,7 @@ func cursor_mode(screen: Vector2) -> int:
 	if has_sel and (_unit_at(world, 1 - side) != null or _world_at(world, 1 - side) != null):
 		return Cursors.Mode.ATTACK
 	var own: SimUnit = _unit_at(world, side)
-	if (own != null and _selectable(own)) or _world_at(world, side) != null:
+	if (own != null and _selectable(own)) or _world_at(world, side) != null or (not has_sel and enemy_at(world) != null):
 		return Cursors.Mode.SELECT
 	return Cursors.Mode.MOVE if has_sel else Cursors.Mode.NORMAL
 
@@ -999,13 +1000,15 @@ func _draw() -> void:
 		var t: float = _marker_left / MARKER_SEC
 		var c: Color = UnitLayer.ATTACK_MOVE if _marker_attack else _style.order_marker
 		c.a = t
-		var k: float = view.screen_scale() / get_canvas_transform().get_scale().x
-		draw_arc(inv * view.world_to_screen(_marker_pos), float(_style.cell_px) * (0.3 + 0.5 * t) * k, 0.0, TAU, 24, c, 2.0, true)
+		draw_set_transform_matrix(inv)
+		draw_arc(view.world_to_screen(_marker_pos), float(_style.cell_px) * (0.3 + 0.5 * t) * view.screen_scale(), 0.0, TAU, 48, c, 2.5, true)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## Orders given while the clock stands still: a dashed line per squad or
 ## vehicle to where it will go, with a ring at each stop.
 func _draw_pending(inv: Transform2D) -> void:
+	draw_set_transform_matrix(inv)
 	var ways: Dictionary[int, PackedVector3Array] = PendingOrders.routes(_sim, side)
 	var fresh: Dictionary[int, bool] = PendingOrders.replaced(_sim, side)
 	for id: int in ways:
@@ -1015,13 +1018,14 @@ func _draw_pending(inv: Transform2D) -> void:
 		var start: Vector2 = _layer.world_pos(e as SimUnit) if e is SimUnit else _px(_sim.world_cells(e))
 		if not (e is SimUnit) and not fresh.has(id):
 			start = _px(_sim.world_orders.last_stop(e) / _sim.map.config.meters_per_cell)
-		var from: Vector2 = inv * view.world_to_screen(start)
+		var from: Vector2 = view.world_to_screen(start)
 		for p: Vector3 in ways[id]:
-			var to: Vector2 = inv * view.world_to_screen(_px(Vector2(p.x, p.y)))
+			var to: Vector2 = view.world_to_screen(_px(Vector2(p.x, p.y)))
 			var c: Color = UnitLayer.ATTACK_MOVE if p.z > 0.0 else _style.order_marker
 			draw_dashed_line(from, to, c, 3.0, 10.0, true, true)
-			draw_arc(to, 8.0, 0.0, TAU, 20, c, 3.0, true)
+			draw_arc(to, 8.0, 0.0, TAU, 32, c, 3.0, true)
 			from = to
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## The line being drawn for a move order: a ring where each squad or vehicle
@@ -1037,18 +1041,20 @@ func _draw_line_order(inv: Transform2D) -> void:
 	var from: Vector2 = (Vector2(a) + Vector2(0.5, 0.5)) * mpc
 	var to: Vector2 = (Vector2(b) + Vector2(0.5, 0.5)) * mpc
 	var c: Color = UnitLayer.ATTACK_MOVE if _held_attack else _style.order_marker
-	var at: Callable = func(m: Vector2) -> Vector2: return inv * view.world_to_screen(_px(m / mpc))
+	var at: Callable = func(m: Vector2) -> Vector2: return view.world_to_screen(_px(m / mpc))
+	draw_set_transform_matrix(inv)
 	draw_line(at.call(from), at.call(to), c, 3.0, true)
 	var spots: Array[Vector2] = WorldOrders.line_spots(from, to, n) if n > 0 else [] as Array[Vector2]
 	if not parts[1].is_empty():
 		spots.append((Vector2(_behind_line(a, b, n == 0)) + Vector2(0.5, 0.5)) * mpc)
 	for spot: Vector2 in spots:
-		draw_arc(at.call(spot), 8.0, 0.0, TAU, 20, c, 3.0, true)
+		draw_arc(at.call(spot), 8.0, 0.0, TAU, 32, c, 3.0, true)
 	var mid: Vector2 = at.call((from + to) * 0.5)
 	var ahead: Vector2 = (at.call((from + to) * 0.5 + WorldOrders.line_facing(from, to) * mpc) as Vector2 - mid).normalized()
 	var tip: Vector2 = mid + ahead * 60.0
 	draw_line(mid, tip, c, 4.0, true)
 	draw_colored_polygon(PackedVector2Array([tip + ahead * 14.0, tip + ahead.orthogonal() * 9.0, tip - ahead.orthogonal() * 9.0]), c)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## The cells the dragged line will cover: filled where works can go,
@@ -1063,18 +1069,20 @@ func _draw_build_line(inv: Transform2D) -> void:
 		cells = [_line_to]
 	var half: float = float(_style.cell_px) * 0.35
 	var col: Color = Color(0.85, 0.62, 0.25)
+	draw_set_transform_matrix(inv)
 	for c: Vector2i in cells:
 		# On the ground, so the squares turn with the camera.
 		var mid: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * float(_style.cell_px)
 		var quad: PackedVector2Array = PackedVector2Array()
 		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-			quad.append(inv * view.world_to_screen(mid + corner * half))
+			quad.append(view.world_to_screen(mid + corner * half))
 		if FieldWorks.can_build(_sim.map, c):
 			var fill: Color = col
 			fill.a = 0.45
 			draw_colored_polygon(quad, fill)
 		quad.append(quad[0])
-		draw_polyline(quad, col, 1.5)
+		draw_polyline(quad, col, 1.5, true)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 func _to_world(screen: Vector2) -> Vector2:
@@ -1316,6 +1324,12 @@ func _select_click(world: Vector2, add: bool) -> void:
 	var best: SimUnit = _unit_at(world, side)
 	if best != null and not _selectable(best):
 		best = null
+	if best == null:
+		# Looking at an enemy leaves the selection, so it can still be sent at it.
+		var foe: GroupUnit = enemy_at(world)
+		inspect(foe)
+		if foe != null:
+			return
 	if not add:
 		_layer.selected.clear()
 	if best != null:
@@ -1324,6 +1338,28 @@ func _select_click(world: Vector2, add: bool) -> void:
 		else:
 			_layer.selected[best.id] = true
 	selection_changed.emit(_layer.selected.size())
+
+
+## The enemy squad, vehicle or card unit in sight under `world`, or null.
+func enemy_at(world: Vector2) -> GroupUnit:
+	var e: GroupUnit = _world_at(world, 1 - side)
+	return e if e != null else _unit_at(world, 1 - side)
+
+
+## Shows what is known of enemy `e` (EnemyPanel); null stops looking.
+func inspect(e: GroupUnit) -> void:
+	_layer.inspected.clear()
+	if e == null:
+		return
+	_layer.inspected[e.id] = true
+	if e is CombatVehicle:
+		for v: CombatVehicle in _sim.soldier_world.vehicles:
+			if v.section_key() == e.section_key():
+				_layer.inspected[v.id] = true
+
+
+func inspecting() -> bool:
+	return not _layer.inspected.is_empty()
 
 
 ## Selects own units whose ground point shows inside the screen rectangle.
