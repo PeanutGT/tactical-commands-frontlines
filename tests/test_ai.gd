@@ -180,7 +180,7 @@ func test_no_push_on_the_hq_while_deploying() -> void:
 	var sim: Simulation = r[0]
 	var ai: AiPlayer = r[1]
 	check(sim.field_weight(E) >= sim.map.config.weight_cap * AiPlayer.ATTACK_AT, "army big enough")
-	check(not ai.pushes_for_hq(), "the HQ is shielded and nothing counts yet")
+	check(not ai.pushes_for_hq(), "nothing counts yet")
 	sim.battle.deploy_ticks = 0
 	check(ai.pushes_for_hq(), "after deployment it pushes")
 
@@ -204,7 +204,6 @@ func test_takes_a_point_back_when_the_player_is_over_the_line() -> void:
 	var sim: Simulation = r[0]
 	var ai: AiPlayer = r[1]
 	sim.battle.deploy_ticks = 0
-	sim.battle.decisive_ticks = 0
 	sim.battle.score.share = [0.85, 0.15]
 	check(ai.must_retake(), "the count is running against it")
 	check(not ai.pushes_for_hq(), "a point is nearer than the HQ")
@@ -212,6 +211,10 @@ func test_takes_a_point_back_when_the_player_is_over_the_line() -> void:
 	check(not ai.strike._places([Vector2i(6, 2)] as Array[Vector2i]).has(hq), "nor does a strike go there")
 	check(ai.strike._should_start(AiStrike.MIN_GROUPS + AiStrike.MIN_LEFT), "a strike starts at once")
 	sim.battle.score.share = [0.5, 0.5]
+	check(ai.strike._places([] as Array[Vector2i]).has(hq), "with both points it may go for the HQ")
+	sim.poi_owner[0] = P
+	sim.points.owner[0] = P
+	check(not ai.strike._places([] as Array[Vector2i]).has(hq), "not with only half of them")
 	check(not ai.strike._should_start(AiStrike.MIN_GROUPS + AiStrike.MIN_LEFT), "otherwise only on a locked front")
 
 
@@ -221,9 +224,7 @@ func test_goes_for_the_hq_when_its_morale_is_nearly_gone() -> void:
 	sim.battle.deploy_ticks = 0
 	sim.battle.score.mode = VictoryScore.Mode.MORALE
 	sim.battle.score.morale = [700.0, 200.0]
-	check(not ai.pushes_for_hq(), "shields up: nothing to win at the HQ")
-	sim.battle.decisive_ticks = 0
-	check(ai.pushes_for_hq(), "shields down and nearly out: all in on the HQ")
+	check(ai.pushes_for_hq(), "nearly out: all in on the HQ")
 	sim.battle.score.morale = [700.0, 700.0]
 	check(not ai.pushes_for_hq(), "a small army when level does not")
 

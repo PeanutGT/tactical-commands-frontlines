@@ -1,9 +1,10 @@
 extends SceneTree
 ## Screenshots of both headquarters for judging them (not headless), HUD out
 ## of the way and no fog:
-##   godot --path . --resolution 1600x900 --script res://tools/shot_hq.gd -- --map=hegu --out=<folder> [--ppc=52,20] [--yaw=0] [--hp=1,0.5,0] [--time]
+##   godot --path . --resolution 1600x900 --script res://tools/shot_hq.gd -- --map=hegu --out=<folder> [--ppc=52,20] [--yaw=0] [--hp=1,0.5,0] [--lost] [--time]
 ## For each side, each zoom (screen pixels per cell) and each share of health
-## left. --time saves nothing and prints the frame time looking at each HQ, with
+## left. --lost: the HUD stays, and each side has lost the point nearest to its
+## HQ, to see that the HQ's own district still reads as its own. --time saves nothing and prints the frame time looking at each HQ, with
 ## its model shown and hidden by turns, so other load on the computer hits both.
 
 const SETTLE: int = 12
@@ -19,6 +20,7 @@ var _ppcs: PackedStringArray = ["52", "20"]
 var _hps: PackedStringArray = ["1"]
 var _yaw: float = 0.0
 var _time: bool = false
+var _lost: bool = false
 var _frame: int = 0
 var _wait: int = 0
 var _ready_at: int = 0
@@ -41,6 +43,8 @@ func _initialize() -> void:
 			_hps = arg.trim_prefix("--hp=").split(",")
 		elif arg.begins_with("--yaw="):
 			_yaw = deg_to_rad(float(arg.trim_prefix("--yaw=")))
+		elif arg == "--lost":
+			_lost = true
 		elif arg == "--time":
 			_time = true
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -83,14 +87,29 @@ func _begin() -> void:
 	_main.start_match(Loadout.starter(map.config.deck_size, GeneralCatalog.shared()), AiPlayer.Difficulty.NORMAL)
 	_main.set_process(false)
 	_main._end_setup()
-	(_main._hud as CanvasLayer).visible = false
+	(_main._hud as CanvasLayer).visible = _lost
+	if _lost:
+		_lose_near_points()
 	_main._battle3d.terrain.set_fog(null, _main.style)
 	_main._battle3d.scenery.set_fog(null, _main.style)
+	_main._battle3d.objects.set_fog(null, _main.style)
 	if _main._battle3d.hq.has_method("set_fog"):
 		_main._battle3d.hq.set_fog(null, _main.style)
 	if _time:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		Engine.max_fps = 0
+
+
+## The point nearest to each HQ goes to the other side.
+func _lose_near_points() -> void:
+	var map: GameMap = _main.map
+	for hq: CellGroup in map.hqs:
+		var near: int = 0
+		for i: int in map.pois.size():
+			if map.pois[i].center.distance_to(hq.center) < map.pois[near].center.distance_to(hq.center):
+				near = i
+		_main.sim.points.owner[near] = 1 - hq.owner
+	_main._hud.set_battle(_main.sim)
 
 
 func _show(shot: Array) -> void:

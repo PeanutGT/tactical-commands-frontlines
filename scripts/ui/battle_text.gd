@@ -37,8 +37,6 @@ static func event_text(e: BattleEvent, names: PackedStringArray) -> String:
 	match e.kind:
 		BattleEvent.Kind.DEPLOY_OVER:
 			return "展開期結束，開始計分"
-		BattleEvent.Kind.DECISIVE:
-			return "總部護盾解除，進入決戰"
 		BattleEvent.Kind.POINT:
 			var at: String = names[e.point] if e.point >= 0 and e.point < names.size() else "據點"
 			if e.side == VictoryScore.NO_SIDE:
@@ -62,14 +60,9 @@ static func event_text(e: BattleEvent, names: PackedStringArray) -> String:
 	return ""
 
 
-## Phase and shield state; `deploy_left` is the seconds of deployment left.
+## The phase; `deploy_left` is the seconds of deployment left.
 static func phase_line(phase: Battle.Phase, deploy_left: float) -> String:
-	match phase:
-		Battle.Phase.DEPLOY:
-			return "展開期　剩%s｜總部護盾" % clock(deploy_left)
-		Battle.Phase.ENGAGE:
-			return "交戰｜總部護盾"
-	return "決戰｜護盾解除"
+	return "展開期　剩%s" % clock(deploy_left) if phase == Battle.Phase.DEPLOY else "交戰"
 
 
 ## "m:ss", rounding up.

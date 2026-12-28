@@ -45,9 +45,8 @@ func test_other_events() -> void:
 
 
 func test_phase_line() -> void:
-	check_eq(BattleText.phase_line(Battle.Phase.DEPLOY, 42.0), "展開期　剩0:42｜總部護盾", "deploying")
-	check_eq(BattleText.phase_line(Battle.Phase.ENGAGE, 0.0), "交戰｜總部護盾", "engaging")
-	check_eq(BattleText.phase_line(Battle.Phase.DECISIVE, 0.0), "決戰｜護盾解除", "decisive")
+	check_eq(BattleText.phase_line(Battle.Phase.DEPLOY, 42.0), "展開期　剩0:42", "deploying")
+	check_eq(BattleText.phase_line(Battle.Phase.ENGAGE, 0.0), "交戰", "engaging")
 
 
 func _point(side: int, was: int) -> BattleEvent:

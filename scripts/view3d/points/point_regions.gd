@@ -2,8 +2,10 @@ class_name PointRegions
 extends RefCounted
 ## The district each point of interest stands for on the map: the ground
 ## nearest to it, where rivers, cliffs and woods count as extra distance, so
-## borders tend to follow them. View-only: a point is still taken inside
-## CapturePoints.radius_cells.
+## borders tend to follow them. Every HQ has a district too, after those of
+## the points, so a point lost in front of it does not read as the HQ lost
+## (Peanut, 2026-12-28). View-only: a point is still taken inside
+## CapturePoints.radius_cells, and an HQ cannot be taken.
 
 const NONE: int = 255
 ## Steps between cells cost this (straight, diagonal), times the ground.
@@ -20,9 +22,14 @@ const SMOOTH: int = 3
 ## Border distances are stored in 1/FINE cells, up to 255.
 const FINE: float = 16.0
 
+## Free ground round what stands at an HQ that is always in its district (cells).
+const HQ_MARGIN: float = 2.0
+
 var width: int = 0
 var height: int = 0
-## Point index per cell, or NONE.
+## Middle of each district (cells): the points, then the HQs in map.hqs order.
+var centres: PackedVector2Array = PackedVector2Array()
+## District per cell (index in centres), or NONE.
 var ids: PackedByteArray = PackedByteArray()
 ## Farthest any cell of each district lies from its border (cells, at most
 ## what the texture holds).
@@ -38,9 +45,12 @@ var boxes: Array[Rect2i] = []
 func _init(map: GameMap, radius_cells: float) -> void:
 	width = map.width
 	height = map.height
+	for g: CellGroup in map.pois + map.hqs:
+		centres.append(g.center)
 	_spread(map)
 	for i: int in SMOOTH:
 		_smooth(map)
+	_keep_hq_sites(map)
 	_keep_capture_areas(map, radius_cells)
 	_bake(map)
 
@@ -49,7 +59,7 @@ func at(cell: Vector2i) -> int:
 	return ids[cell.y * width + cell.x]
 
 
-## Spreads from every point at once, cheapest cells first (one bucket of
+## Spreads from every centre at once, cheapest cells first (one bucket of
 ## cells per whole cost).
 func _spread(map: GameMap) -> void:
 	var n: int = width * height
@@ -72,8 +82,8 @@ func _spread(map: GameMap) -> void:
 	cost.resize(n)
 	cost.fill(1 << 30)
 	var buckets: Array[PackedInt32Array] = [PackedInt32Array()]
-	for p: int in map.pois.size():
-		var c: Vector2i = Vector2i(map.pois[p].center)
+	for p: int in centres.size():
+		var c: Vector2i = Vector2i(centres[p])
 		var i: int = map.index_of(c)
 		cost[i] = 0
 		ids[i] = p
@@ -128,6 +138,38 @@ func _smooth(map: GameMap) -> void:
 					ids[i] = v
 
 
+## What stands at an HQ, its guns included, always lies in its district.
+func _keep_hq_sites(map: GameMap) -> void:
+	for k: int in map.hqs.size():
+		var keep: PackedVector2Array = PackedVector2Array()
+		for c: Vector2i in map.hqs[k].cells:
+			keep.append(Vector2(c))
+		for s: HqSite in map.hq_sites:
+			if s.side == map.hqs[k].owner:
+				for g: HqDefence.Gun in s.guns:
+					keep.append(Vector2(g.cell))
+		var r: int = ceili(HQ_MARGIN)
+		var hull: PackedVector2Array = Geometry2D.convex_hull(keep)
+		var box: Rect2 = Rect2(centres[map.pois.size() + k], Vector2.ZERO)
+		for at: Vector2 in keep:
+			box = box.expand(at)
+		for y: int in range(floori(box.position.y) - r, ceili(box.end.y) + r + 1):
+			for x: int in range(floori(box.position.x) - r, ceili(box.end.x) + r + 1):
+				var c: Vector2i = Vector2i(x, y)
+				if map.is_playable(c) and _near_hull(hull, Vector2(c)):
+					ids[map.index_of(c)] = map.pois.size() + k
+
+
+## Whether `at` lies in the outline `hull` or within HQ_MARGIN of it.
+static func _near_hull(hull: PackedVector2Array, at: Vector2) -> bool:
+	if Geometry2D.is_point_in_polygon(at, hull):
+		return true
+	for i: int in hull.size() - 1:
+		if Geometry2D.get_closest_point_to_segment(at, hull[i], hull[i + 1]).distance_to(at) <= HQ_MARGIN:
+			return true
+	return false
+
+
 ## The ground a point is really taken from always lies in its district.
 func _keep_capture_areas(map: GameMap, radius_cells: float) -> void:
 	var r: float = radius_cells + 1.0
@@ -162,11 +204,11 @@ func _bake(map: GameMap) -> void:
 			far[i] = minf(far[i], minf(minf(far[i + 1], far[i + width]) + 1.0, minf(far[i + width + 1], far[i + width - 1]) + 1.414))
 	var data: PackedByteArray = PackedByteArray()
 	data.resize(n * 2)
-	depth.resize(map.pois.size())
+	depth.resize(centres.size())
 	depth.fill(1.0)
 	var lo: Array[Vector2i] = []
 	var hi: Array[Vector2i] = []
-	for p: int in map.pois.size():
+	for p: int in centres.size():
 		lo.append(Vector2i(width, height))
 		hi.append(Vector2i.ZERO)
 	for i: int in n:
@@ -179,7 +221,7 @@ func _bake(map: GameMap) -> void:
 			lo[id] = lo[id].min(c)
 			hi[id] = hi[id].max(c + Vector2i.ONE)
 	texture = ImageTexture.create_from_image(Image.create_from_data(width, height, false, Image.FORMAT_RG8, data))
-	for p: int in map.pois.size():
+	for p: int in centres.size():
 		var box: Rect2i = Rect2i(lo[p], hi[p] - lo[p])
 		var img: Image = Image.create_empty(box.size.x, box.size.y, false, Image.FORMAT_LA8)
 		for y: int in box.size.y:

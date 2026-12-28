@@ -104,8 +104,6 @@ func test_any_part_can_be_shot_at() -> void:
 	var aim: Vector2 = sim.cross_fire._aim_at(w, sim.hq[P], at, INF)
 	check(aim != Vector2.INF and staff.has_point(map.cell_of_m(aim)), "aims at the staff tents, %s" % (aim / mpc))
 	sim.battle.deploy_ticks = sim.tick
-	sim.battle.decisive_ticks = sim.tick
-	check(not sim.hq_shielded(), "shields down")
 	for i: int in 200:
 		sim.step()
 	check(sim.hq_hp(P) < UnitType.HQ_HP, "the HQ is hurt, %.0f left; tank hp %.0f contact %s targets %s" % [sim.hq_hp(P), tank.hp, tank.in_contact, sim.cross_fire.targets])

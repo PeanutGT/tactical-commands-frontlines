@@ -60,7 +60,6 @@ func test_army_value_follows_the_men_left() -> void:
 
 func test_timeline_closes_with_the_match() -> void:
 	var sim: Simulation = _battle_sim()
-	sim.battle.decisive_ticks = 12 * SEC
 	Orders.run(sim, 13.0)
 	sim.hq[E].hp = 0.0
 	Orders.run(sim, 0.1)

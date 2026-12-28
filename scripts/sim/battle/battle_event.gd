@@ -6,8 +6,6 @@ extends RefCounted
 enum Kind {
 	## Deployment is over: the score starts counting.
 	DEPLOY_OVER,
-	## Shields are down (time, or an enemy near an HQ).
-	DECISIVE,
 	## A point changed hands: `side` holds it now (NO_SIDE: nobody), `was` held it.
 	POINT,
 	## `side` lost a supply truck.

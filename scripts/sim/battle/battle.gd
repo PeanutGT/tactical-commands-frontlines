@@ -1,11 +1,11 @@
 class_name Battle
 extends RefCounted
 ## Match phases and the score (VictoryScore; docs/core_redesign.md sections 2-3),
-## worked out once a second from the simulation's state. Deploy: both HQs
-## shielded and the score stands still. Engage: it counts. Decisive:
-## shields drop. Losses count only from the end of deployment. Numbers are in BattleRules.
+## worked out once a second from the simulation's state. Deploy: the score
+## stands still. Engage: it counts, with losses from the end of deployment on.
+## Numbers are in BattleRules.
 
-enum Phase { DEPLOY, ENGAGE, DECISIVE }
+enum Phase { DEPLOY, ENGAGE }
 
 
 ## A bridge: worth nothing itself, but the AI heads for it.
@@ -16,11 +16,8 @@ class Crossing:
 
 
 var score: VictoryScore = VictoryScore.new()
-## Ticks of deployment and the tick shields drop at the latest; settable for tests.
+## Ticks of deployment; settable for tests.
 var deploy_ticks: int = roundi(BattleRules.DEPLOY_SEC * Simulation.TICK_RATE)
-var decisive_ticks: int = roundi(BattleRules.DECISIVE_SEC * Simulation.TICK_RATE)
-## Tick enemies near an HQ had stayed HQ_APPROACH_HOLD_SEC after deployment, or -1.
-var approached_tick: int = -1
 var crossings: Array[Crossing] = []
 ## Side controlling most of each crossing now, or VictoryScore.NO_SIDE.
 var crossing_holder: Array[int] = []
@@ -39,10 +36,7 @@ var _gone_value: Array[float] = [0.0, 0.0]
 ## Each side's lost value when deployment ended.
 var _lost_at_start: Array[float] = [0.0, 0.0]
 var _counting: bool = false
-var _decisive_told: bool = false
 var _next_sample: int = 0
-## Seconds on end some enemy has been near an HQ during engagement.
-var _near_hq_sec: int = 0
 ## Point owners last second, and which sides have been told their morale is low.
 var _owners: Array[int] = []
 var _low_told: Array[bool] = [false, false]
@@ -63,15 +57,7 @@ func _init(map: GameMap) -> void:
 
 
 func phase(tick: int) -> Phase:
-	if tick < deploy_ticks:
-		return Phase.DEPLOY
-	if tick >= decisive_ticks or approached_tick >= 0:
-		return Phase.DECISIVE
-	return Phase.ENGAGE
-
-
-func shielded(tick: int) -> bool:
-	return phase(tick) != Phase.DECISIVE
+	return Phase.DEPLOY if tick < deploy_ticks else Phase.ENGAGE
 
 
 ## What one card's unit is worth: its card's cost (the unit type's for
@@ -136,27 +122,19 @@ func update(sim: Simulation) -> void:
 	var tick: int = sim.tick
 	_update_crossings(sim)
 	_update_points(sim, tick)
-	var ph: Phase = phase(tick)
-	if ph != Phase.DEPLOY:
-		_update_score(sim, tick, ph)
+	if phase(tick) != Phase.DEPLOY:
+		_update_score(sim, tick)
 	if tick >= _next_sample:
 		timeline.record(tick, sample(sim))
 		_next_sample = tick + BattleRules.TIMELINE_SEC * Simulation.TICK_RATE
 
 
-func _update_score(sim: Simulation, tick: int, ph: Phase) -> void:
+func _update_score(sim: Simulation, tick: int) -> void:
 	if not _counting:
 		_counting = true
 		for s: int in 2:
 			_lost_at_start[s] = _lost_total(sim, s)
 		_add(BattleEvent.make(tick, BattleEvent.Kind.DEPLOY_OVER))
-	if ph == Phase.ENGAGE:
-		_near_hq_sec = _near_hq_sec + 1 if _enemy_near_hq(sim) else 0
-		if _near_hq_sec >= BattleRules.HQ_APPROACH_HOLD_SEC:
-			approached_tick = tick
-	if phase(tick) == Phase.DECISIVE and not _decisive_told:
-		_decisive_told = true
-		_add(BattleEvent.make(tick, BattleEvent.Kind.DECISIVE))
 	var before: int = score.leader
 	won = score.advance(Simulation.TICK_RATE, [lost_value(sim, 0), lost_value(sim, 1)])
 	if score.leader != before:
@@ -245,7 +223,7 @@ static func world_lost_value(sim: Simulation, side: int) -> float:
 
 
 func hash_parts() -> Array:
-	return [score.hash_parts(), approached_tick, crossing_holder, won, _gone_value, _near_hq_sec]
+	return [score.hash_parts(), crossing_holder, won, _gone_value]
 
 
 func _update_crossings(sim: Simulation) -> void:
@@ -290,24 +268,6 @@ func _lost_total(sim: Simulation, side: int) -> float:
 		if u.side == side and u.is_alive() and not u.type.structure:
 			v += soldier_value(u) * soldiers_lost(u)
 	return v + world_lost_value(sim, side)
-
-
-## Some fighting unit of one side within HQ_APPROACH_M of the other's HQ.
-static func _enemy_near_hq(sim: Simulation) -> bool:
-	var r: float = MapScale.meters_to_cells(BattleRules.HQ_APPROACH_M, sim.map.config.meters_per_cell) * Simulation.SUBCELL
-	for side: int in 2:
-		var h: SimUnit = sim.hq[side]
-		if h == null:
-			continue
-		for u: SimUnit in sim.units:
-			if u.side != side and u.on_map() and u.is_alive() and not u.type.structure and not u.is_convoy() \
-					and Vector2(u.pos - h.pos).length_squared() <= r * r:
-				return true
-		var at: Vector2 = Vector2(h.pos) / Simulation.SUBCELL
-		for e: GroupUnit in _world_units(sim, 1 - side):
-			if sim.world_cells(e).distance_squared_to(at) * Simulation.SUBCELL * Simulation.SUBCELL <= r * r:
-				return true
-	return false
 
 
 static func _side_sign(side: int) -> float:

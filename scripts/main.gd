@@ -897,7 +897,7 @@ func _check_under_attack() -> void:
 		_alert_cell = cell
 		_hud.minimap.ping(cell)
 		sfx.play(&"alert")
-		_hand.flash(("總部遭受攻擊！" if e.type.structure else "我方%s遭受攻擊！" % e.type.display_name) + "（J 前往）", true)
+		_hand.flash(("總部遭受攻擊！" if e.type.structure and not (e is SimUnit and (e as SimUnit).type.is_object()) else "我方%s遭受攻擊！" % e.type.display_name) + "（J 前往）", true)
 		return
 
 

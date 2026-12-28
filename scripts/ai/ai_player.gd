@@ -942,10 +942,10 @@ func _defend() -> Dictionary[int, bool]:
 
 
 ## Whether to throw the army at the enemy HQ now (docs/core_redesign.md
-## section 2). Never while deploying, nor when the score alone wins or a
-## point has to be taken back first. About to lose on morale, destroying the
-## HQ is the way out, whatever the army's size. Otherwise once the field is
-## 70% full (shields drop as it nears the HQ).
+## section 3). Never while deploying. About to lose on morale, destroying the
+## HQ is the way out, whatever the army's size. Not when the score alone wins,
+## nor while a point has to be taken back. Otherwise once no point is left to
+## take and the field is 70% full; a front that locks sends a strike (AiStrike).
 func pushes_for_hq() -> bool:
 	if sim.phase() == Battle.Phase.DEPLOY:
 		return false
@@ -953,9 +953,9 @@ func pushes_for_hq() -> bool:
 		return true
 	if is_winning() or must_retake():
 		return false
-	# Nothing to win at a shielded HQ while points are left, and everyone
-	# going there makes one pile of the match.
-	if plans_attacks and sim.hq_shielded() and range(sim.map.pois.size()).any(func(i: int) -> bool: return sim.poi_owner[i] != side):
+	# Points come first: an HQ has guns of its own, and everyone going there
+	# makes one pile of the match.
+	if plans_attacks and range(sim.map.pois.size()).any(func(i: int) -> bool: return sim.poi_owner[i] != side):
 		return false
 	return sim.field_weight(side) >= sim.map.config.weight_cap * ATTACK_AT
 
@@ -976,11 +976,11 @@ func must_retake() -> bool:
 	return s.mode == VictoryScore.Mode.FRONT and s.over_line(1 - side)
 
 
-## 雙方士氣 with its own nearly gone and the HQs open: only destroying the
-## enemy HQ helps now.
+## 雙方士氣 with its own nearly gone and behind: only destroying the enemy HQ
+## helps now.
 func must_attack() -> bool:
 	var s: VictoryScore = sim.battle.score
-	return s.mode == VictoryScore.Mode.MORALE and s.morale[side] <= BattleRules.MORALE_LOW and s.lead(side) < 0.0 and not sim.hq_shielded()
+	return s.mode == VictoryScore.Mode.MORALE and s.morale[side] <= BattleRules.MORALE_LOW and s.lead(side) < 0.0
 
 
 ## Section 12 rules 2 and 4: idle units take the nearest point the side does

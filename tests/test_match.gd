@@ -57,9 +57,7 @@ func test_hq_gun_shoots_nearby_enemies() -> void:
 
 func test_units_can_shoot_the_hq() -> void:
 	var sim: Simulation = _sim()
-	# Shields are down only in the decisive phase.
 	sim.battle.deploy_ticks = 0
-	sim.battle.decisive_ticks = 0
 	var tank: SimUnit = sim.spawn(UnitType.tank(), E, Vector2i(9, 1))
 	tank.hp = 100000.0
 	sim.step()

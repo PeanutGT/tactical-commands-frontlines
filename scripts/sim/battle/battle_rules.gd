@@ -19,18 +19,10 @@ const MORALE_DRAIN_PER_MIN: float = 20.0
 ## Down to this a side is about to lose: an event, and the AI's last throw.
 const MORALE_LOW: float = 250.0
 
-## Phases. Deploy: HQs shielded, the score stands still. Engage: it
-## counts. Decisive: shields drop, from DECISIVE_SEC on or once enemy
-## fighting units have stayed within HQ_APPROACH_M of either HQ for
-## HQ_APPROACH_HOLD_SEC on end after deployment (task 11 balance, was any
-## enemy within 300 m: on 河城 and 高台 that dropped the shields around
-## minute 4 and most matches ended by HQ in 6–9 minutes).
+## Phases. Deploy: the score stands still. Engage: it counts, to the end of
+## the match (no time limit: Peanut). The HQs can be hit all along; what
+## stands round them guards them (HqDefence).
 const DEPLOY_SEC: float = 180.0
-## Matches have no time limit (Peanut); most AI matches end within minutes of
-## the shields dropping, so this sets how long a match is (was 12 minutes).
-const DECISIVE_SEC: float = 1440.0
-const HQ_APPROACH_M: float = 150.0
-const HQ_APPROACH_HOLD_SEC: int = 30
 
 ## Recent events kept for the panel.
 const EVENTS_KEPT: int = 6
