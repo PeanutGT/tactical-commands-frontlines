@@ -74,3 +74,9 @@ static func finish_training(sim: Simulation) -> void:
 		if sim.trainings.is_empty():
 			return
 		sim.step()
+
+
+## Steps `sim` until every card played has begun (Card.WAIT_SEC).
+static func land_cards(sim: Simulation) -> void:
+	while sim.effects.any(func(e: SupportEffect) -> bool: return e.delay > 0):
+		sim.step()

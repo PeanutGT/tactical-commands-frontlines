@@ -117,7 +117,8 @@ func _process(delta: float) -> void:
 		cooling.append("%s %d 秒" % [Card.display_name(c[0]), ceili(float(c[1]) / Simulation.TICK_RATE)])
 	for e: SupportEffect in _sim.effects:
 		if e.side == side and not Card.display_name(e.card).is_empty():
-			cooling.append("%s 生效中" % Card.display_name(e.card))
+			cooling.append("%s %s" % [Card.display_name(e.card),
+				"%d 秒後生效" % ceili(float(e.delay) / Simulation.TICK_RATE) if e.delay > 0 else "生效中"])
 	for u: SimUnit in _sim.units:
 		if u.side == side and u.is_convoy():
 			cooling.append("運補卡車在路上（%d 格）" % floori(u.convoy_cells))

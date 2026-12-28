@@ -53,28 +53,38 @@ const SUPPORT: Array = [
 	[&"field_repair", "戰場維修", &"armor_corps", 4, Aim.OWN_ARMOR],
 	[&"addon_armor", "附加裝甲", &"armor_corps", 6, Aim.OWN_ARMOR],
 ]
-## One-line effect per card.
+## Seconds from playing a skill card to its effect, the same for both sides,
+## so that the other side can answer it (Peanut, 2026-12-28; the values are
+## starting values). 運補車隊 has none: its truck has to drive.
+const WAIT_SEC: Dictionary[StringName, float] = {
+	&"smoke": 3.0, &"forced_march": 3.0, &"fire_suppression": 4.0, &"field_mend": 4.0,
+	&"artillery": 6.0, &"line_barrage": 8.0, &"emergency_withdraw": 2.0, &"airborne_reinforce": 8.0,
+	&"drone_recon": 3.0, &"precision_missile": 5.0, &"aps": 2.0,
+	&"call_reserves": 4.0, &"barrage": 7.0,
+	&"armored_assault": 4.0, &"field_repair": 3.0, &"addon_armor": 3.0,
+}
+## One-line effect per card; {wait} is its WAIT_SEC.
 const SUPPORT_TEXT: Dictionary[StringName, String] = {
 	&"supply_convoy": "派一輛卡車從己方據點開到另一個己方據點或總部，抵達才給補給：每 10 格 +1（1～6）；被打掉就沒有",
-	&"smoke": "半徑 80 m 擋視線 35 秒",
-	&"forced_march": "半徑 200 m 內己方單位速度 +70%，20 秒；之後 5 秒組織度不回復",
-	&"fire_suppression": "半徑 200 m 內己方單位射速 +60%，20 秒",
-	&"field_mend": "半徑 200 m 內己方單位回復 35% 兵力，陣亡的人也能補回",
+	&"smoke": "{wait} 秒後，半徑 80 m 擋視線 35 秒",
+	&"forced_march": "{wait} 秒後，半徑 200 m 內己方單位速度 +70%，20 秒；之後 5 秒組織度不回復",
+	&"fire_suppression": "{wait} 秒後，半徑 200 m 內己方單位射速 +60%，20 秒",
+	&"field_mend": "{wait} 秒後，半徑 200 m 內己方單位回復 35% 兵力，陣亡的人也能補回",
 	&"deploy_light": "在選定的己方據點訓練賽前選好的一種輕型單位，{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
 	&"deploy_medium": "在選定的己方據點訓練賽前選好的一種中型單位，{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
 	&"deploy_heavy": "在選定的己方據點訓練賽前選好的一種重型單位，{sec} 秒後出現；據點有敵人時暫停，失守就取消並退回補給",
-	&"artillery": "3 秒後落彈，半徑 80 m、200 傷害；要落在己方視野內",
-	&"line_barrage": "4 秒後沿一條 300 m 的線落彈（橫過己方到目標的方向），180 傷害；要落在己方視野內",
-	&"emergency_withdraw": "點一支部隊，它所屬的整個群組改為待命、速度 +70% 20 秒，補給範圍外的成員撤回最近的己方據點或總部",
-	&"airborne_reinforce": "在己方視野內空降四個步兵班（進閒置欄位，受權重上限限制）",
-	&"drone_recon": "指定區域開視野 40 秒，半徑 320 m",
-	&"precision_missile": "視野內單一目標 500 傷害（也能打橋）",
-	&"aps": "半徑 200 m 友軍裝甲受反裝甲傷害 −75%，20 秒",
-	&"call_reserves": "所有訓練中的部隊立刻完成訓練（據點有敵人的要等敵人離開）",
-	&"barrage": "放下後再點第二點畫線（最長 10 格）；4 秒後沿線落彈，150 傷害",
-	&"armored_assault": "半徑 200 m 友軍裝甲移速 +70%，20 秒",
-	&"field_repair": "指定友軍裝甲立即回 700 血",
-	&"addon_armor": "指定友軍裝甲獲得 450 護盾，打破或 45 秒後消失",
+	&"artillery": "{wait} 秒後落彈，半徑 80 m、200 傷害；要落在己方視野內",
+	&"line_barrage": "{wait} 秒後沿一條 300 m 的線落彈（橫過己方到目標的方向），180 傷害；要落在己方視野內",
+	&"emergency_withdraw": "點一支部隊，{wait} 秒後它所屬的整個群組改為待命、速度 +70% 20 秒，補給範圍外的成員撤回最近的己方據點或總部",
+	&"airborne_reinforce": "{wait} 秒後在己方視野內空降四個步兵班（進閒置欄位，受權重上限限制）",
+	&"drone_recon": "{wait} 秒後指定區域開視野 40 秒，半徑 320 m",
+	&"precision_missile": "鎖定視野內單一目標，{wait} 秒後命中，500 傷害（也能打橋）；目標先離開視野就打在最後看到的位置",
+	&"aps": "{wait} 秒後，半徑 200 m 友軍裝甲受反裝甲傷害 −75%，20 秒",
+	&"call_reserves": "{wait} 秒後，所有訓練中的部隊完成訓練（據點有敵人的要等敵人離開）",
+	&"barrage": "放下後再點第二點畫線（最長 10 格）；{wait} 秒後沿線落彈，150 傷害",
+	&"armored_assault": "{wait} 秒後，半徑 200 m 友軍裝甲移速 +70%，20 秒",
+	&"field_repair": "指定友軍裝甲 {wait} 秒後回 700 血",
+	&"addon_armor": "指定友軍裝甲 {wait} 秒後獲得 450 護盾，打破或 45 秒後消失",
 }
 
 const FACTIONS: Array[StringName] = [&"common", &"alliance", &"federation", &"armor_corps"]
@@ -163,7 +173,13 @@ static func faction(id: StringName) -> StringName:
 
 ## One-line effect for tooltips (support, buff and deploy cards).
 static func text(id: StringName) -> String:
-	return SUPPORT_TEXT.get(id, "").replace("{sec}", str(roundi(Training.seconds(id))))
+	return SUPPORT_TEXT.get(id, "").replace("{sec}", str(roundi(Training.seconds(id)))) \
+		.replace("{wait}", str(roundi(wait_sec(id))))
+
+
+## Seconds from playing `id` to its effect; 0 for what works at once.
+static func wait_sec(id: StringName) -> float:
+	return WAIT_SEC.get(id, 0.0)
 
 
 ## A played unit card waits cost × 3 s before going back to the deck.

@@ -494,6 +494,8 @@ func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty, goals: int =
 	_selection.active_group_changed.connect(_hud.group_bar.set_active)
 	_hud.unit_actions.action_pressed.connect(_selection.do_action)
 	_hud.unit_actions.state_of = _selection.action_state
+	_hud.unit_actions.refused.connect(_hand.flash)
+	_selection.build_placed.connect(_hud.unit_actions.show_build.bind(false))
 	_selection.ordered.connect(func() -> void: sfx.play(&"order"))
 	_hand.drag_changed.connect(func(id: StringName) -> void:
 		_selection.end_build()
@@ -550,6 +552,7 @@ func watch_as(side: int) -> void:
 	_markers.view_side = side
 	_hud.minimap.view_side = side
 	_hud.report_feed.show_side(side)
+	_hud.card_notices.view_side = side
 	_order_marks.visible = side != Viewer.ALL
 	var own: int = GameMap.Side.PLAYER if side == Viewer.ALL else side
 	_order_marks.side = own
@@ -785,7 +788,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		SUPPLY_KEY:
 			supply_shown = not supply_shown
 			_show_supply()
-			_hand.flash("補給範圍：%s（藍＝補給內，紅＝補給外：組織度不恢復、火力 -20%%）" % ("顯示" if supply_shown else "隱藏"))
+			_hand.flash("補給範圍與控制區邊界：%s" % ("顯示" if supply_shown else "隱藏"))
 		ALERT_KEY:
 			if is_watching():
 				next_fight()
@@ -815,6 +818,8 @@ func _on_escape() -> void:
 		_cancel_deploy_pick()
 	elif not _convoy.is_empty():
 		_cancel_second_click()
+	elif _hud.card_notices.close():
+		pass
 	elif _selection.busy():
 		return  # SelectionController cancels its own mode.
 	elif _selection.inspecting():
@@ -825,8 +830,12 @@ func _on_escape() -> void:
 
 
 func _show_supply() -> void:
-	_battle3d.set_supply_overlay(supply_shown and is_3d)
+	# Nothing is controlled before the battle runs: no border during setup.
+	var with_zone: bool = supply_shown and not setting_up
+	_battle3d.set_supply_overlay(supply_shown and is_3d, with_zone)
+	_supply_2d.zone_shown = with_zone
 	_supply_2d.visible = supply_shown and not is_3d
+	_hud.range_legend.visible = with_zone
 
 
 ## Sounds and alerts for what happened in the ticks just run.

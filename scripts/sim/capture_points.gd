@@ -7,8 +7,9 @@ extends RefCounted
 ## 15 s is Peanut's number: at 5 s a point fell to whoever ran past it.
 const CAPTURE_SEC: int = 15
 const CAPTURE_TICKS: int = CAPTURE_SEC * Simulation.TICK_RATE
-## Units this close to a point's centre count as on it (starting value).
-const RADIUS_M: float = 60.0
+## Units this close to a point's centre count as on it (90 m since Peanut
+## asked for larger points, 60 before; every map keeps far more between points).
+const RADIUS_M: float = 90.0
 
 var map: GameMap
 ## RADIUS_M in cells on this map.

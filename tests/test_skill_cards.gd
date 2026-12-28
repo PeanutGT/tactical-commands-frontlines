@@ -28,6 +28,7 @@ func _play(sim: Simulation, card: StringName, at: Vector2i) -> void:
 	sim.issue(SimCommand.deploy(P, 0, card, at))
 	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "%s played" % card)
+	land_cards(sim)
 
 
 func _step(sim: Simulation, sec: float) -> void:

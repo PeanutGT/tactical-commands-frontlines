@@ -39,6 +39,8 @@ var point_signs: PointSigns = PointSigns.new()
 ## Supply range overlay on the ground (L), for `supply_side`.
 var supply_shown: bool = false
 var supply_side: int = GameMap.Side.PLAYER
+## Whether the overlay also draws the border of that side's control zone.
+var zone_shown: bool = false
 ## Game speed, for what moves between two ticks (0 while paused).
 var match_speed: float = 1.0
 ## Texels of the decal picture per pixel of the interface.
@@ -57,6 +59,9 @@ var _layer: UnitLayer
 var _selection: SelectionController
 var _supply_tex: ImageTexture
 var _supply_revision: int = -1
+var _zone: ZoneImage = ZoneImage.new()
+var _zone_tex: ImageTexture
+var _zone_revision: int = -1
 
 
 func _ready() -> void:
@@ -115,6 +120,7 @@ func start_match(sim: Simulation, layer: UnitLayer, fog: FogLayer, style: StyleP
 	_layer = layer
 	_selection = selection
 	_supply_revision = -1
+	_zone_revision = -1
 	units.setup(sim, layer, style, terrain.field)
 	hq.start_match(sim)
 	objects.clear()
@@ -160,11 +166,14 @@ func screen_of(p: Vector3) -> Vector2:
 	return camera.unproject_position(_rounds.place(p))
 
 
-## Shows or hides the supply range overlay.
-func set_supply_overlay(on: bool) -> void:
+## Shows or hides the supply range overlay, with the border of the control
+## zone if `with_zone`.
+func set_supply_overlay(on: bool, with_zone: bool = false) -> void:
 	supply_shown = on
+	zone_shown = on and with_zone
 	_supply_revision = -1
 	_update_supply()
+	_update_zone()
 
 
 ## Points the decal picture at the ground on screen.
@@ -194,6 +203,8 @@ func _process(delta: float) -> void:
 		build_sites.refresh(_sim, _layer.shows, delta * match_speed)
 	if supply_shown and _sim != null and _sim.supply.revision != _supply_revision:
 		_update_supply()
+	if zone_shown and _sim != null and ZoneImage.revision(_sim) != _zone_revision:
+		_update_zone()
 
 
 ## Individual soldiers of the match's squads (made with the first squad).
@@ -257,6 +268,21 @@ func _update_supply() -> void:
 	else:
 		_supply_tex.update(img)
 	terrain.set_supply(_supply_tex, SUPPLY_OVERLAY_STRENGTH)
+
+
+func _update_zone() -> void:
+	if _sim == null:
+		return
+	if not zone_shown:
+		terrain.set_zone(null)
+		return
+	_zone_revision = ZoneImage.revision(_sim)
+	var img: Image = _zone.draw(_sim, supply_side)
+	if _zone_tex == null or _zone_tex.get_size() != Vector2(img.get_size()):
+		_zone_tex = ImageTexture.create_from_image(img)
+	else:
+		_zone_tex.update(img)
+	terrain.set_zone(_zone_tex)
 
 
 ## Shows or hides the 3D view; hidden, it neither draws nor updates.

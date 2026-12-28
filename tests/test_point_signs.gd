@@ -82,6 +82,21 @@ func test_every_hq_has_its_own_district() -> void:
 			check_eq(r.at(Vector2i(map.pois[p].center)), p, "%s: point %d keeps its own" % [dir, p])
 
 
+## Nobody stands on two points at once, nor takes one from inside an HQ.
+func test_capture_areas_keep_clear_of_each_other_and_the_hqs() -> void:
+	for dir: String in ["gaotai", "hecheng", "hecheng192", "hegu", "hegu288", "hewan", "heyi"]:
+		var map: GameMap = MapLoader.load_map("res://maps/" + dir)
+		var radius: float = CapturePoints.new(map).radius_cells
+		var close: int = 0
+		for i: int in map.pois.size():
+			for j: int in i:
+				close += 1 if map.pois[i].center.distance_to(map.pois[j].center) <= radius * 2.0 else 0
+			for hq: CellGroup in map.hqs:
+				for c: Vector2i in hq.cells:
+					close += 1 if map.pois[i].center.distance_to(Vector2(c) + Vector2(0.5, 0.5)) <= radius else 0
+		check_eq(close, 0, "%s: no capture area touches another or an HQ" % dir)
+
+
 func test_river_parts_districts() -> void:
 	var rows: Array[String] = []
 	for y: int in 9:

@@ -1,5 +1,10 @@
 # Progress
 
+## 敵方出牌通知、技能牌延後生效（2026-12-28，本機分支 `claude/card-notices`，從 6c79606 開出，未推送）
+- Peanut：對面每張牌都要有通知、可以看效果；延長卡牌生效的間隔。規則與秒數見 `docs/core_redesign.md` 第 7 節，秒數是我抓的起始值
+- 打出的牌記在 `Simulation.card_plays`（`CardPlay`，不含位置與兵種）；`Support.play` 只瞄準並開始等待，`Support.begin` 才生效；空降中的四個班先算進權重
+- 等待中的牌在地上畫範圍與進度（`MapMarkers`）；工具 `tools/shot_card_notices.gd` 拍截圖
+
 ## 勝利條件二選一與新結算畫面（2026-12-28，本機分支 `claude/victory-modes`，從 d1d34e7 開出，未推送）
 - Peanut：重新設計計分；A 據點戰線與 B 雙方士氣都做，開戰前可選；結算選 D 三個分頁。規則見 `docs/core_redesign.md` 第 3、9 節，數字是我抓的起始值
 - 拿掉戰局指數（`BattleIndex`）；新的是 `VictoryScore`。選擇存在玩家設定，觀戰另外存

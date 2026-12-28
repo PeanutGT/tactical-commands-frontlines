@@ -4,11 +4,14 @@ extends GridContainer
 ## told, one large button each with its picture, name and key. A button that
 ## can do nothing now is greyed and its tooltip says why; one that is on
 ## (formation, posture, an order waiting for its click) is framed. 建造 turns
-## to a second page with everything infantry can build and what it costs. Shown
+## to a second page with everything infantry can build and what it costs; B does
+## too, and on that page 1-8 pick and Esc goes back. Shown
 ## while something is selected. Changes nothing itself: action_pressed goes
 ## to SelectionController.do_action, and state_of tells what to show.
 
 signal action_pressed(action: StringName)
+## Why the key just pressed did nothing.
+signal refused(why: String)
 
 const CELL: Vector2 = Vector2(76, 58)
 const PAD: float = 8.0
@@ -27,7 +30,7 @@ const BUTTONS: Array[Array] = [
 	[&"stance", "姿勢", "N", "切換姿勢：自動、站、蹲、臥"],
 	[&"unload", "下車", "U", "運兵車上的步兵下車；在建築裡的步兵出來"],
 	[&"field_job", "炸橋", "", "步兵：在橋上或橋頭炸橋，斷橋旁修橋，其他地方剪身邊的鐵絲網"],
-	[BUILD, "建造", "", "步兵：蓋戰壕、陣地與野戰設施，不用卡牌"],
+	[BUILD, "建造", "B", "步兵：蓋戰壕、陣地與野戰設施，不用卡牌"],
 	[&"hand_back", "交還群組", "H", "馬上歸隊（命令做完也會自動歸隊；要留在原地按 K）；閒置的原地駐守"],
 ]
 
@@ -40,7 +43,7 @@ const OBJECT_LABELS: Dictionary[StringName, String] = {
 	&"obj_wire": "鐵絲網", &"obj_mg": "機槍陣地", &"obj_at_gun": "反坦克炮", &"obj_obs_post": "觀測哨",
 	&"obj_camp": "野戰營地", &"obj_hospital": "野戰醫院", &"obj_comm": "通訊站",
 }
-const BACK_BUTTON: Array = [BACK, "返回", "", "回到命令"]
+const BACK_BUTTON: Array = [BACK, "返回", "Esc", "回到命令"]
 
 ## Pictures as strokes in a 24 x 24 box.
 const ICONS: Dictionary[StringName, Array] = {
@@ -81,6 +84,8 @@ class Cell:
 	var title: String = ""
 	var key: String = ""
 	var help: String = ""
+	## Number key on the 建造 page, drawn at the top left; 0 for none.
+	var digit: int = 0
 	var on: bool = false
 	## On the 建造 page.
 	var building: bool = false
@@ -97,6 +102,8 @@ class Cell:
 			draw_polyline(pts, c, 2.0, true)
 		var font: Font = UiTheme.text_font()
 		draw_string(font, Vector2(0, size.y - 8.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, c)
+		if digit > 0:
+			draw_string(font, Vector2(6, 15), str(digit), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
 		draw_string(font, Vector2(0, 13), key, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 5.0, 11, Color(UiTheme.UNKNOWN, 0.35 if disabled else 1.0))
 
 
@@ -126,6 +133,8 @@ func _ready() -> void:
 		cell.focus_mode = Control.FOCUS_NONE
 		cell.building = _cells.size() >= BUTTONS.size()
 		cell.visible = not cell.building
+		if cell.building and cell.action != BACK:
+			cell.digit = _cells.size() - BUTTONS.size() + 1
 		cell.pressed.connect(_on_pressed.bind(cell.action))
 		add_child(cell)
 		_cells.append(cell)
@@ -147,6 +156,44 @@ func _on_pressed(action: StringName) -> void:
 		show_build(action == BUILD)
 	else:
 		action_pressed.emit(action)
+
+
+## Before SelectionController, which reads the same number keys for groups.
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	if key != null and key.pressed and not key.echo and take_key(key):
+		get_viewport().set_input_as_handled()
+
+
+## B turns the page; on it the plain number keys pick what to build and Esc
+## goes back, once nothing waits for its place any more. True when used.
+func take_key(key: InputEventKey) -> bool:
+	if not state_of.is_valid() or SideNames.watching or key.is_command_or_control_pressed() or key.shift_pressed or key.alt_pressed:
+		return false
+	var code: Key = key.physical_keycode
+	if code == Hotkeys.BUILD_PAGE_KEY:
+		if visible and (_build_page or state_of.call(BUILD)[0] == ""):
+			show_build(not _build_page)
+		else:
+			action_pressed.emit(BUILD)
+		return true
+	if not visible or not _build_page:
+		return false
+	if code == KEY_ESCAPE:
+		for cell: Cell in _cells:
+			if cell.building and state_of.call(cell.action)[1]:
+				return false
+		show_build(false)
+		return true
+	for cell: Cell in _cells:
+		if cell.digit > 0 and cell.digit == Hotkeys.group(code) + 1:
+			var why: String = state_of.call(cell.action)[0]
+			if why == "":
+				_on_pressed(cell.action)
+			else:
+				refused.emit("%s：%s" % [cell.usual, why])
+			return true
+	return false
 
 
 ## Turns to the 建造 page, or back to the orders.

@@ -181,15 +181,19 @@ func test_infantry_in_trench_is_seen_from_closer() -> void:
 	check(sim.vision.sees(E, target), "seen in a trench at 60% of sight")
 
 
-func test_artillery_wears_trenches_down() -> void:
+func test_artillery_wears_wire_down_but_never_a_trench() -> void:
 	var sim: Simulation = _sim()
-	sim.change_cells([Vector2i(10, 5)] as Array[Vector2i], Simulation.KEEP, Works.Type.TRENCH)
+	sim.change_cells([Vector2i(10, 5)] as Array[Vector2i], Simulation.KEEP, Works.Type.WIRE)
 	var start: int = sim.map.works_hp[sim.map.index_of(Vector2i(10, 5))]
 	sim.damage_works_near(Vector2(10.5, 5.5), 1.0, 30.0)
 	check_eq(sim.map.works_hp[sim.map.index_of(Vector2i(10, 5))], start - 30, "shelled")
-	check_eq(sim.map.works_at(Vector2i(10, 5)), Works.Type.TRENCH, "still there")
+	check_eq(sim.map.works_at(Vector2i(10, 5)), Works.Type.WIRE, "still there")
 	sim.damage_works_near(Vector2(10.5, 5.5), 1.0, 500.0)
-	check_eq(sim.map.works_at(Vector2i(10, 5)), Works.Type.NONE, "filled in at 0")
+	check_eq(sim.map.works_at(Vector2i(10, 5)), Works.Type.NONE, "cut at 0")
+	sim.change_cells([Vector2i(10, 5)] as Array[Vector2i], Simulation.KEEP, Works.Type.TRENCH)
+	for i: int in 5:
+		sim.damage_works_near(Vector2(10.5, 5.5), 1.0, 500.0)
+	check_eq(sim.map.works_at(Vector2i(10, 5)), Works.Type.TRENCH, "a trench cannot be destroyed")
 
 
 func test_indirect_fire_hits_works_under_the_shell() -> void:
@@ -197,12 +201,12 @@ func test_indirect_fire_hits_works_under_the_shell() -> void:
 	var mortar: SimUnit = sim.spawn(UnitType.mortar(), P, Vector2i(2, 5))
 	var target: SimUnit = sim.spawn(UnitType.infantry(), E, Vector2i(9, 5))
 	target.hp = 100000.0
-	sim.change_cells([Vector2i(9, 5)] as Array[Vector2i], Simulation.KEEP, Works.Type.TRENCH)
+	sim.change_cells([Vector2i(9, 5)] as Array[Vector2i], Simulation.KEEP, Works.Type.OBS_POST)
 	var before: int = sim.map.works_hp[sim.map.index_of(Vector2i(9, 5))]
 	sim.issue(SimCommand.attack(P, _ids(mortar), target.id))
 	_run(sim, 200)
 	check(sim.map.works_hp[sim.map.index_of(Vector2i(9, 5))] < before or sim.map.works_at(Vector2i(9, 5)) == Works.Type.NONE,
-		"mortar shells wore the trench down")
+		"mortar shells wore the post down")
 
 
 func test_build_order_survives_replay() -> void:

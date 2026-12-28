@@ -242,6 +242,9 @@ var bridges: Bridges
 var scenery: Scenery
 ## Support cards in play, both sides.
 var effects: Array[SupportEffect] = []
+## Every card played so far, both sides, oldest first, for the view
+## (CardNotices); the rules never read it.
+var card_plays: Array[CardPlay] = []
 ## Bumped whenever cells of the map change (bridges, works, terrain), so the
 ## view knows to redraw the ground.
 var map_revision: int = 0
@@ -1196,7 +1199,7 @@ func field_weight(side: int) -> int:
 ## Weight `side` has on the field and in training: what the map's cap limits.
 ## Only what is on the field costs upkeep (supply_rate).
 func committed_weight(side: int) -> int:
-	return field_weight(side) + Training.weight_of(self, side)
+	return field_weight(side) + Training.weight_of(self, side) + SkillPlay.pending_weight(self, side)
 
 
 ## A unit's weight against the cap: its card's, plus what the generals add.
@@ -1386,6 +1389,7 @@ func _run_deploy(cmd: SimCommand) -> void:
 	last_deploy[cmd.side] = r
 	if r != Deploy.OK:
 		return
+	card_plays.append(CardPlay.new(cmd.side, cmd.card, tick))
 	if Card.is_deploy(cmd.card):
 		_run_deploy_order(cmd)
 		return
@@ -1410,11 +1414,7 @@ func _run_deploy(cmd: SimCommand) -> void:
 		t.convoy_from = near_own_point(cmd.side, cmd.target)
 		t.convoy_goal = convoy_goal_at(cmd.side, cmd.target, cmd.target2)
 	else:
-		var e: SupportEffect = Support.play(self, cmd.side, cmd.card, cmd.target, cmd.target2)
-		if e != null:
-			effects.append(e)
-		else:
-			s.return_card(cmd.card)
+		effects.append(Support.play(self, cmd.side, cmd.card, cmd.target, cmd.target2))
 
 
 ## A deploy order (already checked): pays and starts training the unit (Training), which joins the named group when it
@@ -2812,8 +2812,8 @@ func _cells_changed(cells: Array[Vector2i], sight: bool = true) -> void:
 
 
 ## Shells landing at `at` (cells) wear down the works on every cell whose
-## centre is within `r` cells; works at 0 are gone (a trench filled in, wire
-## cut).
+## centre is within `r` cells; works at 0 are gone (wire cut). Trenches have no
+## durability and stay.
 func damage_works_near(at: Vector2, r: float, amount: float) -> void:
 	var cells: Array[Vector2i] = []
 	for y: int in range(floori(at.y - r), ceili(at.y + r) + 1):
@@ -2834,7 +2834,7 @@ func damage_works_cells(cells: Array[Vector2i], amount: float) -> void:
 		if not map.in_bounds(c):
 			continue
 		var i: int = map.index_of(c)
-		if map.works[i] == Works.Type.NONE:
+		if map.works[i] == Works.Type.NONE or map.works[i] == Works.Type.TRENCH:
 			continue
 		map.works_hp[i] -= dmg
 		if map.works_hp[i] <= 0:

@@ -137,6 +137,8 @@ func _play(sim: Simulation, card: StringName, at: Vector2i, at2: Vector2i = Vect
 	sim.step()
 	if sim.last_deploy[P] != Simulation.Deploy.OK:
 		_why = Simulation.Deploy.keys()[sim.last_deploy[P]]
+	while sim.effects.any(func(e: SupportEffect) -> bool: return e.delay > 0):
+		sim.step()
 
 
 func _put(sim: Simulation, id: StringName, side: int, off: Vector2i, g: int = Army.IDLE) -> GroupUnit:
