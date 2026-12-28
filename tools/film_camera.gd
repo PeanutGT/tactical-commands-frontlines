@@ -5,7 +5,8 @@ extends SceneTree
 ##   godot --path . --resolution 1600x900 --script res://tools/film_camera.gd -- --shots=<folder> [--map=hegu]
 ##   godot --path . --resolution 1600x900 --script res://tools/film_camera.gd -- --time [--map=hegu]
 ## --shots saves pictures at several zooms and turns instead, --time prints
-## frame times there. --seconds: how long the battle has gone on at the start.
+## frame times there. --at=x,y;x,y looks at those cells close up instead (from
+## home, and turned half round), without a battle. --seconds: how long the battle has gone on at the start.
 
 ## Screen pixels per standard cell.
 const ZOOMS: Array[float] = [0.0, 14.0, 24.0, 40.0, 64.0]
@@ -22,6 +23,7 @@ var _seconds: float = 60.0
 var _shots: String = ""
 var _time: bool = false
 var _focus: Vector2
+var _spots: Array[Vector2] = []
 var _home: float = 0.0
 var _at: int = 0
 var _wait: int = 0
@@ -36,6 +38,11 @@ func _initialize() -> void:
 			DirAccess.make_dir_recursive_absolute(_shots)
 		elif arg.begins_with("--seconds="):
 			_seconds = float(arg.trim_prefix("--seconds="))
+		elif arg.begins_with("--at="):
+			for spot: String in arg.trim_prefix("--at=").split(";"):
+				var xy: PackedFloat64Array = spot.split_floats(",")
+				_spots.append(Vector2(xy[0], xy[1]))
+			_seconds = 0.0
 		elif arg == "--time":
 			_time = true
 	_main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
@@ -84,6 +91,8 @@ func _process(delta: float) -> bool:
 		_begin()
 	if _frames <= 10:
 		return false
+	if not _spots.is_empty():
+		return _next_spot()
 	if _shots != "" or _time:
 		return _next_stop()
 	return _film((_frames - 10) / 30.0)
@@ -100,6 +109,20 @@ func _film(t: float) -> bool:
 	var turned: float = smoothstep(0.0, TURN_SEC, t - IN_SEC) * 360.0
 	_look(far * pow(cam.max_px_per_cell / far, near), turned)
 	return t > IN_SEC + TURN_SEC + OUT_SEC + 0.5
+
+
+## Close and middling zoom at each of _spots, both ways round.
+func _next_spot() -> bool:
+	_focus = _spots[_at / 4]
+	var cam: CameraRig3D = _main._battle3d.camera
+	var turned: float = 180.0 * (_at / 2 % 2)
+	_look(cam.max_px_per_cell * (1.0 if _at % 2 == 0 else 0.45), turned)
+	_wait += 1
+	if _wait >= WAIT_FRAMES:
+		root.get_texture().get_image().save_png(_shots.path_join("spot%d_%s_tilt%d_turn%d.png" % [_at / 4, "ab"[_at % 2], roundi(cam.tilt), roundi(turned)]))
+		_wait = 0
+		_at += 1
+	return _at >= _spots.size() * 4
 
 
 ## Pictures or frame times at each zoom, and at the closest all the way round.
