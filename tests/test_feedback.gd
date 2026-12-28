@@ -50,4 +50,4 @@ func test_the_point_sounds_are_recorded() -> void:
 	for id: StringName in [&"capture", &"lost_point"]:
 		var kinds: Array[Array] = Sfx.load_all(id)
 		check(not (kinds[0][0] is AudioStreamWAV), "%s has a file" % id)
-		check(kinds[0][0].get_length() > 1.0 and kinds[0][0].get_length() < 3.0, "%s is short" % id)
+		check(kinds[0][0].get_length() > 0.3 and kinds[0][0].get_length() < 1.5, "%s is short" % id)

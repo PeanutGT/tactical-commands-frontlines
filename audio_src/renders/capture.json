@@ -9,11 +9,6 @@
      "role": "body",
      "gain_db": 0,
      "delay_ms": 0.0
-    },
-    {
-     "role": "body",
-     "gain_db": -4,
-     "delay_ms": 0.0
     }
    ]
   },
@@ -22,19 +17,14 @@
    "pitch": 1.0,
    "layers": [
     {
-     "role": "attack",
-     "gain_db": -7,
+     "role": "body",
+     "gain_db": 0,
      "delay_ms": 0.0
     },
     {
-     "role": "body",
-     "gain_db": 0,
-     "delay_ms": 120
-    },
-    {
-     "role": "tail",
-     "gain_db": -4,
-     "delay_ms": 1330
+     "role": "debris",
+     "gain_db": -13,
+     "delay_ms": 0.0
     }
    ]
   },
@@ -45,16 +35,6 @@
     {
      "role": "body",
      "gain_db": 0,
-     "delay_ms": 0.0
-    },
-    {
-     "role": "debris",
-     "gain_db": -6,
-     "delay_ms": 150
-    },
-    {
-     "role": "body",
-     "gain_db": -9,
      "delay_ms": 0.0
     }
    ]

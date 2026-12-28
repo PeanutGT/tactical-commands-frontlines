@@ -49,7 +49,9 @@ an account and would sound a little cleaner.
 | fs438633.mp3 | G39-16-Bugle Call.wav | craigsmith | https://freesound.org/s/438633/ | CC0 | 2026-12-28 | `16e81fb09424e71ebbf819cd0c2ec6b61e7f1c83e7ffb493878069b2cb0c1122` |
 | fs475246.mp3 | Military Snaredrum | aUREa | https://freesound.org/s/475246/ | CC0 | 2026-12-28 | `64fabb65e77bc1b309f5ae6e8ba63de053161673a5122653e439f3ed4e08d14c` |
 | fs844390.mp3 | Cloth flaps | Maraboop | https://freesound.org/s/844390/ | CC0 | 2026-12-28 | `3e3b2c9876ef7a815d7a1dbf479c2fa8e2d8831aa0a7ecc612e63eb2468cb3ca` |
+| fs670143.mp3 | shortwave radio noise.wav | jess90 | https://freesound.org/s/670143/ | CC0 | 2026-12-28 | `74bf14730dbf0265ef7db9befa198f14bb76f9817b5a3e8f026a7ffd3a3e2152` |
+| fs687948.mp3 | Signal Electric Mfg. Co. R-68 Morse Practice Buzzer | scruss | https://freesound.org/s/687948/ | CC0 | 2026-12-28 | `c1e39c3c0998e8266019147c4b5a8fd1867fcd574cbf62ade0239fda74d14dc3` |
 | 100-CC0-wood-metal-SFX.zip (unpack into `raw/metal/`) | 100 CC0 metal and wood SFX | rubberduck | https://opengameart.org/content/100-cc0-metal-and-wood-sfx | CC0 | 2026-12-25 | `be6eba63b03409ac0c77787a956b1503a7c186403d04aef9725c52644a4b7878` |
 
 The low thumps, noise tails, bullet snap, whizz (near_miss b) and ringing plate
-(armor_ping a) and horns (capture, lost_point) are computed by `build.py`; nobody else's recording is in them.
+(armor_ping a) and telegraph tones (capture, lost_point) are computed by `build.py`; nobody else's recording is in them.

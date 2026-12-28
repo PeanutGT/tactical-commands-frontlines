@@ -6,141 +6,92 @@
  "candidates": [
   {
    "id": "a",
-   "note": "timpani and horns falling",
+   "note": "clean telegraph tone, 494 Hz",
    "layers": [
     {
      "role": "body",
-     "file": "fs373935.mp3",
-     "at": 0,
-     "len": 1.6,
-     "gain_db": 0,
-     "fade": 1.0,
-     "strikes": [
-      [
-       0,
-       1.0
-      ],
-      [
-       300,
-       0.668
-      ]
-     ]
-    },
-    {
-     "role": "body",
-     "synth": "brass",
+     "synth": "morse",
+     "hz": 494,
+     "reed": 0.06,
      "notes": [
       [
        0,
-       329.6,
-       0.31
+       0.255
       ],
       [
-       300,
-       164.8,
-       1.5
-      ],
-      [
-       300,
-       220.0,
-       1.5
-      ],
-      [
-       300,
-       261.6,
-       1.5
+       340,
+       0.255
       ]
      ],
-     "len": 1.9,
-     "gain_db": -4,
-     "dark": 0.42,
-     "fade": 0.1,
-     "highpass": 80
+     "len": 0.625,
+     "gain_db": 0,
+     "fade": 0.01
     }
    ]
   },
   {
    "id": "b",
-   "note": "drum stroke and a real bugle, a fifth down",
+   "note": "the same through a short-wave set",
    "layers": [
     {
-     "role": "attack",
-     "file": "fs475246.mp3",
-     "at": 0.38,
-     "len": 0.3,
-     "gain_db": -9,
-     "pitch": 0.8,
-     "lowpass": 2500,
-     "fade": 0.15
-    },
-    {
      "role": "body",
-     "file": "fs438633.mp3",
-     "at": 6.7,
-     "len": 1.4,
+     "synth": "morse",
+     "hz": 494,
+     "reed": 0.25,
+     "notes": [
+      [
+       60,
+       0.255
+      ],
+      [
+       400,
+       0.255
+      ]
+     ],
+     "len": 0.685,
      "gain_db": 0,
-     "highpass": 200,
-     "lowpass": 2500,
-     "fade": 0.4,
-     "delay_ms": 80
+     "drive_db": 4,
+     "highpass": 350,
+     "lowpass": 2600,
+     "fade": 0.01
     },
     {
-     "role": "tail",
-     "file": "fs373935.mp3",
-     "at": 0,
-     "len": 1.5,
-     "gain_db": -3,
-     "pitch": 0.707,
-     "fade": 0.9,
-     "delay_ms": 620
+     "role": "debris",
+     "file": "fs670143.mp3",
+     "at": 4.0,
+     "len": 0.825,
+     "highpass": 350,
+     "lowpass": 2600,
+     "fade": 0.12,
+     "gain_db": -13
     }
    ]
   },
   {
    "id": "c",
-   "note": "flag dropped over a dull drum",
+   "note": "a real practice buzzer, keyed",
    "layers": [
     {
      "role": "body",
-     "file": "fs385011.mp3",
-     "at": 0,
-     "len": 1.6,
+     "file": "fs687948.mp3",
+     "at": 11.5,
+     "len": 0.448,
+     "pitch": 0.7,
      "gain_db": 0,
-     "pitch": 0.72,
-     "lowpass": 700,
-     "fade": 1.2
-    },
-    {
-     "role": "debris",
-     "file": "fs844390.mp3",
-     "at": 1.3,
-     "len": 0.5,
-     "gain_db": -7,
-     "highpass": 120,
-     "look": 0.3,
-     "fade": 0.3,
-     "delay_ms": 250
-    },
-    {
-     "role": "body",
-     "synth": "brass",
-     "notes": [
+     "highpass": 200,
+     "key": [
       [
-       100,
-       220.0,
-       0.5
+       0,
+       0.255
       ],
       [
-       560,
-       164.8,
-       1.2
+       340,
+       0.255
       ]
      ],
-     "len": 1.9,
-     "gain_db": -8,
-     "dark": 0.45,
-     "fade": 0.1,
-     "highpass": 80
+     "fade": 0.01,
+     "look": 0.001,
+     "lowpass": 2600
     }
    ]
   }
