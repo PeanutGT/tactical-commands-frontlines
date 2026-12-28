@@ -46,8 +46,8 @@ const SOUNDS: Dictionary[StringName, Array] = {
 	&"deploy": [0.15, -8.0],
 	&"order": [0.08, -12.0],
 	&"alert": [3.0, -4.0],
-	&"capture": [0.5, -6.0],
-	&"lost_point": [0.5, -6.0],
+	&"capture": [0.5, 2.0],
+	&"lost_point": [0.5, 2.0],
 	&"victory": [1.0, -2.0],
 	&"defeat": [1.0, -2.0],
 	&"click": [0.05, -12.0],
@@ -204,6 +204,17 @@ func _free_engine() -> AudioStreamPlayer:
 
 static func _level(cue: BattleSounds.Cue, heard_db: float) -> float:
 	return float(SOUNDS[cue.id][1]) + BUS_VOLUME_DB + cue.db + heard_db
+
+
+## The sound of a point going from side `was` to side `now`, for the side
+## `viewer` (Viewer.ALL: watching, for whom every capture is the same);
+## empty for none.
+static func point_sound(was: int, now: int, viewer: int) -> StringName:
+	if now == was:
+		return &""
+	if now != CellGroup.NO_OWNER:
+		return &"capture" if Viewer.owns(viewer, now) else &"lost_point"
+	return &"lost_point" if was == viewer else &""
 
 
 func stream(id: StringName) -> AudioStream:

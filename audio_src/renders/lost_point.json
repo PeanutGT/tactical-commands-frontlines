@@ -1,0 +1,63 @@
+{
+ "ffmpeg": "9.0.2-full_build-www.gyan.dev",
+ "files": [
+  {
+   "output": "lost_point_a_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": -4,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "lost_point_b_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "attack",
+     "gain_db": -9,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 80
+    },
+    {
+     "role": "tail",
+     "gain_db": -3,
+     "delay_ms": 620
+    }
+   ]
+  },
+  {
+   "output": "lost_point_c_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "debris",
+     "gain_db": -7,
+     "delay_ms": 250
+    },
+    {
+     "role": "body",
+     "gain_db": -8,
+     "delay_ms": 0.0
+    }
+   ]
+  }
+ ]
+}

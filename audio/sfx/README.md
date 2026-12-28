@@ -29,6 +29,6 @@ the candidates named in `audio_src/picked.json` here. Names:
 | order | the player gives an order |
 | alert | a player unit under attack off screen |
 | capture | the player takes a point |
-| lost_point | the enemy takes a point |
+| lost_point | the enemy takes a point, or the player's falls free |
 | victory / defeat | end of the match |
 | click | menu buttons |
