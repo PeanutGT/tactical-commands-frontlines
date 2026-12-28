@@ -711,6 +711,7 @@ func _process(delta: float) -> void:
 	sfx.play_engines(engines, _heard, delta)
 	_battle3d.match_speed = SPEEDS[speed_index] if not paused else 0.0
 	_fire_lines.match_speed = _battle3d.match_speed
+	_scale_lines()
 	if sim != null and not paused and not setting_up:
 		_tick_time += delta * SPEEDS[speed_index]
 		var ticks: int = 0
@@ -1076,3 +1077,15 @@ func _cancel_second_click() -> void:
 	_hand.set_prompt("")
 	_deploy.set_convoy(Vector2i(-1, -1))
 	_deploy.set_line(Vector2i(-1, -1))
+
+
+## Keeps lines on the ground as wide on screen at every zoom.
+func _scale_lines() -> void:
+	var px: float = 1.0 / maxf(view.screen_scale(), 0.001)
+	# Seen from low down, lines across the view look thinner.
+	if _battle3d.visible:
+		px /= sqrt(sin(deg_to_rad(_battle3d.camera.tilt)))
+	_path_decals.px = px
+	_grid.px = px
+	for r: ReachLayer in _reach:
+		r.set_texels(_battle3d.decal_texels if _battle3d.visible else 1.0)

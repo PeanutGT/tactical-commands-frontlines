@@ -27,7 +27,7 @@ func setup(sim: Simulation, layer: UnitLayer, ids: Dictionary[int, bool], style:
 	visible = false
 	visibility_layer = Battle3D.DECAL_LAYER
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	scale = Vector2.ONE * _cell_px
+	scale = Vector2.ONE * _cell_px * UnitReach.SMOOTH
 	var mat: ShaderMaterial = ShaderMaterial.new()
 	mat.shader = SHADER
 	mat.set_shader_parameter("sight", sight)
@@ -43,6 +43,12 @@ func _process(delta: float) -> void:
 		return
 	_wait = REFRESH_SEC
 	refresh()
+
+
+## Texels drawn per screen pixel, so that the edges keep their width.
+func set_texels(per_px: float) -> void:
+	if material != null:
+		(material as ShaderMaterial).set_shader_parameter("texels", per_px)
 
 
 func refresh() -> void:

@@ -32,6 +32,8 @@ func _initialize() -> void:
 
 func _process(_delta: float) -> bool:
 	_frame += 1
+	if _frame > 10:
+		_main._scale_lines()
 	if _frame < 10:
 		return false
 	if _wait > 0:
@@ -97,8 +99,35 @@ func _process(_delta: float) -> bool:
 			_time_reach()
 			ViewOptions.set_on(ViewOptions.Option.AIM, false)
 			ViewOptions.set_on(ViewOptions.Option.PATHS, false)
+			_moves()
+		25:
+			_save("11_moves")
+			_main._battle3d.camera.zoom_at(96.0, root.get_visible_rect().size * 0.5)
+		26:
+			_save("12_moves_close")
+			_main._battle3d.camera.zoom_at(12.0, root.get_visible_rect().size * 0.5)
+		27:
+			_save("13_moves_far")
 			return true
 	return false
+
+
+## Sends the vehicles off, with a stop on the way, and one waiting order.
+func _moves() -> void:
+	var sim: Simulation = _main.sim
+	_main._path_decals.active = true
+	for i: int in [1, 3] as Array[int]:
+		var ids: PackedInt32Array = PackedInt32Array(_main._selection._card_ids(_own[i]))
+		var at: Vector2i = Vector2i(sim.world_cells(_own[i]).floor())
+		sim.issue(SimCommand.move(P, ids, at + Vector2i(3 * i - 4, -9), false, i == 3))
+		sim.issue(SimCommand.move(P, ids, at + Vector2i(8, -12), true))
+	for k: int in 12:
+		sim.step()
+		_main._units.capture_tick()
+		_main._battle3d.units.capture_tick()
+	_main._selection.show_pending = true
+	sim.issue(SimCommand.move(P, PackedInt32Array([_own[0].id]), Vector2i(sim.world_cells(_own[0]).floor()) + Vector2i(6, -3)))
+	_main._selection.queue_redraw()
 
 
 ## Milliseconds to work out the ground of a selection anew.

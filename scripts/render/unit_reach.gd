@@ -8,6 +8,9 @@ extends RefCounted
 
 const SEEN: int = 1
 const IN_RANGE: int = 2
+## Cells per texel of the picture: the steps of the cells are evened out into
+## a curve, which moves the edge by less than a cell.
+const SMOOTH: int = 2
 
 ## Cells covered by `flags`, and SEEN / IN_RANGE per cell of it, row-major.
 var area: Rect2i = Rect2i()
@@ -82,9 +85,10 @@ static func of(vision: Vision, from: Array[Post]) -> UnitReach:
 	var r: UnitReach = UnitReach.new()
 	var seen: Array[PackedInt32Array] = []
 	for p: Post in from:
-		var far: int = ceili(maxf(p.sight, p.reach)) + 2
+		var far: int = ceili(maxf(p.sight, p.reach)) + 2 * SMOOTH + 1
 		var box: Rect2i = Rect2i(p.cell - Vector2i(far, far), Vector2i(far, far) * 2 + Vector2i.ONE)
 		r.area = box if r.area.size == Vector2i.ZERO else r.area.merge(box)
+	r.area.size += r.area.size % SMOOTH
 	r.flags.resize(r.area.size.x * r.area.size.y)
 	for p: Post in from:
 		r._add(vision, vision.cells_from(p.cell, p.sight), SEEN, p.cell, 0.0)
@@ -120,4 +124,6 @@ func image() -> Image:
 		if flags[i] != 0:
 			data[i * 2] = 255 if flags[i] & SEEN else 0
 			data[i * 2 + 1] = 255 if flags[i] & IN_RANGE else 0
-	return Image.create_from_data(area.size.x, area.size.y, false, Image.FORMAT_RG8, data)
+	var img: Image = Image.create_from_data(area.size.x, area.size.y, false, Image.FORMAT_RG8, data)
+	img.resize(area.size.x / SMOOTH, area.size.y / SMOOTH, Image.INTERPOLATE_BILINEAR)
+	return img

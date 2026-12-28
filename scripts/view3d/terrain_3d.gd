@@ -140,6 +140,12 @@ func set_decals(tex: Texture2D) -> void:
 	_set_both("has_decals", tex != null)
 
 
+## Where on the ground they lie: cells to 0..1 across the picture.
+func set_decal_window(uv: Transform2D) -> void:
+	_set_both("decal_u", Vector3(uv.x.x, uv.y.x, uv.origin.x))
+	_set_both("decal_v", Vector3(uv.x.y, uv.y.y, uv.origin.y))
+
+
 ## The map changed under us: redraw what it touched. Returns the cells found
 ## changed.
 func refresh() -> Array[Vector2i]:

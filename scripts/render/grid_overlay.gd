@@ -3,12 +3,19 @@ extends Node2D
 ## Cell grid lines, toggled with G: over the 2D map, or as a decal on the
 ## ground of the 3D view (`on_ground`).
 
-## In the 3D view lines are one texel of the decal picture wide; thinner ones
+## In the 3D view lines are about a pixel of the screen wide; thinner ones
 ## would drop out.
 var on_ground: bool = false:
 	set(on):
 		on_ground = on
 		queue_redraw()
+
+## World pixels per screen pixel, for the lines on the ground.
+var px: float = 1.0:
+	set(to):
+		if visible and on_ground and not is_equal_approx(to, px):
+			queue_redraw()
+		px = to
 
 var _size: Vector2i = Vector2i.ZERO
 var _cell_px: int = 16
@@ -23,7 +30,7 @@ func setup(map: GameMap, style: StylePack) -> void:
 
 
 func _draw() -> void:
-	var line: float = float(_cell_px) / Battle3D.DECAL_PX_PER_CELL if on_ground else -1.0
+	var line: float = px * 1.2 if on_ground else -1.0
 	var w: float = _size.x * _cell_px
 	var h: float = _size.y * _cell_px
 	for x: int in _size.x + 1:
