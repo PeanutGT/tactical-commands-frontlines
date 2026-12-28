@@ -942,12 +942,12 @@ func _defend() -> Dictionary[int, bool]:
 
 
 ## Whether to throw the army at the enemy HQ now (docs/core_redesign.md
-## section 3). Never while deploying. About to lose on morale, destroying the
+## section 3). Never when that does not win the match, nor while deploying. About to lose on morale, destroying the
 ## HQ is the way out, whatever the army's size. Not when the score alone wins,
 ## nor while a point has to be taken back. Otherwise once no point is left to
 ## take and the field is 70% full; a front that locks sends a strike (AiStrike).
 func pushes_for_hq() -> bool:
-	if sim.phase() == Battle.Phase.DEPLOY:
+	if not hq_wins() or sim.phase() == Battle.Phase.DEPLOY:
 		return false
 	if must_attack():
 		return true
@@ -964,23 +964,29 @@ func pushes_for_hq() -> bool:
 ## almost gone. It then keeps what it has.
 func is_winning() -> bool:
 	var s: VictoryScore = sim.battle.score
-	if s.mode == VictoryScore.Mode.FRONT:
-		return s.over_line(side)
-	return s.morale[1 - side] <= BattleRules.MORALE_LOW and s.lead(side) > 0.0
+	if s.has(VictoryScore.Goal.FRONT) and s.over_line(side):
+		return true
+	return s.has(VictoryScore.Goal.MORALE) and s.morale[1 - side] <= BattleRules.MORALE_LOW and s.morale[side] > s.morale[1 - side]
+
+
+## Whether destroying the enemy HQ is one of this match's goals.
+func hq_wins() -> bool:
+	return sim.battle.score.has(VictoryScore.Goal.HQ)
 
 
 ## 據點戰線 with the enemy over the line: one point back stops its count,
 ## which is nearer than its HQ.
 func must_retake() -> bool:
 	var s: VictoryScore = sim.battle.score
-	return s.mode == VictoryScore.Mode.FRONT and s.over_line(1 - side)
+	return s.has(VictoryScore.Goal.FRONT) and s.over_line(1 - side)
 
 
 ## 雙方士氣 with its own nearly gone and behind: only destroying the enemy HQ
-## helps now.
+## helps now, where that wins. A point to take back comes before it.
 func must_attack() -> bool:
 	var s: VictoryScore = sim.battle.score
-	return s.mode == VictoryScore.Mode.MORALE and s.morale[side] <= BattleRules.MORALE_LOW and s.lead(side) < 0.0
+	return hq_wins() and not must_retake() and s.has(VictoryScore.Goal.MORALE) \
+		and s.morale[side] <= BattleRules.MORALE_LOW and s.morale[side] < s.morale[1 - side]
 
 
 ## Section 12 rules 2 and 4: idle units take the nearest point the side does
@@ -1086,11 +1092,14 @@ func _garrisons(u: SimUnit) -> bool:
 	return false
 
 
-## Points the side does not hold, as cells; the enemy HQ when it holds all.
+## Points the side does not hold, as cells. When it holds all: the enemy HQ,
+## where what is left of the enemy comes in; but over the point line with
+## nothing to win there, its own foremost point.
 func targets_or_hq() -> Array[Vector2i]:
 	var out: Array[Vector2i] = targets()
 	if out.is_empty():
-		out.append(_enemy_hq_cell())
+		var stay: bool = not hq_wins() and sim.battle.score.has(VictoryScore.Goal.FRONT) and sim.points_held(side) > 0
+		out.append(Vector2i(held_points_by_front()[0].floor()) if stay else _enemy_hq_cell())
 	return out
 
 

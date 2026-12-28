@@ -206,7 +206,7 @@ func _ready() -> void:
 	_formation.map_changed.connect(_on_map_changed)
 	_formation.setup(_saved_loadout(), map.config.deck_size,
 		MapCatalog.saved_difficulty(), MapCatalog.list(), map_dir)
-	_formation.pick_mode(MapCatalog.saved_mode())
+	_formation.pick_goals(MapCatalog.saved_goals())
 	_formation.back_requested.connect(_leave_formation)
 	_build_menu()
 	_build_start_screens()
@@ -225,7 +225,7 @@ func _ready() -> void:
 		Opening.REMATCH:
 			var again: Loadout = _saved_loadout()
 			if again.problem(map.config.deck_size, GeneralCatalog.shared()) == "":
-				start_match(again, MapCatalog.saved_difficulty(), MapCatalog.saved_mode())
+				start_match(again, MapCatalog.saved_difficulty(), MapCatalog.saved_goals())
 			else:
 				show_formation()
 		Opening.WATCH:
@@ -296,7 +296,7 @@ func _on_watch_requested(dir: String, plan: WatchPlan) -> void:
 		sim_seed = randi_range(1, 1 << 30)
 		start_watch(plan)
 		return
-	MapCatalog.save(dir, MapCatalog.saved_difficulty(), MapCatalog.saved_mode())
+	MapCatalog.save(dir, MapCatalog.saved_difficulty(), MapCatalog.saved_goals())
 	_reload(Opening.WATCH)
 
 
@@ -448,21 +448,21 @@ func _update_speed_tag() -> void:
 
 
 ## Another map picked on the 編成 screen: remember it and start the scene over.
-func _on_map_changed(dir: String, loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: VictoryScore.Mode) -> void:
+func _on_map_changed(dir: String, loadout: Loadout, difficulty: AiPlayer.Difficulty, goals: int) -> void:
 	DeckStore.save_loadout(loadout)
-	MapCatalog.save(dir, difficulty, mode)
+	MapCatalog.save(dir, difficulty, goals)
 	_reload(Opening.FORMATION)
 
 
 ## Starts the match with the player's 編成 against the AI and its own 編成
 ## (AiLoadout: generals, unit types, skill cards).
-func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: VictoryScore.Mode = VictoryScore.Mode.FRONT) -> void:
+func start_match(loadout: Loadout, difficulty: AiPlayer.Difficulty, goals: int = VictoryScore.DEFAULT_GOALS) -> void:
 	if not practice:
 		DeckStore.save_loadout(loadout)
-		MapCatalog.save(map_dir, difficulty, mode)
+		MapCatalog.save(map_dir, difficulty, goals)
 	SideNames.watching = false
 	_new_sim()
-	sim.battle.score.mode = mode
+	sim.battle.score.goals = goals
 	var err: Array[String] = loadout.start_side(sim, GameMap.Side.PLAYER)
 	if not err.is_empty():
 		push_warning("formation refused, using defaults: %s" % "; ".join(err))

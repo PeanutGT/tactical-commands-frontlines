@@ -90,7 +90,7 @@ func _draw() -> void:
 		draw_line(Vector2(a.position.x, y), Vector2(a.end.x, y), UiTheme.EDGE, 1.0)
 		draw_string(UiTheme.text_font(), Vector2(0.0, y + 5.0), str(roundi(v)) + ("%" if metric == BattleTimeline.Metric.SHARE else ""), HORIZONTAL_ALIGNMENT_RIGHT, LEFT - 8.0, 13, UiTheme.TEXT_DIM)
 	_time_axis(a)
-	if metric == BattleTimeline.Metric.SHARE:
+	if metric == BattleTimeline.Metric.SHARE and summary.goals & (1 << VictoryScore.Goal.FRONT) != 0:
 		var line: float = point(0.0, BattleRules.WIN_SHARE * 100.0).y
 		draw_dashed_line(Vector2(a.position.x, line), Vector2(a.end.x, line), UiTheme.UNKNOWN, 1.0, 6.0)
 	for side: int in [1, 0]:

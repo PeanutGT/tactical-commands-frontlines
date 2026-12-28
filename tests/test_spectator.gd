@@ -119,11 +119,13 @@ func test_a_plan_is_kept_for_next_time() -> void:
 	var p: WatchPlan = WatchPlan.new()
 	p.difficulty = [AiPlayer.Difficulty.EASY, AiPlayer.Difficulty.HARD]
 	p.lineup = [41, 7]
+	p.goals = VictoryScore.of([VictoryScore.Goal.FRONT, VictoryScore.Goal.MORALE])
 	p.save(PREFS)
 	var back: WatchPlan = WatchPlan.load_saved(PREFS)
 	DirAccess.remove_absolute(PREFS)
 	check_eq(back.difficulty, p.difficulty, "difficulties")
 	check_eq(back.lineup, p.lineup, "line-ups")
+	check_eq(back.goals, p.goals, "ways to win")
 	check_eq(WatchPlan.load_saved(PREFS).difficulty, [AiPlayer.Difficulty.NORMAL, AiPlayer.Difficulty.NORMAL] as Array[int], "both normal the first time")
 
 
@@ -147,6 +149,10 @@ func test_the_setup_screen_sets_each_side_on_its_own() -> void:
 	check(s.general_names(P) != blue, "other generals for blue")
 	check_eq(s.general_names(E), red, "red keeps his")
 	check_eq(blue.size(), GeneralRules.GENERALS, "all listed")
+	s._goals.boxes[VictoryScore.Goal.HQ].button_pressed = false
+	var sim: Simulation = Simulation.new(s._map, 9)
+	s.plan.start(sim)
+	check_eq(sim.battle.score.goals, VictoryScore.of([VictoryScore.Goal.FRONT]), "the ticked ways to win go to the match")
 	s.free()
 
 

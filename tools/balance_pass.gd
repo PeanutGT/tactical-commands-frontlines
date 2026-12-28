@@ -5,8 +5,8 @@ extends SceneTree
 ##   godot --headless --path . --script res://tools/balance_pass.gd -- res://maps/hegu,res://maps/hecheng 4 20 1
 ## Arguments: map dirs (comma list), matches per map, minutes cap per match,
 ## difficulty (0 簡單, 1 普通, 2 困難). A match still going at the cap counts
-## as "open" with the score at that moment. A fifth argument picks the way to
-## win (0 據點戰線, 1 雙方士氣).
+## as "open" with the score at that moment. A fifth argument picks the ways
+## to win, added up (1 據點戰線, 2 雙方士氣, 4 摧毀總部; 5 unless given).
 
 
 func _initialize() -> void:
@@ -15,13 +15,13 @@ func _initialize() -> void:
 	var matches: int = int(args[1]) if args.size() > 1 else 4
 	var minutes: float = float(args[2]) if args.size() > 2 else 20.0
 	var level: AiPlayer.Difficulty = (int(args[3]) if args.size() > 3 else 1) as AiPlayer.Difficulty
-	var mode: VictoryScore.Mode = (int(args[4]) if args.size() > 4 else 0) as VictoryScore.Mode
+	var goals: int = VictoryScore.valid_goals(int(args[4]) if args.size() > 4 else VictoryScore.DEFAULT_GOALS)
 	for dir: String in dirs:
-		_run_map(dir, matches, minutes, level, mode)
+		_run_map(dir, matches, minutes, level, goals)
 	quit()
 
 
-func _run_map(dir: String, matches: int, minutes: float, level: AiPlayer.Difficulty, mode: VictoryScore.Mode) -> void:
+func _run_map(dir: String, matches: int, minutes: float, level: AiPlayer.Difficulty, goals: int) -> void:
 	var map: GameMap = MapLoader.load_map(dir)
 	var wins: Array[int] = [0, 0, 0, 0]
 	var ends: Dictionary = {}
@@ -32,7 +32,7 @@ func _run_map(dir: String, matches: int, minutes: float, level: AiPlayer.Difficu
 	for m: int in matches:
 		var seed_value: int = 11 + m * 7
 		var sim: Simulation = Simulation.new(map, seed_value)
-		sim.battle.score.mode = mode
+		sim.battle.score.goals = goals
 		AiPlayer.setup(sim, GameMap.Side.PLAYER, seed_value)
 		AiPlayer.setup(sim, GameMap.Side.ENEMY, seed_value + 100)
 		var a: AiPlayer = AiPlayer.new(sim, GameMap.Side.PLAYER, level, seed_value)

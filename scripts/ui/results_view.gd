@@ -66,8 +66,9 @@ func show_result(title: String, colour: Color, s: ResultSummary) -> void:
 	losses.show_rows(s.losses)
 	chart.show_summary(s)
 	_metrics = [BattleTimeline.Metric.SHARE, BattleTimeline.Metric.ARMY, BattleTimeline.Metric.LOST, BattleTimeline.Metric.SPENT]
-	if s.mode == VictoryScore.Mode.MORALE:
-		_metrics.push_front(BattleTimeline.Metric.MORALE)
+	if s.goals & (1 << VictoryScore.Goal.MORALE) != 0:
+		# First, unless the points decide too.
+		_metrics.insert(1 if s.goals & (1 << VictoryScore.Goal.FRONT) != 0 else 0, BattleTimeline.Metric.MORALE)
 	_metric.clear()
 	for m: BattleTimeline.Metric in _metrics:
 		_metric.add_item(METRIC_NAMES[m])

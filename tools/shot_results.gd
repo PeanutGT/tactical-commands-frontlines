@@ -21,15 +21,15 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	for mode: VictoryScore.Mode in [VictoryScore.Mode.FRONT, VictoryScore.Mode.MORALE] as Array[VictoryScore.Mode]:
-		var name: String = "front" if mode == VictoryScore.Mode.FRONT else "morale"
+	for mode: VictoryScore.Goal in [VictoryScore.Goal.FRONT, VictoryScore.Goal.MORALE] as Array[VictoryScore.Goal]:
+		var name: String = "front" if mode == VictoryScore.Goal.FRONT else "morale"
 		var sim: Simulation = _match(mode)
 		var panels: VBoxContainer = VBoxContainer.new()
 		panels.position = Vector2(60, 40)
 		panels.add_theme_constant_override("separation", 60)
 		root.add_child(panels)
 		_panel(panels, sim)
-		if mode == VictoryScore.Mode.FRONT:
+		if mode == VictoryScore.Goal.FRONT:
 			var late: Simulation = _match(mode)
 			for i: int in late.poi_owner.size():
 				late.poi_owner[i] = GameMap.Side.PLAYER if late.map.poi_name[i] == "北村" else GameMap.Side.ENEMY
@@ -41,7 +41,7 @@ func _run() -> void:
 		panels.queue_free()
 		var menu: MatchMenu = MatchMenu.new()
 		root.add_child(menu)
-		var end: Simulation.End = Simulation.End.POINTS if mode == VictoryScore.Mode.FRONT else Simulation.End.MORALE
+		var end: Simulation.End = Simulation.End.POINTS if mode == VictoryScore.Goal.FRONT else Simulation.End.MORALE
 		menu.show_result("敗北", ResultSummary.from_sim(sim, end, GameMap.Side.ENEMY), UiTheme.HOSTILE)
 		await _save("result_%s_1" % name)
 		menu.results.show_page(ResultsView.Page.LOSSES)
@@ -63,7 +63,7 @@ func _panel(parent: Control, sim: Simulation) -> void:
 
 
 ## 河谷（新）, 41 minutes in, with made-up owners, losses and curves.
-func _match(mode: VictoryScore.Mode) -> Simulation:
+func _match(mode: VictoryScore.Goal) -> Simulation:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 5
 	var sim: Simulation = Simulation.new(MapLoader.load_map("res://maps/hegu288"), 1)
@@ -76,7 +76,7 @@ func _match(mode: VictoryScore.Mode) -> Simulation:
 		r.control_sec = 700 + g * 130
 		r.supply_cuts = g
 	var b: Battle = sim.battle
-	b.score.mode = mode
+	b.score.goals = VictoryScore.of([mode, VictoryScore.Goal.HQ])
 	b.score.morale = [612.0, 748.0]
 	for i: int in sim.poi_owner.size():
 		sim.poi_owner[i] = sim.map.poi_home[i] if sim.map.poi_home[i] >= 0 else [0, 1, 1, -1][i % 4]

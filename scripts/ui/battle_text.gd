@@ -1,13 +1,14 @@
 class_name BattleText
 extends RefCounted
-## Words for the battle panel and the results: the two ways to win, point
+## Words for the battle panel and the results: the ways to win, point
 ## names, and the recent events, from the player's side.
 
-## Per VictoryScore.Mode.
-const MODE_NAMES: Array[String] = ["據點戰線", "雙方士氣"]
-const MODE_HINTS: Array[String] = [
+## Per VictoryScore.Goal.
+const GOAL_NAMES: Array[String] = ["據點戰線", "雙方士氣", "摧毀總部"]
+const GOAL_HINTS: Array[String] = [
 	"占住 80% 的據點價值，守滿 5 分鐘就贏",
 	"雙方士氣各 1000，陣亡和據點較少都會扣，先歸零就輸",
+	"摧毀敵方總部就贏；沒勾的話總部被毀也不會結束",
 ]
 const MINUS: String = "−"
 
@@ -36,7 +37,7 @@ static func event_text(e: BattleEvent, names: PackedStringArray) -> String:
 	var who: String = SideNames.of(e.side) if e.side != VictoryScore.NO_SIDE else ""
 	match e.kind:
 		BattleEvent.Kind.DEPLOY_OVER:
-			return "展開期結束，開始計分"
+			return "展開期結束"
 		BattleEvent.Kind.POINT:
 			var at: String = names[e.point] if e.point >= 0 and e.point < names.size() else "據點"
 			if e.side == VictoryScore.NO_SIDE:

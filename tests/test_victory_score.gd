@@ -1,5 +1,5 @@
 extends TestCase
-## The two ways to win on the score (VictoryScore), as pure numbers:
+## The ways to win on the score (VictoryScore), as pure numbers:
 ## 據點戰線 counts while a side is over the line and runs back slowly below
 ## it; 雙方士氣 falls with losses and with holding fewer points.
 
@@ -9,9 +9,9 @@ const SEC: int = Simulation.TICK_RATE
 const NONE: int = VictoryScore.NO_SIDE
 
 
-func _score(own: float, enemy: float, mode: VictoryScore.Mode = VictoryScore.Mode.FRONT) -> VictoryScore:
+func _score(own: float, enemy: float, mode: VictoryScore.Goal = VictoryScore.Goal.FRONT) -> VictoryScore:
 	var s: VictoryScore = VictoryScore.new()
-	s.mode = mode
+	s.goals = VictoryScore.of([mode])
 	s.share = [own, enemy]
 	return s
 
@@ -62,14 +62,14 @@ func test_losses_do_not_matter_on_the_front() -> void:
 
 
 func test_morale_falls_with_value_lost() -> void:
-	var s: VictoryScore = _score(0.5, 0.5, VictoryScore.Mode.MORALE)
+	var s: VictoryScore = _score(0.5, 0.5, VictoryScore.Goal.MORALE)
 	check_eq(_run(s, 60, [100.0, 0.0]), NONE, "still on")
 	check_eq(s.morale, [800.0, 1000.0] as Array[float], "2 for each supply of value lost, no drain when level")
 	check_eq(s.advance(SEC, [500.0, 10.0]), E, "none left: the other side wins")
 
 
 func test_holding_fewer_points_drains_morale() -> void:
-	var s: VictoryScore = _score(0.25, 0.75, VictoryScore.Mode.MORALE)
+	var s: VictoryScore = _score(0.25, 0.75, VictoryScore.Goal.MORALE)
 	check_eq(s.drain_per_min(P), 10.0, "half of the map behind: 10 a minute")
 	check_eq(s.drain_per_min(E), 0.0, "the side ahead loses nothing")
 	_run(s, 120)
@@ -78,16 +78,45 @@ func test_holding_fewer_points_drains_morale() -> void:
 
 
 func test_both_out_of_morale_at_once() -> void:
-	check_eq(_run(_score(0.5, 0.5, VictoryScore.Mode.MORALE), 1, [900.0, 700.0]), Simulation.DRAW, "a draw")
+	check_eq(_run(_score(0.5, 0.5, VictoryScore.Goal.MORALE), 1, [900.0, 700.0]), Simulation.DRAW, "a draw")
 
 
 func test_holding_the_whole_map_does_not_win_on_morale_at_once() -> void:
-	check_eq(_run(_score(1.0, 0.0, VictoryScore.Mode.MORALE), 600), NONE, "ten minutes of all points is not a win yet")
+	check_eq(_run(_score(1.0, 0.0, VictoryScore.Goal.MORALE), 600), NONE, "ten minutes of all points is not a win yet")
 
 
 func test_lead_reads_the_mode() -> void:
 	var s: VictoryScore = _score(0.6, 0.2)
 	check(absf(s.lead(P) - 0.4) < 0.001 and absf(s.lead(E) + 0.4) < 0.001, "points held")
-	s.mode = VictoryScore.Mode.MORALE
+	s.goals = VictoryScore.of([VictoryScore.Goal.MORALE])
 	s.morale = [400.0, 900.0]
 	check_eq(s.lead(P), -0.5, "morale left")
+
+
+func test_with_both_scores_the_first_reached_wins() -> void:
+	var s: VictoryScore = _score(0.85, 0.15)
+	s.goals = VictoryScore.of([VictoryScore.Goal.FRONT, VictoryScore.Goal.MORALE])
+	check_eq(_run(s, 10, [500.0, 0.0]), E, "the player held the line, but its morale ran out first")
+	check_eq(s.won_by, VictoryScore.Goal.MORALE, "by morale")
+	s = _score(0.85, 0.15)
+	s.goals = VictoryScore.of([VictoryScore.Goal.FRONT, VictoryScore.Goal.MORALE])
+	check_eq(_run(s, 300), P, "nobody lost: the line held for five minutes")
+	check_eq(s.won_by, VictoryScore.Goal.FRONT, "by points")
+
+
+func test_only_the_hq_leaves_the_score_alone() -> void:
+	var s: VictoryScore = _score(1.0, 0.0)
+	s.goals = VictoryScore.of([VictoryScore.Goal.HQ])
+	check_eq(_run(s, 3600, [0.0, 900.0]), NONE, "an hour of everything wins nothing")
+	check_eq(s.lead(P), 0.0, "and leads by nothing")
+
+
+func test_saved_goals() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	check_eq(VictoryScore.load_goals(cfg, "match"), VictoryScore.DEFAULT_GOALS, "the line and the HQ the first time")
+	cfg.set_value("match", "victory", 1)
+	check_eq(VictoryScore.load_goals(cfg, "match"), VictoryScore.of([VictoryScore.Goal.MORALE, VictoryScore.Goal.HQ]), "an old pick keeps the HQ")
+	cfg.set_value("match", "goals", VictoryScore.of([VictoryScore.Goal.MORALE]))
+	check_eq(VictoryScore.load_goals(cfg, "match"), VictoryScore.of([VictoryScore.Goal.MORALE]), "a new one is taken as it is")
+	cfg.set_value("match", "goals", 0)
+	check_eq(VictoryScore.load_goals(cfg, "match"), VictoryScore.DEFAULT_GOALS, "never none")

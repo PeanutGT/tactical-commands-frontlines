@@ -287,7 +287,7 @@ func test_totals_star_the_better_side() -> void:
 	check_eq(by_name["損失"], P, "fewer losses is better")
 	check_eq(by_name["擊毀"], -1, "level: nobody")
 	check(by_name.has("據點占比"), "the front's own number first")
-	sim.battle.score.mode = VictoryScore.Mode.MORALE
+	sim.battle.score.goals = VictoryScore.of([VictoryScore.Goal.MORALE, VictoryScore.Goal.HQ])
 	check_eq(ResultSummary.from_sim(sim, Simulation.End.TIME, P).totals[0].name, "剩餘士氣", "morale in the other mode")
 
 

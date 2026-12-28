@@ -144,7 +144,7 @@ func test_cut_off_units_fall_back_into_supply() -> void:
 func test_the_final_push_goes_as_an_attack_arrow() -> void:
 	var sim: Simulation = _sim()
 	# On the front, holding every point is winning already and it would stay.
-	sim.battle.score.mode = VictoryScore.Mode.MORALE
+	sim.battle.score.goals = VictoryScore.of([VictoryScore.Goal.MORALE, VictoryScore.Goal.HQ])
 	sim.battle.deploy_ticks = 0
 	sim.poi_owner[0] = E
 	sim.poi_owner[1] = E
@@ -194,7 +194,7 @@ func test_holds_its_lead_instead_of_pushing() -> void:
 	check(not ai.pushes_for_hq(), "over the line it holds what it has")
 	sim.battle.score.share = [0.25, 0.75]
 	check(ai.pushes_for_hq(), "below it pushes")
-	sim.battle.score.mode = VictoryScore.Mode.MORALE
+	sim.battle.score.goals = VictoryScore.of([VictoryScore.Goal.MORALE, VictoryScore.Goal.HQ])
 	sim.battle.score.morale = [200.0, 600.0]
 	check(not ai.pushes_for_hq(), "the player's morale nearly gone: hold too")
 
@@ -222,11 +222,40 @@ func test_goes_for_the_hq_when_its_morale_is_nearly_gone() -> void:
 	var sim: Simulation = _sim()
 	var ai: AiPlayer = AiPlayer.new(sim, E, AiPlayer.Difficulty.HARD, 2)
 	sim.battle.deploy_ticks = 0
-	sim.battle.score.mode = VictoryScore.Mode.MORALE
+	sim.battle.score.goals = VictoryScore.of([VictoryScore.Goal.MORALE, VictoryScore.Goal.HQ])
 	sim.battle.score.morale = [700.0, 200.0]
 	check(ai.pushes_for_hq(), "nearly out: all in on the HQ")
 	sim.battle.score.morale = [700.0, 700.0]
 	check(not ai.pushes_for_hq(), "a small army when level does not")
+
+
+func test_leaves_the_hq_alone_when_it_does_not_win() -> void:
+	var r: Array = _ready_to_push()
+	var sim: Simulation = r[0]
+	var ai: AiPlayer = r[1]
+	var hq: Vector2i = ai.enemy_hq_cell()
+	sim.battle.deploy_ticks = 0
+	sim.battle.score.goals = VictoryScore.of([VictoryScore.Goal.FRONT])
+	check(not ai.pushes_for_hq(), "no push")
+	check(not ai.strike._places([] as Array[Vector2i]).has(hq), "no strike")
+	check(ai.targets_or_hq()[0] != hq, "with every point it stays at its foremost one")
+	sim.battle.score.goals = VictoryScore.of([VictoryScore.Goal.MORALE])
+	sim.battle.score.morale = [700.0, 200.0]
+	check(not ai.must_attack() and not ai.pushes_for_hq(), "nor with its morale nearly gone")
+	check_eq(ai.targets_or_hq()[0], hq, "but that is where the player's men come in")
+
+
+func test_all_goals_together() -> void:
+	var r: Array = _ready_to_push()
+	var sim: Simulation = r[0]
+	var ai: AiPlayer = r[1]
+	sim.battle.deploy_ticks = 0
+	sim.battle.score.goals = VictoryScore.of([VictoryScore.Goal.FRONT, VictoryScore.Goal.MORALE, VictoryScore.Goal.HQ])
+	sim.battle.score.morale = [700.0, 200.0]
+	sim.battle.score.share = [0.5, 0.5]
+	check(ai.pushes_for_hq(), "nearly out of morale: the HQ")
+	sim.battle.score.share = [0.85, 0.15]
+	check(ai.must_retake() and not ai.pushes_for_hq(), "the player over the line as well: a point first")
 
 
 ## ROWS with a river down the middle and a 2×2 bridge.

@@ -9,10 +9,10 @@ extends Control
 
 ## 返回 was pressed; the picks stay on the screen.
 signal back_requested
-signal formation_confirmed(loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: VictoryScore.Mode)
+signal formation_confirmed(loadout: Loadout, difficulty: AiPlayer.Difficulty, goals: int)
 ## Another map was picked; the screen reloads on it, keeping the picks,
 ## the difficulty and the way to win.
-signal map_changed(map_dir: String, loadout: Loadout, difficulty: AiPlayer.Difficulty, mode: VictoryScore.Mode)
+signal map_changed(map_dir: String, loadout: Loadout, difficulty: AiPlayer.Difficulty, goals: int)
 
 enum Page { GENERALS, UNITS, SKILLS }
 
@@ -59,7 +59,7 @@ var _problem: Label
 var _start: Button
 var _difficulty: OptionButton
 var _map: OptionButton
-var _victory: OptionButton
+var _victory: GoalPicker
 
 
 ## Fills the screen for a map with `deck_size` cards, starting from `initial` (kept as it is, even when illegal).
@@ -78,12 +78,6 @@ func setup(initial: Loadout, deck_size: int, difficulty: int = AiPlayer.Difficul
 	for n: String in AiPlayer.NAMES:
 		_difficulty.add_item(n)
 	_difficulty.select(clampi(difficulty, 0, AiPlayer.NAMES.size() - 1))
-	_victory.clear()
-	for i: int in BattleText.MODE_NAMES.size():
-		_victory.add_item(BattleText.MODE_NAMES[i])
-		_victory.set_item_tooltip(i, BattleText.MODE_HINTS[i])
-	_victory.item_selected.connect(pick_mode)
-	pick_mode(VictoryScore.Mode.FRONT)
 	_map.clear()
 	_map_dirs.clear()
 	for e: MapCatalog.Entry in maps:
@@ -98,10 +92,9 @@ func setup(initial: Loadout, deck_size: int, difficulty: int = AiPlayer.Difficul
 	show_page(Page.GENERALS)
 
 
-## Picks the way to win (VictoryScore.Mode).
-func pick_mode(mode: int) -> void:
-	_victory.select(mode)
-	_victory.tooltip_text = BattleText.MODE_HINTS[mode]
+## Ticks the ways to win (VictoryScore.goals).
+func pick_goals(goals: int) -> void:
+	_victory.show_goals(goals)
 
 
 ## Looked up here rather than with @onready, so setup() also works on a
@@ -517,11 +510,11 @@ func problem_text() -> String:
 
 
 func _on_map_selected(i: int) -> void:
-	map_changed.emit(_map_dirs[i], loadout.copy(), _difficulty.selected as AiPlayer.Difficulty, _victory.selected as VictoryScore.Mode)
+	map_changed.emit(_map_dirs[i], loadout.copy(), _difficulty.selected as AiPlayer.Difficulty, _victory.goals)
 
 
 func _on_start() -> void:
 	if problem_text() != "":
 		return
 	visible = false
-	formation_confirmed.emit(loadout.copy(), _difficulty.selected as AiPlayer.Difficulty, _victory.selected as VictoryScore.Mode)
+	formation_confirmed.emit(loadout.copy(), _difficulty.selected as AiPlayer.Difficulty, _victory.goals)

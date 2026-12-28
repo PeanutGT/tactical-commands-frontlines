@@ -93,7 +93,7 @@ func test_soldier_value_splits_the_card_over_its_soldiers() -> void:
 
 func test_soldier_value_lost_counts_after_deployment() -> void:
 	var sim: Simulation = _sim()
-	sim.battle.score.mode = VictoryScore.Mode.MORALE
+	sim.battle.score.goals = VictoryScore.of([VictoryScore.Goal.MORALE, VictoryScore.Goal.HQ])
 	sim.battle.deploy_ticks = 2 * SEC
 	var early: SimUnit = sim.spawn(_dummy(10), E, Vector2i(20, 4))
 	var late: SimUnit = sim.spawn(_dummy(8, 1, 10000.0, 4), E, Vector2i(20, 3))
@@ -217,7 +217,7 @@ func test_holding_the_points_for_five_minutes_wins_the_match() -> void:
 
 func test_running_out_of_morale_loses_the_match() -> void:
 	var sim: Simulation = _sim()
-	sim.battle.score.mode = VictoryScore.Mode.MORALE
+	sim.battle.score.goals = VictoryScore.of([VictoryScore.Goal.MORALE, VictoryScore.Goal.HQ])
 	sim.battle.deploy_ticks = SEC
 	var a: SimUnit = sim.spawn(_dummy(400), P, Vector2i(20, 4))
 	var b: SimUnit = sim.spawn(_dummy(100), P, Vector2i(20, 3))
@@ -230,3 +230,22 @@ func test_running_out_of_morale_loses_the_match() -> void:
 	_run(sim, SEC)
 	check_eq(sim.winner, E, "none left")
 	check_eq(sim.end_reason, Simulation.End.MORALE, "by morale")
+
+
+func test_the_hq_ends_the_match_only_when_it_is_a_goal() -> void:
+	for on: bool in [false, true] as Array[bool]:
+		var sim: Simulation = _sim()
+		sim.battle.score.goals = VictoryScore.DEFAULT_GOALS if on else VictoryScore.of([VictoryScore.Goal.FRONT])
+		sim.hq[E].hp = 0.0
+		_run(sim, 20 * SEC)
+		check_eq(sim.winner, P if on else Simulation.NO_WINNER, "HQ a goal: %s" % on)
+
+
+func test_the_panel_grows_with_the_goals() -> void:
+	var sim: Simulation = _sim()
+	sim.battle.deploy_ticks = 0
+	var one: float = BattlePanel.height(sim)
+	sim.battle.score.goals = VictoryScore.of([VictoryScore.Goal.FRONT, VictoryScore.Goal.MORALE])
+	check(BattlePanel.height(sim) > one, "two scores")
+	sim.battle.score.goals = VictoryScore.of([VictoryScore.Goal.HQ])
+	check(BattlePanel.height(sim) < one, "none")

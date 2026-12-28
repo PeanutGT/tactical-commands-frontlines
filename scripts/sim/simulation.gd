@@ -963,16 +963,17 @@ func _record_control() -> void:
 				a.records[g].control_sec += 1
 
 
-## Section 2 of docs/core_redesign.md: an HQ destroyed ends
-## it at once; so does winning on the score (VictoryScore);
+## Section 2 of docs/core_redesign.md: the first goal reached of those the
+## match has (VictoryScore.goals) ends it. Without the HQ among them an HQ
+## destroyed changes nothing here;
 ## when time runs out the score decides, then HQ health left, else a draw.
 func _check_end() -> void:
 	var lost: Array[bool] = [hq[0] != null and hq_hp(0) <= 0.0, hq[1] != null and hq_hp(1) <= 0.0]
-	if lost[0] or lost[1]:
+	if battle.score.has(VictoryScore.Goal.HQ) and (lost[0] or lost[1]):
 		end_reason = End.HQ_DESTROYED
 		winner = DRAW if lost[0] and lost[1] else (1 if lost[0] else 0)
 	elif battle.won != VictoryScore.NO_SIDE:
-		end_reason = End.POINTS if battle.score.mode == VictoryScore.Mode.FRONT else End.MORALE
+		end_reason = End.POINTS if battle.score.won_by == VictoryScore.Goal.FRONT else End.MORALE
 		winner = battle.won
 	elif map.config.time_limit_sec > 0 and tick >= map.config.time_limit_sec * TICK_RATE:
 		end_reason = End.TIME

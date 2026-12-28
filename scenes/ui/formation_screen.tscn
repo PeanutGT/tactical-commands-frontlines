@@ -1,5 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
+[ext_resource type="Script" path="res://scripts/ui/goal_picker.gd" id="goal_picker"]
 [ext_resource type="Script" path="res://scripts/ui/formation_screen.gd" id="1_form"]
 
 [node name="FormationScreen" type="Control"]
@@ -181,10 +182,10 @@ layout_mode = 2
 layout_mode = 2
 text = "勝利條件"
 
-[node name="Victory" type="OptionButton" parent="Root/Bottom"]
+[node name="Victory" type="HBoxContainer" parent="Root/Bottom"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 40)
 layout_mode = 2
+script = ExtResource("goal_picker")
 
 [node name="DifficultyLabel" type="Label" parent="Root/Bottom"]
 layout_mode = 2

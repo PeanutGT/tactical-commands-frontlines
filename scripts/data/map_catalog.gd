@@ -48,15 +48,15 @@ static func saved_difficulty() -> int:
 	return int(_prefs().get_value("match", "difficulty", AiPlayer.Difficulty.NORMAL))
 
 
-static func saved_mode() -> VictoryScore.Mode:
-	return clampi(int(_prefs().get_value("match", "victory", VictoryScore.Mode.FRONT)), 0, VictoryScore.Mode.size() - 1) as VictoryScore.Mode
+static func saved_goals() -> int:
+	return VictoryScore.load_goals(_prefs(), "match")
 
 
-static func save(map_dir: String, difficulty: int, mode: VictoryScore.Mode) -> void:
+static func save(map_dir: String, difficulty: int, goals: int) -> void:
 	var cfg: ConfigFile = _prefs()
 	cfg.set_value("match", "map", map_dir)
 	cfg.set_value("match", "difficulty", difficulty)
-	cfg.set_value("match", "victory", mode)
+	cfg.set_value("match", "goals", goals)
 	cfg.save(PREFS)
 
 

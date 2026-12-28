@@ -1,6 +1,6 @@
 class_name BattleRules
 extends RefCounted
-## Starting values for the two ways to win (VictoryScore) and the match phases
+## Starting values for the ways to win (VictoryScore) and the match phases
 ## (docs/core_redesign.md sections 2 and 3). Distances are metres.
 
 ## 據點戰線: holding this share of the map's point value for WIN_HOLD_SEC

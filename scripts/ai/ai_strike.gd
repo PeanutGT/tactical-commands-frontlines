@@ -143,7 +143,7 @@ func _should_start(group_count: int) -> bool:
 func _places(targets: Array[Vector2i]) -> Array[Vector2i]:
 	var hq: Vector2i = ai.enemy_hq_cell()
 	var out: Array[Vector2i] = targets.filter(func(t: Vector2i) -> bool: return t != hq)
-	if not ai.must_retake() and (ai.sim.points_held(ai.side) * 2 > ai.sim.map.pois.size() or (phase != Phase.NONE and target == hq)):
+	if ai.hq_wins() and not ai.must_retake() and (ai.sim.points_held(ai.side) * 2 > ai.sim.map.pois.size() or (phase != Phase.NONE and target == hq)):
 		out.append(hq)
 	return out
 

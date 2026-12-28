@@ -51,7 +51,8 @@ class Mark:
 	var text: String
 
 
-var mode: VictoryScore.Mode = VictoryScore.Mode.FRONT
+## VictoryScore.goals of the match.
+var goals: int = VictoryScore.DEFAULT_GOALS
 var reason: String = ""
 ## WorldNames.map_line for the map.
 var world: String = ""
@@ -70,7 +71,7 @@ var group_sides: PackedInt32Array = PackedInt32Array()
 
 static func from_sim(sim: Simulation, end: Simulation.End, winner: int) -> ResultSummary:
 	var r: ResultSummary = ResultSummary.new()
-	r.mode = sim.battle.score.mode
+	r.goals = sim.battle.score.goals
 	r.reason = ResultText.reason(end, winner)
 	r.world = WorldNames.map_line(sim.map.config.name)
 	r.timeline = sim.battle.timeline
@@ -84,10 +85,12 @@ static func from_sim(sim: Simulation, end: Simulation.End, winner: int) -> Resul
 
 func _read_totals(sim: Simulation) -> void:
 	var s: VictoryScore = sim.battle.score
-	if mode == VictoryScore.Mode.MORALE:
-		_total("剩餘士氣", s.morale[0], s.morale[1])
-	else:
+	if s.has(VictoryScore.Goal.FRONT):
 		_total("據點占比", s.share[0] * 100.0, s.share[1] * 100.0).percent = true
+	if s.has(VictoryScore.Goal.MORALE):
+		_total("剩餘士氣", s.morale[0], s.morale[1])
+	if s.has(VictoryScore.Goal.HQ) and sim.hq[0] != null and sim.hq[1] != null:
+		_total("總部血量", sim.hq_hp(0) / sim.hq[0].max_hp() * 100.0, sim.hq_hp(1) / sim.hq[1].max_hp() * 100.0).percent = true
 	var a: MatchStats = sim.stats[0]
 	var b: MatchStats = sim.stats[1]
 	_total("擊毀", a.kills, b.kills)

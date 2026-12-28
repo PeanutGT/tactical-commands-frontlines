@@ -1100,3 +1100,8 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 - 7 組專屬地標（`tools/blender/make_valley.py` → `art/models/valley.glb`）：炸開的大壩、水力電廠、攔河閘、採砂場、木造教堂、石拱橋與磨坊、斷掉的鐵路高架橋。
 - 不能走的山：`mask.png` 裡灰階 85 = 山（`PlayArea.rock`、`GameMap.mountain`）。在 3D 裡隆起成岩山，不能走，也擋視線和子彈；小地圖上是棕色斜紋。沒有這種灰階的地圖不受影響。
 - 製作順序寫在 `tools/real_map/make_hegu288.py` 開頭。`lay_town.py` 多了 `--map=`。
+
+## Ways to win, any number of them (2026-12-28, local branch `claude/victory-mix`)
+
+- 據點戰線, 雙方士氣 and 摧毀總部 are ticked before a match (`GoalPicker`, at least one); the first one reached wins. Default: 據點戰線 + 摧毀總部, as before. An older saved pick keeps its score and the HQ.
+- The battle panel, results totals and curves show only what is ticked. Without 摧毀總部 the AI never pushes for the HQ, and an HQ destroyed does not end the match.
