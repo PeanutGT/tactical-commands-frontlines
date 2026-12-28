@@ -28,8 +28,9 @@ G 格線　F9 2D／3D　F10 收起說明　Esc 選單"""
 
 ## The enemy's cards, under the report feed.
 var card_notices: CardNotices = CardNotices.new()
-## The legend lies under the battle panel, which grows with its events.
-const LEGEND_TOP: float = 118.0
+## The legend lies this far below the end of the battle panel, which grows with
+## the match's goals and its events (the panel starts 10 px down).
+const LEGEND_GAP: float = 16.0
 
 ## How far the side panels of a watched match push down what is below them.
 var _watch_top: float = 0.0
@@ -56,7 +57,7 @@ func _ready() -> void:
 	add_child(range_legend)
 	range_legend.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	range_legend.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	range_legend.offset_top = LEGEND_TOP
+	range_legend.offset_top = LEGEND_GAP + BattlePanel.HEAD_H + BattlePanel.SCORE_H
 	_help.add_theme_stylebox_override("normal", UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1))
 
 
@@ -170,7 +171,7 @@ func set_difficulty(name: String) -> void:
 ## Call whenever the simulation has stepped: the panel and HQ health.
 func set_battle(sim: Simulation) -> void:
 	_battle_panel.set_battle(sim)
-	range_legend.offset_top = LEGEND_TOP + BattlePanel.EVENT_H * BattlePanel.recent_events(sim).size()
+	range_legend.offset_top = LEGEND_GAP + BattlePanel.height(sim) + BattlePanel.EVENT_H * BattlePanel.recent_events(sim).size()
 	var hp: Array[float] = [sim.hq_hp(0), sim.hq_hp(1)]
 	if hp == _hq_hp:
 		return
