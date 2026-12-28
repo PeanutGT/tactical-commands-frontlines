@@ -5,7 +5,6 @@ extends RefCounted
 
 ## 線狀砲擊: line length (300 m) and its shells (as 彈幕射擊's, heavier).
 const LINE_LENGTH: float = 15.0
-const LINE_DELAY_SEC: float = 4.0
 const LINE_DAMAGE: float = 180.0
 ## 緊急撤退: speed (Support.ASSAULT_SPEED) for this long.
 const WITHDRAW_BOOST_SEC: float = 20.0
@@ -15,9 +14,8 @@ const AIRBORNE_UNIT: StringName = &"infantry"
 
 
 ## 線狀砲擊: like 彈幕射擊 laid across the line from the side's home to the
-## effect's cell, LINE_LENGTH long; lands after the delay.
+## effect's cell, LINE_LENGTH long.
 static func aim_line(sim: Simulation, e: SupportEffect) -> void:
-	e.delay = roundi(LINE_DELAY_SEC * Simulation.TICK_RATE)
 	e.at = Vector2(e.cell) + Vector2(0.5, 0.5)
 	e.dir = Support.barrage_dir(sim, e.side, e.cell)
 	e.half = sim.std_cells(LINE_LENGTH) * 0.5
@@ -80,6 +78,15 @@ static func group_at(sim: Simulation, side: int, cell: Vector2i) -> int:
 			best = g
 			best_d = p.distance_to(at)
 	return best
+
+
+## Weight of `side`'s paratroopers on their way (空降增援 played, not down yet).
+static func pending_weight(sim: Simulation, side: int) -> int:
+	var w: int = 0
+	for e: SupportEffect in sim.effects:
+		if e.side == side and e.card == &"airborne_reinforce" and e.delay > 0:
+			w += airborne_weight()
+	return w
 
 
 ## Weight 空降增援 adds.

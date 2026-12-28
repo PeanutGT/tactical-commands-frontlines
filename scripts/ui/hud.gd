@@ -26,6 +26,8 @@ G 格線　F9 2D／3D　F10 收起說明　Esc 選單"""
 @onready var report_feed: ReportFeed = %ReportFeed
 @onready var unit_actions: UnitActions = %UnitActions
 
+## The enemy's cards, under the report feed.
+var card_notices: CardNotices = CardNotices.new()
 ## How far the side panels of a watched match push down what is below them.
 var _watch_top: float = 0.0
 var _map: GameMap
@@ -39,9 +41,18 @@ var _details: bool = false
 
 
 func _ready() -> void:
+	card_notices.name = "CardNotices"
+	add_child(card_notices)
+	move_child(card_notices, report_feed.get_index() + 1)
 	# The controls list lies over the panels at the bottom, not under them.
 	_help.z_index = 50
 	_help.add_theme_stylebox_override("normal", UiTheme.panel(UiTheme.GRAPHITE, UiTheme.EDGE, 1))
+
+
+func _process(_delta: float) -> void:
+	var feed: Rect2 = report_feed.get_rect()
+	var top: float = feed.end.y + 8.0 if report_feed.visible else feed.position.y
+	card_notices.position = Vector2(card_notices.get_viewport_rect().size.x - 12.0 - card_notices.size.x, top)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -71,6 +82,7 @@ func set_details(on: bool) -> void:
 func setup_watch(sim: Simulation, units: UnitLayer, view: WorldView, style: StylePack) -> void:
 	minimap.setup(sim, units, view, style)
 	report_feed.setup(sim)
+	card_notices.setup(sim)
 	_help.text = WATCH_HELP
 
 
@@ -98,6 +110,7 @@ func setup_match(sim: Simulation, units: UnitLayer, view: WorldView, style: Styl
 	enemy_panel.below = selection_panel
 	group_bar.setup(sim)
 	report_feed.setup(sim)
+	card_notices.setup(sim)
 
 
 ## A tall minimap pushes the command panel up.

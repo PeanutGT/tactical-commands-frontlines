@@ -422,12 +422,12 @@ func test_buff_cards_reach_squads_and_vehicles() -> void:
 	var tank: CombatVehicle = sim.field_card(&"tank", P, Vector2i(4, 4)) as CombatVehicle
 	sim.step()
 	check(Support.can_aim(sim, P, &"forced_march", Vector2i(3, 3)), "squads count as own units to aim at")
-	Support.play(sim, P, &"forced_march", Vector2i(3, 3))
+	Support.begin(sim, Support.play(sim, P, &"forced_march", Vector2i(3, 3)))
 	check(sq.boost_until > sim.tick and tank.boost_until > sim.tick, "強行軍 speeds both up")
 	check_eq(sim.soldier_world.boost(sq), Support.ASSAULT_SPEED, "at the card's rate")
-	Support.play(sim, P, &"fire_suppression", Vector2i(3, 3))
+	Support.begin(sim, Support.play(sim, P, &"fire_suppression", Vector2i(3, 3)))
 	check(sq.rapid_until > sim.tick, "火力壓制 quickens fire")
-	Support.play(sim, P, &"aps", Vector2i(4, 4))
+	Support.begin(sim, Support.play(sim, P, &"aps", Vector2i(4, 4)))
 	check(tank.aps_until > sim.tick, "主動防護 on the tank")
 	check(sq.aps_until <= sim.tick, "but not on infantry")
 
@@ -439,7 +439,7 @@ func test_mend_repair_and_addon_armor_on_squads_and_sections() -> void:
 	sim.step()
 	sim.soldier_world.wound(sq.soldiers[1])
 	sim.soldier_world.wound(sq.soldiers[2])
-	Support.play(sim, P, &"field_mend", Vector2i(3, 3))
+	Support.begin(sim, Support.play(sim, P, &"field_mend", Vector2i(3, 3)))
 	var up: int = 0
 	for s: Soldier in sq.soldiers:
 		if s.is_ok():
@@ -447,10 +447,11 @@ func test_mend_repair_and_addon_armor_on_squads_and_sections() -> void:
 	check_eq(up, mini(sq.soldiers.size(), sq.soldiers.size() - 2 + maxi(1, roundi(sq.soldiers.size() * Support.MEND_SHARE))), "some of the wounded get up")
 	tank.hp = tank.max_hp * 0.3
 	check(Support.can_aim(sim, P, &"field_repair", Vector2i(4, 4)), "a tank section is own armour")
-	Support.play(sim, P, &"field_repair", Vector2i(4, 4))
+	Support.begin(sim, Support.play(sim, P, &"field_repair", Vector2i(4, 4)))
 	check(tank.hp > tank.max_hp * 0.3, "repaired: %.0f / %.0f" % [tank.hp, tank.max_hp])
 	var e: SupportEffect = Support.play(sim, P, &"addon_armor", Vector2i(4, 4))
-	check(e != null, "add-on armour runs")
+	e.delay = 0
+	check(not Support.begin(sim, e), "add-on armour runs")
 	for v: CombatVehicle in sim.soldier_world.section(tank.id):
 		check(v.shield > 0.0, "every vehicle of the section shielded")
 	var before: float = tank.hp
@@ -469,7 +470,7 @@ func test_precision_missile_hits_a_seen_vehicle() -> void:
 	var cell: Vector2i = Vector2i(sim.world_cells(tank).floor())
 	check(Support.can_aim(sim, P, &"precision_missile", cell), "a seen tank is a target")
 	var hp: float = tank.hp
-	Support.play(sim, P, &"precision_missile", cell)
+	Support.begin(sim, Support.play(sim, P, &"precision_missile", cell))
 	check_eq(tank.hp, hp, "it has to come down first")
 	_step(sim, 1.5)
 	check(tank.hp < hp, "hit: %.0f -> %.0f" % [hp, tank.hp])

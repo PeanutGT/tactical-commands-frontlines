@@ -550,6 +550,7 @@ func watch_as(side: int) -> void:
 	_markers.view_side = side
 	_hud.minimap.view_side = side
 	_hud.report_feed.show_side(side)
+	_hud.card_notices.view_side = side
 	_order_marks.visible = side != Viewer.ALL
 	var own: int = GameMap.Side.PLAYER if side == Viewer.ALL else side
 	_order_marks.side = own
@@ -815,6 +816,8 @@ func _on_escape() -> void:
 		_cancel_deploy_pick()
 	elif not _convoy.is_empty():
 		_cancel_second_click()
+	elif _hud.card_notices.close():
+		pass
 	elif _selection.busy():
 		return  # SelectionController cancels its own mode.
 	elif _selection.inspecting():

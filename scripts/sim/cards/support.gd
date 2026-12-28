@@ -3,13 +3,12 @@ extends RefCounted
 ## What each skill card does (SkillPlay has 線狀砲擊, 緊急撤退 and 空降增援).
 ## Distances are standard
 ## cells (20 m) and scale with the map; damage takes the pacing ×0.7 in
-## Simulation.support_strike. Durations, delays and penetration/suppression
+## Simulation.support_strike. Durations and penetration/suppression
 ## are starting values (raised with the costs on 2026-12-27); LINE_HALF_WIDTH and the pick distances are
 ## invented starting values.
 
 const SMOKE_RADIUS: float = 4.0
 const SMOKE_SEC: float = 35.0
-const ARTILLERY_DELAY_SEC: float = 3.0
 const ARTILLERY_RADIUS: float = 4.0
 const ARTILLERY_DAMAGE: float = 200.0
 const ARTILLERY_PEN: int = 8
@@ -27,7 +26,6 @@ const APS_RADIUS: float = 10.0
 const APS_SEC: float = 20.0
 ## Anti-armour hits on a protected vehicle do this share of their damage.
 const APS_TAKEN: float = 0.25
-const BARRAGE_DELAY_SEC: float = 4.0
 ## Longest barrage line (200 m); the player draws it between two points.
 const BARRAGE_MAX_LENGTH: float = 10.0
 ## Units this far either side of the barrage line are hit (30 m wide).
@@ -83,21 +81,18 @@ static func can_aim(sim: Simulation, side: int, card: StringName, cell: Vector2i
 	return true
 
 
-## Starts `card`; returns its running effect, or null when it is over at once.
-## 彈幕射擊 runs from `cell` towards `cell2` (see barrage_line).
+## Plays `card`: aims it and starts its wait (Card.WAIT_SEC); `begin` does
+## the rest once that is over. 彈幕射擊 runs from `cell` towards `cell2` (see
+## barrage_line). A card on one unit or group keeps to it wherever it goes; a
+## card on an area reaches whoever is there when it begins.
 static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, cell2: Vector2i = Vector2i(-1, -1)) -> SupportEffect:
 	var e: SupportEffect = SupportEffect.new()
 	e.card = card
 	e.side = side
 	e.cell = cell
+	e.delay = _ticks(Card.wait_sec(card))
 	match card:
-		&"smoke":
-			e.ticks_left = _ticks(SMOKE_SEC)
-			sim.vision.add_smoke(_centre(cell), sim.std_cells(SMOKE_RADIUS))
-		&"artillery":
-			e.delay = _ticks(ARTILLERY_DELAY_SEC)
 		&"barrage":
-			e.delay = _ticks(BARRAGE_DELAY_SEC)
 			var line: Array = barrage_line(sim, side, cell, cell2)
 			e.at = line[0]
 			e.dir = line[1]
@@ -105,32 +100,49 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 		&"line_barrage":
 			SkillPlay.aim_line(sim, e)
 		&"emergency_withdraw":
-			SkillPlay.withdraw(sim, side, SkillPlay.group_at(sim, side, cell))
-			return null
-		&"airborne_reinforce":
-			SkillPlay.drop_squads(sim, side, cell)
-			return null
-		&"drone_recon":
-			e.ticks_left = _ticks(DRONE_SEC)
-			sim.vision.add_drone(side, _centre(cell), sim.std_cells(DRONE_RADIUS))
+			e.group = SkillPlay.group_at(sim, side, cell)
 		&"precision_missile":
 			var t: SimUnit = missile_target(sim, side, cell)
 			var wt: GroupUnit = world_missile_target(sim, side, cell)
 			if wt != null and (t == null or sim.world_cells(wt).distance_to(_centre(cell))
 					< (Vector2(t.pos) / Simulation.SUBCELL).distance_to(_centre(cell))):
-				_world_missile(sim, side, wt)
+				e.unit_id = wt.id
 			elif t != null:
-				sim.support_strike(side, t, MISSILE_DAMAGE, MISSILE_PEN, MISSILE_SUP, true, Simulation.cell_center(cell))
-				sim.add_blast(side, t.pos, 0.5)
+				e.unit_id = t.id
+		&"field_repair", &"addon_armor":
+			var a: SimUnit = own_armor_near(sim, side, cell)
+			if a != null:
+				e.unit_id = a.id
 			else:
-				var b: int = _standing_bridge(sim, cell)
-				if b >= 0:
-					sim.damage_bridge(b, MISSILE_DAMAGE * Simulation.DAMAGE_SCALE)
-					sim.add_blast(side, Simulation.cell_center(cell), 0.5)
-				elif _standing_building(sim, cell):
-					sim.scenery.damage_cell(cell, MISSILE_DAMAGE * Simulation.DAMAGE_SCALE * MISSILE_VS_BUILDING)
-					sim.add_blast(side, Simulation.cell_center(cell), 0.5)
-			return null
+				var v: CombatVehicle = own_section_near(sim, side, cell)
+				e.section = v.section if v != null else 0
+	return e
+
+
+## The wait is over: the effect begins. True when it is over at once.
+static func begin(sim: Simulation, e: SupportEffect) -> bool:
+	var side: int = e.side
+	var cell: Vector2i = e.cell
+	match e.card:
+		&"smoke":
+			e.ticks_left = _ticks(SMOKE_SEC)
+			sim.vision.add_smoke(_centre(cell), sim.std_cells(SMOKE_RADIUS))
+		&"artillery", &"barrage", &"line_barrage":
+			_land(sim, e)
+			return true
+		&"emergency_withdraw":
+			if sim.armies[side] != null and sim.armies[side].valid_group(e.group):
+				SkillPlay.withdraw(sim, side, e.group)
+			return true
+		&"airborne_reinforce":
+			SkillPlay.drop_squads(sim, side, cell)
+			return true
+		&"drone_recon":
+			e.ticks_left = _ticks(DRONE_SEC)
+			sim.vision.add_drone(side, _centre(cell), sim.std_cells(DRONE_RADIUS))
+		&"precision_missile":
+			_missile(sim, e)
+			return true
 		&"aps":
 			e.ticks_left = _ticks(APS_SEC)
 			for u: SimUnit in _own_armor_within(sim, side, cell, APS_RADIUS):
@@ -165,49 +177,45 @@ static func play(sim: Simulation, side: int, card: StringName, cell: Vector2i, c
 					mend_squad(sim.soldier_world, w as Squad)
 				else:
 					mend_vehicle(w as CombatVehicle, sim.tick)
-			return null
+			return true
 		&"call_reserves":
 			for t: Training in sim.trainings:
 				if t.side == side:
 					t.ticks_left = 1
-			return null
+			return true
 		&"field_repair":
-			var r: SimUnit = own_armor_near(sim, side, cell)
+			var r: SimUnit = sim.unit(e.unit_id)
 			if r != null:
 				r.hp = minf(r.type.max_hp, r.hp + REPAIR_HP)
-			else:
-				for v: CombatVehicle in _section_of(sim, own_section_near(sim, side, cell)):
-					v.hp = minf(v.max_hp, v.hp + _per_vehicle(v, REPAIR_HP))
-					v.mended_tick = sim.tick
-			return null
+			for v: CombatVehicle in _section_of(sim, e.section):
+				v.hp = minf(v.max_hp, v.hp + _per_vehicle(v, REPAIR_HP))
+				v.mended_tick = sim.tick
+			return true
 		&"addon_armor":
-			var a: SimUnit = own_armor_near(sim, side, cell)
-			var sec: Array[CombatVehicle] = []
-			if a == null:
-				sec = _section_of(sim, own_section_near(sim, side, cell))
+			var a: SimUnit = sim.unit(e.unit_id)
+			var sec: Array[CombatVehicle] = _section_of(sim, e.section)
 			if a == null and sec.is_empty():
-				return null
+				return true
 			if a != null:
 				a.shield = ADDON_SHIELD
 				e.target_id = a.id
 			else:
 				for v: CombatVehicle in sec:
 					v.shield = _per_vehicle(v, ADDON_SHIELD)
-				e.target_id = sec[0].section
+				e.target_id = e.section
 			e.ticks_left = _ticks(ADDON_SEC)
 		_:
-			return null
-	return e
+			return true
+	return false
 
 
-## One tick of a running effect; true once it is over.
+## One tick of an effect in play; true once it is over.
 static func update(sim: Simulation, e: SupportEffect) -> bool:
 	if e.delay > 0:
+		if e.card == &"precision_missile":
+			_follow(sim, e)
 		e.delay -= 1
-		if e.delay > 0:
-			return false
-		_land(sim, e)
-		return true
+		return e.delay == 0 and begin(sim, e)
 	if e.card == &"addon_armor" and sim.unit(e.target_id) != null:
 		var a: SimUnit = sim.unit(e.target_id)
 		if a.shield <= 0.0:
@@ -220,6 +228,53 @@ static func update(sim: Simulation, e: SupportEffect) -> bool:
 		return false
 	_finish(sim, e)
 	return true
+
+
+## The enemy unit a missile is locked on: a card unit, squad or vehicle its
+## side still sees; null once that is dead or out of sight.
+static func _locked(sim: Simulation, e: SupportEffect) -> GroupUnit:
+	if e.unit_id == 0:
+		return null
+	var t: SimUnit = sim.unit(e.unit_id)
+	if t != null:
+		return t if t.is_alive() and sim.vision.sees(e.side, t) else null
+	var w: GroupUnit = sim.soldier_world.group_unit(e.unit_id) if sim.soldier_world != null else null
+	if w == null or not sim.vision.sees_id(e.side, w.id, w.side) or (w is CombatVehicle and (w as CombatVehicle).dead):
+		return null
+	return null if w is Squad and (w as Squad).riding != null else w
+
+
+## Keeps the missile's aim on its target while that is seen.
+static func _follow(sim: Simulation, e: SupportEffect) -> void:
+	var t: GroupUnit = _locked(sim, e)
+	if t is SimUnit:
+		e.cell = (t as SimUnit).cell()
+	elif t != null:
+		e.cell = Vector2i(sim.world_cells(t).floor())
+
+
+## 精準飛彈 comes down: on its target, or where that was last seen, or on the
+## bridge or building it was aimed at.
+static func _missile(sim: Simulation, e: SupportEffect) -> void:
+	var t: GroupUnit = _locked(sim, e)
+	if t is SimUnit:
+		var u: SimUnit = t as SimUnit
+		sim.support_strike(e.side, u, MISSILE_DAMAGE, MISSILE_PEN, MISSILE_SUP, true, Simulation.cell_center(e.cell))
+		sim.add_blast(e.side, u.pos, 0.5)
+	elif t != null:
+		_world_missile(sim, e.side, t)
+	elif e.unit_id != 0:
+		sim.add_blast(e.side, Simulation.cell_center(e.cell), 0.5, true)
+		if sim.soldier_world != null:
+			sim.cross_fire.missile(e.side, _centre(e.cell) * sim.map.config.meters_per_cell, null,
+				MISSILE_DAMAGE, MISSILE_PEN, MISSILE_SUP, MISSILE_SPLASH_M)
+	else:
+		var b: int = _standing_bridge(sim, e.cell)
+		if b >= 0:
+			sim.damage_bridge(b, MISSILE_DAMAGE * Simulation.DAMAGE_SCALE)
+		elif _standing_building(sim, e.cell):
+			sim.scenery.damage_cell(e.cell, MISSILE_DAMAGE * Simulation.DAMAGE_SCALE * MISSILE_VS_BUILDING)
+		sim.add_blast(e.side, Simulation.cell_center(e.cell), 0.5)
 
 
 ## Shells arriving: 砲擊 a circle, 彈幕射擊 a line. Both hit friend and foe
@@ -463,11 +518,12 @@ static func own_section_near(sim: Simulation, side: int, cell: Vector2i) -> Comb
 	return best
 
 
-static func _section_of(sim: Simulation, v: CombatVehicle) -> Array[CombatVehicle]:
+## The vehicles of section `id` still going; none for 0.
+static func _section_of(sim: Simulation, id: int) -> Array[CombatVehicle]:
 	var out: Array[CombatVehicle] = []
-	if v == null:
+	if id == 0 or sim.soldier_world == null:
 		return out
-	for o: CombatVehicle in sim.soldier_world.section(v.section):
+	for o: CombatVehicle in sim.soldier_world.section(id):
 		if not o.dead:
 			out.append(o)
 	return out

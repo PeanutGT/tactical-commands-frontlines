@@ -149,7 +149,7 @@ func test_artillery_and_missile_cards_hit_scenery() -> void:
 	s.supply = 10.0
 	sim.step()
 	sim.issue(SimCommand.deploy(P, 0, &"artillery", Vector2i(8, 2)))
-	for i: int in roundi(Support.ARTILLERY_DELAY_SEC * Simulation.TICK_RATE) + 1:
+	for i: int in roundi(Card.wait_sec(&"artillery") * Simulation.TICK_RATE) + 1:
 		sim.step()
 	check(sim.scenery.trees[sim.map.index_of(Vector2i(8, 2))] < Scenery.TREES_HP, "the wood took it")
 	s.hand = [&"precision_missile"] as Array[StringName]

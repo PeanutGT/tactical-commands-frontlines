@@ -78,7 +78,7 @@ func test_artillery_wears_a_bridge_down() -> void:
 	sim.bridges.hp[0] = 50.0
 	sim.step()
 	sim.issue(SimCommand.deploy(P, 0, &"artillery", Vector2i(5, 4)))
-	_run(sim, roundi(Support.ARTILLERY_DELAY_SEC * Simulation.TICK_RATE) + 1)
+	_run(sim, roundi(Card.wait_sec(&"artillery") * Simulation.TICK_RATE) + 1)
 	check(sim.bridges.broken[0], "84 damage took the last 50")
 
 

@@ -247,6 +247,8 @@ func test_forced_march_speeds_up_then_tires() -> void:
 	var far: SimUnit = sim.spawn(UnitType.infantry(), P, Vector2i(25, 2))
 	sim.issue(SimCommand.deploy(P, 0, &"forced_march", Vector2i(10, 5)))
 	sim.step()
+	check_eq(u.boost_ticks, 0, "not at once")
+	land_cards(sim)
 	check(u.boost_ticks > 0, "speed boost on")
 	check_eq(far.boost_ticks, 0, "300 m away: none")
 	_run(sim, _sec(Support.MARCH_SEC) + 2)
@@ -269,6 +271,7 @@ func test_forced_march_makes_units_faster() -> void:
 		if marched:
 			sim.issue(SimCommand.deploy(P, 0, &"forced_march", Vector2i(5, 5)))
 			sim.step()
+			land_cards(sim)
 		sim.issue(SimCommand.move(P, PackedInt32Array([u.id]), Vector2i(25, 5)))
 		var start: Vector2i = u.pos
 		_run(sim, _sec(4.0))
@@ -285,8 +288,11 @@ func test_fire_suppression_fires_faster() -> void:
 		var t: SimUnit = sim.spawn(UnitType.infantry(), E, Vector2i(13, 5))
 		t.hp = 1000000.0
 		t.org = 1000000.0
+		t.stance = SimUnit.Stance.HOLD_FIRE
 		if rapid:
 			sim.issue(SimCommand.deploy(P, 0, &"fire_suppression", Vector2i(10, 5)))
+			sim.step()
+			land_cards(sim)
 		var n: int = 0
 		for i: int in _sec(Support.RAPID_FIRE_SEC - 1.0):
 			sim.step()
@@ -305,9 +311,10 @@ func test_field_mend_restores_its_share() -> void:
 	u.hp = u.type.max_hp * 0.5
 	sim.issue(SimCommand.deploy(P, 0, &"field_mend", Vector2i(10, 5)))
 	sim.step()
+	land_cards(sim)
 	check(absf(u.hp - u.type.max_hp * (0.5 + Support.MEND_SHARE)) < 1.0, "half strength + 35%")
 	check_eq(full.hp, full.type.max_hp, "a full squad stays full")
-	check(s.deck.has(&"field_mend") or s.hand.has(&"field_mend"), "card straight back")
+	check(s.deck.has(&"field_mend") or s.hand.has(&"field_mend"), "card back")
 
 
 # --- Skill cards --------------------------------------------------------------
@@ -326,7 +333,7 @@ func test_line_barrage_hits_along_its_line() -> void:
 	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "fired")
 	check(absf(s.supply - (20.0 - Card.cost(&"line_barrage"))) < 0.1, "paid")
-	_run(sim, _sec(SkillPlay.LINE_DELAY_SEC) + 1)
+	_run(sim, _sec(Card.wait_sec(&"line_barrage")) + 1)
 	check(on_line.hp < on_line.type.max_hp or not on_line.is_alive(), "the line hits the squad on it")
 	check_eq(off_line.hp, off_line.type.max_hp, "and misses the one off it")
 	check(s.deck.has(&"line_barrage") or s.hand.has(&"line_barrage"), "the card goes round again")
@@ -347,8 +354,9 @@ func test_emergency_withdraw_pulls_the_group_back_into_supply() -> void:
 	check(a.is_manual(out.id), "taken over")
 	sim.issue(SimCommand.deploy(P, 0, &"emergency_withdraw", Vector2i(21, 5)))
 	sim.step()
-	sim.step()
 	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "played")
+	land_cards(sim)
+	sim.step()
 	check_eq(a.orders[HELAN].kind, GroupOrder.Kind.STANDBY, "group on standby")
 	check(not a.is_manual(out.id), "handed back to its group")
 	check(out.boost_ticks > 0, "running faster")
@@ -366,13 +374,17 @@ func test_airborne_reinforce_drops_idle_squads() -> void:
 	check_eq(sim.can_deploy(P, 0, &"airborne_reinforce", Vector2i(29, 9)), Simulation.Deploy.BAD_PLACE, "not in the dark")
 	sim.issue(SimCommand.deploy(P, 0, &"airborne_reinforce", Vector2i(9, 5)))
 	sim.step()
-	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "dropped")
+	check_eq(sim.last_deploy[P], Simulation.Deploy.OK, "played")
+	check(absf(s.supply - (20.0 - Card.cost(&"airborne_reinforce"))) < 0.1, "paid")
+	check_eq(sim.squads_of(P).size(), before, "still in the air")
+	check_eq(sim.committed_weight(P), sim.field_weight(P) + SkillPlay.airborne_weight(), "but their weight counts")
+	land_cards(sim)
+	check_eq(sim.committed_weight(P), sim.field_weight(P), "counted once when down")
 	check_eq(sim.squads_of(P).size(), before + SkillPlay.AIRBORNE_SQUADS, "the squads are there")
 	var u: Squad = sim.squads_of(P)[sim.squads_of(P).size() - 1]
 	check_eq(u.type.id, &"infantry", "infantry")
 	check_eq(sim.armies[P].group(u.id), Army.IDLE, "idle")
 	check(Vector2(sim.map.cell_of_m(u.anchor)).distance_to(Vector2(9, 5)) <= 3.0, "where it was aimed")
-	check(absf(s.supply - (20.0 - Card.cost(&"airborne_reinforce"))) < 0.1, "paid")
 	sim.map.config.weight_cap = sim.field_weight(P) + SkillPlay.airborne_weight() - 1
 	_hand(sim, &"airborne_reinforce")
 	check_eq(sim.can_deploy(P, 0, &"airborne_reinforce", Vector2i(9, 5)), Simulation.Deploy.OVER_WEIGHT, "they would not fit")

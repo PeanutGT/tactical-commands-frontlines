@@ -4,11 +4,16 @@ extends Node2D
 ## holder's colour, with an arc filling up while a side takes one), HQs
 ## (side-coloured blocks with a health bar), bridge durability, and support
 ## cards on the ground: smoke for everyone, the viewing side's own drones and
-## incoming shells.
+## cards about to begin, and enemy shells about to land in sight.
 
 const SMOKE: Color = Color(0.82, 0.84, 0.8, 0.55)
 const DRONE: Color = Color(0.55, 0.85, 1.0, 0.7)
 const INCOMING: Color = Color(1.0, 0.5, 0.25, 0.8)
+## Where the enemy's shells or missile come down.
+const HOSTILE_INCOMING: Color = Color(1.0, 0.2, 0.15, 0.9)
+const STRIKES: Array[StringName] = [&"artillery", &"barrage", &"line_barrage", &"precision_missile"]
+## Ring of a waiting card with no radius of its own (standard cells).
+const WAIT_CELLS: float = 1.5
 const BAR_BG: Color = Color(0, 0, 0, 0.65)
 const BAR_OK: Color = Color("7be05a")
 const BAR_LOW: Color = Color("f0b43c")
@@ -126,11 +131,37 @@ func _draw_effects(s: float) -> void:
 	for d: Vector3 in Viewer.drones(sim.vision, view_side):
 		draw_arc(Vector2(d.x, d.y) * s, d.z * s, 0.0, TAU, 64, DRONE, 2.0, true)
 	for e: SupportEffect in sim.effects:
-		if not Viewer.owns(view_side, e.side) or e.delay <= 0:
-			continue
-		var at: Vector2 = (Vector2(e.cell) + Vector2(0.5, 0.5)) * s
-		if e.card == &"artillery":
-			draw_arc(at, sim.std_cells(Support.ARTILLERY_RADIUS) * s, 0.0, TAU, 48, INCOMING, 2.0, true)
-		else:
-			var d: Vector2 = e.dir * e.half * s
-			draw_line(e.at * s - d, e.at * s + d, INCOMING, 2.0)
+		if e.delay > 0 and shows_wait(e):
+			_draw_wait(e, s)
+
+
+## Whether the viewing side sees where card `e` is about to work: always its
+## own; the enemy's only where shells or a missile come down on ground it can
+## see now, never where the enemy's own troops are helped.
+func shows_wait(e: SupportEffect) -> bool:
+	if Viewer.owns(view_side, e.side):
+		return true
+	return STRIKES.has(e.card) and sim.vision.cell_visible(view_side, _wait_cell(e))
+
+
+## The middle of where `e` will work.
+static func _wait_cell(e: SupportEffect) -> Vector2i:
+	return Vector2i(e.at.floor()) if e.half > 0.0 else e.cell
+
+
+## Outline of where a played card will work, with a thick part that grows
+## until it does.
+func _draw_wait(e: SupportEffect, s: float) -> void:
+	var col: Color = INCOMING if Viewer.owns(view_side, e.side) else HOSTILE_INCOMING
+	var done: float = 1.0 - float(e.delay) / (Card.wait_sec(e.card) * Simulation.TICK_RATE)
+	if e.half > 0.0:
+		var from: Vector2 = (e.at - e.dir * e.half) * s
+		var to: Vector2 = (e.at + e.dir * e.half) * s
+		draw_line(from, to, Color(col, 0.25), sim.std_cells(Support.LINE_HALF_WIDTH) * 2.0 * s)
+		draw_line(from, to, col, 2.0)
+		draw_line(from, from.lerp(to, done), col, 5.0)
+		return
+	var at: Vector2 = (Vector2(e.cell) + Vector2(0.5, 0.5)) * s
+	var r: float = sim.std_cells(DeployOverlay.RADIUS.get(e.card, WAIT_CELLS)) * s
+	draw_arc(at, r, 0.0, TAU, 64, col, 2.0, true)
+	draw_arc(at, r, -PI / 2.0 - yaw, -PI / 2.0 - yaw + TAU * done, 64, col, 5.0, true)
