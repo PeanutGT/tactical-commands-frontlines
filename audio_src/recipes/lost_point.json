@@ -1,0 +1,99 @@
+{
+ "name": "lost_point",
+ "seed": 14,
+ "count": 1,
+ "level_db": -15,
+ "candidates": [
+  {
+   "id": "a",
+   "note": "clean telegraph tone, 494 Hz",
+   "layers": [
+    {
+     "role": "body",
+     "synth": "morse",
+     "hz": 494,
+     "reed": 0.06,
+     "notes": [
+      [
+       0,
+       0.255
+      ],
+      [
+       340,
+       0.255
+      ]
+     ],
+     "len": 0.625,
+     "gain_db": 0,
+     "fade": 0.01
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "note": "the same through a short-wave set",
+   "layers": [
+    {
+     "role": "body",
+     "synth": "morse",
+     "hz": 494,
+     "reed": 0.25,
+     "notes": [
+      [
+       60,
+       0.255
+      ],
+      [
+       400,
+       0.255
+      ]
+     ],
+     "len": 0.685,
+     "gain_db": 0,
+     "drive_db": 4,
+     "highpass": 350,
+     "lowpass": 2600,
+     "fade": 0.01
+    },
+    {
+     "role": "debris",
+     "file": "fs670143.mp3",
+     "at": 4.0,
+     "len": 0.825,
+     "highpass": 350,
+     "lowpass": 2600,
+     "fade": 0.12,
+     "gain_db": -13
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "note": "a real practice buzzer, keyed",
+   "layers": [
+    {
+     "role": "body",
+     "file": "fs687948.mp3",
+     "at": 11.5,
+     "len": 0.448,
+     "pitch": 0.7,
+     "gain_db": 0,
+     "highpass": 200,
+     "key": [
+      [
+       0,
+       0.255
+      ],
+      [
+       340,
+       0.255
+      ]
+     ],
+     "fade": 0.01,
+     "look": 0.001,
+     "lowpass": 2600
+    }
+   ]
+  }
+ ]
+}

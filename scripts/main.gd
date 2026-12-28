@@ -930,7 +930,7 @@ func _tick_feedback() -> void:
 	for i: int in sim.points.owner.size():
 		var own: int = sim.points.owner[i]
 		if i < _point_owner.size() and own != _point_owner[i]:
-			sfx.play(&"capture" if own == me or is_watching() else (&"lost_point" if _point_owner[i] == me else &"capture"))
+			sfx.play(Sfx.point_sound(_point_owner[i], own, Viewer.ALL if is_watching() else me))
 	_point_owner = sim.points.owner.duplicate()
 	if not is_watching():
 		_check_under_attack()

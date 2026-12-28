@@ -30,3 +30,24 @@ func test_vehicle_shots_are_marked_big() -> void:
 		for s: Simulation.Shot in sim.shots:
 			big = big or s.big
 	check(big, "the tank's shots are big")
+
+
+func test_a_point_changing_hands_sounds_good_or_bad() -> void:
+	const NONE: int = CellGroup.NO_OWNER
+	const ME: int = GameMap.Side.PLAYER
+	const FOE: int = GameMap.Side.ENEMY
+	check_eq(Sfx.point_sound(NONE, ME, ME), &"capture", "I take a free point")
+	check_eq(Sfx.point_sound(FOE, ME, ME), &"capture", "I take one of his")
+	check_eq(Sfx.point_sound(ME, FOE, ME), &"lost_point", "he takes mine")
+	check_eq(Sfx.point_sound(NONE, FOE, ME), &"lost_point", "he takes a free one")
+	check_eq(Sfx.point_sound(ME, NONE, ME), &"lost_point", "mine falls free")
+	check_eq(Sfx.point_sound(FOE, NONE, ME), &"", "his falls free: no fuss")
+	check_eq(Sfx.point_sound(ME, FOE, Viewer.ALL), &"capture", "watching: neither side is ours")
+	check_eq(Sfx.point_sound(ME, ME, ME), &"", "nothing changed")
+
+
+func test_the_point_sounds_are_recorded() -> void:
+	for id: StringName in [&"capture", &"lost_point"]:
+		var kinds: Array[Array] = Sfx.load_all(id)
+		check(not (kinds[0][0] is AudioStreamWAV), "%s has a file" % id)
+		check(kinds[0][0].get_length() > 0.3 and kinds[0][0].get_length() < 1.5, "%s is short" % id)

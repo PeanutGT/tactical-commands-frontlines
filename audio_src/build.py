@@ -40,6 +40,15 @@ def passes(x, layer):
     return x
 
 
+def keyed(n, notes):
+    """The opening and closing of a telegraph key over n samples; `notes` are [start ms, seconds]."""
+    t, gate = np.arange(n) / RATE, np.zeros(n)
+    for start, sec in notes:
+        u = t - start / 1000
+        gate = np.maximum(gate, np.clip(np.minimum(u, sec - u) / 0.004, 0.0, 1.0))
+    return gate
+
+
 def fade_out(x, sec):
     n = min(len(x), int(sec * RATE))
     if n > 0:
@@ -89,6 +98,21 @@ def made(layer, rng):
         out = np.zeros(n)
         for k, ratio in enumerate([1.0, 1.52, 2.31, 2.89, 3.77, 5.12]):
             out += np.sin(2 * np.pi * layer["hz"] * ratio * t + rng.uniform(0, 6.28)) * np.exp(-layer["decay"] * (1 + 0.7 * k) * t) / (1 + 0.5 * k)
+        return out
+    if kind == "morse":  # a keyed tone; `notes` are [start ms, seconds]
+        out = np.sin(2 * np.pi * layer["hz"] * t) + layer.get("reed", 0.0) * np.sin(6 * np.pi * layer["hz"] * t)
+        return out * keyed(n, layer["notes"])
+    if kind == "brass":  # horns; `notes` are [start ms, Hz, seconds]
+        out = np.zeros(n)
+        for start, hz, sec in layer["notes"]:
+            m = min(int(sec * RATE), n - int(start / 1000 * RATE))
+            u = np.arange(m) / RATE
+            swell = np.minimum(u / 0.06, 1.0) * np.minimum((sec - u) / min(0.45, sec / 2), 1.0)
+            for part in range(1, 16):  # the higher ones come only as it swells
+                bright = np.exp(-part * layer.get("dark", 0.25) / np.maximum(swell, 0.05))
+                for off in (-0.0025, 0.0, 0.003):
+                    bend = hz * part * (1 + off) * u + 0.004 * hz * part * np.sin(2 * np.pi * 5.2 * u) / 32
+                    out[int(start / 1000 * RATE):][:m] += np.sin(2 * np.pi * bend + rng.uniform(0, 6.28)) * bright * swell
         return out
     raise ValueError(kind)
 
@@ -169,7 +193,11 @@ def render(recipe, cand, index):
             gain += float(rng.uniform(-1.5, 1.5))
             delay += float(rng.uniform(0, 5))
         x = fade_out(x, layer.get("fade", 0.05)) * db(gain)
-        for again in layer.get("repeat_ms", [0]):
+        if "key" in layer:
+            x = x * keyed(len(x), layer["key"])
+        for again, tune in layer.get("strikes", []):  # the same stroke at other pitches
+            parts.append((int(again / 1000 * RATE), pitched(x, tune)))
+        for again in [] if "strikes" in layer else layer.get("repeat_ms", [0]):
             wobble = 1.0 if again == 0 else float(rng.uniform(0.985, 1.015))
             parts.append((int((delay + again) / 1000 * RATE), pitched(x, wobble)))
         used["layers"].append({"role": layer["role"], "gain_db": round(gain, 2), "delay_ms": round(delay, 2)})

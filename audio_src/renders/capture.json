@@ -1,0 +1,43 @@
+{
+ "ffmpeg": "9.0.2-full_build-www.gyan.dev",
+ "files": [
+  {
+   "output": "capture_a_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "capture_b_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    },
+    {
+     "role": "debris",
+     "gain_db": -13,
+     "delay_ms": 0.0
+    }
+   ]
+  },
+  {
+   "output": "capture_c_1.ogg",
+   "pitch": 1.0,
+   "layers": [
+    {
+     "role": "body",
+     "gain_db": 0,
+     "delay_ms": 0.0
+    }
+   ]
+  }
+ ]
+}

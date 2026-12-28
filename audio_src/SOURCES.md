@@ -1,7 +1,7 @@
 # Where the raw recordings come from
 
 Only recordings a recipe uses are listed. All are CC0 1.0 (checked on each
-source page, 2026-12-25), so no credit is owed. The files stay out of git:
+source page on the day of download), so no credit is owed. The files stay out of git:
 download them again into `audio_src/raw/` and compare the SHA-256.
 
 The Freesound files are its public previews (MP3, 128 kbps); the originals need
@@ -43,7 +43,15 @@ an account and would sound a little cleaner.
 | fs438121.mp3 | G15-25-M-4 Tank Slow Drive By.wav | craigsmith | https://freesound.org/s/438121/ | CC0 | 2026-12-25 | `d0dc5627d5cd47da39412b49e852e46af68ea1d01bd8b0f8d44c4a72ccd401b9` |
 | fs675212.mp3 | S27-01 Military Tank or bulldozer; short.wav | craigsmith | https://freesound.org/s/675212/ | CC0 | 2026-12-25 | `39298072780936895dc79f5f14a7d68a5d49fc434abbb0495acdd246305cc17c` |
 | fs702456.mp3 | AMX-13 Engine.wav | AdamHarvester | https://freesound.org/s/702456/ | CC0 | 2026-12-25 | `40d754ef1a1e43066ea9fc11e6520a86f3345f4c1de8c825d45e80b84535d0f2` |
+| fs373935.mp3 | Timpani - E3 (Timpani4_Hit_v4_rr2_Sum.wav) | sgossner | https://freesound.org/s/373935/ | CC0 | 2026-12-28 | `62abfffbfa1f090be7a41686f233ff92a496f78de819cd78344ca508959ae648` |
+| fs385011.mp3 | hit of orchestral cymbals and bass drum | Selector | https://freesound.org/s/385011/ | CC0 | 2026-12-28 | `0c037f15e3ca4e27bd0041107daa0692129a7f30e574e248fde1ee91a871caf1` |
+| fs386797.mp3 | flag_flap_2.wav | RichieMcMullen | https://freesound.org/s/386797/ | CC0 | 2026-12-28 | `4777cb7ca4c143c03a79d37c64f1ade5335dcbf2142ad972356625a3242fb1e4` |
+| fs438633.mp3 | G39-16-Bugle Call.wav | craigsmith | https://freesound.org/s/438633/ | CC0 | 2026-12-28 | `16e81fb09424e71ebbf819cd0c2ec6b61e7f1c83e7ffb493878069b2cb0c1122` |
+| fs475246.mp3 | Military Snaredrum | aUREa | https://freesound.org/s/475246/ | CC0 | 2026-12-28 | `64fabb65e77bc1b309f5ae6e8ba63de053161673a5122653e439f3ed4e08d14c` |
+| fs844390.mp3 | Cloth flaps | Maraboop | https://freesound.org/s/844390/ | CC0 | 2026-12-28 | `3e3b2c9876ef7a815d7a1dbf479c2fa8e2d8831aa0a7ecc612e63eb2468cb3ca` |
+| fs670143.mp3 | shortwave radio noise.wav | jess90 | https://freesound.org/s/670143/ | CC0 | 2026-12-28 | `74bf14730dbf0265ef7db9befa198f14bb76f9817b5a3e8f026a7ffd3a3e2152` |
+| fs687948.mp3 | Signal Electric Mfg. Co. R-68 Morse Practice Buzzer | scruss | https://freesound.org/s/687948/ | CC0 | 2026-12-28 | `c1e39c3c0998e8266019147c4b5a8fd1867fcd574cbf62ade0239fda74d14dc3` |
 | 100-CC0-wood-metal-SFX.zip (unpack into `raw/metal/`) | 100 CC0 metal and wood SFX | rubberduck | https://opengameart.org/content/100-cc0-metal-and-wood-sfx | CC0 | 2026-12-25 | `be6eba63b03409ac0c77787a956b1503a7c186403d04aef9725c52644a4b7878` |
 
 The low thumps, noise tails, bullet snap, whizz (near_miss b) and ringing plate
-(armor_ping a) are computed by `build.py`; nobody else's recording is in them.
+(armor_ping a) and telegraph tones (capture, lost_point) are computed by `build.py`; nobody else's recording is in them.
