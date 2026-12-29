@@ -39,6 +39,15 @@ static func clamp_position_in(cam_pos: Vector2, view: Vector2, zoom: float, rect
 	return out
 
 
+## Share of the way back over the map a zoom from `zoom` to `next_zoom` takes a
+## view that looks past the edge: all of it at the furthest zoom `least`, in
+## proportion before that however many steps it takes, none on the way in.
+static func settle_share(zoom: float, next_zoom: float, least: float) -> float:
+	if next_zoom >= zoom or zoom <= least:
+		return 0.0
+	return clampf(1.0 - log(next_zoom / least) / log(zoom / least), 0.0, 1.0)
+
+
 ## How fast keyboard / edge panning reaches and leaves its full speed
 ## (per second); higher is snappier.
 const PAN_EASE: float = 12.0

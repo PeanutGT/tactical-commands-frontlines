@@ -157,3 +157,45 @@ func test_path_to_a_goal_outside_play_stops_at_its_edge() -> void:
 	check_eq(path[-1], Vector2i(7, 2), "ends at the in-play cell nearest the goal")
 	for c: Vector2i in path:
 		check(map.is_playable(c), "path stays in play at %s" % c)
+
+
+class Rig extends CameraRig3D:
+	func _view() -> Vector2:
+		return Vector2(1600, 900)
+
+
+class Flat extends CameraController:
+	func _view() -> Vector2:
+		return Vector2(1600, 900)
+
+
+func test_any_edge_of_the_map_comes_to_the_middle_of_the_view() -> void:
+	var rect: Rect2 = Rect2(10.0, 20.0, 100.0, 40.0)
+	var rig: Rig = Rig.new()
+	rig.setup(Vector2(120.0, 80.0), 0.0, 16, rect)
+	var flat: Flat = Flat.new()
+	flat.setup(Vector2(1920.0, 1280.0), Rect2(rect.position * 16.0, rect.size * 16.0))
+	for yaw: float in [0.0, 0.8, PI * 0.5, -2.5] as Array[float]:
+		rig.set_yaw(yaw)
+		flat.set_home(yaw)
+		for ppc: float in [rig.min_px_per_cell(), 24.0, 128.0] as Array[float]:
+			rig._apply(ppc, rig.target)
+			flat.zoom_at(ppc / 16.0, Vector2.ZERO)
+			for corner: Vector2 in [rect.position, rect.end, Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.position.y)] as Array[Vector2]:
+				rig.center_on(corner)
+				flat.center_on(corner * 16.0)
+				check(rig.target.is_equal_approx(corner), "3D %s, %s: %s" % [yaw, ppc, rig.target])
+				check(flat.position.is_equal_approx(corner * 16.0), "2D %s, %s: %s" % [yaw, ppc, flat.position])
+	rig.center_on(Vector2(-500.0, 500.0))
+	check_eq(rig.target, Vector2(10.0, 60.0), "and no further")
+	rig.free()
+	flat.free()
+
+
+func test_zooming_out_settles_over_the_map() -> void:
+	check_eq(CameraMath.settle_share(1.0, 2.0, 0.5), 0.0, "not on the way in")
+	check_eq(CameraMath.settle_share(2.0, 0.5, 0.5), 1.0, "all the way at the furthest")
+	check_eq(CameraMath.settle_share(0.5, 0.5, 0.5), 0.0, "already there: left where the player put it")
+	var once: float = 1.0 - CameraMath.settle_share(8.0, 2.0, 0.5)
+	var twice: float = (1.0 - CameraMath.settle_share(8.0, 4.0, 0.5)) * (1.0 - CameraMath.settle_share(4.0, 2.0, 0.5))
+	check(is_equal_approx(once, twice), "the same however many steps: %s, %s" % [once, twice])

@@ -17,7 +17,7 @@ const EDGE_PAN_SPEED: float = 800.0
 const FAST_PAN: float = 2.5
 
 var world_size: Vector2 = Vector2.ZERO
-## Area the view stays inside (world px): the playable ground and an edge
+## Area the middle of the view stays inside (world px): the playable ground and an edge
 ## around it; the whole map when the map has no playable-area mask.
 var bounds: Rect2 = Rect2()
 ## Quarter turn of the view, radians, as CameraRig3D.home_yaw.
@@ -67,7 +67,12 @@ func _fit_zoom() -> float:
 	return CameraMath.fit_zoom(_view() - Vector2(0.0, covered.x + covered.y), ViewMath3D.turned_extent(bounds.size, turn))
 
 
-## What the view stays inside at zoom `z` (world px).
+## As CameraRig3D._settled.
+func _settled() -> Vector2:
+	return CameraMath.clamp_position_in(position, ViewMath3D.turned_extent(_view(), turn), zoom.x, _reach(zoom.x))
+
+
+## The map and the room for the panels at zoom `z` (world px).
 func _reach(z: float) -> Rect2:
 	return ViewMath3D.with_room(bounds, covered.x / z, covered.y / z, turn)
 
@@ -75,7 +80,10 @@ func _reach(z: float) -> Rect2:
 func zoom_at(next_zoom: float, screen: Vector2) -> void:
 	var z: float = clampf(next_zoom, min_zoom(), MAX_ZOOM)
 	var off: Vector2 = ViewMath3D.screen_to_ground(screen - _view() * 0.5, turn)
+	var back: float = CameraMath.settle_share(zoom.x, z, min_zoom())
 	_apply(z, CameraMath.position_for_zoom_at(position, Vector2.ZERO, zoom.x, z, off))
+	if back > 0.0:
+		_apply(z, position.lerp(_settled(), back))
 
 
 ## Moves the view so `world` sits in the middle, keeping the zoom.
@@ -161,7 +169,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _apply(z: float, pos: Vector2) -> void:
 	var changed: bool = not is_equal_approx(z, zoom.x)
 	zoom = Vector2(z, z)
-	position = CameraMath.clamp_position_in(pos, ViewMath3D.turned_extent(_view(), turn), z, _reach(z))
+	position = pos.clamp(bounds.position, bounds.end)
 	if changed:
 		zoom_changed.emit(z)
 

@@ -8,7 +8,8 @@ extends Camera3D
 ## / arrow keys and screen-edge scrolling pan, always along the screen. Holding
 ## Q / E, holding Alt while the mouse moves left or right (no button needed) or
 ## Alt + wheel turns the view round the middle of the screen; the slash key turns it back to `home_yaw`, the player's side at
-## the bottom. The view stays on the map.
+## the bottom. The middle of the view stays on the map, so any ground at its edge
+## can be brought clear of the panels.
 
 signal zoom_changed(zoom: float)
 
@@ -54,7 +55,7 @@ const SEEN_MARGIN: float = 6.0
 var max_px_per_cell: float = MAX_PX_PER_CELL
 ## Map size in cells; ZERO until setup.
 var map_size: Vector2 = Vector2.ZERO
-## Area (cells) the view stays inside: the playable ground and an edge
+## Area (cells) the middle of the view stays inside: the playable ground and an edge
 ## around it; the whole map when the map has no playable-area mask.
 var bounds: Rect2 = Rect2()
 ## Ground point (cells) in the middle of the view.
@@ -74,7 +75,7 @@ var yaw: float = 0.0
 ## The turn a match starts with and the slash key returns to.
 var home_yaw: float = 0.0
 ## Screen pixels at the top and the bottom that panels cover: the whole map
-## fits between them and the view may go that far past the map's edge.
+## fits between them.
 var covered: Vector2 = Vector2.ZERO
 ## Cell size of the 2D view, so `zoom_changed` reports the same numbers.
 var cell_px: int = 16
@@ -89,9 +90,6 @@ var _to_home: bool = false
 var _zoom_to: float = 0.0
 var _zoom_screen: Vector2 = Vector2.ZERO
 var _zoom_y: float = 0.0
-## Where the view was last asked to look, before it was kept on the map, so
-## turning there and back near the edge ends where it began.
-var _asked: Vector2 = Vector2.ZERO
 ## Keyboard / edge pan velocity, eased (screen px per second).
 var _pan_vel: Vector2 = Vector2.ZERO
 var _mouse_inside: bool = true
@@ -171,11 +169,15 @@ func _height_at(screen: Vector2) -> float:
 
 func _zoom_about(next_ppc: float, screen: Vector2, y: float) -> void:
 	var before: Vector3 = ViewMath3D.ray_plane(project_ray_origin(screen), project_ray_normal(screen), y)
-	var z: float = clampf(next_ppc, min_px_per_cell(), max_px_per_cell)
+	var least: float = min_px_per_cell()
+	var z: float = clampf(next_ppc, least, max_px_per_cell)
+	var back: float = CameraMath.settle_share(px_per_cell, z, least)
 	_apply(z, target)
 	var after: Vector3 = ViewMath3D.ray_plane(project_ray_origin(screen), project_ray_normal(screen), y)
 	if before != ViewMath3D.NO_HIT and after != ViewMath3D.NO_HIT:
 		_apply(z, target + Vector2(before.x - after.x, before.z - after.z))
+	if back > 0.0:
+		_apply(z, target.lerp(_settled(), back))
 
 
 ## Moves the view so `cells` (a ground point) sits in the middle.
@@ -200,7 +202,7 @@ func set_yaw(angle: float) -> void:
 	yaw = wrapf(angle, -PI, PI)
 	rotation = Vector3(-deg_to_rad(tilt), yaw, 0.0)
 	if map_size != Vector2.ZERO:
-		_apply(maxf(px_per_cell, min_px_per_cell()), _asked)
+		_apply(maxf(px_per_cell, min_px_per_cell()), target)
 
 
 ## Turns by `degrees`; positive looks further left.
@@ -354,8 +356,7 @@ func _apply(ppc: float, at: Vector2) -> void:
 	rotation = Vector3(-deg_to_rad(tilt), yaw, 0.0)
 	var view: Vector2 = _view()
 	size = view.y / ppc
-	_asked = at
-	target = ViewMath3D.clamp_target_in(at, ViewMath3D.turned_footprint(ViewMath3D.footprint(view, size, tilt), yaw), _reach(ppc))
+	target = at.clamp(bounds.position, bounds.end)
 	var look: Vector3 = Vector3(target.x, target_y, target.y)
 	position = look + basis.z * DISTANCE
 	if changed:
@@ -374,7 +375,13 @@ func _fit_ppc() -> float:
 	return view.y / ViewMath3D.fit_size(view, ViewMath3D.turned_extent(bounds.size, yaw), TILT_FAR)
 
 
-## What the view stays inside at `ppc` pixels per cell.
+## The nearest point to look at from which the screen shows no more beyond the
+## map than the panels at the top and bottom hide; zooming out ends there.
+func _settled() -> Vector2:
+	return ViewMath3D.clamp_target_in(target, ViewMath3D.turned_footprint(ViewMath3D.footprint(_view(), size, tilt), yaw), _reach(px_per_cell))
+
+
+## The map and the room for the panels at `ppc` pixels per cell.
 func _reach(ppc: float) -> Rect2:
 	var room: Vector2 = covered / (ppc * sin(deg_to_rad(tilt_at(ppc))))
 	return ViewMath3D.with_room(bounds, room.x, room.y, yaw)
