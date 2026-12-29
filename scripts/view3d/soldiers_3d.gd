@@ -30,6 +30,8 @@ const NEAR_MEN_PPC: float = 32.0
 const NEAR_CARS_PPC: float = 20.0
 const SIDE_COLORS: Array[Color] = [Color(0.42, 0.62, 0.92), Color(0.92, 0.4, 0.34)]
 const WOUNDED_SHADE: Color = Color(0.45, 0.45, 0.45)
+## The same for kinds with a skeleton, whose pose tells it already.
+const DOWN_SHADE: Color = Color(0.72, 0.7, 0.68)
 const WRECK_SHADE: Color = Color(0.42, 0.39, 0.36)
 const SCRAP_SHADE: Color = Color(0.55, 0.5, 0.45)
 ## A crushed wreck keeps this share of its height, and sinks to it this fast.
@@ -63,6 +65,10 @@ const DEAD_LIE_SEC: float = 14.0
 const DEAD_SINK_SEC: float = 2.0
 const DEAD_SINK_M: float = 0.5
 const DEAD_MOST: int = 160
+## How many may be falling at once as Ragdolls; more go by an animation.
+const FALLING_MOST: int = 14
+## Speed of a running man at his death, model metres a second.
+const RUN_ON_MPS: float = 1.6
 const DEAD_SHADE: Color = Color(0.6, 0.58, 0.55)
 ## Room a batch starts with; it doubles when full.
 const BATCH_START: int = 32
@@ -107,6 +113,8 @@ var _world: SoldierWorld
 ## Soldier id -> what he is seen doing.
 var _motions: Dictionary[int, ManMotion] = {}
 var _dead: Array[Dead] = []
+## Those still falling.
+var _falling: Array[Ragdoll] = []
 ## In a match: Callable(id, side) -> bool, whether the viewer knows squad or
 ## vehicle `id` (fog); unset draws everything (the prototype).
 var shown: Callable
@@ -157,6 +165,7 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	_off_at.clear()
 	_motions.clear()
 	_dead.clear()
+	_falling.clear()
 	_drawn_way.clear()
 	_drawn_turret.clear()
 	_scrap.clear()
@@ -194,6 +203,7 @@ func refresh(delta: float = 0.0) -> void:
 	var follow: float = 1.0 - exp(-GLIDE * delta) if delta > 0.0 else 1.0
 	_add_men(follow, delta)
 	_add_dead(delta * match_speed)
+	_let_fall(delta * match_speed)
 	_add_cars(follow, delta)
 	if cards != null:
 		_add_card_vehicles()
@@ -263,6 +273,8 @@ func _add_men(follow: float, delta: float) -> void:
 			var shade: Color = WOUNDED_SHADE if s.state == Soldier.State.WOUNDED else Color.WHITE
 			var kind: UnitModels.Man = UnitModels.man_of(s)
 			if ManModels.has(kind):
+				if s.state == Soldier.State.WOUNDED:
+					shade = DOWN_SHADE
 				_batch(ManModels.mesh(kind, _far_men), ManModels.material()).add(xf, shade, _motion(s, delta * match_speed, walks, works, at).custom(sq.side))
 			else:
 				var beat: float = 0.05 + fposmod(s.id * 0.37, 0.9)
@@ -285,7 +297,41 @@ func _motion(s: Soldier, dt: float, walks: bool, works: bool, at: Vector2) -> Ma
 		m = ManMotion.of(s)
 		_motions[s.id] = m
 	m.step(s, dt, walks, works, at)
+	if m.fell:
+		m.fell = false
+		_throw(m, s, at, _drawn_way.get(s.id, s.facing))
 	return m
+
+
+## `s` has just gone down at `at`: he falls as he was hit, when that can be seen.
+func _throw(m: ManMotion, s: Soldier, at: Vector2, facing: Vector2) -> void:
+	if _far_men or _falling.size() >= FALLING_MOST or (seen.has_area() and not seen.has_point(at / _mpc)):
+		return
+	var xf: Transform3D = _xform(at, facing, MAN_SCALE * _zoom)
+	var turn: Basis = xf.basis.orthonormalized().transposed()
+	var k: float = xf.basis.y.length()
+	var slope: Vector2 = Vector2(_rise(xf, Vector3.RIGHT), _rise(xf, Vector3.BACK)) / k
+	var speed: Vector3 = Vector3(0.0, 0.0, RUN_ON_MPS) if m.was_moving else Vector3.ZERO
+	var struck: Vector3 = turn * Vector3(s.struck.x, 0.0, s.struck.y)
+	struck.y = s.struck.z
+	m.thrown = Ragdoll.start(m.shown_before(), slope, speed, struck, s.id)
+	if m.thrown != null:
+		_falling.append(m.thrown)
+
+
+## How much the ground rises over a model metre along `way` (his space).
+func _rise(xf: Transform3D, way: Vector3) -> float:
+	var a: Vector3 = xf * way
+	var b: Vector3 = xf * -way
+	return (_field.stand_at(Vector2(a.x, a.z)) - _field.stand_at(Vector2(b.x, b.z))) * 0.5
+
+
+func _let_fall(dt: float) -> void:
+	for i: int in range(_falling.size() - 1, -1, -1):
+		_falling[i].step(dt)
+		if _falling[i].still:
+			_falling.remove_at(i)
+	ManModels.flush()
 
 
 ## `s` died since he was drawn last: he falls where he was seen.
@@ -300,6 +346,9 @@ func _bury(s: Soldier) -> void:
 	d.side = s.side
 	d.facing = _drawn_way.get(s.id, s.facing)
 	d.motion.die(s)
+	if d.motion.fell:
+		d.motion.fell = false
+		_throw(d.motion, s, d.at, d.facing)
 	if _dead.size() >= DEAD_MOST:
 		_dead.pop_front()
 	_dead.append(d)

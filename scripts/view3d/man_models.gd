@@ -17,6 +17,9 @@ const MODELS: PackedScene = preload("res://art/models/men.glb")
 const SHADER: Shader = preload("res://shaders/man_model.gdshader")
 const FPS: float = 30.0
 const TEXELS_PER_BONE: int = 3
+## Rows of the second texture: how many men can lie there as they fell
+## (Ragdoll) at once; the others fall by an animation.
+const FALLEN_MOST: int = 96
 
 
 class Clip:
@@ -39,6 +42,15 @@ static var _clips: Dictionary[StringName, Clip] = {}
 ## asked for once a man and frame.
 static var _meshes: Array[ArrayMesh] = []
 static var _material: ShaderMaterial
+static var _bone_of: Dictionary[StringName, int] = {}
+static var _rest: Array[Transform3D] = []
+static var _rest_inv: Array[Transform3D] = []
+## The animation texture as numbers, to read poses from.
+static var _data: PackedFloat32Array
+static var _fallen: PackedFloat32Array
+static var _fallen_texture: ImageTexture
+static var _fallen_new: bool = false
+static var _free_rows: PackedInt32Array = PackedInt32Array()
 
 
 ## Whether figures of `kind` have a skeleton (the others are UnitModels.man).
@@ -72,8 +84,79 @@ static func material() -> ShaderMaterial:
 	return _material
 
 
+static func bone(name: StringName) -> int:
+	return _bone_of[name]
+
+
+## Where the bones are in the model's rest pose, in the model's space.
+static func rest() -> Array[Transform3D]:
+	_load()
+	return _rest
+
+
+## Where the bones are in what `row_of` shows (custom_of).
+static func pose(shown: int) -> Array[Transform3D]:
+	_load()
+	var from: PackedFloat32Array = _data if shown >= 0 else _fallen
+	var i: int = (shown if shown >= 0 else -shown - 1) * _rest.size() * TEXELS_PER_BONE * 4
+	var out: Array[Transform3D] = []
+	for b: int in _rest.size():
+		out.append(Transform3D(Vector3(from[i], from[i + 4], from[i + 8]), Vector3(from[i + 1], from[i + 5], from[i + 9]),
+			Vector3(from[i + 2], from[i + 6], from[i + 10]), Vector3(from[i + 3], from[i + 7], from[i + 11])) * _rest[b])
+		i += 12
+	return out
+
+
+## A row of the second texture for one man alone; -1 when there is none left.
+static func take_row() -> int:
+	_load()
+	if _free_rows.is_empty():
+		return -1
+	# The one given back longest ago: somebody may still be getting up from the last.
+	var r: int = _free_rows[0]
+	_free_rows.remove_at(0)
+	return r
+
+
+static func give_row(r: int) -> void:
+	_free_rows.append(r)
+
+
+## Bones of the man in row `r` of the second texture (flush() shows them).
+static func write_row(r: int, bones: Array[Transform3D]) -> void:
+	var i: int = r * _rest.size() * TEXELS_PER_BONE * 4
+	for b: int in bones.size():
+		var d: Transform3D = bones[b] * _rest_inv[b]
+		_fallen[i] = d.basis.x.x
+		_fallen[i + 1] = d.basis.y.x
+		_fallen[i + 2] = d.basis.z.x
+		_fallen[i + 3] = d.origin.x
+		_fallen[i + 4] = d.basis.x.y
+		_fallen[i + 5] = d.basis.y.y
+		_fallen[i + 6] = d.basis.z.y
+		_fallen[i + 7] = d.origin.y
+		_fallen[i + 8] = d.basis.x.z
+		_fallen[i + 9] = d.basis.y.z
+		_fallen[i + 10] = d.basis.z.z
+		_fallen[i + 11] = d.origin.z
+		i += 12
+	_fallen_new = true
+
+
+## Sends what write_row changed to the graphics card (once a frame).
+static func flush() -> void:
+	if _fallen_new:
+		_fallen_new = false
+		_fallen_texture.update(_fallen_image())
+
+
+static func _fallen_image() -> Image:
+	return Image.create_from_data(_rest.size() * TEXELS_PER_BONE, FALLEN_MOST, false, Image.FORMAT_RGBAF, _fallen.to_byte_array())
+
+
 ## Instance data of a man of `side` who shows texture row `row`, with a share
-## `mixed` (0..1) of row `old` left from what he did before.
+## `mixed` (0..1) of row `old` left from what he did before. Rows below 0 are
+## those of the second texture: -1 is its first.
 static func custom_of(side: int, row: int, old: int = 0, mixed: float = 0.0) -> Color:
 	return Color(row, old, mixed, side)
 
@@ -90,6 +173,11 @@ static func _load() -> void:
 	_material = ShaderMaterial.new()
 	_material.shader = SHADER
 	_material.set_shader_parameter(&"frames", _bake(bones, scene.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer))
+	_fallen.resize(_rest.size() * TEXELS_PER_BONE * 4 * FALLEN_MOST)
+	_fallen_texture = ImageTexture.create_from_image(_fallen_image())
+	_material.set_shader_parameter(&"fallen", _fallen_texture)
+	for r: int in FALLEN_MOST:
+		_free_rows.append(r)
 	_material.set_shader_parameter(&"own_side", _rgb(Soldiers3D.SIDE_COLORS[GameMap.Side.PLAYER]))
 	_material.set_shader_parameter(&"foe_side", _rgb(Soldiers3D.SIDE_COLORS[GameMap.Side.ENEMY]))
 	scene.free()
@@ -143,9 +231,10 @@ static func _bind(from: MeshInstance3D, bones: Skeleton3D) -> ArrayMesh:
 ## Writes all animations into one texture and notes where each one is.
 static func _bake(bones: Skeleton3D, player: AnimationPlayer) -> ImageTexture:
 	var count: int = bones.get_bone_count()
-	var rest_inv: Array[Transform3D] = []
 	for b: int in count:
-		rest_inv.append(bones.get_bone_global_rest(b).affine_inverse())
+		_bone_of[bones.get_bone_name(b)] = b
+		_rest.append(bones.get_bone_global_rest(b))
+		_rest_inv.append(_rest[b].affine_inverse())
 	var data: PackedFloat32Array = PackedFloat32Array()
 	var rows: int = 0
 	for name: StringName in player.get_animation_list():
@@ -158,7 +247,8 @@ static func _bake(bones: Skeleton3D, player: AnimationPlayer) -> ImageTexture:
 		c.seconds = c.frames / FPS
 		_clips[c.name] = c
 		rows += c.frames
-		_bake_clip(bones, anim, c, rest_inv, data)
+		_bake_clip(bones, anim, c, _rest_inv, data)
+	_data = data
 	var image: Image = Image.create_from_data(count * TEXELS_PER_BONE, rows, false, Image.FORMAT_RGBAF, data.to_byte_array())
 	return ImageTexture.create_from_image(image)
 

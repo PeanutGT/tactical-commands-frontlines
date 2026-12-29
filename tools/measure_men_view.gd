@@ -1,12 +1,14 @@
 extends SceneTree
 ## What it costs to draw many soldiers at once (Soldiers3D), all of them on
 ## the screen, half of them running and half aiming (not headless):
-##   godot --path . --resolution 1600x900 --script res://tools/measure_men_view.gd -- [--squads=70] [--far] [--frames=400]
+##   godot --path . --resolution 1600x900 --script res://tools/measure_men_view.gd -- [--squads=70] [--far] [--frames=400] [--falls]
 ## Prints the frame, the script's part of it (refresh) and the graphics card's.
 
 var _squads: int = 70
 var _frames: int = 400
 var _far: bool = false
+## As many falling at once as there may be (Soldiers3D.FALLING_MOST).
+var _falls: bool = false
 var _view: Soldiers3D
 var _world: SoldierWorld
 var _frame: int = 0
@@ -22,6 +24,7 @@ func _initialize() -> void:
 			"--squads": _squads = int(arg.get_slice("=", 1))
 			"--frames": _frames = int(arg.get_slice("=", 1))
 			"--far": _far = true
+			"--falls": _falls = true
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	var map: GameMap = preload("res://tests/test_squads.gd").open_map()
@@ -64,6 +67,12 @@ func _process(delta: float) -> bool:
 	for s: Soldier in _world.soldiers:
 		if not s.moving and (s.id + _frame) % 90 == 0:
 			s.fired_tick = _frame
+	if _falls and _view._falling.size() < Soldiers3D.FALLING_MOST:
+		for s: Soldier in _world.soldiers:
+			if s.is_ok() and ManModels.has(UnitModels.man_of(s)):
+				s.struck = Vector3(1.0, 0.0, float(s.id % 2))
+				_world.kill(s)
+				break
 	var t0: int = Time.get_ticks_usec()
 	_view.refresh(delta)
 	if _frame > 40:

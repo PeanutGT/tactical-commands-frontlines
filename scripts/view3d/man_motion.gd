@@ -29,6 +29,8 @@ const RATE_LEAST: float = 0.6
 const RATE_MOST: float = 1.35
 ## Steps are timed by the speed of the last moments, not of one frame.
 const SPEED_FOLLOW: float = 6.0
+## The same for getting up from where he was thrown.
+const RISE_BLEND_SEC: float = 0.45
 const PRONE: int = Soldier.Stance.PRONE
 
 ## [stance][what] -> clip.
@@ -40,6 +42,13 @@ var time: float = 0.0
 var rate: float = 1.0
 ## Whether he was on his feet, wounded or not, when last seen.
 var alive: bool = true
+## How he lies when he was thrown down (Ragdoll) instead of falling by an
+## animation, and whether he has gone down since somebody looked at this.
+var thrown: Ragdoll
+var fell: bool = false
+## Was on the move when he went down.
+var was_moving: bool = false
+var _blend: float = BLEND_SEC
 var _old_row: int = 0
 var _mixed: float = 0.0
 var _stance: int = Soldier.Stance.STAND
@@ -88,7 +97,7 @@ func step(s: Soldier, dt: float, walks: bool, works: bool, at: Vector2 = Vector2
 		_at = at
 	time += dt * rate
 	_since_shot += dt
-	_mixed = maxf(0.0, _mixed - dt / BLEND_SEC)
+	_mixed = maxf(0.0, _mixed - dt / _blend)
 	var fired: bool = s.fired_tick != _fired
 	_fired = s.fired_tick
 	if fired:
@@ -107,7 +116,10 @@ func step(s: Soldier, dt: float, walks: bool, works: bool, at: Vector2 = Vector2
 		# On his feet again, by way of his belly.
 		_down = false
 		_stance = PRONE
+		var up: bool = thrown != null
 		play(clip_of(PRONE, &"ready"))
+		thrown = null
+		_blend = RISE_BLEND_SEC if up else BLEND_SEC
 	if works:
 		_keep(ManModels.clip(&"dig"))
 		_stance = Soldier.Stance.STAND
@@ -164,20 +176,31 @@ func die(s: Soldier) -> void:
 ## Only lets time pass (the dead).
 func lie(dt: float) -> void:
 	time += dt * rate
-	_mixed = maxf(0.0, _mixed - dt / BLEND_SEC)
+	_mixed = maxf(0.0, _mixed - dt / _blend)
 
 
 ## Begins `next` from its start (its end, backwards).
 func play(next: ManModels.Clip, at_rate: float = 1.0) -> void:
-	_old_row = clip.row(time)
+	_old_row = shown()
 	_mixed = 1.0
+	_blend = BLEND_SEC
 	clip = next
 	rate = at_rate
 	time = 0.0 if at_rate >= 0.0 else next.seconds
 
 
 func custom(side: int) -> Color:
-	return ManModels.custom_of(side, clip.row(time), _old_row, _mixed)
+	return ManModels.custom_of(side, shown(), _old_row, _mixed)
+
+
+## The row he shows (ManModels.custom_of).
+func shown() -> int:
+	return clip.row(time) if thrown == null else -1 - thrown.row
+
+
+## The row he showed before he did what he does now.
+func shown_before() -> int:
+	return _old_row
 
 
 func _keep(loop: ManModels.Clip) -> void:
@@ -191,6 +214,8 @@ func _over() -> bool:
 
 
 func _fall(s: Soldier) -> void:
+	fell = true
+	was_moving = clip in [clip_of(_stance, &"run"), clip_of(_stance, &"advance"), clip_of(_stance, &"advance_fire")] and _stance != PRONE
 	var back: bool = _stance != PRONE and s.id % 5 < 3
 	play(ManModels.clip(&"die_back" if back else &"die_front"))
 	if _stance == PRONE:

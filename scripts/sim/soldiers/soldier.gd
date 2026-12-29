@@ -37,6 +37,9 @@ var cover: float = 0.0
 var cooldown: float = 0.0
 ## Tick of his last shot (-1: none yet); the view shows it.
 var fired_tick: int = -1
+## What hurt him last: the way it went (x, y) and, in z, how near a blast was
+## (0: a bullet .. 1: right beside him); the view throws him down by it.
+var struck: Vector3 = Vector3.ZERO
 ## Seconds spent wounded (dies at BLEED_OUT_SEC).
 var bleed: float = 0.0
 ## Medic: seconds spent treating the current patient.

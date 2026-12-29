@@ -159,3 +159,81 @@ func test_the_dead_lie_for_a_while_and_go() -> void:
 	check_eq(view._dead.size(), 0, "gone")
 	view.free()
 	w.dispose()
+
+
+func _thrown(struck: Vector3, luck: int, slope: Vector2 = Vector2.ZERO) -> Ragdoll:
+	var r: Ragdoll = Ragdoll.start(ManModels.clip(&"stand_aim").first, slope, Vector3.ZERO, struck, luck)
+	for i: int in 330:
+		r.step(1.0 / 60.0)
+	return r
+
+
+func test_a_man_hit_falls_the_way_the_shot_went_and_lies_still() -> void:
+	var back: int = 0
+	for luck: int in 12:
+		var r: Ragdoll = _thrown(Vector3(0.0, 0.0, -1.0), luck)
+		check(r.still, "%d lies still" % luck)
+		check(r.point(Ragdoll.P.HEAD).y < 0.6 and r.point(Ragdoll.P.HIPS).y < 0.45, "%d is down: head %.2f, hips %.2f" % [luck, r.point(Ragdoll.P.HEAD).y, r.point(Ragdoll.P.HIPS).y])
+		back += int(r.point(Ragdoll.P.NECK).z < 0.0)
+	check(back >= 10, "backwards, away from the shot: %d of 12" % back)
+
+
+func test_he_stays_in_one_piece_and_above_the_ground() -> void:
+	var stands: PackedVector3Array = Ragdoll._points(ManModels.rest())
+	for luck: int in 12:
+		var slope: Vector2 = Vector2(0.3, -0.2) if luck % 2 == 0 else Vector2.ZERO
+		var r: Ragdoll = _thrown(Vector3(0.6, 1.0, 0.8), luck, slope)
+		for pair: Vector2i in Ragdoll.STIFF:
+			var was: float = stands[pair.x].distance_to(stands[pair.y])
+			var now: float = r.point(pair.x).distance_to(r.point(pair.y))
+			check(absf(now - was) < 0.05, "%d: %s to %s is %.2f, not %.2f" % [luck, pair.x, pair.y, now, was])
+		for i: int in Ragdoll.P.size():
+			var p: Vector3 = r.point(i)
+			check(p.is_finite() and p.y > p.x * slope.x + p.z * slope.y, "%d: point %d is above the ground" % [luck, i])
+
+
+func test_a_blast_throws_further_than_a_bullet() -> void:
+	var shot: float = 0.0
+	var blast: float = 0.0
+	for luck: int in 8:
+		shot += _thrown(Vector3(1.0, 0.0, 0.0), luck).point(Ragdoll.P.HIPS).x
+		blast += _thrown(Vector3(1.0, 1.0, 0.0), luck).point(Ragdoll.P.HIPS).x
+	check(blast > shot + 8.0 * 0.6, "%.2f against %.2f metres" % [blast / 8.0, shot / 8.0])
+
+
+func test_rows_come_back_and_run_out() -> void:
+	var men: Array[Ragdoll] = []
+	for i: int in ManModels.FALLEN_MOST:
+		men.append(Ragdoll.start(0, Vector2.ZERO, Vector3.ZERO, Vector3.ZERO, i))
+	check(men[-1] != null, "room for all of them")
+	check(Ragdoll.start(0, Vector2.ZERO, Vector3.ZERO, Vector3.ZERO, 1) == null, "and for no more")
+	men.clear()
+	check(Ragdoll.start(0, Vector2.ZERO, Vector3.ZERO, Vector3.ZERO, 1) != null, "until they are gone")
+
+
+func test_the_wounded_gets_up_from_where_he_was_thrown() -> void:
+	var map: GameMap = preload("res://tests/test_squads.gd").open_map()
+	var w: SoldierWorld = SoldierWorld.new(map, 1)
+	var sq: Squad = w.add_squad(GameMap.Side.PLAYER, Vector2(100.0, 100.0))
+	var view: Soldiers3D = Soldiers3D.new()
+	view.set_zoom(64.0)
+	view.setup(w, HeightField.new(map))
+	view.refresh(DT)
+	var s: Soldier = sq.soldiers[2]
+	for o: Soldier in sq.soldiers:
+		if ManModels.has(UnitModels.man_of(o)):
+			s = o
+	s.struck = Vector3(1.0, 0.0, 0.0)
+	w.wound(s)
+	view.refresh(DT)
+	var m: ManMotion = view._motions[s.id]
+	check(m.thrown != null and m.shown() < 0, "thrown down")
+	for i: int in 120:
+		view.refresh(DT)
+	check(m.thrown != null and m.thrown.still and view._falling.is_empty(), "lies as he fell")
+	s.state = Soldier.State.OK
+	s.hp = 50.0
+	view.refresh(DT)
+	check(m.thrown == null and m.shown() >= 0, "up again")
+	view.free()
+	w.dispose()
