@@ -28,6 +28,8 @@ const SLOT_KEYS: Array[Key] = [KEY_F1, KEY_F2, KEY_F3, KEY_F4]
 const DEPLOY_KEYS: Array[Key] = [KEY_F5, KEY_F6, KEY_F7]
 const DEPLOY_SLOT: int = 100
 const DEPLOY_CARD_SIZE: Vector2 = Vector2(88, 84)
+const CARD_SIZE: Vector2 = Vector2(136, 96)
+const FOLDED_H: float = 46.0
 
 var side: int = GameMap.Side.PLAYER
 var dragging_slot: int = -1
@@ -91,6 +93,23 @@ func flash(text: String, bad: bool = false) -> void:
 ## Shows `text` over the hand until it is cleared with "".
 func set_prompt(text: String) -> void:
 	_prompt = text
+
+
+## Folded, the cards show only cost, picture and key, and the draw pile's line
+## is away.
+func set_folded(on: bool) -> void:
+	_queue.visible = not on
+	for c: HandCard in _order_cards:
+		c.set_folded(on)
+		c.custom_minimum_size.y = FOLDED_H if on else DEPLOY_CARD_SIZE.y
+	for c: HandCard in _cards:
+		c.set_folded(on)
+		c.custom_minimum_size.y = FOLDED_H if on else CARD_SIZE.y
+
+
+## What the bar covers on screen.
+func covers() -> Rect2:
+	return (_bar.get_parent() as Control).get_global_rect()
 
 
 func _process(delta: float) -> void:
@@ -226,7 +245,8 @@ func _input(event: InputEvent) -> void:
 		var slot: int = dragging_slot
 		var card: StringName = _drag_card
 		_end_drag()
-		if not _bar.get_global_rect().has_point(mb.position) and not _orders.get_global_rect().has_point(mb.position):
+		# Put away (F11), the bar covers nothing.
+		if not is_visible_in_tree() or not (_bar.get_global_rect().has_point(mb.position) or _orders.get_global_rect().has_point(mb.position)):
 			card_dropped.emit(slot, card, mb.position)
 	else:
 		return

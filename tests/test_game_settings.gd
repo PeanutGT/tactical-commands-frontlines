@@ -27,6 +27,14 @@ func test_defaults_then_kept_in_the_file() -> void:
 	_done()
 
 
+func test_panels_are_small_unless_set_to_strips() -> void:
+	_fresh()
+	check_eq(Hud.panel_scale(), Hud.SCALE, "smaller at first")
+	GameSettings.put(&"slim_panels", true)
+	check_eq(Hud.panel_scale(), 1.0, "strips are in full size")
+	_done()
+
+
 func test_other_preferences_stay() -> void:
 	_fresh()
 	var cfg: ConfigFile = ConfigFile.new()

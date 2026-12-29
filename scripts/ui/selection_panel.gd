@@ -18,9 +18,15 @@ const BAR_H: float = 6.0
 ## Height with one squad or section selected, and with one card unit.
 const ONE_H: float = 146.0
 const CARD_H: float = 116.0
+## Height with only the head showing.
+const FOLDED_H: float = 38.0
 
 ## Rows shown before the rest is only counted.
 var max_rows: int = MAX_ROWS
+var folded: bool = false:
+	set(on):
+		folded = on
+		clip_contents = on
 ## Callable() -> id of the one soldier picked, 0 for none.
 var focus: Callable
 var _sim: Simulation
@@ -48,6 +54,8 @@ func _process(_delta: float) -> void:
 		return
 	var n: int = _cards.size()
 	var h: float = (CARD_H if _sim.unit(_cards[0].ids[0]) != null else ONE_H) if n == 1 else PAD * 2.0 + 24.0 + ROW_H * mini(n, max_rows) + (16.0 if n > max_rows else 0.0)
+	if folded:
+		h = FOLDED_H
 	# Anchored to the bottom edge: grow upwards from offset_bottom.
 	offset_top = offset_bottom - h
 	offset_right = offset_left + WIDTH

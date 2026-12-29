@@ -15,6 +15,8 @@ signal refused(why: String)
 
 const CELL: Vector2 = Vector2(76, 58)
 const PAD: float = 8.0
+## Height of a button showing only its picture and key.
+const FOLDED_H: float = 40.0
 ## Seconds between looks at what the selection can do.
 const REFRESH_SEC: float = 0.1
 
@@ -101,7 +103,8 @@ class Cell:
 				pts.append(at + Vector2(stroke[i], stroke[i + 1]))
 			draw_polyline(pts, c, 2.0, true)
 		var font: Font = UiTheme.text_font()
-		draw_string(font, Vector2(0, size.y - 8.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, c)
+		if size.y >= CELL.y:
+			draw_string(font, Vector2(0, size.y - 8.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, c)
 		if digit > 0:
 			draw_string(font, Vector2(6, 15), str(digit), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
 		draw_string(font, Vector2(0, 13), key, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 5.0, 11, Color(UiTheme.UNKNOWN, 0.35 if disabled else 1.0))
@@ -113,6 +116,7 @@ var _cells: Array[Cell] = []
 ## Whether the 建造 page is up.
 var _build_page: bool = false
 var _wait: float = 0.0
+var _folded: bool = false
 
 
 func _ready() -> void:
@@ -199,9 +203,22 @@ func take_key(key: InputEventKey) -> bool:
 ## Turns to the 建造 page, or back to the orders.
 func show_build(on: bool) -> void:
 	_build_page = on
+	_fit_cells()
 	for cell: Cell in _cells:
 		cell.visible = cell.building == on
 	refresh()
+
+
+## Folded, the orders have no names; the 建造 page keeps its own.
+func set_folded(on: bool) -> void:
+	_folded = on
+	_fit_cells()
+
+
+func _fit_cells() -> void:
+	for cell: Cell in _cells:
+		cell.custom_minimum_size.y = FOLDED_H if _folded and not _build_page else CELL.y
+		cell.queue_redraw()
 
 
 func _draw() -> void:

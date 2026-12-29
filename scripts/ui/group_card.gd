@@ -11,6 +11,8 @@ extends Button
 signal assign_requested
 
 const BAR_H: float = 4.0
+## Lower than this only the number, the count and the strength bar fit.
+const FULL_H: float = 70.0
 ## Each group's own colour, on its card and for its orders on the map.
 const COLOURS: Array[Color] = [
 	Color("d8b040"), Color("7fc070"), Color("70a8e0"), Color("c890e0"), Color("e08a58"),
@@ -76,6 +78,9 @@ func _draw() -> void:
 	draw_string(UiTheme.stencil(800), Vector2(10, 22), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
 	draw_string(font, Vector2(28, 20), "群組", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiTheme.TEXT_DIM.lightened(0.25))
 	draw_string(UiTheme.stencil(700), Vector2(0, 20), count_text, HORIZONTAL_ALIGNMENT_RIGHT, w - 7.0, 15, UiTheme.TEXT)
+	if size.y < FULL_H:
+		_draw_strength()
+		return
 	draw_string(font, Vector2(10, 37), order_text, HORIZONTAL_ALIGNMENT_LEFT, w - 14.0, 12, UiTheme.TEXT_DIM.lightened(0.25))
 	var step: float = minf(CELL.x, (w - 18.0) / PER_ROW)
 	var shown: int = members.size() if members.size() <= PER_ROW else PER_ROW - 1
@@ -92,6 +97,11 @@ func _draw() -> void:
 			draw_rect(Rect2(at + Vector2(1.0 - step * 0.5, -8.5), Vector2(step - 2.0, 2)), MemberStatus.DOING_COLORS[m.doing])
 	if members.is_empty():
 		draw_string(font, Vector2(10, 57), "沒有部隊", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiTheme.TEXT_DIM)
+	_draw_strength()
+
+
+func _draw_strength() -> void:
+	var w: float = size.x
 	var y: float = size.y - BAR_H - 6.0
 	draw_rect(Rect2(8.0, y, w - 14.0, BAR_H), Color(UiTheme.TEXT_DIM, 0.25))
 	draw_rect(Rect2(8.0, y, (w - 14.0) * clampf(strength_share, 0.0, 1.0), BAR_H), UiTheme.GOOD)

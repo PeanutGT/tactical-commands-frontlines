@@ -55,6 +55,9 @@ const ORDER_TIPS: Array[String] = [
 	"待命：停在原地",
 ]
 const ORDER_CELL: Vector2 = Vector2(62, 76)
+## Heights of a card and an order button when the bar is folded.
+const FOLDED_CARD_H: float = 38.0
+const FOLDED_ORDER_H: float = 40.0
 ## The member chips take three columns beside the orders.
 const MEMBERS_W: float = 260.0
 const PLAN_BUTTONS: Array[BattlePlan.Plan] = [
@@ -69,6 +72,18 @@ var side: int = GameMap.Side.PLAYER
 var active: int = 0
 ## Controls at the bottom right the row of cards must stop short of.
 var neighbours: Array[Control] = []
+
+## Folded: low cards, the orders without names and the command skills.
+var folded: bool = false:
+	set(on):
+		folded = on
+		for b: GroupCard in _row_buttons:
+			b.custom_minimum_size.y = FOLDED_CARD_H if on else CARD_SIZE.y
+		if _plus != null:
+			_plus.custom_minimum_size.y = FOLDED_CARD_H if on else CARD_SIZE.y
+		for c: UnitActions.Cell in _order_cells:
+			c.custom_minimum_size.y = FOLDED_ORDER_H if on else ORDER_CELL.y
+		_member_wait = 0.0
 
 var _rows: HBoxContainer
 var _title: Label
@@ -215,18 +230,20 @@ static func card_width(count: int, room: float) -> float:
 ## Fits `count` cards between the bar's left edge and its neighbours.
 func _lay_out_row(count: int) -> void:
 	var from: Vector2 = _row_scroll.global_position
-	var right: float = get_viewport_rect().size.x - ROW_GAP
+	# Screen pixels for each of the bar's own.
+	var shown: float = get_global_transform().get_scale().x
+	var right: float = get_viewport_rect().size.x - ROW_GAP * shown
 	for c: Control in neighbours:
 		if c.is_visible_in_tree() and c.size.x > 0.0 and c.get_global_rect().end.y > from.y and c.global_position.x > from.x:
-			right = minf(right, c.global_position.x - ROW_GAP)
-	var room: float = maxf(right - from.x, MIN_CARD_W + ROW_GAP + PLUS_W)
+			right = minf(right, c.global_position.x - ROW_GAP * shown)
+	var room: float = maxf((right - from.x) / shown, MIN_CARD_W + ROW_GAP + PLUS_W)
 	var w: float = card_width(count, room)
 	for b: GroupCard in _row_buttons:
 		if b.custom_minimum_size.x != w:
 			b.custom_minimum_size.x = w
 	var full: float = maxf(0.0, count * (w + ROW_GAP) - ROW_GAP)
 	var for_cards: float = room - PLUS_W - ROW_GAP
-	var want: Vector2 = Vector2(minf(full, for_cards), CARD_SIZE.y + (SCROLLBAR_H if full > for_cards else 0.0))
+	var want: Vector2 = Vector2(minf(full, for_cards), (FOLDED_CARD_H if folded else CARD_SIZE.y) + (SCROLLBAR_H if full > for_cards else 0.0))
 	if _row_scroll.custom_minimum_size != want:
 		_row_scroll.custom_minimum_size = want
 
@@ -275,7 +292,7 @@ func _process(delta: float) -> void:
 	_refresh_skills(army)
 	# With no such group there is nobody to give orders to.
 	for c: Control in [_orders, %PlanLine, %UnitLine] as Array[Control]:
-		c.visible = used.has(active)
+		c.visible = used.has(active) and (c == _orders or not folded)
 	var title: String = Army.group_name(active)
 	if _title.text != title:
 		_title.text = title
@@ -325,7 +342,7 @@ func _show_chips(list: Array[MemberStatus], army: Army) -> void:
 	var per_row: int = maxi(1, floori((MEMBERS_W + CHIP_GAP) / (MemberChip.CHIP_SIZE.x + CHIP_GAP)))
 	var rows: int = mini(MEMBER_ROWS, ceili(float(list.size()) / per_row))
 	(%MemberScroll as Control).custom_minimum_size = Vector2(MEMBERS_W + SCROLLBAR_H, rows * (MemberChip.CHIP_SIZE.y + CHIP_GAP) - CHIP_GAP)
-	(%MemberScroll as Control).visible = not list.is_empty()
+	(%MemberScroll as Control).visible = not list.is_empty() and not folded
 
 
 func _soldier_world() -> SoldierWorld:

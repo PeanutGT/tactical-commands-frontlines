@@ -30,6 +30,8 @@ const DEFAULT_SPEED: int = 1
 const REACH_COLORS: Array[Color] = [Color(0.8, 0.95, 1.0, 0.6), Color(1.0, 0.75, 0.2, 0.9), Color(1.0, 0.75, 0.8, 0.5), Color(1.0, 0.25, 0.2, 0.9)]
 const VIEW_SETTING: String = "tcf/view/mode"
 const TOGGLE_VIEW_KEY: Key = KEY_F9
+## Puts the panels away and brings them back.
+const PANELS_KEY: Key = KEY_F11
 const FIT_KEY: Key = KEY_M
 ## The debug panel, in developer mode only.
 const DEBUG_KEY: Key = KEY_F12
@@ -39,8 +41,8 @@ const WIDE_ASPECT: float = 2.0
 const START_VIEW_CELLS: float = 120.0
 ## and with the HQ this many cells below the middle, looking at the front.
 const START_AHEAD_CELLS: float = 14.0
-## Screen pixels the panels cover at the top and the bottom: in a match and
-## while watching.
+## What the panels cover at the top and the bottom in a match and while
+## watching (pixels, before Hud.SCALE).
 const COVERED_MATCH: Vector2 = Vector2(130, 212)
 const COVERED_WATCH: Vector2 = Vector2(130, 72)
 ## Shows / hides the supply range overlay (3D view).
@@ -77,7 +79,7 @@ const RESULT_TEXT: Array[String] = ["勝利", "敗北", "平手"]
 @onready var _selection: SelectionController = $Selection
 @onready var _camera: CameraController = $Camera
 @onready var _hud: Hud = $Hud
-@onready var _hand: HandBar = $Hud/Hand
+@onready var _hand: HandBar = $Hud/Frame/Panels/Hand
 @onready var _formation: FormationScreen = $Hud/FormationScreen
 @onready var _battle3d: Battle3D = $Battle3D
 @onready var _path_decals: PathDecals = $PathDecals
@@ -158,6 +160,8 @@ var _picking: Array = []
 var _deploy_picker: DeployPicker
 ## The player's units in training at the last look (_check_training).
 var _in_training: Array[Training] = []
+## What the panels cover, as last given to _set_covered.
+var _panel_px: Vector2 = Vector2.ZERO
 
 ## Gap between under-attack alerts, and how far from the last one a new one
 ## must be to sound sooner.
@@ -388,7 +392,7 @@ func _build_menu() -> void:
 	_speed_tag.add_theme_color_override("font_color", UiTheme.UNKNOWN)
 	_speed_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speed_tag.visible = false
-	_hud.add_child(_speed_tag)
+	_hud.frame.add_child(_speed_tag)
 
 
 func open_settings() -> void:
@@ -405,6 +409,9 @@ func _on_settings_closed() -> void:
 
 func _on_setting_changed(_id: StringName) -> void:
 	_hud.refresh_settings()
+	# The view itself stays where the player has it.
+	_battle3d.camera.covered = _panel_px * Hud.panel_scale()
+	_camera.covered = _battle3d.camera.covered
 	if _debug != null and not GameSettings.on(&"dev_mode"):
 		_debug.shut_down()
 
@@ -601,7 +608,7 @@ func start_watch(plan: WatchPlan) -> void:
 	_hand.visible = false
 	_watch_hud = WatchHud.new()
 	_watch_hud.name = "WatchHud"
-	_hud.add_child(_watch_hud)
+	_hud.panels.add_child(_watch_hud)
 	_hud.move_child(_menu, -1)
 	var levels: Array[String] = []
 	for side: int in 2:
@@ -684,7 +691,7 @@ func _start_view() -> void:
 func _begin_setup() -> void:
 	if _setup == null:
 		_setup = SetupPanel.new()
-		_hud.add_child(_setup)
+		_hud.panels.add_child(_setup)
 		_setup.position = Vector2(12, 50)
 		_setup_control = SetupController.new()
 		_hud.add_child(_setup_control)
@@ -729,7 +736,7 @@ func _after_setup_change() -> void:
 ## Section 7: the deploy order's unit picker.
 func _build_card_rework_ui() -> void:
 	_deploy_picker = DeployPicker.new()
-	_hud.add_child(_deploy_picker)
+	_hud.frame.add_child(_deploy_picker)
 	_deploy_picker.chosen.connect(_on_deploy_type_chosen)
 	_deploy_picker.cancelled.connect(_cancel_deploy_pick)
 	_hud.group_bar.neighbours = [_hud.minimap]
@@ -756,7 +763,9 @@ func _cancel_deploy_pick() -> void:
 
 
 ## Tells both cameras what the panels cover and shows the whole map between.
-func _set_covered(px: Vector2) -> void:
+func _set_covered(panel_px: Vector2) -> void:
+	_panel_px = panel_px
+	var px: Vector2 = panel_px * Hud.panel_scale()
 	_battle3d.camera.set_covered(px.x, px.y)
 	_camera.set_covered(px.x, px.y)
 
@@ -883,6 +892,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				view.center_on(_alert_cell * float(style.cell_px))
 		TOGGLE_VIEW_KEY:
 			set_view_3d(not is_3d)
+		PANELS_KEY:
+			_hud.set_panels(not _hud.panels.visible)
 		DEBUG_KEY:
 			toggle_debug()
 

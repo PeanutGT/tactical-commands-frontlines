@@ -16,6 +16,10 @@ const DIED_TICKS: int = 10
 
 ## The own selection's panel, to stand on top of.
 var below: Control
+var folded: bool = false:
+	set(on):
+		folded = on
+		clip_contents = on
 var _sim: Simulation
 var _toggles: ViewToggles
 var _units: UnitLayer
@@ -40,7 +44,7 @@ func _process(_delta: float) -> void:
 	if not visible:
 		return
 	offset_bottom = below.offset_top - GAP if below.visible else below.offset_bottom
-	offset_top = offset_bottom - HEIGHT
+	offset_top = offset_bottom - (SelectionPanel.FOLDED_H if folded else HEIGHT)
 	offset_right = offset_left + SelectionPanel.WIDTH
 	queue_redraw()
 

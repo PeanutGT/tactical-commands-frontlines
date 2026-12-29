@@ -14,6 +14,12 @@ const KIND_TEXT: Array[String] = ["", "部署令", "技能牌", "技能牌"]
 @onready var _icon: CardIcon = %Icon
 
 
+## Only the line with cost, picture and key, or the whole card.
+func set_folded(on: bool) -> void:
+	_name.visible = not on
+	_kind.visible = not on
+
+
 func set_key(text: String) -> void:
 	_key.text = text
 

@@ -56,8 +56,10 @@ func open(sim: Simulation, slot: int, card: StringName, cell: Vector2i, g: int, 
 	_rebuild()
 	visible = true
 	reset_size()
-	var view: Vector2 = get_viewport_rect().size
-	position = (at + Vector2(16, -size.y * 0.5)).clamp(Vector2(8, 8), view - size - Vector2(8, 8))
+	# The parent may be drawn at another size than the screen.
+	var shown: float = get_global_transform().get_scale().x
+	var view: Vector2 = get_viewport_rect().size / shown
+	position = (at / shown + Vector2(16, -size.y * 0.5)).clamp(Vector2(8, 8), view - size - Vector2(8, 8))
 
 
 func close() -> void:

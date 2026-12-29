@@ -10,6 +10,7 @@ const SECTION: String = "settings"
 const DEFAULTS: Dictionary[StringName, Variant] = {
 	&"master_volume": 100, &"battle_volume": 100,
 	&"fullscreen": false, &"vsync": true, &"max_fps": 0, &"scale_3d": 100, &"show_fps": false,
+	&"slim_panels": false,
 	&"edge_scroll": true, &"pan_speed": 100,
 	&"dev_mode": false,
 }
