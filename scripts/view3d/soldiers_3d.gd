@@ -6,7 +6,9 @@ extends Node3D
 ## cells (1 3D unit = 1 cell).
 ##
 ## A soldier's model follows his weapon and stance; he glides between ticks,
-## swings his legs when he moves, and turns as the simulation turns him. Wounded are dark and lie down, the dead are not drawn. The
+## swings his legs when he moves, and turns as the simulation turns him. Kinds
+## that have a skeleton (ManModels) are animated by what they do (ManMotion);
+## their dead lie there for a while. Wounded are dark and lie down. The
 ## selected ones stand in a ring. Real sizes are a few hundredths of a cell,
 ## so figures are drawn MAN_SCALE / CAR_SCALE times bigger than life, and a
 ## little bigger still when zoomed out (set_zoom).
@@ -28,6 +30,8 @@ const NEAR_MEN_PPC: float = 32.0
 const NEAR_CARS_PPC: float = 20.0
 const SIDE_COLORS: Array[Color] = [Color(0.42, 0.62, 0.92), Color(0.92, 0.4, 0.34)]
 const WOUNDED_SHADE: Color = Color(0.45, 0.45, 0.45)
+## The same for kinds with a skeleton, whose pose tells it already.
+const DOWN_SHADE: Color = Color(0.72, 0.7, 0.68)
 const WRECK_SHADE: Color = Color(0.42, 0.39, 0.36)
 const SCRAP_SHADE: Color = Color(0.55, 0.5, 0.45)
 ## A crushed wreck keeps this share of its height, and sinks to it this fast.
@@ -55,6 +59,22 @@ const WORKERS: int = 4
 const WORK_RING_M: float = 17.0
 const WORK_WALK_MPS: float = 14.0
 const WORK_THERE_M: float = 0.5
+## How long the dead lie before they sink into the ground, how long that takes
+## and how deep (model metres), and how many there are at most.
+const DEAD_LIE_SEC: float = 14.0
+const DEAD_SINK_SEC: float = 2.0
+const DEAD_SINK_M: float = 0.5
+const DEAD_MOST: int = 160
+## How many may be falling at once as Ragdolls; more go by an animation.
+const FALLING_MOST: int = 14
+## What moves (vehicles, other men) is put in their way anew this often,
+## seconds; a man standing and one lying reach this high, model metres.
+const LOOK_SEC: float = 0.15
+const STANDS_HIGH: float = 1.7
+const LIES_HIGH: float = 0.35
+## Speed of a running man at his death, model metres a second.
+const RUN_ON_MPS: float = 1.6
+const DEAD_SHADE: Color = Color(0.6, 0.58, 0.55)
 ## Card vehicles in the picture: the back axle follows this far behind the
 ## middle (metres), and they turn at most so fast (radians a second).
 const TOW_M: float = 7.0
@@ -87,7 +107,28 @@ class Batch:
 			mm.buffer = old
 
 
+## A dead man as he lies there.
+class Dead:
+	extends RefCounted
+	var kind: UnitModels.Man
+	var side: int
+	var at: Vector2
+	var facing: Vector2
+	var motion: ManMotion
+	var age: float = 0.0
+	var id: int = -1
+
+
 var _world: SoldierWorld
+## Soldier id -> what he is seen doing.
+var _motions: Dictionary[int, ManMotion] = {}
+var _dead: Array[Dead] = []
+## Those still falling.
+var _falling: Array[Ragdoll] = []
+var _look_in: float = 0.0
+## While somebody falls: whose bodies are where (cells), and how high.
+var _bodies: Array[Vector3] = []
+var _body_of: PackedInt32Array = PackedInt32Array()
 ## In a match: Callable(id, side) -> bool, whether the viewer knows squad or
 ## vehicle `id` (fog); unset draws everything (the prototype).
 var shown: Callable
@@ -141,6 +182,10 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	_mpc = world.map.config.meters_per_cell
 	_drawn_at.clear()
 	_off_at.clear()
+	_motions.clear()
+	_dead.clear()
+	_falling.clear()
+	_look_in = 0.0
 	_drawn_way.clear()
 	_drawn_turret.clear()
 	_scrap.clear()
@@ -180,6 +225,8 @@ func refresh(delta: float = 0.0) -> void:
 	cars_at.clear()
 	var follow: float = 1.0 - exp(-GLIDE * delta) if delta > 0.0 else 1.0
 	_add_men(follow, delta)
+	_add_dead(delta * match_speed)
+	_let_fall(delta * match_speed)
 	_add_cars(follow, delta)
 	if cards != null:
 		_add_card_vehicles(delta)
@@ -205,7 +252,11 @@ func _add_men(follow: float, delta: float) -> void:
 		if work.is_finite():
 			crew = _crew(sq, work)
 		for s: Soldier in sq.soldiers:
-			if s.state == Soldier.State.DEAD or s.mounted:
+			if s.state == Soldier.State.DEAD:
+				if _motions.has(s.id):
+					_bury(s)
+				continue
+			if s.mounted:
 				continue
 			var want: Vector2 = s.ground_pos()
 			if in_m.has_area() and not in_m.has_point(want):
@@ -242,18 +293,175 @@ func _add_men(follow: float, delta: float) -> void:
 				if s.stance == Soldier.Stance.CROUCH and not running:
 					pose = UnitModels.Pose.CROUCH
 			var xf: Transform3D = _xform(at, _swing(_drawn_way, s.id, facing, follow), k)
-			var beat: float = 0.05 + fposmod(s.id * 0.37, 0.9)
-			side.a = beat if running else (-beat if works else 0.0)
 			var shade: Color = WOUNDED_SHADE if s.state == Soldier.State.WOUNDED else Color.WHITE
-			_batch(UnitModels.man(UnitModels.man_of(s), pose, _far_men)).add(xf, shade, side)
-			if works:
-				_batch(_shovel_mesh()).add(xf, Color.WHITE, side)
+			var kind: UnitModels.Man = UnitModels.man_of(s)
+			if ManModels.has(kind):
+				if s.state == Soldier.State.WOUNDED:
+					shade = DOWN_SHADE
+				_batch(ManModels.mesh(kind, _far_men), ManModels.material()).add(xf, shade, _motion(s, delta * match_speed, walks, works, at).custom(sq.side))
+			else:
+				var beat: float = 0.05 + fposmod(s.id * 0.37, 0.9)
+				side.a = beat if running else (-beat if works else 0.0)
+				_batch(UnitModels.man(kind, pose, _far_men)).add(xf, shade, side)
+				if works:
+					_batch(_shovel_mesh()).add(xf, Color.WHITE, side)
 			_drawn += 1
 			men_at.append(at / _mpc)
 			if picked:
 				_add_ring(xf.origin, MAN_RING_M * k / _mpc, RING_FOCUS if s.id == focused else RING)
 			elif inspected.has(sq.id):
 				_add_ring(xf.origin, MAN_RING_M * k / _mpc, RING_ENEMY)
+
+
+## What `s` is seen doing now, `dt` seconds of the match later.
+func _motion(s: Soldier, dt: float, walks: bool, works: bool, at: Vector2) -> ManMotion:
+	var m: ManMotion = _motions.get(s.id)
+	if m == null:
+		m = ManMotion.of(s)
+		_motions[s.id] = m
+	m.step(s, dt, walks, works, at)
+	if m.fell:
+		m.fell = false
+		_throw(m, s, at, _drawn_way.get(s.id, s.facing))
+	return m
+
+
+## `s` has just gone down at `at`: he falls as he was hit, when that can be seen.
+func _throw(m: ManMotion, s: Soldier, at: Vector2, facing: Vector2) -> void:
+	if _far_men or _falling.size() >= FALLING_MOST or (seen.has_area() and not seen.has_point(at / _mpc)):
+		return
+	var xf: Transform3D = _xform(at, facing, MAN_SCALE * _zoom)
+	var turn: Basis = xf.basis.orthonormalized().transposed()
+	var k: float = xf.basis.y.length()
+	var slope: Vector2 = Vector2(_rise(xf, Vector3.RIGHT), _rise(xf, Vector3.BACK)) / k
+	var speed: Vector3 = Vector3(0.0, 0.0, RUN_ON_MPS) if m.was_moving else Vector3.ZERO
+	var struck: Vector3 = turn * Vector3(s.struck.x, 0.0, s.struck.y)
+	struck.y = s.struck.z
+	m.thrown = Ragdoll.start(m.shown_before(), slope, speed, struck, s.id)
+	if m.thrown != null:
+		m.thrown.place = xf
+		m.thrown.id = s.id
+		m.thrown.tube = m.kind == UnitModels.Man.LAUNCHER
+		_falling.append(m.thrown)
+
+
+## How much the ground rises over a model metre along `way` (his space).
+func _rise(xf: Transform3D, way: Vector3) -> float:
+	var a: Vector3 = xf * way
+	var b: Vector3 = xf * -way
+	return (_field.stand_at(Vector2(a.x, a.z)) - _field.stand_at(Vector2(b.x, b.z))) * 0.5
+
+
+func _let_fall(dt: float) -> void:
+	_look_in -= dt
+	var look: bool = _look_in <= 0.0
+	for r: Ragdoll in _falling:
+		look = look or r.walls == null
+	if look and not _falling.is_empty():
+		_look_in = LOOK_SEC
+		_find_bodies()
+		for r: Ragdoll in _falling:
+			_look_round(r)
+	for i: int in range(_falling.size() - 1, -1, -1):
+		_falling[i].step(dt)
+		if _falling[i].still:
+			_falling[i].walls = null
+			_falling.remove_at(i)
+	ManModels.flush()
+
+
+## Puts what is near `r` in his way.
+func _look_round(r: Ragdoll) -> void:
+	var at: Vector2 = Vector2(r.place.origin.x, r.place.origin.z)
+	if r.walls == null:
+		r.walls = RagdollWalls.new(r.place)
+		r.walls.look_round(_world, _field, at)
+	var w: RagdollWalls = r.walls
+	w.cars.clear()
+	w.men.clear()
+	w.men_high.clear()
+	var far: float = w.reach()
+	for v: CombatVehicle in _world.vehicles:
+		var on: Vector2 = _drawn_at.get(v.id, v.ground_pos()) / _mpc
+		if not v.flat and on.distance_squared_to(at) < far * far and not (shown.is_valid() and not shown.call(v.id, v.side)):
+			w.cars.append(w.box(on, _drawn_way.get(v.id, v.facing), v.half * _zoom / _mpc))
+	for i: int in _bodies.size():
+		var b: Vector3 = _bodies[i]
+		if _body_of[i] != r.id and at.distance_squared_to(Vector2(b.x, b.y)) < far * far:
+			w.add_man(Vector2(b.x, b.y), b.z)
+
+
+## Where everybody is who is drawn on foot, or lies there.
+func _find_bodies() -> void:
+	_bodies.clear()
+	_body_of.clear()
+	var near: Array[Vector2] = []
+	for r: Ragdoll in _falling:
+		near.append(Vector2(r.place.origin.x, r.place.origin.z))
+	var far: float = RagdollWalls.REACH * MAN_SCALE * _zoom / _mpc
+	for sq: Squad in _world.squads:
+		if sq.housed != null or (shown.is_valid() and not shown.call(sq.id, sq.side)):
+			continue
+		for s: Soldier in sq.soldiers:
+			if s.state != Soldier.State.DEAD and not s.mounted and _motions.has(s.id):
+				var at: Vector2 = _drawn_at.get(s.id, s.ground_pos()) / _mpc
+				if near.any(func(p: Vector2) -> bool: return p.distance_squared_to(at) < far * far):
+					_add_body(s.id, at, _drawn_way.get(s.id, s.facing), _motions[s.id].thrown, s.is_ok() and s.stance != Soldier.Stance.PRONE)
+	for d: Dead in _dead:
+		_add_body(d.id, d.at / _mpc, d.facing, d.motion.thrown, false)
+
+
+func _add_body(id: int, at: Vector2, facing: Vector2, thrown: Ragdoll, stands: bool) -> void:
+	var on: PackedVector2Array = PackedVector2Array([at])
+	if thrown != null:
+		on.clear()
+		for p: Ragdoll.P in [Ragdoll.P.CHEST, Ragdoll.P.HIPS, Ragdoll.P.KNEE_L, Ragdoll.P.KNEE_R] as Array[Ragdoll.P]:
+			var w: Vector3 = thrown.place * thrown.point(p)
+			on.append(Vector2(w.x, w.z))
+	elif not stands:
+		var half: Vector2 = facing.normalized() * 0.45 * MAN_SCALE * _zoom / _mpc
+		on.append_array([at + half, at - half])
+	for p: Vector2 in on:
+		_bodies.append(Vector3(p.x, p.y, STANDS_HIGH if stands else LIES_HIGH))
+		_body_of.append(id)
+
+
+## `s` died since he was drawn last: he falls where he was seen.
+func _bury(s: Soldier) -> void:
+	var d: Dead = Dead.new()
+	d.motion = _motions[s.id]
+	_motions.erase(s.id)
+	d.at = _drawn_at.get(s.id, s.ground_pos())
+	if _field.is_building(_world.map.cell_of_m(d.at)):
+		return
+	d.kind = UnitModels.man_of(s)
+	d.id = s.id
+	d.side = s.side
+	d.facing = _drawn_way.get(s.id, s.facing)
+	d.motion.die(s)
+	if d.motion.fell:
+		d.motion.fell = false
+		_throw(d.motion, s, d.at, d.facing)
+	if _dead.size() >= DEAD_MOST:
+		_dead.pop_front()
+	_dead.append(d)
+
+
+func _add_dead(dt: float) -> void:
+	var i: int = 0
+	while i < _dead.size():
+		var d: Dead = _dead[i]
+		d.age += dt
+		if d.age > DEAD_LIE_SEC + DEAD_SINK_SEC:
+			_dead.remove_at(i)
+			continue
+		i += 1
+		d.motion.lie(dt)
+		if seen.has_area() and not seen.has_point(d.at / _mpc):
+			continue
+		var xf: Transform3D = _xform(d.at, d.facing, MAN_SCALE * _zoom)
+		xf.origin -= xf.basis.y * DEAD_SINK_M * clampf((d.age - DEAD_LIE_SEC) / DEAD_SINK_SEC, 0.0, 1.0)
+		_batch(ManModels.mesh(d.kind, _far_men), ManModels.material()).add(xf, DEAD_SHADE, d.motion.custom(d.side))
 
 
 ## Who of `sq` works at `work` (metres), and where each stands round it: the
@@ -430,10 +638,10 @@ func _add_frame(house: Rect2i, color: Color) -> void:
 		Vector3(c.x, _field.stand_at(Vector2(house.position) + Vector2(0.5, 0.5)) + RING_LIFT, c.y)), color, Color.BLACK)
 
 
-func _batch(mesh: ArrayMesh) -> Batch:
+func _batch(mesh: ArrayMesh, material: Material = _material) -> Batch:
 	var b: Batch = _batches.get(mesh)
 	if b == null:
-		b = _make_batch(mesh, _material, true)
+		b = _make_batch(mesh, material, true)
 		_batches[mesh] = b
 	return b
 

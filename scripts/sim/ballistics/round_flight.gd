@@ -397,6 +397,8 @@ func _arrive(hit: Array) -> void:
 		suppress(s, hit[2], hit[3])
 	if hit[1] > 0.0:
 		s.squad.hurt_by = hit[-1]
+		var way: Vector2 = hit[4]
+		s.struck = Vector3(way.x, way.y, 0.0)
 		_world.damage(s, hit[1])
 
 
@@ -468,7 +470,7 @@ func _bullet_at_man(w: SoldierWeapon, mods: UnitMods, from: Vector2, muzzle: flo
 		var harm: float = 0.0
 		if o == victim:
 			harm = SoldierCombat.shot_damage(w, mods, o.squad.mods, victim_shield, false) * scale
-		_later(lands, [o, harm, amount, guard >= Gunnery.SHIELDED])
+		_later(lands, [o, harm, amount, guard >= Gunnery.SHIELDED, way])
 	if victim != null:
 		_world.hits += 1
 	else:
@@ -987,6 +989,8 @@ func burst(r: Round, struck: CombatVehicle = null) -> void:
 			if shield <= 0.0:
 				harm *= s.squad.mods.mult(UnitMods.Stat.DAMAGE_TAKEN_OPEN)
 			s.squad.hurt_by = r.by
+			var off: Vector2 = (s.ground_pos() - at).normalized()
+			s.struck = Vector3(off.x, off.y, clampf(1.0 - d / radius, 0.15, 1.0))
 			_world.damage(s, harm)
 	if r.everyone:
 		for v: CombatVehicle in _world.standing():

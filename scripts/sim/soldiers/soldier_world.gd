@@ -1750,6 +1750,7 @@ func _soldier_fire(s: Soldier) -> void:
 				return
 			_shoot_soldier(w, sq.mods, here, s.suppression, s.side, man, sq.fire_scale * GeneralSkills.ambush_mult(sq, tick), s.moving, _muzzle(s))
 			GeneralSkills.fired(sq, tick)
+			s.fired_tick = tick
 			s.cooldown = _reload(w, sq) * _pace(s)
 			return
 	if veh == null and w.vs_vehicles:
@@ -1762,6 +1763,7 @@ func _soldier_fire(s: Soldier) -> void:
 	else:
 		_shoot_vehicle(w, sq.mods, here, s.suppression, veh, sq.fire_scale * GeneralSkills.ambush_mult(sq, tick), s.moving, _muzzle(s))
 		GeneralSkills.fired(sq, tick)
+		s.fired_tick = tick
 		s.cooldown = _reload(w, sq) * _pace(s)
 
 

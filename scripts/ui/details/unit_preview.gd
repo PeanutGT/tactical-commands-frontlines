@@ -23,6 +23,10 @@ var _table: Node3D
 var _paint: ShaderMaterial
 var _car_paint: ShaderMaterial
 var _held: bool = false
+## The men who breathe (ManModels), and the time they are at.
+var _breathing: Array[MultiMesh] = []
+var _breathing_clips: Array[ManModels.Clip] = []
+var _clock: float = 0.0
 
 
 func _init() -> void:
@@ -73,6 +77,8 @@ func show_type(id: StringName) -> void:
 		_table.remove_child(c)
 		c.queue_free()
 	_table.rotation.y = -0.7
+	_breathing.clear()
+	_breathing_clips.clear()
 	var t: UnitType = UnitType.of(id)
 	var radius: float = _add_men(t) if t.kind == UnitType.Kind.INFANTRY else _add_car(id)
 	var disc: CylinderMesh = CylinderMesh.new()
@@ -94,10 +100,10 @@ func show_type(id: StringName) -> void:
 ## Both return how far the models reach from the middle, metres.
 func _add_car(id: StringName) -> float:
 	var c: UnitModels.Car = UnitModels.car(id)
-	_put(c.hull, Transform3D.IDENTITY, true)
+	_put(c.hull, Transform3D.IDENTITY, _car_paint)
 	var box: AABB = c.hull.get_aabb()
 	if c.turret != null:
-		_put(c.turret, Transform3D(Basis.IDENTITY, c.mount), true)
+		_put(c.turret, Transform3D(Basis.IDENTITY, c.mount), _car_paint)
 		box = box.merge(AABB(c.turret.get_aabb().position + c.mount, c.turret.get_aabb().size))
 	return maxf(maxf(-box.position.z, box.end.z), maxf(-box.position.x, box.end.x))
 
@@ -110,9 +116,19 @@ func _add_men(t: UnitType) -> float:
 		var row: int = i / PER_ROW
 		var wide: int = mini(PER_ROW, men.size() - row * PER_ROW)
 		var at: Vector3 = Vector3((i % PER_ROW - (wide - 1) * 0.5) * MAN_GAP, 0.0, ((rows - 1) * 0.5 - row) * MAN_GAP * 1.2)
-		_put(UnitModels.man(men[i], UnitModels.Pose.STAND), Transform3D(Basis.IDENTITY, at))
+		if ManModels.has(men[i]):
+			_breathing.append(_put(ManModels.mesh(men[i]), Transform3D(Basis.IDENTITY, at), ManModels.material()))
+			_breathing_clips.append(ManMotion.clip_of(Soldier.Stance.STAND, &"ready", men[i]))
+		else:
+			_put(UnitModels.man(men[i], UnitModels.Pose.STAND), Transform3D(Basis.IDENTITY, at))
 		reach = maxf(reach, at.length() + 0.7)
+	_breathe()
 	return reach
+
+
+func _breathe() -> void:
+	for i: int in _breathing.size():
+		_breathing[i].set_instance_custom_data(0, ManModels.custom_of(GameMap.Side.PLAYER, _breathing_clips[i].row(_clock + i * 0.7)))
 
 
 ## Who stands in a full squad of `t`, as Simulation.spawn_squad makes it.
@@ -132,7 +148,7 @@ static func men_of(t: UnitType) -> Array[UnitModels.Man]:
 
 
 ## The unit shader reads the side from the instance data of a MultiMesh.
-func _put(mesh: Mesh, at: Transform3D, car: bool = false) -> void:
+func _put(mesh: Mesh, at: Transform3D, paint: Material = _paint) -> MultiMesh:
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -141,14 +157,18 @@ func _put(mesh: Mesh, at: Transform3D, car: bool = false) -> void:
 	mm.instance_count = 1
 	mm.set_instance_transform(0, at)
 	mm.set_instance_color(0, Color.WHITE)
-	mm.set_instance_custom_data(0, Color(0.0, 0.0, 0.0, GameMap.Side.PLAYER) if car else Color(Soldiers3D.SIDE_COLORS[GameMap.Side.PLAYER], 0.0))
+	mm.set_instance_custom_data(0, Color(0.0, 0.0, 0.0, GameMap.Side.PLAYER) if paint == _car_paint else Color(Soldiers3D.SIDE_COLORS[GameMap.Side.PLAYER], 0.0))
 	var node: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	node.multimesh = mm
-	node.material_override = _car_paint if car else _paint
+	node.material_override = paint
 	_table.add_child(node)
+	return mm
 
 
 func _process(delta: float) -> void:
+	if not _breathing.is_empty() and is_visible_in_tree():
+		_clock += delta
+		_breathe()
 	if not _held and is_visible_in_tree():
 		_table.rotate_y(SPIN * delta)
 
