@@ -7,7 +7,10 @@ extends SceneTree
 ## orders every general to attack the middle (no AI, so that any weight fights
 ## the same way; the AI's own think is timed by measure_battle.gd). The camera shows the middle of the fight. Headless, it
 ## times every tick (budget: 50 ms). With a window, the match runs live with
-## vsync off and it times the frames, those with a tick in them apart.
+## vsync off and it times the frames, those with a tick in them apart, and
+## lists the long ones with what the simulation did in them. With --offscreen
+## frames are drawn but not sent to the screen: Windows can hold those up for
+## half a second (an empty project shows it too), which is not the game's time.
 
 const MIX: Array[StringName] = [&"infantry", &"tank", &"infantry", &"light_tank", &"javelin", &"ifv", &"infantry", &"scout_car", &"apc", &"spg"]
 const TOP_UP: int = 5 * Simulation.TICK_RATE
@@ -15,12 +18,16 @@ const TOP_UP: int = 5 * Simulation.TICK_RATE
 ## rows stand behind it, so any weight starts at the same distance.
 const APART: float = 5.0
 const WARM_UP: int = 3 * Simulation.TICK_RATE
+## Frames longer than this are listed with what they spent their time on.
+const HITCH_MS: float = 120.0
+const PHASES: Array[String] = ["paths", "move", "think", "hash", "soldiers", "vehicle fire", "leaders", "rounds"]
 
 var _main: Node
 var _sim: Simulation
 var _weight: int = 200
 var _seconds: float = 60.0
 var _out: String = ""
+var _offscreen: bool = false
 var _frame: int = 0
 var _next: int = 0
 var _last_us: int = 0
@@ -29,6 +36,9 @@ var _plain: Array[float] = []
 var _ticking: Array[float] = []
 var _weights: Array[float] = []
 var _fighting: Array[float] = []
+var _parts: Dictionary[StringName, int] = {}
+var _phases: PackedInt64Array = PackedInt64Array()
+var _revision: int = 0
 
 
 func _initialize() -> void:
@@ -39,6 +49,9 @@ func _initialize() -> void:
 			_seconds = float(arg.trim_prefix("--seconds="))
 		elif arg.begins_with("--out="):
 			_out = arg.trim_prefix("--out=")
+		elif arg == "--offscreen":
+			_offscreen = true
+	RenderingServer.render_loop_enabled = not _offscreen
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	_main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
@@ -56,9 +69,12 @@ func _process(_delta: float) -> bool:
 			_run_headless()
 			return true
 		return false
+	if _offscreen:
+		RenderingServer.force_draw(false)
 	var now: int = Time.get_ticks_usec()
 	var span: float = (now - _last_us) / 1000.0
 	_last_us = now
+	_note_hitch(span)
 	if _sim.tick != _last_tick:
 		_last_tick = _sim.tick
 		_top_up()
@@ -84,10 +100,11 @@ func _start() -> void:
 	var map: GameMap = _main.map
 	map.config.weight_cap = maxi(map.config.weight_cap, _weight + 20)
 	_main._formation.visible = false
-	_main.practice = false
+	_main.practice = true
 	_main.start_match(Loadout.starter(map.config.deck_size, GeneralCatalog.shared()), AiPlayer.Difficulty.HARD)
 	_main._end_setup()
 	_sim = _main.sim
+	_sim.profile = true
 	_main.ai = null
 	# The enemy's own setup stands far off at its headquarters.
 	_sim.soldier_world.soldiers.clear()
@@ -120,6 +137,30 @@ func _top_up() -> void:
 			n += 1
 		for g: int in _sim.armies[side].group_count():
 			_sim.issue(SimCommand.group_order(side, g, GroupOrder.Kind.ATTACK, Vector2i(mid)))
+
+
+## Names what a frame over HITCH_MS spent its time on in the simulation, and
+## whether the ground changed in it (the view then redraws it).
+func _note_hitch(span: float) -> void:
+	var world: SoldierWorld = _sim.soldier_world
+	world.profile = true
+	if span > HITCH_MS and _sim.tick > WARM_UP:
+		var parts: PackedStringArray = []
+		var sum: float = 0.0
+		for p: StringName in _sim.profile_us:
+			var ms: float = (_sim.profile_us[p] - _parts.get(p, 0)) / 1000.0
+			sum += ms
+			if ms >= 5.0:
+				parts.append("%s %.0f" % [p, ms])
+		for i: int in _phases.size():
+			var ms: float = (world.phase_us[i] - _phases[i]) / 1000.0
+			if ms >= 5.0:
+				parts.append("(%s %.0f)" % [PHASES[i], ms])
+		print("hitch at tick %d: %.0f ms, simulation %.0f [%s]%s" % [_sim.tick, span, sum, ", ".join(parts),
+			", ground changed" if _sim.map_revision != _revision else ""])
+	_revision = _sim.map_revision
+	_parts = _sim.profile_us.duplicate()
+	_phases = world.phase_us.duplicate()
 
 
 func _emptiest(side: int) -> int:

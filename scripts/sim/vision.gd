@@ -29,6 +29,7 @@ const POINT_SIGHT_M: float = 500.0
 ## ground near it changes (invalidate); the cache starts over past this many
 ## views.
 const MAX_CACHED_VIEWS: int = 4096
+const MAX_CACHED_RAYS: int = 64
 ## Recon squads and vehicles (Peanut, 2026-12-27; numbers are starting
 ## values): one standing still that has not fired for FLASH_SEC is picked out
 ## only from this share of a viewer's sight; whoever they see is marked for
@@ -73,10 +74,16 @@ var scenery: Scenery
 ## Cell indices seen from a cell: Vector3i(cell index, radius in 1/100
 ## cells, cells around the origin that do not block) -> PackedInt32Array.
 var _views: Dictionary[Vector3i, PackedInt32Array] = {}
-## Cells gathered by the trace in progress, and its own visited marks.
-var _traced: PackedInt32Array = PackedInt32Array()
+## Per cached view, the cells its rays pass without seeing them (behind a
+## ridge); only for views that have any.
+var _views_passed: Dictionary[Vector3i, PackedInt32Array] = {}
+## Those of the last trace, and its own visited marks.
+var _passed: PackedInt32Array = PackedInt32Array()
 var _trace_mark: PackedInt32Array = PackedInt32Array()
 var _trace_serial: int = 0
+## Sight radius in cells -> its rays.
+var _rays: Dictionary[float, Rays] = {}
+var _tops: PackedByteArray = PackedByteArray()
 ## Looking out over an HQ's own tents and vehicles.
 var _over_hq: bool = false
 
@@ -180,8 +187,8 @@ func disc(centre: Vector2, r: float) -> PackedInt32Array:
 	return _disc(centre, r)
 
 
-## Forgets every cached view that could reach one of `cells`, after their
-## terrain or height changed.
+## Forgets every cached view with a ray through one of `cells`, after their
+## terrain changed; what no ray reaches cannot change a view.
 func invalidate(cells: Array[Vector2i]) -> void:
 	if _views.is_empty() or cells.is_empty():
 		return
@@ -190,11 +197,15 @@ func invalidate(cells: Array[Vector2i]) -> void:
 		var o: Vector2i = Vector2i(key.x % map.width, key.x / map.width)
 		var reach: float = key.y / 100.0 + 1.0
 		for c: Vector2i in cells:
-			if float((c - o).length_squared()) <= reach * reach:
+			if float((c - o).length_squared()) > reach * reach:
+				continue
+			var i: int = map.index_of(c)
+			if _views[key].has(i) or (_views_passed.has(key) and _views_passed[key].has(i)):
 				drop.append(key)
 				break
 	for key: Vector3i in drop:
 		_views.erase(key)
+		_views_passed.erase(key)
 
 
 ## Number of views in the cache (for tests and measurements).
@@ -401,7 +412,10 @@ func _view(o: Vector2i, r: float, inner: int) -> PackedInt32Array:
 	var cells: PackedInt32Array = _trace(o, r, inner)
 	if _views.size() >= MAX_CACHED_VIEWS:
 		_views.clear()
+		_views_passed.clear()
 	_views[key] = cells
+	if not _passed.is_empty():
+		_views_passed[key] = _passed
 	return cells
 
 
@@ -416,62 +430,133 @@ func _light_view(side: int, cells: PackedInt32Array) -> void:
 
 
 ## Rays to each cell on the edge of a square around `o`, walked outwards
-## until they leave the sight circle or hit a blocker.
+## until they leave the sight circle or hit a blocker. Written out flat, with
+## the steps of the rays worked out beforehand (Rays): a fallen house has
+## dozens of these done again in one tick.
 func _trace(o: Vector2i, r: float, inner: int) -> PackedInt32Array:
 	_trace_serial += 1
-	_traced = PackedInt32Array()
-	_mark(o)
-	var r2: float = r * r
-	var reach: int = ceili(r)
+	var serial: int = _trace_serial
+	var rays: Rays = _rays_for(r)
+	var steps: PackedInt32Array = rays.steps
+	var ends: PackedInt32Array = rays.ends
+	var xs: PackedInt32Array = rays.xs
+	var w: int = map.width
+	var h: int = map.height
+	var home: int = map.index_of(o)
 	var eo: int = map.elevation_at(o)
-	for k: int in range(-reach, reach):
-		_ray(o, eo, o + Vector2i(k, -reach), r2, inner)
-		_ray(o, eo, o + Vector2i(reach, k), r2, inner)
-		_ray(o, eo, o + Vector2i(-k, reach), r2, inner)
-		_ray(o, eo, o + Vector2i(-reach, -k), r2, inner)
-	return _traced
+	var tops: PackedByteArray = map.elevation if map.mountain.is_empty() else _mountain_tops()
+	var terrain: PackedByteArray = map.terrain
+	var clouds: PackedByteArray = smoke
+	var blocks: PackedByteArray = _blockers()
+	var reach: int = ceili(r)
+	var near_edge: bool = o.x < reach or o.y < reach or o.x + reach >= w or o.y + reach >= h
+	var out: PackedInt32Array = PackedInt32Array([home])
+	var behind: PackedInt32Array = PackedInt32Array()
+	# Packed arrays are values: change a local copy and put it back.
+	var mark: PackedInt32Array = _trace_mark
+	_trace_mark = PackedInt32Array()
+	mark[home] = serial
+	var from: int = 0
+	for end: int in ends:
+		# Highest cell passed so far, not counting the viewer's own.
+		var ridge: int = -1
+		for k: int in range(from, end):
+			var i: int = home + steps[k]
+			if near_edge:
+				var x: int = o.x + xs[k]
+				# Off the top or bottom the index is off the map as well.
+				if x < 0 or x >= w or i < 0 or i >= mark.size():
+					break
+			var ec: int = tops[i]
+			var shown: bool = ridge <= eo or ridge <= ec
+			if mark[i] != serial:
+				if shown:
+					mark[i] = serial
+					out.append(i)
+				elif mark[i] != -serial:
+					mark[i] = -serial
+					behind.append(i)
+			# A ray goes one cell further out each step.
+			if (blocks[terrain[i]] == 1 or clouds[i] > 0) and k - from >= inner:
+				var house: Scenery.Building = null
+				if scenery != null and terrain[i] == Terrain.Type.BUILDING:
+					house = scenery.building_on(Vector2i(i % w, i / w))
+				if house == null:
+					break
+				if clouds[i] > 0 or not house.rect.has_point(o):
+					if shown:
+						for c: Vector2i in house.cells():
+							var hi: int = map.index_of(c)
+							if mark[hi] != serial:
+								mark[hi] = serial
+								out.append(hi)
+					break
+			if ec > ridge:
+				ridge = ec
+		from = end
+	_trace_mark = mark
+	_passed = behind
+	return out
 
 
-## Bresenham walk from `o` towards `to`.
-func _ray(o: Vector2i, eo: int, to: Vector2i, r2: float, inner: int) -> void:
-	var dx: int = absi(to.x - o.x)
-	var dy: int = -absi(to.y - o.y)
-	var sx: int = 1 if to.x > o.x else -1
-	var sy: int = 1 if to.y > o.y else -1
-	var err: int = dx + dy
-	var c: Vector2i = o
-	## Highest cell passed so far, not counting the viewer's own.
-	var ridge: int = -1
-	while c != to:
-		var e2: int = 2 * err
-		if e2 >= dy:
-			err += dy
-			c.x += sx
-		if e2 <= dx:
-			err += dx
-			c.y += sy
-		if c.x < 0 or c.y < 0 or c.x >= map.width or c.y >= map.height or float((c - o).length_squared()) > r2:
-			return
-		var i: int = c.y * map.width + c.x
-		var ec: int = map.top_level(i)
-		if ridge <= maxi(eo, ec) and _trace_mark[i] != _trace_serial:
-			_trace_mark[i] = _trace_serial
-			_traced.append(i)
-		var ground: int = map.terrain[i]
-		if ((Terrain.BLOCKS_SIGHT[ground] and not (_over_hq and ground == Terrain.Type.HQ)) or smoke[i] > 0) and maxi(absi(c.x - o.x), absi(c.y - o.y)) > inner:
-			var house: Scenery.Building = scenery.building_on(c) if scenery != null and ground == Terrain.Type.BUILDING else null
-			if house == null:
-				return
-			if smoke[i] > 0 or not house.rect.has_point(o):
-				if ridge <= maxi(eo, ec):
-					for h: Vector2i in house.cells():
-						_mark(h)
-				return
-		ridge = maxi(ridge, ec)
+## The steps of every ray of a sight circle, one ray after the other.
+class Rays:
+	## Cell index of each step, from the middle's.
+	var steps: PackedInt32Array = PackedInt32Array()
+	## Cells of each step to the right of the middle.
+	var xs: PackedInt32Array = PackedInt32Array()
+	## Where each ray ends in `steps`.
+	var ends: PackedInt32Array = PackedInt32Array()
+
+	func _init(r: float, width: int) -> void:
+		var reach: int = ceili(r)
+		for k: int in range(-reach, reach):
+			_add(Vector2i(k, -reach), r * r, width)
+			_add(Vector2i(reach, k), r * r, width)
+			_add(Vector2i(-k, reach), r * r, width)
+			_add(Vector2i(-reach, -k), r * r, width)
+
+	## Bresenham walk towards `to`, as far as the circle goes.
+	func _add(to: Vector2i, r2: float, width: int) -> void:
+		var dx: int = absi(to.x)
+		var dy: int = -absi(to.y)
+		var err: int = dx + dy
+		var c: Vector2i = Vector2i.ZERO
+		while c != to:
+			var e2: int = 2 * err
+			if e2 >= dy:
+				err += dy
+				c.x += 1 if to.x > 0 else -1
+			if e2 <= dx:
+				err += dx
+				c.y += 1 if to.y > 0 else -1
+			if float(c.length_squared()) > r2:
+				break
+			steps.append(c.y * width + c.x)
+			xs.append(c.x)
+		ends.append(steps.size())
 
 
-func _mark(c: Vector2i) -> void:
-	var i: int = map.index_of(c)
-	if _trace_mark[i] != _trace_serial:
-		_trace_mark[i] = _trace_serial
-		_traced.append(i)
+func _rays_for(r: float) -> Rays:
+	if not _rays.has(r):
+		if _rays.size() >= MAX_CACHED_RAYS:
+			_rays.clear()
+		_rays[r] = Rays.new(r, map.width)
+	return _rays[r]
+
+
+## Per Terrain.Type: 1 where it stops sight.
+func _blockers() -> PackedByteArray:
+	var out: PackedByteArray = PackedByteArray()
+	for t: int in Terrain.BLOCKS_SIGHT.size():
+		out.append(1 if Terrain.BLOCKS_SIGHT[t] and not (_over_hq and t == Terrain.Type.HQ) else 0)
+	return out
+
+
+## GameMap.top_level of every cell (heights stay as they are in a match).
+func _mountain_tops() -> PackedByteArray:
+	if _tops.is_empty():
+		_tops.resize(map.width * map.height)
+		for i: int in _tops.size():
+			_tops[i] = map.top_level(i)
+	return _tops
