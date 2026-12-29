@@ -24,6 +24,7 @@ var _paint: ShaderMaterial
 var _held: bool = false
 ## The men who breathe (ManModels), and the time they are at.
 var _breathing: Array[MultiMesh] = []
+var _breathing_clips: Array[ManModels.Clip] = []
 var _clock: float = 0.0
 
 
@@ -75,6 +76,7 @@ func show_type(id: StringName) -> void:
 		c.queue_free()
 	_table.rotation.y = -0.7
 	_breathing.clear()
+	_breathing_clips.clear()
 	var t: UnitType = UnitType.of(id)
 	var radius: float = _add_men(t) if t.kind == UnitType.Kind.INFANTRY else _add_car(id)
 	var disc: CylinderMesh = CylinderMesh.new()
@@ -114,6 +116,7 @@ func _add_men(t: UnitType) -> float:
 		var at: Vector3 = Vector3((i % PER_ROW - (wide - 1) * 0.5) * MAN_GAP, 0.0, ((rows - 1) * 0.5 - row) * MAN_GAP * 1.2)
 		if ManModels.has(men[i]):
 			_breathing.append(_put(ManModels.mesh(men[i]), Transform3D(Basis.IDENTITY, at), ManModels.material()))
+			_breathing_clips.append(ManMotion.clip_of(Soldier.Stance.STAND, &"ready", men[i]))
 		else:
 			_put(UnitModels.man(men[i], UnitModels.Pose.STAND), Transform3D(Basis.IDENTITY, at))
 		reach = maxf(reach, at.length() + 0.7)
@@ -123,7 +126,7 @@ func _add_men(t: UnitType) -> float:
 
 func _breathe() -> void:
 	for i: int in _breathing.size():
-		_breathing[i].set_instance_custom_data(0, ManModels.custom_of(GameMap.Side.PLAYER, ManModels.clip(&"stand_ready").row(_clock + i * 0.7)))
+		_breathing[i].set_instance_custom_data(0, ManModels.custom_of(GameMap.Side.PLAYER, _breathing_clips[i].row(_clock + i * 0.7)))
 
 
 ## Who stands in a full squad of `t`, as Simulation.spawn_squad makes it.

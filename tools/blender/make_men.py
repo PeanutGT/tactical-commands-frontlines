@@ -11,7 +11,9 @@ game draws men 6 times bigger).
   animations                  <name>, those that repeat end in "_loop"
 
 A new kind of soldier: an entry in KINDS and what it carries in gear() and
-weapon(). A new movement: an entry in clips(), made of poses. A pose says
+weapon(). A movement named "<kind>_<stance>_<what>" is that kind's own; without
+one it does what the rifleman does (ManMotion.clip_of). All movements together
+may have 2048 frames. A new movement: an entry in clips(), made of poses. A pose says
 where hips, feet and weapon are and how the trunk leans; arms and legs follow
 (solve), hands stay on the weapon or tool unless `rh` / `lh` take them off.
 
@@ -28,12 +30,12 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 from make_scenery import ROOT
-from make_units import (BLACK, BODY, BOOT, CAMO, CANVAS, CANVAS_D, CANVAS_L, DEEP, GLOVE, GUN, LENS, LIGHT, OLIVE, SHADE, SIDE,
+from make_units import (BLACK, BODY, PLAIN, RED, WHITE, YELLOW, BOOT, CAMO, CANVAS, CANVAS_D, CANVAS_L, DEEP, GLOVE, GUN, LENS, LIGHT, OLIVE, SHADE, SIDE,
                         SKIN, STEEL, STEEL_D, STEEL_L, VEST, WEBBING, WOOD, Unit, oval)
 
 OUT = ROOT / "art" / "models" / "men.glb"
 FPS = 30
-KINDS = ["rifle"]
+KINDS = ["rifle", "leader", "mg", "medic", "launcher", "sniper"]
 
 # --- Skeleton ------------------------------------------------------------------
 
@@ -204,6 +206,59 @@ def breathing(p, by=1.0):
     return f
 
 
+# The launcher lies on his right shoulder, held from below.
+TUBE_AIM = but(AIM, spine_r=(-16, 4, 0), chest_r=(-28, 5, 0), head_r=(0, 5, -6), gun=(-0.262, 1.475, 0.13), re=(-1, -0.6, 0.2), le=(0.5, -1, 0.1))
+TUBE_READY = but(READY, spine_r=(-6, 2, 0), chest_r=(-12, 3, 0), gun=(-0.262, 1.475, 0.10), gun_r=(0, -20, 0), re=(-1, -0.6, 0.2),
+                 lh=(1, 0.33, 0.93, 0.10))
+TUBE_CROUCH_AIM = but(lower(TUBE_AIM, DOWN), **KNEEL)
+TUBE_CROUCH_READY = but(lower(TUBE_READY, DOWN), **{**KNEEL, "lh": (1, 0.20, 0.66, 0.30)})
+TUBE_PRONE = but(PRONE, chest_r=(-14, 54, 0), gun=(-0.27, 0.34, 0.44), gun_r=(0, -2, 0), re=(-1, -0.6, 0.2))
+TUBE_LOW = add(TUBE_PRONE, chest_r=(0, 10, 0), head_r=(0, 8, 0), gun=(0, -0.05, 0.0))
+# The machine gun fired from the hip.
+HIP = but(AIM, hips=(0, 0.87, -0.03), spine_r=(-14, 8, 0), chest_r=(-22, 12, 0), head_r=(0, 5, 0), gun=(-0.21, 1.10, 0.20), gun_r=(0, -2, 0),
+          le=(0.6, -1, -0.2), re=(-0.8, 0.1, -1))
+
+
+def launching(p, k=1.0):
+    """One rocket: out of the tube, which jumps."""
+    gone = but(p, mag_s=(0,))
+    up = add(gone, gun=(0, 0.03 * k, -0.07 * k), gun_r=(0, -8 * k, 0), chest_r=(-4 * k, -7 * k, 0), head_r=(0, -4 * k, 0))
+    return keyed((0, gone), (0.05, up), (0.16, mix(gone, up, 0.6)), (0.5, gone), (0.6, gone))
+
+
+def loading(p, prone=False):
+    """A new rocket from his back into the muzzle."""
+    x, y, z = p["gun"]
+    held = but(p, gun=(x + (0.0 if prone else 0.05), y - (0.03 if prone else 0.16), z + (0.0 if prone else 0.10)), gun_r=(10, 6 if prone else -16, 0), head_r=(12, 16, 0))
+    gun = put(held["gun"], held["gun_r"])
+    at = lambda d: tuple(gun @ (Vector((0, 0.045, 0.46 + d)) * ARMS))
+    back = (0.30, 0.14 if prone else y - 0.32, z - 0.10)
+    far = (0, 0, 0.16)
+    none = but(held, mag_s=(0,), mag=far)
+    return keyed((0, but(p, mag_s=(0,), mag=far)), (0.30, but(none, lh=(1,) + back)), (0.50, but(none, lh=(1,) + back)),
+                 (0.86, but(none, lh=(1,) + at(0.05))), (0.89, but(held, mag=far, lh=(1,) + at(0.05))),
+                 (1.20, but(held, lh=(1,) + at(-0.06))), (1.32, but(held, lh=(1,) + at(-0.06))), (1.7, p))
+
+
+def rattling(p, k=1.0):
+    """A long burst."""
+    keys = [(0, p)]
+    for i in range(5):
+        w = 1 if i % 2 else -1
+        back = add(p, gun=(0.004 * w * k, 0.006 * k, -0.035 * k), gun_r=(1.2 * w * k, -2.2 * k, 0), chest_r=(1.0 * w * k, -2.2 * k, 0), head_r=(0, -1.2 * k, 0))
+        keys += [(0.034 + i * 0.1, back), (0.1 + i * 0.1, mix(p, back, 0.35))]
+    return keyed(*keys, (0.62, p))
+
+
+def bolting(p, k=1.0):
+    """One aimed shot, then the bolt back and forward."""
+    kick = add(p, gun=(0, 0.02 * k, -0.075 * k), gun_r=(0, -7 * k, 0), chest_r=(-3 * k, -6 * k, 0), head_r=(0, -3 * k, 0))
+    gun = put(p["gun"], p["gun_r"])
+    at = lambda z, up: tuple(gun @ (Vector((-0.055, 0.02 + up, z)) * ARMS))
+    return keyed((0, p), (0.05, kick), (0.26, p), (0.42, but(p, rh=(1,) + at(0.02, 0.0))), (0.50, but(p, rh=(1,) + at(0.02, 0.05))),
+                 (0.62, but(add(p, gun_r=(0, 0, -5)), rh=(1,) + at(-0.09, 0.05))), (0.76, but(p, rh=(1,) + at(0.02, 0.03))), (0.98, p))
+
+
 def firing(p, k=1.0):
     """A burst of three."""
     back = add(p, gun=(0, 0.008 * k, -0.045 * k), gun_r=(0, -3.5 * k, 0), chest_r=(-1.5 * k, -3.0 * k, 0), head_r=(0, -1.5 * k, 0))
@@ -283,15 +338,17 @@ def advancing(p, length, lift, fires):
 RUN = but(READY, hips=(0, 0.87, 0), hips_r=(0, 10, 0), spine_r=(0, 16, 0), chest_r=(0, 20, 0), head_r=(0, 4, 0),
           gun=(-0.15, 1.17, 0.31), gun_r=(60, -14, 0), lk=(0.05, 0, 1), rk=(-0.05, 0, 1))
 CROUCH_RUN = but(RUN, hips=(0, 0.68, -0.06), hips_r=(0, 24, 0), spine_r=(0, 36, 0), chest_r=(0, 42, 0), head_r=(0, 8, 0), gun=(-0.14, 0.90, 0.38), gun_r=(48, 6, 0))
+TUBE_RUN = but(RUN, chest_r=(-8, 16, 0), gun=(-0.262, 1.44, 0.26), gun_r=(4, -10, 0), re=(-1, -0.6, 0.2), lh=(1, 0.34, 0.98, 0.25), le=(0.5, -0.3, -1))
+TUBE_CROUCH_RUN = but(CROUCH_RUN, chest_r=(-8, 34, 0), gun=(-0.262, 1.10, 0.40), gun_r=(4, -4, 0), re=(-1, -0.6, 0.2), lh=(1, 0.34, 0.72, 0.42), le=(0.5, -0.3, -1))
 
 
 # Aiming on bent legs, to walk under fire.
 STOOP = but(lower(AIM, (0, -0.19, -0.03)), lk=(0.1, 0, 1), rk=(-0.1, 0, 1))
 
 
-def crawling(a):
+def crawling(a, low=PRONE_LOW, yaw=28):
     s, c = math.sin(a), math.cos(a)
-    p = add(PRONE_LOW, chest_r=(10 * s, 0, 5 * c), hips_r=(-8 * s, 0, 5 * c), gun=(0.02, 0.0, 0.07 * s), gun_r=(28, 0, 0), hips=(0, 0.015, 0))
+    p = add(low, chest_r=(10 * s, 0, 5 * c), hips_r=(-8 * s, 0, 5 * c), gun=(0.02, 0.0, 0.07 * s), gun_r=(yaw, 0, 0), hips=(0, 0.015, 0))
     pull = lambda q: max(0.0, math.sin(q))
     return but(p, lf=(0.26 + 0.12 * pull(a), 0.07, -1.18 + 0.32 * pull(a)), rf=(-0.28 - 0.12 * pull(a + math.pi), 0.07, -1.16 + 0.32 * pull(a + math.pi)))
 
@@ -346,6 +403,29 @@ def clips():
         # Down on his belly; backwards it gets him up again.
         "go_prone": keyed((0, READY), (0.28, CROUCH_READY), (0.48, but(mix(CROUCH_READY, PRONE_LOW, 0.55), lh=(0.8, 0.2, 0.05, 0.62))), (0.7, PRONE_LOW)),
     }
+    walk = dict(lk=(0.1, 0, 1), rk=(-0.1, 0, 1))
+    for name, aim, ready, k in (("stand", TUBE_AIM, TUBE_READY, 1.0), ("crouch", TUBE_CROUCH_AIM, TUBE_CROUCH_READY, 0.9), ("prone", TUBE_PRONE, TUBE_LOW, 0.5)):
+        low = name == "prone"
+        out["launcher_%s_ready_loop" % name] = looped(1.7, breathing(ready, 0.6))
+        out["launcher_%s_aim_loop" % name] = looped(1.2, breathing(aim, 0.25))
+        out["launcher_%s_fire" % name] = launching(aim, k)
+        out["launcher_%s_reload" % name] = loading(aim, low)
+        out["launcher_%s_hit" % name] = flinching(aim, k * 0.8, name == "stand")
+        out["sniper_%s_fire" % name] = bolting({"stand": AIM, "crouch": CROUCH_AIM, "prone": PRONE}[name], k)
+    out.update({
+        "launcher_stand_run_loop": looped(0.7, running(TUBE_RUN, 0.95, 0.30, 0.035, 9)),
+        "launcher_crouch_run_loop": looped(0.7, running(TUBE_CROUCH_RUN, 0.75, 0.18, 0.02, 7)),
+        "launcher_prone_run_loop": looped(1.2, lambda a: crawling(a, TUBE_LOW, 0)),
+        "launcher_stand_advance_loop": looped(0.8, advancing(but(TUBE_AIM, **walk), 0.62, 0.13, False)),
+        "launcher_crouch_advance_loop": looped(0.8, advancing(but(lower(TUBE_AIM, (0, -0.19, -0.03)), **walk), 0.55, 0.11, False)),
+        "launcher_go_prone": keyed((0, TUBE_READY), (0.28, TUBE_CROUCH_READY), (0.48, but(mix(TUBE_CROUCH_READY, TUBE_LOW, 0.55), lh=(0.8, 0.2, 0.05, 0.62))), (0.7, TUBE_LOW)),
+        "mg_stand_aim_loop": looped(1.5, breathing(HIP, 0.4)),
+        "mg_stand_fire": rattling(HIP, 1.0),
+        "mg_crouch_fire": rattling(CROUCH_AIM, 0.8),
+        "mg_prone_fire": rattling(PRONE, 0.5),
+        "mg_stand_advance_loop": looped(0.8, advancing(but(HIP, **walk), 0.62, 0.13, False)),
+        "mg_stand_advance_fire_loop": looped(0.8, advancing(but(HIP, **walk), 0.62, 0.13, True)),
+    })
     for name, p, k in (("stand", AIM, 1.0), ("crouch", CROUCH_AIM, 0.9), ("prone", PRONE, 0.55)):
         out[name + "_fire"] = firing(p, k)
         out[name + "_reload"] = reloading(p, name == "prone")
@@ -469,7 +549,7 @@ def legs(m, rest):
             m.paint(GUN).blk((hip.x - 0.125, 0.865, -0.012), (0.03, 0.05, 0.05), 0.008)
 
 
-def trunk(m, rest):
+def trunk(m, kind, rest):
     m.base = Matrix.Diagonal((*TRUNK, 1.0))
     y0 = 0.95
     up = Vector((0, 1, 0))
@@ -481,6 +561,8 @@ def trunk(m, rest):
     m.paint(WEBBING).solid([oval(0.985, 0.365, 0.258), oval(1.03, 0.36, 0.255)])
     if m.far:
         m.paint(CANVAS).blk((0, 1.17, 0.165), (0.27, 0.13, 0.05), 0)
+        if kind == "mg":
+            belts(m)
         return
     # Collar, folds of the jacket under the vest, and cloth between the pouches.
     m.paint(SHADE, CAMO).solid([oval(1.485, 0.215, 0.19, 0.0), oval(1.535, 0.185, 0.165, 0.004)])
@@ -488,10 +570,17 @@ def trunk(m, rest):
     m.on("chest")
     for y in (1.27, 1.30):
         m.paint(WEBBING).solid([oval(y, 0.383, 0.311, 0.004), oval(y + 0.010, 0.382, 0.310, 0.004)])
+    if kind == "mg":
+        belts(m)
     for x in (-0.085, 0.0, 0.085):                                   # magazines
         m.paint(CANVAS).tap((x, 1.095, 0.166), (0.074, 0.05), (0.072, 0.046), 0.125, 0.0, 0.010)
         m.paint(CANVAS_D).blk((x, 1.212, 0.172), (0.070, 0.028, 0.052), 0.006)
-    m.paint(CANVAS_L).blk((-0.06, 1.315, 0.158), (0.12, 0.07, 0.022), 0.006)  # admin pouch
+    if kind == "leader":                                                       # field glasses on his chest
+        for x in (-0.035, 0.035):
+            m.paint(BLACK).tube((x, 1.29, 0.185), (x * 1.15, 1.365, 0.190), 0.030, 8, 0.022)
+        m.paint(CANVAS_L).blk((-0.12, 1.02, 0.150), (0.13, 0.13, 0.02), 0.006)  # map case
+    elif kind != "mg":
+        m.paint(CANVAS_L).blk((-0.06, 1.315, 0.158), (0.12, 0.07, 0.022), 0.006)  # admin pouch
     m.paint(STEEL_D).blk((0.115, 1.31, 0.150), (0.055, 0.12, 0.045), 0.008)    # radio
     m.tube((0.13, 1.36, 0.15), (0.145, 1.50, 0.11), 0.007, 4)
     for s in (-1, 1):
@@ -503,7 +592,25 @@ def trunk(m, rest):
     m.paint(CANVAS_D).blk((-0.05, 0.96, -0.135), (0.14, 0.10, 0.06), 0.012)
 
 
-def head(m, rest):
+def belts(m):
+    """Cartridge belts crossed over his chest."""
+    for s in (-1, 1):
+        a, b = Vector((s * 0.150, 1.455, 0.150)), Vector((-s * 0.135, 1.15, 0.200))
+        m.paint(CANVAS_D).tube(a, b, 0.024, 4)
+        for i in range(0 if m.far else 7):
+            m.paint(YELLOW).blk(a.lerp(b, (i + 0.5) / 7) + Vector((0, 0, 0.018)), (0.046, 0.017, 0.022), 0.0)
+
+
+def cross(m, at, size, thick, axis):
+    """A red cross facing along `axis` (0, 1, 2)."""
+    for long in range(3):
+        if long != axis:
+            d = [size / 3] * 3
+            d[long], d[axis] = size, thick
+            m.paint(RED).blk(at, d, 0.0)
+
+
+def head(m, kind, rest):
     at = rest["head"].translation
     m.base = Matrix.Identity(4)
     m.on(blend(Vector((0, at.y - 0.05, 0)), Vector((0, 1, 0)), [(0, "chest", 0), (0.05, "head", 0.03)]))
@@ -514,6 +621,25 @@ def head(m, rest):
     m.paint(SKIN).solid([oval(y + 0.012, 0.085, 0.09, 0.035), oval(y + 0.045, 0.125, 0.165, 0.018), oval(y + 0.10, 0.148, 0.185, 0.012), oval(y + 0.17, 0.152, 0.185, 0.008)])
     # Helmet: higher over the ears than at the brow and neck.
     c = Vector((0, y + 0.135, 0.004))
+    if kind == "sniper":                                       # boonie hat with leaves
+        n = 7 if m.far else 12
+        ring = lambda h, rx, rz, dip=0.0: [(rx * math.cos(math.tau * i / n), y + h - dip * abs(math.cos(math.tau * i / n)), 0.004 + rz * math.sin(math.tau * i / n)) for i in range(n)]
+        m.paint(SHADE, CAMO).solid([ring(0.118, 0.215, 0.225, 0.030), ring(0.134, 0.205, 0.215, 0.026), ring(0.146, 0.125, 0.147)])
+        m.paint(BODY, CAMO).solid([ring(0.135, 0.124, 0.146), ring(0.215, 0.116, 0.136), ring(0.243, 0.075, 0.090)])
+        m.paint(LIGHT, SIDE).solid([ring(0.146, 0.129, 0.151), ring(0.180, 0.126, 0.148)])
+        for i in range(0 if m.far else 11):
+            a = i * 2.4
+            m.paint(OLIVE if i % 3 else CANVAS_L).tap((0.150 * math.cos(a), y + 0.128 + 0.008 * (i % 4), 0.165 * math.sin(a)), (0.055, 0.045), (0.012, 0.012), 0.055, 0.0, 0.0)
+        if not m.far:
+            m.casts = False
+            m.paint(SKIN).tap((0, y + 0.038, 0.108), (0.030, 0.026), (0.018, 0.014), 0.034, -0.006, 0.0)
+            m.paint(BLACK).blk((0, y + 0.022, 0.092), (0.044, 0.006, 0.012), 0.0)
+            for s in (-1, 1):
+                m.blk((s * 0.034, y + 0.088, 0.104), (0.026, 0.012, 0.010), 0.0)                    # eyes
+                m.paint(OLIVE).blk((s * 0.045, y + 0.055, 0.098), (0.040, 0.014, 0.012), 0.0)       # face paint
+                m.paint(BLACK)
+            m.casts = True
+        return
     n = 7 if m.far else 12
     rows = 2 if m.far else 3
     rings = []
@@ -529,7 +655,19 @@ def head(m, rest):
             w = 1.06 if r <= 1 else 1.0
             ring.append((c.x + 0.120 * math.cos(t) * math.cos(a) * w, c.y + h, c.z + 0.142 * math.cos(t) * math.sin(a) * w))
         rings.append(ring)
-    m.paint(LIGHT, SIDE).solid(rings)
+    m.paint(*((WHITE, PLAIN) if kind == "medic" else (LIGHT, SIDE))).solid(rings)
+    if kind == "medic":
+        m.casts = False
+        # Bars bent over the shell.
+        for i in range(-2, 3):
+            t = i * 0.30
+            m.paint(RED).on("head", m.m @ Matrix.Translation(c) @ Matrix.Rotation(-t, 4, "Z"))
+            m.blk((0, 0.128, 0), (0.046, 0.012, 0.046), 0.0)
+            m.m = m.m @ Matrix.Rotation(t, 4, "Z") @ Matrix.Rotation(t, 4, "X")
+            if i:
+                m.blk((0, 0.130 + 0.004 * abs(i), 0), (0.046, 0.012, 0.050), 0.0)
+            m.m = m.m @ Matrix.Rotation(-t, 4, "X") @ Matrix.Translation(-c)
+        m.casts = True
     if m.far:
         return
     # What sits on it throws no baked shade: it would dent the smooth shell.
@@ -538,8 +676,9 @@ def head(m, rest):
     for h, g in ((0.010, 1.035), (0.032, 1.020)):
         t = math.asin(h / 0.128)
         band.append([(c.x + 0.120 * math.cos(t) * math.cos(math.tau * i / 12) * g, c.y + h, c.z + 0.142 * math.cos(t) * math.sin(math.tau * i / 12) * g) for i in range(12)])
-    m.paint(DEEP, SIDE).solid(band)                                                          # cover band
-    m.paint(STEEL_D).blk((0, y + 0.185, 0.136), (0.045, 0.045, 0.026), 0.006)          # night sight mount
+    m.paint(*((CANVAS_L, PLAIN) if kind == "medic" else (DEEP, SIDE))).solid(band)          # cover band
+    if kind != "medic":
+        m.paint(STEEL_D).blk((0, y + 0.185, 0.136), (0.045, 0.045, 0.026), 0.006)          # night sight mount
     for s in (-1, 1):
         m.paint(GUN).blk((s * 0.119, y + 0.165, 0.008), (0.018, 0.028, 0.10), 0.005)   # rails
         m.paint(STEEL_D).blk((s * 0.098, y + 0.085, -0.004), (0.034, 0.07, 0.055), 0.012)  # ear pieces
@@ -552,7 +691,7 @@ def head(m, rest):
     m.casts = True
 
 
-def arms(m, rest):
+def arms(m, kind, rest):
     for s in "LR":
         k = SIGN[s]
         a = rest["arm." + s].translation
@@ -561,8 +700,16 @@ def arms(m, rest):
         m.on(b)
         m.paint(BODY, CAMO).loft(a, d, [(0.10, 0.063), (0.20, 0.060, 0.0, 0), (0.27, 0.055), (0.31, 0.055, 0.0, 0), (0.37, 0.054), (0.47, 0.046, 0.0, 0), (0.53, 0.040)], 8)
         m.paint(LIGHT, SIDE).loft(a, d, [(-0.055, 0.040), (-0.02, 0.070, 0.0, 0), (0.05, 0.078), (0.14, 0.070)], 8)   # shoulder
-        if not m.far:
+        if kind == "medic":
+            m.paint(WHITE).loft(a, d, [(0.140, 0.074), (0.215, 0.070)], 8)                         # armband
+            if not m.far:
+                cross(m, a + d * 0.178 + Vector((k * 0.070, 0, 0)), 0.055, 0.030, 0)
+        elif kind == "leader" and not m.far:
+            for t in (0.165, 0.195):
+                m.paint(YELLOW).loft(a, d, [(t, 0.073), (t + 0.014, 0.072)], 8)                    # stripes
+        elif not m.far:
             m.paint(WEBBING).loft(a, d, [(0.135, 0.072), (0.155, 0.070)], 8)
+        if not m.far:
             m.paint(SHADE, CAMO).loft(a, d, [(0.505, 0.047), (0.540, 0.049)], 8)                  # cuff
             m.on("fore." + s, rest["fore." + s])
             m.paint(VEST).blk((0, 0.045, 0.050), (0.078, 0.095, 0.026), 0.0125)          # elbow pad (its pole side)
@@ -579,6 +726,52 @@ def gear(m, kind, rest):
     m.base = Matrix.Diagonal((*TRUNK, 1.0))
     m.on("chest")
     z = -0.225
+    if kind == "medic":
+        m.paint(WHITE).tap((0, 1.10, z - 0.01), (0.32, 0.19), (0.30, 0.17), 0.40, 0.006, 0.028)
+        cross(m, (0, 1.31, z - 0.105), 0.20, 0.022, 2)
+        cross(m, (0, 1.50, z - 0.005), 0.15, 0.022, 1)
+        for s in (-1, 1):
+            m.paint(CANVAS_L).tap((s * 0.185, 1.12, z), (0.06, 0.13), (0.05, 0.115), 0.20, 0.0, 0.014)
+        m.paint(CANVAS_L).tube((-0.15, 1.115, z - 0.095), (0.15, 1.115, z - 0.095), 0.036, 8)       # rolled stretcher
+        return
+    if kind == "leader":                                                                     # radio
+        m.paint(OLIVE).tap((0, 1.09, z), (0.27, 0.15), (0.26, 0.14), 0.36, 0.0, 0.016)
+        m.paint(STEEL).blk((0, 1.462, z), (0.23, 0.03, 0.115), 0.006)
+        m.paint(STEEL_D).tube((-0.10, 1.46, z), (-0.125, 2.02, z - 0.10), 0.013, 4, 0.006)
+        m.paint(LIGHT, SIDE).blk((0, 1.37, z - 0.072), (0.262, 0.06, 0.016), 0.0)
+        if m.far:
+            return
+        for x in (-0.03, 0.03, 0.085):
+            m.paint(BLACK).tube((x, 1.475, z + 0.01), (x, 1.497, z + 0.01), 0.013, 6)
+        m.paint(BLACK).blk((0.155, 1.40, z + 0.02), (0.035, 0.15, 0.045), 0.010)                  # handset
+        m.tube((0.155, 1.33, z + 0.02), (0.11, 1.18, z - 0.06), 0.008, 4)
+        m.paint(CANVAS_D).tap((0, 1.12, z - 0.090), (0.20, 0.05), (0.18, 0.04), 0.14, 0.0, 0.014)
+        for s in (-1, 1):
+            m.paint(WEBBING).blk((s * 0.09, 1.28, z), (0.022, 0.37, 0.158), 0.0)
+        return
+    if kind == "launcher":                                                                   # rockets in a frame
+        m.paint(CANVAS_D).tap((0, 1.06, z + 0.02), (0.29, 0.12), (0.27, 0.10), 0.26, 0.0, 0.020)
+        for x in (-0.09, 0.0, 0.09):
+            m.paint(OLIVE).tube((x, 1.08, z - 0.055), (x, 1.47, z - 0.055), 0.036, 6)
+            m.paint(OLIVE).tube((x, 1.47, z - 0.055), (x, 1.53, z - 0.055), 0.046, 6)
+            m.paint(STEEL_D).tube((x, 1.53, z - 0.055), (x, 1.66, z - 0.055), 0.046, 6, 0.008)
+        m.paint(LIGHT, SIDE).blk((0, 1.30, z - 0.060), (0.272, 0.05, 0.088), 0.0)
+        if not m.far:
+            m.paint(WEBBING).blk((0, 1.14, z - 0.060), (0.270, 0.03, 0.086), 0.0)
+        return
+    if kind == "sniper":                                                                     # drag bag and leaves
+        m.paint(BODY, CAMO).tap((0, 1.10, z + 0.02), (0.24, 0.13), (0.20, 0.10), 0.30, 0.008, 0.024)
+        m.paint(CANVAS_L).tube((-0.13, 1.43, z + 0.03), (0.13, 1.43, z + 0.03), 0.045, 8)
+        m.paint(LIGHT, SIDE).blk((0, 1.43, z + 0.03), (0.08, 0.097, 0.097), 0.008)
+        for i in range(5 if m.far else 16):
+            a = i * 2.4
+            m.paint((OLIVE, CANVAS_L, CANVAS_D)[i % 3]).tap((0.19 * math.cos(a) * (0.6 + 0.4 * (i % 2)), 1.36 + 0.022 * (i % 6), -0.13 + 0.10 * math.sin(a)), (0.075, 0.055), (0.015, 0.015), 0.07, -0.02, 0.0)
+        return
+    if kind == "mg":                                                                         # spare barrel and boxes
+        m.paint(STEEL_D).tube((-0.19, 1.06, z - 0.03), (-0.19, 1.62, z - 0.03), 0.026, 6)
+        for s in (-1, 1):
+            m.on("hips").paint(OLIVE).blk((s * 0.215, 0.93, -0.03), (0.075, 0.15, 0.17), 0.012)
+        m.on("chest")
     m.paint(CANVAS).tap((0, 1.115, z), (0.30, 0.17), (0.265, 0.13), 0.33, 0.012, 0.028)
     m.paint(CANVAS_L).tube((-0.155, 1.475, z + 0.012), (0.155, 1.475, z + 0.012), 0.055, 8)
     m.paint(LIGHT, SIDE).blk((0, 1.475, z + 0.012), (0.095, 0.117, 0.117), 0.010)          # the side's band round the roll
@@ -591,9 +784,100 @@ def gear(m, kind, rest):
         m.paint(WEBBING).blk((s * 0.07, 1.33, z - 0.072), (0.020, 0.21, 0.020), 0.0)
 
 
+def pistol_grip(m):
+    m.paint(GUN).solid([[(x, -0.115, z) for x, z in ((-.018, -.065), (.018, -.065), (.018, -.02), (-.018, -.02))],
+                        [(x, -0.02, z) for x, z in ((-.021, -.045), (.021, -.045), (.021, .005), (-.021, .005))]], 0.005)
+
+
+def machine_gun(m, rest):
+    pistol_grip(m)
+    m.paint(GUN).tap((0, -0.032, 0.075), (0.066, 0.36), (0.058, 0.34), 0.096, 0.0, 0.010)
+    m.paint(STEEL_D).prof([(-0.36, -0.095), (-0.36, 0.045), (-0.10, 0.045), (-0.10, -0.015), (-0.26, -0.030)], -0.024, 0.024, 0.008)
+    m.paint(STEEL).tube((0, 0.016, 0.25), (0, 0.016, 0.52), 0.032, 8)                              # jacket
+    m.paint(STEEL).tube((0, 0.016, 0.52), (0, 0.016, 0.86), 0.0185, 6)
+    m.paint(STEEL_D).tube((0, 0.016, 0.82), (0, 0.016, 0.92), 0.030, 6, 0.036)                      # flash hider
+    box = lambda: m.on("mag", rest["mag"] @ Matrix.Scale(ARMS, 4)).paint(OLIVE).blk((0.050, -0.065, -0.010), (0.125, 0.135, 0.145), 0.0125)
+    if m.far:
+        box()
+        return
+    for s in (-1, 1):                                                                            # bipod, half open
+        m.paint(STEEL).tube((s * 0.015, 0.0, 0.56), (s * 0.085, -0.205, 0.66), 0.010, 4)
+        m.paint(BLACK).blk((s * 0.087, -0.208, 0.662), (0.030, 0.014, 0.040), 0.0)
+    for z in (0.29, 0.35, 0.41, 0.47):
+        m.paint(BLACK).blk((0, 0.016, z), (0.067, 0.018, 0.026), 0.0)
+    m.paint(STEEL_D).tube((0, 0.075, 0.18), (0, 0.105, 0.30), 0.010, 4)                             # carrying handle
+    m.paint(BLACK).tube((0, 0.108, 0.255), (0, 0.108, 0.36), 0.016, 6)
+    m.paint(STEEL).blk((0, 0.069, 0.06), (0.060, 0.012, 0.19), 0.004)                              # feed cover
+    m.paint(STEEL_D).blk((0, 0.085, -0.02), (0.022, 0.030, 0.030), 0.0)
+    m.paint(STEEL_D).blk((0, 0.075, 0.76), (0.012, 0.080, 0.014), 0.0)
+    box()
+    for i in range(5):                                                                           # belt up to the feed
+        m.paint(YELLOW).blk((0.056 - 0.004 * i, 0.012 + 0.018 * i, -0.010), (0.050, 0.012, 0.062), 0.0)
+    m.paint(CANVAS_D).blk((0.050, -0.030, -0.010), (0.131, 0.020, 0.151), 0.0)
+
+
+def launcher(m, rest):
+    """Its tube over the hands: it lies on his shoulder."""
+    pistol_grip(m)
+    n = 7 if m.far else 10
+    y = 0.105
+    m.paint(GUN).blk((0, 0.005, 0.0), (0.040, 0.075, 0.11), 0.0)
+    m.paint(OLIVE).tube((0, y, -0.50), (0, y, 0.48), 0.066, n)
+    m.paint(STEEL_D).tube((0, y, -0.64), (0, y, -0.49), 0.098, n, 0.068)                           # venturi
+    m.paint(STEEL_D).tube((0, y, 0.44), (0, y, 0.50), 0.078, n)
+    if not m.far:
+        m.paint(BLACK).tube((0, y, -0.645), (0, y, -0.638), 0.084, n)
+        m.paint(BLACK).tube((0, y, 0.499), (0, y, 0.503), 0.060, n)
+        m.paint(CANVAS_D).tube((0, y, -0.20), (0, y, 0.04), 0.074, n)                               # shoulder pad
+        m.paint(YELLOW).tube((0, y, 0.36), (0, y, 0.385), 0.068, n)
+        m.paint(STEEL_D).blk((0, -0.005, 0.27), (0.034, 0.10, 0.050), 0.008)                       # front grip
+        m.paint(CANVAS_D).tube((-0.05, y - 0.045, -0.42), (-0.05, y - 0.045, 0.40), 0.008, 4)
+        m.paint(LENS).tube((0.105, y + 0.045, 0.205), (0.105, y + 0.045, 0.212), 0.030, 8)
+        m.paint(BLACK).tube((0.105, y + 0.045, 0.02), (0.105, y + 0.045, 0.04), 0.026, 8)
+    m.paint(GUN).blk((0.100, y + 0.035, 0.12), (0.080, 0.100, 0.17), 0.0125)                       # sight
+    # The rocket's head; away while the tube is empty.
+    m.on("mag", rest["mag"] @ Matrix.Scale(ARMS, 4))
+    y, z = y + 0.05, -0.11
+    m.paint(OLIVE).tube((0, y, z + 0.46), (0, y, z + 0.56), 0.045, n)
+    m.paint(STEEL_D).tube((0, y, z + 0.56), (0, y, z + 0.62), 0.050, n, 0.082)
+    m.paint(OLIVE).tube((0, y, z + 0.62), (0, y, z + 0.68), 0.082, n)
+    m.paint(OLIVE).tube((0, y, z + 0.68), (0, y, z + 0.84), 0.082, n, 0.018)
+    if not m.far:
+        m.paint(STEEL_L).tube((0, y, z + 0.84), (0, y, z + 0.875), 0.016, 6)
+        m.paint(YELLOW).tube((0, y, z + 0.640), (0, y, z + 0.658), 0.0845, n)
+
+
+def long_rifle(m, rest):
+    pistol_grip(m)
+    m.paint(WOOD).prof([(-0.38, -0.090), (-0.38, 0.030), (-0.20, 0.042), (-0.06, 0.022), (-0.04, -0.030), (-0.18, -0.045), (-0.30, -0.085)], -0.022, 0.022, 0.008)
+    m.paint(WOOD).tap((0, -0.030, 0.18), (0.048, 0.50), (0.042, 0.50), 0.048, 0.0, 0.010)
+    m.paint(GUN).blk((0, 0.028, 0.06), (0.040, 0.034, 0.26), 0.006)
+    m.paint(STEEL_D).tube((0, 0.030, 0.18), (0, 0.030, 0.88), 0.0165, 6, 0.0135)
+    m.paint(GUN).tube((0, 0.030, 0.86), (0, 0.030, 1.02), 0.027, 8)                                # silencer
+    m.paint(BLACK).tube((0, 0.096, -0.08), (0, 0.096, 0.20), 0.022, 8)                              # scope
+    if m.far:
+        return
+    m.paint(BLACK).tube((0, 0.096, 0.17), (0, 0.096, 0.26), 0.024, 8, 0.036)
+    m.paint(LENS).tube((0, 0.096, 0.258), (0, 0.096, 0.264), 0.031, 8)
+    m.paint(BLACK).tube((0, 0.096, -0.11), (0, 0.096, -0.06), 0.029, 8)
+    for z in (0.0, 0.13):
+        m.paint(STEEL).blk((0, 0.060, z), (0.026, 0.040, 0.026), 0.0)
+    m.paint(STEEL_L).tube((-0.018, 0.024, 0.02), (-0.062, 0.010, 0.02), 0.008, 5)                   # bolt
+    m.paint(STEEL_L).blk((-0.064, 0.008, 0.02), (0.020, 0.020, 0.020), 0.004)
+    m.paint(CANVAS_D).blk((0, -0.030, -0.390), (0.046, 0.125, 0.018), 0.0)
+    for i, z in enumerate((0.36, 0.45, 0.56, 0.68)):                                             # cloth round it
+        m.paint((OLIVE, CANVAS_L)[i % 2]).tube((0, 0.022, z), (0, 0.022, z + 0.045), 0.030, 6)
+    for s in (-1, 1):                                                                            # bipod folded forward
+        m.paint(STEEL).tube((s * 0.020, 0.0, 0.42), (s * 0.045, -0.060, 0.66), 0.008, 4)
+    m.on("mag", rest["mag"] @ Matrix.Scale(ARMS, 4)).paint(STEEL_D).tap((0, -0.060, -0.02), (0.030, 0.075), (0.030, 0.08), 0.075, 0.0, 0.006)
+
+
 def weapon(m, kind, rest):
     """In its own space: the grip's top at the origin, muzzle along z."""
     m.on("weapon", rest["weapon"] @ Matrix.Scale(ARMS, 4))
+    if kind in ("mg", "launcher", "sniper"):
+        {"mg": machine_gun, "launcher": launcher, "sniper": long_rifle}[kind](m, rest)
+        return
     m.paint(GUN).tap((0, -0.028, 0.045), (0.048, 0.27), (0.040, 0.25), 0.082, 0.0, 0.008)     # receiver
     m.paint(GUN).solid([[(x, -0.115, z) for x, z in ((-.018, -.065), (.018, -.065), (.018, -.02), (-.018, -.02))],
                         [(x, -0.02, z) for x, z in ((-.021, -.045), (.021, -.045), (.021, .005), (-.021, .005))]], 0.005)   # grip
@@ -635,9 +919,9 @@ def shovel(m, rest):
 def man(kind, far, rest):
     m = Man(kind, far)
     legs(m, rest)
-    trunk(m, rest)
-    head(m, rest)
-    arms(m, rest)
+    trunk(m, kind, rest)
+    head(m, kind, rest)
+    arms(m, kind, rest)
     gear(m, kind, rest)
     weapon(m, kind, rest)
     shovel(m, rest)

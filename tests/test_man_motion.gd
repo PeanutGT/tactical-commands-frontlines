@@ -8,6 +8,9 @@ const DT: float = 0.05
 func _man() -> Soldier:
 	var s: Soldier = Soldier.new()
 	s.id = 3
+	s.squad = Squad.new()
+	s.squad.type = UnitType.of(&"infantry")
+	s.weapon = SoldierWeapon.rifle()
 	return s
 
 
@@ -31,16 +34,58 @@ func test_every_movement_is_there_and_fits_the_instance_data() -> void:
 
 
 func test_men_are_light_and_bound_to_bones() -> void:
-	for far: bool in [false, true]:
-		var a: Array = ManModels.mesh(UnitModels.Man.RIFLE, far).surface_get_arrays(0)
-		var tris: int = (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-		check(tris <= (1000 if far else 3400), "%d triangles" % tris)
-		var bones: Image = (ManModels.material().get_shader_parameter(&"frames") as Texture2D).get_image()
-		var custom: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM0]
-		var ok: bool = true
-		for i: int in range(0, custom.size(), 3):
-			ok = ok and maxf(custom[i], custom[i + 1]) < bones.get_width() / ManModels.TEXELS_PER_BONE and custom[i + 2] <= 0.5 + 0.001
-		check(ok, "two bones a corner, the stronger one first")
+	for kind: UnitModels.Man in UnitModels.Man.values():
+		for far: bool in [false, true]:
+			var a: Array = ManModels.mesh(kind, far).surface_get_arrays(0)
+			var tris: int = (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+			check(tris <= (1150 if far else 3700), "%s: %d triangles" % [UnitModels.Man.find_key(kind), tris])
+			var bones: Image = (ManModels.material().get_shader_parameter(&"frames") as Texture2D).get_image()
+			var custom: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM0]
+			var ok: bool = true
+			for i: int in range(0, custom.size(), 3):
+				ok = ok and maxf(custom[i], custom[i + 1]) < bones.get_width() / ManModels.TEXELS_PER_BONE and custom[i + 2] <= 0.5 + 0.001
+			check(ok, "two bones a corner, the stronger one first")
+
+
+func _of_kind(kind: UnitModels.Man) -> Soldier:
+	var s: Soldier = _man()
+	s.id = 0
+	match kind:
+		UnitModels.Man.LAUNCHER, UnitModels.Man.SNIPER:
+			s.squad.type = UnitType.of(&"bazooka" if kind == UnitModels.Man.LAUNCHER else &"sniper")
+			s.weapon.name = &"main"
+		UnitModels.Man.MG: s.role = Soldier.Role.MG
+		UnitModels.Man.MEDIC: s.role = Soldier.Role.MEDIC
+	return s
+
+
+func test_each_kind_has_its_own_way_or_the_riflemans() -> void:
+	for want: Array in [[UnitModels.Man.LAUNCHER, &"launcher_stand_ready", &"launcher_stand_fire"], [UnitModels.Man.MG, &"stand_ready", &"mg_stand_fire"],
+			[UnitModels.Man.SNIPER, &"stand_ready", &"sniper_stand_fire"], [UnitModels.Man.MEDIC, &"stand_ready", &"stand_fire"]]:
+		var s: Soldier = _of_kind(want[0])
+		var m: ManMotion = ManMotion.of(s)
+		check_eq(m.kind, want[0], "told by what he carries")
+		check_eq(m.clip.name, want[1], "at the ready")
+		s.fired_tick = 100
+		m.step(s, DT, false, false)
+		check_eq(m.clip.name, want[2], "fires")
+	for kind: UnitModels.Man in UnitModels.Man.values():
+		for stance: int in ManMotion.STANCES.size():
+			for what: StringName in ManMotion.WHATS:
+				if stance != ManMotion.PRONE or not str(what).begins_with("advance"):
+					check(ManMotion.clip_of(stance, what, kind) != null, "%s %d %s" % [UnitModels.Man.find_key(kind), stance, what])
+
+
+func test_a_launcher_is_loaded_after_every_shot() -> void:
+	var s: Soldier = _of_kind(UnitModels.Man.LAUNCHER)
+	var m: ManMotion = ManMotion.of(s)
+	s.fired_tick = 100
+	s.cooldown = 8.0
+	m.step(s, DT, false, false)
+	_run(m, s, 0.8)
+	check_eq(m.clip.name, &"launcher_stand_reload", "a new rocket")
+	_run(m, s, 2.0)
+	check_eq(m.clip.name, &"launcher_stand_ready", "ready again")
 
 
 func test_he_does_what_the_simulation_has_him_do() -> void:
@@ -109,7 +154,7 @@ func test_he_changes_the_magazine_after_enough_shots() -> void:
 	var s: Soldier = _man()
 	var m: ManMotion = ManMotion.of(s)
 	var seen: int = 0
-	for shot: int in ManMotion.MAGAZINE * 2:
+	for shot: int in ManMotion.MAGAZINE[UnitModels.Man.RIFLE] * 2:
 		s.fired_tick = shot * 30
 		for i: int in 30:
 			m.step(s, DT, false, false)

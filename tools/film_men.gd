@@ -1,7 +1,8 @@
 extends SceneTree
 ## Every animation of the foot soldiers side by side (ManModels), to look at.
 ## A picture, or a film with --write-movie (not headless):
-##   godot --path . --resolution 1600x900 --fixed-fps 30 --write-movie <out>.avi --script res://tools/film_men.gd -- [--seconds=8] [--clips=stand_fire,crouch_aim] [--far] [--pitch=30] [--wide=9] [--turn=0.7]
+##   godot --path . --resolution 1600x900 --fixed-fps 30 --write-movie <out>.avi --script res://tools/film_men.gd -- [--seconds=8] [--clips=stand_fire,crouch_aim] [--far] [--kind=launcher] [--pitch=30] [--wide=9] [--turn=0.7]
+##   ... -- --lineup=stand_ready,stand_fire     (all kinds beside each other, a row for each)
 ##   ... -- --compare     (the model without a skeleton beside the new one, turning)
 ##   ... -- --shot=<out>.png [--at=0.3]     (all clips that many seconds in)
 
@@ -18,9 +19,14 @@ const NAMES: Dictionary[StringName, String] = {
 var _seconds: float = 8.0
 var _only: PackedStringArray = PackedStringArray()
 var _far: bool = false
+var _kind: UnitModels.Man = UnitModels.Man.RIFLE
+
 var _pitch: float = 30.0
 var _wide: float = 0.0
 var _turn: float = 0.7
+const KINDS: Array[String] = ["步槍兵", "班長", "機槍手", "醫護兵", "火箭筒手", "狙擊手"]
+
+var _lineup: PackedStringArray = PackedStringArray()
 var _shot: String = ""
 var _compare: bool = false
 var _turning: Array[MultiMesh] = []
@@ -38,10 +44,12 @@ func _initialize() -> void:
 			"--seconds": _seconds = float(v)
 			"--clips": _only = v.split(",")
 			"--far": _far = true
+			"--kind": _kind = UnitModels.Man.keys().find(v.to_upper()) as UnitModels.Man
 			"--compare": _compare = true
 			"--pitch": _pitch = float(v)
 			"--wide": _wide = float(v)
 			"--turn": _turn = float(v)
+			"--lineup": _lineup = v.split(",")
 			"--shot": _shot = v
 			"--at": _at = float(v)
 	root.msaa_3d = Viewport.MSAA_4X
@@ -51,8 +59,11 @@ func _initialize() -> void:
 	var t0: int = Time.get_ticks_usec()
 	var all: Array[ManModels.Clip] = ManModels.clips()
 	print("models and animations ready in %.0f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	for what: String in _lineup:
+		for k: int in KINDS.size():
+			_shown.append(ManMotion.clip_of(ManMotion.STANCES.find(what.get_slice("_", 0)), StringName(what.substr(what.find("_") + 1)), k as UnitModels.Man))
 	for c: ManModels.Clip in all:
-		if not _compare and (_only.is_empty() or _only.has(c.name)):
+		if not _compare and _lineup.is_empty() and (_only.is_empty() or _only.has(c.name)):
 			_shown.append(c)
 			print("%-14s rows %d..%d, %.2f s%s" % [c.name, c.first, c.first + c.frames - 1, c.seconds, ", loops" if c.loops else ""])
 	var ground: MeshInstance3D = MeshInstance3D.new()
@@ -81,15 +92,15 @@ func _initialize() -> void:
 
 
 func _put_pair() -> void:
-	var old: MultiMesh = _stand(UnitModels.man(UnitModels.Man.RIFLE, UnitModels.Pose.STAND, _far), Vector3(-1.1, 0.0, 0.0), null)
+	var old: MultiMesh = _stand(UnitModels.man(_kind, UnitModels.Pose.STAND, _far), Vector3(-1.1, 0.0, 0.0), null)
 	old.set_instance_custom_data(0, Color(Soldiers3D.SIDE_COLORS[0], 0.0))
-	_turning = [old, _stand(ManModels.mesh(UnitModels.Man.RIFLE, _far), Vector3(1.1, 0.0, 0.0), ManModels.material())]
+	_turning = [old, _stand(ManModels.mesh(_kind, _far), Vector3(1.1, 0.0, 0.0), ManModels.material())]
 
 
 func _put(i: int, at: Vector3) -> void:
-	_mms.append(_stand(ManModels.mesh(UnitModels.Man.RIFLE, _far), at, ManModels.material()))
+	_mms.append(_stand(ManModels.mesh(_kind if _lineup.is_empty() else (i % KINDS.size()) as UnitModels.Man, _far), at, ManModels.material()))
 	var label: Label3D = Label3D.new()
-	label.text = NAMES.get(_shown[i].name, _shown[i].name)
+	label.text = NAMES.get(_shown[i].name, _shown[i].name) if _lineup.is_empty() else KINDS[i % KINDS.size()]
 	label.font_size = 64
 	label.pixel_size = 0.004
 	label.position = at + Vector3(0.0, 0.02, 1.3)

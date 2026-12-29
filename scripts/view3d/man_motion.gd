@@ -6,13 +6,15 @@ extends RefCounted
 ##
 ## In order: down (falls, then lies there), digging, running, getting down on
 ## his belly or up again, firing, being hit, changing the magazine, and else
-## aiming or at the ready. Clips are ManModels' <stance>_<what>; from one to
-## the next he passes in BLEND_SEC.
+## aiming or at the ready. Clips are ManModels' <stance>_<what>, or
+## <kind>_<stance>_<what> for a kind with a way of its own (launcher, machine
+## gun, sniper); from one to the next he passes in BLEND_SEC.
 
 const STANCES: Array[String] = ["stand", "crouch", "prone"]
 const BLEND_SEC: float = 0.16
-## Shots to a magazine, and how long after the last one he keeps aiming.
-const MAGAZINE: int = 7
+## Shots to a magazine by kind (UnitModels.Man), and how long after the last
+## one he keeps aiming.
+const MAGAZINE: PackedInt32Array = [7, 7, 20, 7, 1, 5]
 const AIM_AFTER_SEC: float = 1.2
 ## How long a burst on the move shows.
 const BURST_SEC: float = 0.45
@@ -33,9 +35,14 @@ const SPEED_FOLLOW: float = 6.0
 const RISE_BLEND_SEC: float = 0.45
 const PRONE: int = Soldier.Stance.PRONE
 
-## [stance][what] -> clip.
-static var _table: Array[Dictionary] = []
+const WHATS: Array[StringName] = [&"ready", &"aim", &"run", &"advance", &"advance_fire", &"fire", &"reload", &"hit"]
 
+## [kind * stances + stance][what] -> clip.
+static var _table: Array[Dictionary] = []
+## Getting down on his belly, by kind.
+static var _drops: Array[ManModels.Clip] = []
+
+var kind: UnitModels.Man = UnitModels.Man.RIFLE
 var clip: ManModels.Clip
 var time: float = 0.0
 ## Plays at this many times its own speed; below 0 backwards.
@@ -61,27 +68,44 @@ var _at: Vector2 = Vector2.INF
 var _speed: float = RUN_MPS
 
 
-## The clip for `what` (ready, aim, run, advance, advance_fire, fire, reload,
-## hit) in `stance`; null when there is none (nobody advances on his belly).
-static func clip_of(stance: int, what: StringName) -> ManModels.Clip:
+## The clip for `what` (WHATS) in `stance` for a man of `of_kind`; null when
+## there is none (nobody advances on his belly).
+static func clip_of(stance: int, what: StringName, of_kind: UnitModels.Man = UnitModels.Man.RIFLE) -> ManModels.Clip:
 	if _table.is_empty():
-		for s: String in STANCES:
+		_fill_table()
+	return _table[of_kind * STANCES.size() + stance][what]
+
+
+static func _fill_table() -> void:
+	for name: String in UnitModels.Man.keys():
+		var own: String = name.to_lower() + "_"
+		for stance: String in STANCES:
 			var row: Dictionary[StringName, ManModels.Clip] = {}
-			for w: StringName in [&"ready", &"aim", &"run", &"advance", &"advance_fire", &"fire", &"reload", &"hit"] as Array[StringName]:
-				row[w] = ManModels.clip(StringName("%s_%s" % [s, w]))
+			for w: StringName in WHATS:
+				var c: ManModels.Clip = ManModels.clip(StringName("%s%s_%s" % [own, stance, w]))
+				# Who walks in his own way but has no shot on the move goes on walking so.
+				if c == null and w == &"advance_fire":
+					c = ManModels.clip(StringName("%s%s_advance" % [own, stance]))
+				row[w] = c if c != null else ManModels.clip(StringName("%s_%s" % [stance, w]))
 			_table.append(row)
-	return _table[stance][what]
+		var drop: ManModels.Clip = ManModels.clip(StringName(own + "go_prone"))
+		_drops.append(drop if drop != null else ManModels.clip(&"go_prone"))
+
+
+func _clip(what: StringName) -> ManModels.Clip:
+	return clip_of(_stance, what, kind)
 
 
 ## As `s` is right now, in the middle of nothing.
 static func of(s: Soldier) -> ManMotion:
 	var m: ManMotion = ManMotion.new()
+	m.kind = UnitModels.man_of(s)
 	m._stance = s.stance
 	m._fired = s.fired_tick
-	m._shots = s.id % MAGAZINE
+	m._shots = s.id % MAGAZINE[m.kind]
 	m._hp = s.hp
 	m._down = s.state != Soldier.State.OK
-	m.clip = ManModels.clip(&"wounded") if m._down else clip_of(s.stance, &"ready")
+	m.clip = ManModels.clip(&"wounded") if m._down else clip_of(s.stance, &"ready", m.kind)
 	# Men side by side do not breathe and step as one.
 	m.time = fposmod(s.id * 0.37, 1.0) * m.clip.seconds
 	return m
@@ -98,6 +122,7 @@ func step(s: Soldier, dt: float, walks: bool, works: bool, at: Vector2 = Vector2
 	time += dt * rate
 	_since_shot += dt
 	_mixed = maxf(0.0, _mixed - dt / _blend)
+	kind = UnitModels.man_of(s)
 	var fired: bool = s.fired_tick != _fired
 	_fired = s.fired_tick
 	if fired:
@@ -117,7 +142,7 @@ func step(s: Soldier, dt: float, walks: bool, works: bool, at: Vector2 = Vector2
 		_down = false
 		_stance = PRONE
 		var up: bool = thrown != null
-		play(clip_of(PRONE, &"ready"))
+		play(_clip(&"ready"))
 		thrown = null
 		_blend = RISE_BLEND_SEC if up else BLEND_SEC
 	if works:
@@ -133,21 +158,21 @@ func step(s: Soldier, dt: float, walks: bool, works: bool, at: Vector2 = Vector2
 		var rise: bool = _stance == PRONE
 		_stance = s.stance
 		if drop or rise:
-			play(ManModels.clip(&"go_prone"), 1.0 if drop else -1.0)
+			play(_drops[kind], 1.0 if drop else -1.0)
 			return
-	if clip.name == &"go_prone" and not _over():
+	if clip == _drops[kind] and not _over():
 		return
 	if fired:
-		play(clip_of(_stance, &"fire"))
+		play(_clip(&"fire"))
 	elif hurt:
-		play(clip_of(_stance, &"hit"))
+		play(_clip(&"hit"))
 	elif clip.loops or _over():
-		if _shots >= MAGAZINE and _since_shot > 0.3:
+		if _shots >= MAGAZINE[kind] and _since_shot > 0.3:
 			_shots = 0
-			var reload: ManModels.Clip = clip_of(_stance, &"reload")
+			var reload: ManModels.Clip = _clip(&"reload")
 			play(reload, clampf(reload.seconds / maxf(s.cooldown, RELOAD_LEAST_SEC), 1.0, 2.0))
 		else:
-			_keep(clip_of(_stance, &"aim" if s.aim != Vector2.ZERO or _since_shot < AIM_AFTER_SEC else &"ready"))
+			_keep(_clip(&"aim" if s.aim != Vector2.ZERO or _since_shot < AIM_AFTER_SEC else &"ready"))
 
 
 ## Runs, or walks with the weapon up while he has a target; the steps go on
@@ -156,7 +181,7 @@ func _move(s: Soldier, walks: bool) -> void:
 	var what: StringName = &"run"
 	if not walks and _stance != PRONE and (s.aim != Vector2.ZERO or _since_shot < AIM_AFTER_SEC):
 		what = &"advance_fire" if _since_shot < BURST_SEC else &"advance"
-	var next: ManModels.Clip = clip_of(_stance, what)
+	var next: ManModels.Clip = _clip(what)
 	var again: bool = clip.loops and clip.frames == next.frames
 	var t: float = time
 	_keep(next)
@@ -215,7 +240,7 @@ func _over() -> bool:
 
 func _fall(s: Soldier) -> void:
 	fell = true
-	was_moving = clip in [clip_of(_stance, &"run"), clip_of(_stance, &"advance"), clip_of(_stance, &"advance_fire")] and _stance != PRONE
+	was_moving = clip in [_clip(&"run"), _clip(&"advance"), _clip(&"advance_fire")] and _stance != PRONE
 	var back: bool = _stance != PRONE and s.id % 5 < 3
 	play(ManModels.clip(&"die_back" if back else &"die_front"))
 	if _stance == PRONE:
