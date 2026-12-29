@@ -48,6 +48,14 @@ func cancel(id: int) -> void:
 	_open.erase(id)
 
 
+## Nobody is at work on what has just gone off the field (wire laid, a
+## blueprint shot up): the view looks up what `at_work` names.
+func drop_gone() -> void:
+	for id: int in at_work.keys():
+		if _sim.unit(at_work[id]) == null:
+			at_work.erase(id)
+
+
 func update() -> void:
 	for id: int in _open.keys():
 		var sq: Squad = _sim.squad(id)

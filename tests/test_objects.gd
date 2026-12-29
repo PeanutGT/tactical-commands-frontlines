@@ -601,3 +601,30 @@ func test_the_panel_says_what_a_builder_does() -> void:
 		if sim.build_queue.at_work.has(sq.id):
 			break
 	check(SelectionPanel.orders_text(sim, sq.id)[0].begins_with("建造機槍陣地"), "at work")
+
+
+## What squads are said to be building is still there after every tick (the 3D
+## view looks its place up): finished wire goes off the field at once, and so
+## does a blueprint shot up while they work on it.
+func test_no_squad_is_at_work_on_something_gone() -> void:
+	for shot_up: bool in [false, true]:
+		var sim: Simulation = _wide_sim()
+		var sq: Squad = sim.field_card(&"infantry", P, Vector2i(8, 8)) as Squad
+		sim.step()
+		_order(sim, [sq.id], &"obj_wire", Vector2i(10, 10))
+		var worked: bool = false
+		for i: int in _sec(100.0):
+			sim.step()
+			if shot_up and sim.build_queue.at_work.has(sq.id):
+				# Hit later in the very tick they worked on it.
+				sim.unit(sim.build_queue.at_work[sq.id]).hp = 0.0
+				sim._remove_gone()
+				worked = true
+				check(not sim.build_queue.at_work.has(sq.id), "nothing left to work on")
+			for id: int in sim.build_queue.at_work:
+				worked = true
+				check(sim.unit(sim.build_queue.at_work[id]) != null, "tick %d: at work on nothing" % sim.tick)
+			if worked and _open_blueprints(sim) == 0:
+				break
+		check(worked, "it did build")
+		check_eq(_open_blueprints(sim), 0, "nothing left open")

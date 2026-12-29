@@ -2639,6 +2639,7 @@ func _remove_gone() -> void:
 	units = kept
 	if deaths.is_empty() and retreated.is_empty():
 		return
+	build_queue.drop_gone()
 	for u: SimUnit in units:
 		if u.target_id != 0 and not _by_id.has(u.target_id):
 			if u.forced_target:
