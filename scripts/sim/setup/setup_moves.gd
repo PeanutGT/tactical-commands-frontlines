@@ -241,6 +241,8 @@ static func _stand(sim: Simulation, s: Spot) -> void:
 				sim.soldier_world._place(man, p if Movement.passable(sim.map, sim.map.cell_of_m(p), false) else at)
 		elif all[i] is CombatVehicle:
 			var v: CombatVehicle = all[i]
+			if v.dead:
+				continue
 			var p: Vector2 = feet[i] if Movement.passable(sim.map, sim.map.cell_of_m(feet[i]), true) else at
 			v.pos = Vector3(p.x, p.y, sim.soldier_world.ground_height(sim.map.cell_of_m(p)))
 			v.target = p

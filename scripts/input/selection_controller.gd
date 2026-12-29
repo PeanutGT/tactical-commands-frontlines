@@ -1141,8 +1141,8 @@ func _px(cells: Vector2) -> Vector2:
 
 
 ## The squad (by its nearest soldier) or vehicle of `of_side` under `world`
-## (view pixels), or null; enemies only when seen.
-func _world_at(world: Vector2, of_side: int) -> GroupUnit:
+## (view pixels), or null; enemies only when seen, unless `hidden_too`.
+func _world_at(world: Vector2, of_side: int, hidden_too: bool = false) -> GroupUnit:
 	if _sim.soldier_world == null:
 		return null
 	var at: Vector2 = world / float(_style.cell_px) * _sim.map.config.meters_per_cell
@@ -1150,14 +1150,14 @@ func _world_at(world: Vector2, of_side: int) -> GroupUnit:
 	var best: GroupUnit = null
 	var best_d: float = reach
 	for v: CombatVehicle in _sim.soldier_world.vehicles:
-		if v.side != of_side or v.dead or not _sim.vision.sees_id(side, v.id, v.side):
+		if v.side != of_side or v.dead or not (hidden_too or _sim.vision.sees_id(side, v.id, v.side)):
 			continue
 		var d: float = v.ground_pos().distance_to(at)
 		if d <= best_d * 1.5:
 			best = v
 			best_d = d / 1.5
 	for sq: Squad in _sim.soldier_world.squads:
-		if sq.side != of_side or sq.riding != null or not _sim.vision.sees_id(side, sq.id, sq.side) \
+		if sq.side != of_side or sq.riding != null or not (hidden_too or _sim.vision.sees_id(side, sq.id, sq.side)) \
 				or sq.center.distance_to(at) > SoldierRules.COHESION_M * 2.0 + reach:
 			continue
 		for s: Soldier in sq.soldiers:
@@ -1352,6 +1352,17 @@ func _select_click(world: Vector2, add: bool) -> void:
 func enemy_at(world: Vector2) -> GroupUnit:
 	var e: GroupUnit = _world_at(world, 1 - side)
 	return e if e != null else _unit_at(world, 1 - side)
+
+
+## Whatever is drawn at `screen`, of either side, buildings too (the debug
+## panel); null for none.
+func any_at(screen: Vector2) -> GroupUnit:
+	var world: Vector2 = _pick_world(screen)
+	for s: int in [side, 1 - side] as Array[int]:
+		var e: GroupUnit = _world_at(world, s, _layer.view_side == Viewer.ALL)
+		if e != null:
+			return e
+	return _unit_at(world, -1)
 
 
 ## Shows what is known of enemy `e` (EnemyPanel); null stops looking.

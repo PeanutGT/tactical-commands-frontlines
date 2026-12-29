@@ -1,5 +1,12 @@
 # Progress
 
+## 設定面板與開發模式（2026-12-29，本機分支 `claude/dev-mode`，從 9f98308 開出，未推送）
+- Peanut：做開發模式、設定面板、除錯面板（看效能、自訂物件）
+- 設定（`SettingsPanel`、`GameSettings`，存在 prefs.cfg）：主選單與 Esc 選單都能開；音量、全螢幕、垂直同步、更新率上限、3D 解析度、顯示更新率、邊緣捲動、捲動速度、開發模式（預設關）
+- 除錯面板（`DebugPanel`，開發模式下對戰中按 F12）：效能（`PerfLog`、模擬各部分時間）；放置單位、物件、工事；調整任一單位；全圖視野、暫停 AI、補給 +50
+- `DevTools` 直接改模擬、不經過 `SimCommand`，所以動過的對局不能用命令記錄重播
+- 測試改用自己的設定檔，不讀寫玩家的設定；工具 `tools/shot_dev.gd` 用注入的點擊操作面板並拍截圖
+
 ## 敵方出牌通知、技能牌延後生效（2026-12-28，本機分支 `claude/card-notices`，從 6c79606 開出，未推送）
 - Peanut：對面每張牌都要有通知、可以看效果；延長卡牌生效的間隔。規則與秒數見 `docs/core_redesign.md` 第 7 節，秒數是我抓的起始值
 - 打出的牌記在 `Simulation.card_plays`（`CardPlay`，不含位置與兵種）；`Support.play` 只瞄準並開始等待，`Support.begin` 才生效；空降中的四個班先算進權重

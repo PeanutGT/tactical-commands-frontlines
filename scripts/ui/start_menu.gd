@@ -7,6 +7,7 @@ extends Control
 
 signal play_requested
 signal watch_requested
+signal settings_requested
 signal quit_requested
 ## Any of its buttons, for the click sound.
 signal button_pressed
@@ -52,6 +53,7 @@ func _ready() -> void:
 	_space(box, 72.0)
 	_first = _row(box, "開始作戰", "選四位將領、排牌組，指揮藍軍對抗 AI", UiTheme.FRIEND, play_requested)
 	_row(box, "觀看 AI 對戰", "挑地圖與雙方難度，看兩個 AI 交手", UiTheme.UNKNOWN, watch_requested)
+	_row(box, "設定", "聲音、畫面、鏡頭、開發模式", UiTheme.NEUTRAL, settings_requested)
 	_row(box, "離開遊戲", "回到桌面", UiTheme.HOSTILE, quit_requested)
 	var gap: Control = Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
