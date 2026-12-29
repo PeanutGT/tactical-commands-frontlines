@@ -374,6 +374,13 @@ func _cut_cliffs(x: int, y: int, near: PackedInt32Array, at: int) -> void:
 	var steep: PackedFloat32Array = PackedFloat32Array()
 	steep.resize(POINTS * POINTS)
 	steep.fill(lowest)
+	if not _map.relief.is_empty():
+		var off: PackedFloat32Array = PackedFloat32Array()
+		for n: int in near:
+			off.append(_map.relief[n] - _map.elevation[n])
+		off = _blend(off)
+		for k: int in POINTS * POINTS:
+			steep[k] += off[k]
 	for level: int in range(lowest + 1, highest + 1):
 		var above: PackedFloat32Array = PackedFloat32Array()
 		for n: int in near:

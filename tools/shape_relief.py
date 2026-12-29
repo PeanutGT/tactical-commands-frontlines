@@ -13,7 +13,8 @@ Both write relief.png: how high the 3D view shows each cell. A level is
 flat ground with a short steep ramp at its edge; here it becomes a hill that
 climbs over some 15 cells, level under each building, point and base, sharp
 only at cliffs. Only looks: the step from one level to the next stays where
-it is, half way up the slope. Red and green hold the height, 0-65535 for
+it is, half way up the slope, but at roads: those are level from side to side
+(tools/measure_camber.py), cut into the slope or banked up. Red and green hold the height, 0-65535 for
 level 0 to 3.
 """
 from pathlib import Path
@@ -23,6 +24,8 @@ import sys
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
+from scipy import sparse
+from scipy.sparse.linalg import spsolve
 
 from make_wide import BRIDGE, BUILDING, FORD, HQ, LEVEL, WATER
 
@@ -34,7 +37,12 @@ BOX = np.ones((3, 3), bool)
 # How far outlines are rounded (cells); how far and how near a base they bend.
 ROUND, BEND, BEND_NEAR = 3.0, 0.49, 30
 CRUMB = 60
+# Half the width each kind of road is drawn with (RoadLines), in cells.
+ROAD_HALF = {"main": 0.9, "street": 0.5, "track": 0.45}
 # Rounds of evening out: each spreads a slope a little further.
+# Levelling the roads: how much a lean weighs against bending the ground, and
+# how far past its edge a road is level (cells).
+LEVEL_ROAD, STAY, VERGE = 300.0, 0.03, 0.15
 ROUNDS, SHARE = 100, 0.2
 # How hard ground is held to its own level each round: wide ground, and
 # hollows and knolls narrower than NARROW cells, which would else be lost.
@@ -77,6 +85,17 @@ class Ground:
         point, _m = nd.label(nd.binary_dilation(self.point, BOX) & ~self.wet)
         lot[point > 0] = point[point > 0] + n
         return [np.nonzero(lot == k) for k in np.unique(lot) if k > 0]
+
+
+def road_points(line: list, step: float = 0.5) -> tuple:
+    """Points along a road every `step` cells, and the way it runs there."""
+    line = np.array(line, float)
+    line = line[np.r_[True, np.hypot(*np.diff(line, axis=0).T) > 1e-6]]
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+    at = np.linspace(0, s[-1], max(2, int(s[-1] / step) + 1))
+    p = np.stack([np.interp(at, s, line[:, k]) for k in (0, 1)], 1)
+    way = np.gradient(p, axis=0)
+    return p, way / np.maximum(np.hypot(*way.T), 1e-9)[:, None]
 
 
 def level_of(grey: np.ndarray) -> np.ndarray:
@@ -190,11 +209,66 @@ def relief(g: Ground) -> np.ndarray:
     return z
 
 
+def height_at(p: np.ndarray, h: int, w: int) -> sparse.csr_matrix:
+    """The height the view gives the points `p` as sums over the cells: a
+    corner is the mean of its four cells, a cell lies between its corners."""
+    c = np.clip(p.astype(int), 0, [w - 1, h - 1])
+    u = np.clip(p - c, 0, 1)
+    rows, cols, vals = [], [], []
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            part = np.ones(len(p))
+            for k, d in ((0, dx), (1, dy)):
+                part = part * ((1 - u[:, k]) / 2 if d < 0 else u[:, k] / 2 if d > 0 else 0.5)
+            rows.append(np.arange(len(p)))
+            cols.append(np.clip(c[:, 1] + dy, 0, h - 1) * w + np.clip(c[:, 0] + dx, 0, w - 1))
+            vals.append(part)
+    return sparse.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), (len(p), h * w))
+
+
+def level_roads(g: Ground, z: np.ndarray) -> np.ndarray:
+    """`z` bent as little as it takes to lay every road level across."""
+    n = z.size
+    at = np.arange(n).reshape(z.shape)
+    # Whatever lies level moves as one piece.
+    piece = np.arange(n)
+    for p in g.plots():
+        cells = at[p]
+        piece[cells] = cells[0]
+    _, piece = np.unique(piece, return_inverse=True)
+    pieces = sparse.csr_matrix((np.ones(n), (np.arange(n), piece)), (n, piece.max() + 1))
+    lean = []
+    for r in g.config["roads"]:
+        p, way = road_points(r["line"])
+        inside = ((p >= 0) & (p < [g.w, g.h])).all(1)
+        p, way = p[inside], way[inside]
+        if not len(p):
+            continue
+        side = np.stack([-way[:, 1], way[:, 0]], 1) * (ROAD_HALF[r["kind"]] + VERGE)
+        middle = height_at(p, g.h, g.w)
+        lean += [height_at(p + side * k, g.h, g.w) - middle for k in (-1, -0.5, 0.5, 1)]
+    lean = sparse.vstack(lean)
+    right, below = cliffs(g.grey)
+    a = np.concatenate([at[:, :-1][~right[:, :-1]], at[:-1][~below[:-1]]])
+    b = np.concatenate([at[:, 1:][~right[:, :-1]], at[1:][~below[:-1]]])
+    k = np.arange(len(a))
+    bend = sparse.csr_matrix((np.r_[np.ones(len(a)), -np.ones(len(a))], (np.r_[k, k], np.r_[a, b])), (len(a), n))
+    # A base stays, but for slopes that reach into its rectangle.
+    level = level_of(g.grey)
+    slope = nd.maximum_filter(level, 7) != nd.minimum_filter(level, 7)
+    fixed = np.unique(piece[at[g.wet | (g.base & ~slope)]])
+    free = np.setdiff1d(np.arange(pieces.shape[1]), fixed)
+    pieces = pieces[:, free]
+    m = bend.T @ bend + STAY * sparse.identity(n) + LEVEL_ROAD * lean.T @ lean
+    move = spsolve((pieces.T @ m @ pieces).tocsc(), -LEVEL_ROAD * pieces.T @ (lean.T @ (lean @ z.ravel())))
+    return np.clip(z + (pieces @ move).reshape(z.shape), 0, 3)
+
+
 def main() -> None:
     g = Ground(sys.argv[1])
     if "--tidy" in sys.argv:
         tidy(g)
-    z = relief(g)
+    z = level_roads(g, relief(g))
     v = np.round(z / 3 * 65535).astype(np.uint16)
     Image.fromarray(np.dstack([v >> 8, v & 255, np.zeros_like(v)]).astype(np.uint8)).save(g.dir / "relief.png")
     d = np.hypot(*np.gradient(z))
