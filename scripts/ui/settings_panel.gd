@@ -12,7 +12,8 @@ signal button_pressed
 
 const WIDTH: float = 520.0
 const FPS_CAPS: Array = [["不限", 0], ["30", 30], ["60", 60], ["120", 120], ["144", 144]]
-const SCALES: Array = [["100%", 100], ["75%（較快）", 75], ["50%（最快）", 50]]
+const SCALES: Array = [["200%（最清晰）", 200], ["150%", 150], ["100%", 100], ["75%（較快）", 75], ["50%（最快）", 50]]
+const EDGES: Array = [["4 倍", 4], ["2 倍", 2], ["關（較快）", 0]]
 const PANEL_STYLES: Array = [["縮小（75%）", false], ["窄條，滑鼠移上去展開", true]]
 
 var _rows: VBoxContainer
@@ -92,6 +93,7 @@ func _build() -> void:
 	_check("垂直同步", &"vsync")
 	FormRows.choice(_rows, "更新率上限", FPS_CAPS, GameSettings.number(&"max_fps"), _put.bind(&"max_fps"))
 	FormRows.choice(_rows, "3D 解析度", SCALES, GameSettings.number(&"scale_3d"), _put.bind(&"scale_3d"))
+	FormRows.choice(_rows, "邊緣平滑", EDGES, GameSettings.number(&"smooth_edges"), _put.bind(&"smooth_edges"))
 	FormRows.choice(_rows, "對戰介面", PANEL_STYLES, GameSettings.on(&"slim_panels"), _put.bind(&"slim_panels"))
 	_check("顯示更新率（左上角）", &"show_fps")
 	FormRows.title(_rows, "鏡頭")

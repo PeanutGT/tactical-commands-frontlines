@@ -62,6 +62,7 @@ var _hq_hp: Array[float] = [0.0, 0.0]
 var _difficulty: String = ""
 ## F10 shows map info and the controls.
 var _details: bool = false
+var _in_match: bool = false
 ## Frames a second as shown (GameSettings show_fps), and when that was read (ms).
 var _fps: int = 0
 var _fps_ms: int = 0
@@ -95,6 +96,21 @@ func _ready() -> void:
 func _fit_frame() -> void:
 	frame.scale = Vector2.ONE * panel_scale()
 	frame.size = get_viewport().get_visible_rect().size / panel_scale()
+	_sharpen_text()
+
+
+## The engine makes letters for a scale of 1 and shrinks them with the panels,
+## which blurs them. In a match with small panels they are made at twice the
+## size they show at, which shrinks cleanly; elsewhere the engine chooses.
+func _sharpen_text() -> void:
+	var view: Viewport = get_viewport()
+	view.oversampling_override = text_oversampling(view.get_visible_rect().size, Vector2(get_window().size), panel_scale()) if _in_match else 0.0
+
+
+## `view`: the screen in interface pixels, `window`: in real ones. 0 = the
+## engine's own.
+static func text_oversampling(view: Vector2, window: Vector2, scale: float) -> float:
+	return 0.0 if scale == 1.0 or view.y <= 0.0 else 2.0 * scale * window.y / view.y
 
 
 static func panel_scale() -> float:
@@ -168,6 +184,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 ## Before a match the screens over the map have no use for the hints.
 func set_in_match(on: bool) -> void:
+	_in_match = on
+	_sharpen_text()
 	_info.get_parent_control().visible = on
 	_hint.visible = on and not _details
 
