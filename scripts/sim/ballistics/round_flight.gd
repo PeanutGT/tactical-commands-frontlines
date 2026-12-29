@@ -210,7 +210,7 @@ func fire_at_vehicle(w: SoldierWeapon, mods: UnitMods, from: Vector2, muzzle: fl
 	else:
 		# The gunner leads a moving target.
 		if v.under_way():
-			at += v.facing * (-1.0 if v.reversing else 1.0) * v.speed_mps * from.distance_to(at) / SPEED[w.flight]
+			at += v.facing * v.speed * from.distance_to(at) / SPEED[w.flight]
 	at += across * off.x
 	_send(r, Vector3(at.x, at.y, ground(v.ground_pos()) + Gunnery.CAR_HEIGHT * 0.5 + (0.0 if r.guided else off.y)))
 

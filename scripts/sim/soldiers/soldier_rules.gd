@@ -176,9 +176,8 @@ const TURRET_TURN: Vector2 = Vector2(0.99862953, 0.05233596)
 ## tick); a man turns 180 (9 a tick).
 const MG_TURN: Vector2 = Vector2(0.99452190, 0.10452846)
 const MAN_TURN: Vector2 = Vector2(0.98768834, 0.15643447)
-## A vehicle drives only when it points this much (cosine) its way, and its
-## main gun fires only when the turret points this much at the target.
-const DRIVE_DOT: float = 0.7
+## A vehicle's main gun fires only when the turret points this much (cosine) at
+## the target.
 const AIM_DOT: float = 0.99
 ## A gunner still laying the gun looks again this soon.
 const AIM_RETRY_SEC: float = 0.2

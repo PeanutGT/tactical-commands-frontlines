@@ -21,6 +21,7 @@ var _view: SubViewport
 var _camera: Camera3D
 var _table: Node3D
 var _paint: ShaderMaterial
+var _car_paint: ShaderMaterial
 var _held: bool = false
 ## The men who breathe (ManModels), and the time they are at.
 var _breathing: Array[MultiMesh] = []
@@ -47,6 +48,7 @@ func _init() -> void:
 	_view.add_child(_table)
 	_paint = ShaderMaterial.new()
 	_paint.shader = preload("res://shaders/unit_model.gdshader")
+	_car_paint = Soldiers3D.vehicle_material()
 
 
 static func make_environment(sky: Color) -> WorldEnvironment:
@@ -98,10 +100,10 @@ func show_type(id: StringName) -> void:
 ## Both return how far the models reach from the middle, metres.
 func _add_car(id: StringName) -> float:
 	var c: UnitModels.Car = UnitModels.car(id)
-	_put(c.hull, Transform3D.IDENTITY)
+	_put(c.hull, Transform3D.IDENTITY, _car_paint)
 	var box: AABB = c.hull.get_aabb()
 	if c.turret != null:
-		_put(c.turret, Transform3D(Basis.IDENTITY, c.mount))
+		_put(c.turret, Transform3D(Basis.IDENTITY, c.mount), _car_paint)
 		box = box.merge(AABB(c.turret.get_aabb().position + c.mount, c.turret.get_aabb().size))
 	return maxf(maxf(-box.position.z, box.end.z), maxf(-box.position.x, box.end.x))
 
@@ -155,7 +157,7 @@ func _put(mesh: Mesh, at: Transform3D, paint: Material = _paint) -> MultiMesh:
 	mm.instance_count = 1
 	mm.set_instance_transform(0, at)
 	mm.set_instance_color(0, Color.WHITE)
-	mm.set_instance_custom_data(0, Color(Soldiers3D.SIDE_COLORS[GameMap.Side.PLAYER], 0.0))
+	mm.set_instance_custom_data(0, Color(0.0, 0.0, 0.0, GameMap.Side.PLAYER) if paint == _car_paint else Color(Soldiers3D.SIDE_COLORS[GameMap.Side.PLAYER], 0.0))
 	var node: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	node.multimesh = mm
 	node.material_override = paint

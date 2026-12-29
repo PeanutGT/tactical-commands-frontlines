@@ -16,8 +16,13 @@ Every face corner carries:
   colour   paint times baked ambient occlusion
   UV.x     1 takes the side's colour, -1 its camouflage (the paint is then
            the brightness), 0 keeps the paint
-  UV.y     which way the walk cycle swings it, -1..1
-shaders/unit_model.gdshader reads them.
+  UV.y     men: which way the walk cycle swings it, -1..1
+           vehicles: what turns it when they drive, one of the kinds below,
+           odd on the left (+x), even on the right
+  UV2      vehicles: a track link's way to the next one's place, or the
+           middle of a wheel (both z, y)
+shaders/unit_model.gdshader reads them for men, vehicle_model.gdshader for
+vehicles.
 """
 import math
 import sys
@@ -31,11 +36,16 @@ from make_scenery import Model, ROOT, P, preview, rgb
 
 OUT = ROOT / "art" / "models" / "units.glb"
 CAMO, SIDE, PLAIN = -1.0, 1.0, 0.0
+# Moving parts (left side; one more on the right). The tyres that steer carry
+# the x of their middle in UV.x and take no side colour.
+LINK, ROAD_WHEEL, TYRE, STEERED = 1, 3, 5, 7
 
 # Brightness of parts in camouflage or the side's colour.
 LIGHT, BODY, SHADE, DEEP = [(k, k, k) for k in (0.95, 0.86, 0.72, 0.5)]
 STEEL, STEEL_L, STEEL_D = rgb("4d4f52"), rgb("74777a"), rgb("2f3133")
 RUBBER, TREAD = rgb("33332f"), rgb("4a4740")
+SHOE = rgb("6e6a5f")
+PITCH = 0.45  # between track shoes; vehicle_model.gdshader's cycle is two
 GLASS, LENS = rgb("2b4250"), rgb("5d8ea6")
 CANVAS, CANVAS_D, CANVAS_L = rgb("736b4c"), rgb("585239"), rgb("8d8462")
 VEST, WEBBING = rgb("5c5840"), rgb("48462f")
@@ -51,10 +61,21 @@ class Unit(Model):
         super().__init__(name + ("_far" if far else ""), 3)
         self.far, self.mount, self.reach = far, mount, reach
         self.col, self.mask, self.swing = LIGHT, PLAIN, 0.0
+        self.way, self.ways = (0.0, 0.0), []
 
     def paint(self, col, mask=PLAIN):
         self.col, self.mask = col, mask
         return self
+
+    def moving(self, kind=0, s=1, z=0.0, y=0.0):
+        """What is added next moves like this (see the kinds above)."""
+        self.swing = float(kind + (1 if s < 0 else 0)) if kind else 0.0
+        self.way = (z, y)
+        return self
+
+    def face(self, *args, **kw):
+        super().face(*args, **kw)
+        self.ways.append(self.way)
 
     # -- solids: every one closed, faces outwards, edges cut by `bevel` --
     def solid(self, rings, bevel=0.0):
@@ -129,6 +150,13 @@ class Unit(Model):
 
     def make(self):
         ob = super().make()
+        if any(w != (0.0, 0.0) for w in self.ways):
+            uv = ob.data.uv_layers.new(name="Motion")
+            k = 0
+            for f, w in zip(self.f, self.ways):
+                for _ in f[0]:
+                    uv.data[k].uv = (w[0], 1.0 - w[1])  # the exporter flips v
+                    k += 1
         ob.location = P(*self.mount)
         return ob
 
@@ -434,19 +462,36 @@ def tracks(m, length, width, track_w, wheels, skirt=0.0, guard_y=1.0, r=0.3):
         mid, outer = s * (width / 2 - track_w / 2), s * width / 2
         m.paint(RUBBER).prof(edge, *sorted((outer - s * 0.05, outer - s * track_w)), bevel=0)
         if not m.far:
-            # Track shoes where they can be seen: round both ends.
-            for (za, ya), (zb, yb), n in ((edge[3], edge[4], 3), (edge[4], edge[5], 2), (edge[2], edge[1], 3), (edge[1], edge[0], 2), (edge[5], edge[6], 1)):
-                for k in range(n):
-                    t = (k + 0.5) / n
-                    m.paint(TREAD).blk((mid, ya + (yb - ya) * t, za + (zb - za) * t), (track_w - 0.03, 0.09, 0.09), 0)
+            # Track shoes evenly round the belt, each on its way to the place
+            # of the next. Those along the ground and under the guard do not show.
+            runs = [(Vector(a), Vector(b), (Vector(b) - Vector(a)).length) for a, b in zip(edge, edge[1:] + edge[:1])]
+            belt = sum(d for _, _, d in runs)
+            shoes = round(belt / PITCH)
+            spots = []
+            for k in range(shoes):
+                on = belt * (k + 0.5) / shoes
+                for a, b, d in runs:
+                    if on <= d:
+                        spots.append(a + (b - a) * on / d)
+                        break
+                    on -= d
+            for k, at in enumerate(spots):
+                if abs(at.x) < l - (1.35 if at.x > 0 and at.y > 0.3 else 0.85):
+                    continue
+                to = spots[k - 1] - at  # the belt runs forward on top
+                m.moving(LINK, s, to.x, to.y).paint(SHOE).blk((mid, at.y, at.x), (track_w - 0.03, 0.1, 0.17), 0)
             for k in range(wheels):
                 z = -l + 0.72 + (length - 1.6) * k / (wheels - 1)
+                m.moving(ROAD_WHEEL, s, z, r)
                 m.paint(SHADE, CAMO).tube((outer - s * 0.08, r, z), (outer, r, z), r * 0.86, 10)
-                m.paint(STEEL).tube((outer - s * 0.02, r, z), (outer + s * 0.02, r, z), r * 0.3, 6)
+                m.paint(STEEL_L).blk((outer, r, z), (0.04, r * 1.4, 0.1), 0)
             for z in (-l + 0.42, l - 0.42):
+                m.moving(ROAD_WHEEL, s, z, 0.6)
                 m.paint(STEEL).tube((outer - s * 0.08, 0.6, z), (outer, 0.6, z), 0.24, 8)
-        # Track guard, and plates hanging from it.
-        m.paint(SHADE, CAMO).blk((mid + s * 0.01, guard_y, -0.05), (track_w + 0.06, 0.07, length - 0.24), 0.015)
+                m.paint(STEEL_D).blk((outer, 0.6, z), (0.03, 0.4, 0.08), 0)
+            m.moving()
+        # Track guard, open in front, and plates hanging from it.
+        m.paint(SHADE, CAMO).blk((mid + s * 0.01, guard_y, -0.35), (track_w + 0.06, 0.07, length - 0.84), 0.015)
         n = 5
         run = (length - 0.5) * skirt
         for k in range(n if skirt else 0):
@@ -454,7 +499,7 @@ def tracks(m, length, width, track_w, wheels, skirt=0.0, guard_y=1.0, r=0.3):
             m.paint(BODY if k % 2 else SHADE, CAMO).blk((outer + s * 0.015, guard_y - 0.27, z), (0.05, 0.52, run / n - 0.04), 0.01)
         mark(m, (mid + s * 0.01, guard_y + 0.045, -length * 0.3), track_w + 0.02, length * 0.26)
         # Mudguards and lamps in front.
-        m.paint(RUBBER).tap((mid, guard_y - 0.22, l - 0.12), (track_w, 0.05), (track_w, 0.05), 0.2, -0.06, 0)
+        m.paint(RUBBER).tap((mid, guard_y - 0.18, l - 0.72), (track_w, 0.05), (track_w, 0.05), 0.2, -0.06, 0)
 
 
 def lamps(m, x, y, z):
@@ -525,15 +570,29 @@ def hull(m, length, half, deck, glacis=1.5, step=0.0, bevel=0.04):
     m.paint(BODY, CAMO).prof(pts, -half, half, bevel)
 
 
-def tyres(m, places, width, r, w=0.3, far_side=True):
-    """A pair of wheels at each z of `places`."""
-    for z in places:
+def tyres(m, places, width, r, w=0.3, steered=1):
+    """A pair of wheels at each z of `places`, from the back; the last
+    `steered` pairs steer."""
+    for k, z in enumerate(places):
         for s in (-1, 1):
             o = s * width / 2
+            steers = k >= len(places) - steered
+            m.moving(STEERED if steers else TYRE, s, z, r)
+            first = len(m.f)
             m.paint(RUBBER).tube((o - s * w, r, z), (o - s * 0.02, r, z), r, 12, bevel=0.04)
             if not m.far:
                 m.paint(SHADE, CAMO).tube((o - s * 0.06, r, z), (o - s * 0.005, r, z), r * 0.56, 8)
                 m.paint(STEEL).tube((o - s * 0.03, r, z), (o, r, z), r * 0.2, 6)
+                # Bolts on the hub and lugs on the tread show it rolling.
+                for b in range(3):
+                    a = math.tau * b / 3
+                    m.paint(STEEL_L).blk((o - s * 0.005, r + math.cos(a) * r * 0.38, z + math.sin(a) * r * 0.38), (0.03, 0.09, 0.09), 0)
+                for b in range(6):
+                    a = math.tau * (b + 0.5) / 6
+                    m.paint(SHOE).blk((o - s * (w / 2 + 0.01), r + math.cos(a) * r * 0.94, z + math.sin(a) * r * 0.94), (w - 0.08, 0.09, 0.09), 0)
+            if steers:
+                m.f[first:] = [(f[0], f[1] if f[2] != CAMO else STEEL, o - s * w / 2, f[3]) for f in m.f[first:]]
+            m.moving()
 
 
 def cab(m, z0, z1, w, y0, y1, roof_w, mark_l):
@@ -721,7 +780,7 @@ def tank_destroyer(h, t):
 
 
 def apc(h, t):
-    tyres(h, (-2.55, -1.05, 0.85, 2.35), 3.0, 0.55, 0.36)
+    tyres(h, (-2.55, -1.05, 0.85, 2.35), 3.0, 0.55, 0.36, 2)
     h.paint(DEEP, CAMO).prof([(-3.2, 0.42), (2.7, 0.42), (3.1, 0.75), (-3.3, 0.75)], -0.95, 0.95)
     # Boat-shaped body: widest at the waist, leaning in to the roof.
     low = [(-1.1, 2.95), (1.1, 2.95), (1.15, -3.3), (-1.15, -3.3)]
@@ -906,7 +965,7 @@ def mortar(h, t):
 
 def mrl(h, t):
     """Truck with a slanted box of rocket tubes."""
-    tyres(h, (-2.8, -1.65, 1.3, 2.7), 2.9, 0.52, 0.36)
+    tyres(h, (-2.8, -1.65, 1.3, 2.7), 2.9, 0.52, 0.36, 2)
     h.paint(DEEP, CAMO).blk((0, 0.8, -0.1), (1.1, 0.3, 6.9), 0.02)
     h.paint(BODY, CAMO).blk((0, 1.02, -1.35), (2.5, 0.14, 4.4), 0.02)
     cab(h, 1.75, 3.6, 2.6, 0.62, 2.16, 2.3, 0.9)

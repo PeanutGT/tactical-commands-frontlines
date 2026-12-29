@@ -75,6 +75,10 @@ const LIES_HIGH: float = 0.35
 ## Speed of a running man at his death, model metres a second.
 const RUN_ON_MPS: float = 1.6
 const DEAD_SHADE: Color = Color(0.6, 0.58, 0.55)
+## Card vehicles in the picture: the back axle follows this far behind the
+## middle (metres), and they turn at most so fast (radians a second).
+const TOW_M: float = 7.0
+const TOW_TURN: float = 1.6
 ## Room a batch starts with; it doubles when full.
 const BATCH_START: int = 32
 
@@ -148,6 +152,7 @@ var _zoom: float = 1.0
 var _far_men: bool = false
 var _far_cars: bool = false
 var _material: ShaderMaterial
+var _car_material: ShaderMaterial
 var _batches: Dictionary[ArrayMesh, Batch] = {}
 var _rings: Batch
 ## Frames round the buildings squads are in.
@@ -157,6 +162,10 @@ var _drawn_at: Dictionary[int, Vector2] = {}
 ## The same -> which way he, or its hull, and its turret were drawn last.
 var _drawn_way: Dictionary[int, Vector2] = {}
 var _drawn_turret: Dictionary[int, Vector2] = {}
+## Vehicle id (card vehicles: below zero) -> how it sits and rolls, and where
+## the back axle of each card vehicle was drawn (metres).
+var _rides: Dictionary[int, VehicleRide] = {}
+var _towed: Dictionary[int, Vector2] = {}
 ## Height of each crushed wreck as drawn, share of the whole one.
 var _scrap: Dictionary[int, float] = {}
 var _drawn: int = 0
@@ -180,9 +189,12 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	_drawn_way.clear()
 	_drawn_turret.clear()
 	_scrap.clear()
+	_rides.clear()
+	_towed.clear()
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = preload("res://shaders/unit_model.gdshader")
+		_car_material = vehicle_material()
 		var flat: StandardMaterial3D = StandardMaterial3D.new()
 		flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		flat.vertex_color_use_as_albedo = true
@@ -217,7 +229,7 @@ func refresh(delta: float = 0.0) -> void:
 	_let_fall(delta * match_speed)
 	_add_cars(follow, delta)
 	if cards != null:
-		_add_card_vehicles()
+		_add_card_vehicles(delta)
 	for b: Batch in _batches.values():
 		b.mm.visible_instance_count = b.used
 	_rings.mm.visible_instance_count = _rings.used
@@ -486,21 +498,25 @@ func _add_cars(follow: float, delta: float) -> void:
 		var at: Vector2 = _glide(v.id, v.ground_pos(), follow)
 		var model: UnitModels.Car = UnitModels.car(v.type.id, _far_cars)
 		var shade: Color = WRECK_SHADE if v.dead else Color.WHITE
-		var side: Color = WRECK_SIDE if v.dead else SIDE_COLORS[v.side]
-		side.a = 0.0
-		var xf: Transform3D = _xform(at, _swing(_drawn_way, v.id, v.facing, follow), k)
+		var way: Vector2 = _swing(_drawn_way, v.id, v.facing, follow)
+		var ride: VehicleRide = _ride(v.id)
+		ride.update(at, way, v.half, v.wheels.x > 0.0, v.lock, CAR_SCALE, _field, _mpc, delta if match_speed > 0.0 else 0.0)
+		var side: Color = ride.custom(2 if v.dead else v.side)
+		var up: Vector3 = ride.up()
+		var xf: Transform3D = _xform(at, way, k, up)
+		xf.origin.y += ride.lift
 		var high: float = 1.0
 		if v.flat:
 			high = lerpf(_scrap.get(v.id, 1.0), SCRAP_HIGH, 1.0 - exp(-SCRAP_RATE * delta)) if delta > 0.0 else SCRAP_HIGH
 			_scrap[v.id] = high
 			shade = SCRAP_SHADE.lerp(WRECK_SHADE, inverse_lerp(SCRAP_HIGH, 1.0, high))
 			xf.basis.y *= high
-		_batch(model.hull).add(xf, shade, side)
+		_car_batch(model.hull).add(xf, shade, side)
 		if model.turret != null:
-			var top: Transform3D = _xform(at, _swing(_drawn_turret, v.id, v.turret, follow), k)
+			var top: Transform3D = _xform(at, _swing(_drawn_turret, v.id, v.turret, follow), k, up)
 			top.basis.y *= high
 			top.origin = xf * model.mount
-			_batch(model.turret).add(top, shade, side)
+			_car_batch(model.turret).add(top, shade, side)
 		_drawn += 1
 		cars_at.append(at / _mpc)
 		if selected.has(v.id) and not v.dead:
@@ -510,13 +526,46 @@ func _add_cars(follow: float, delta: float) -> void:
 
 
 ## Vehicles that are still card units (supply trucks), placed by Units3D.
-func _add_card_vehicles() -> void:
+func _add_card_vehicles(delta: float) -> void:
 	for m: Array in cards.modelled:
-		var side: Color = SIDE_COLORS[m[2]]
-		side.a = 0.0
 		var xf: Transform2D = m[1]
+		var at: Vector2 = xf.origin * _mpc
+		var key: int = -1 - int(m[3])
+		var way: Vector2 = -xf.y.normalized()
+		var lock: float = 0.0
+		if delta > 0.0 and _towed.has(key) and _towed[key].distance_squared_to(at) < GLIDE_MAX_M * GLIDE_MAX_M:
+			# The front goes where the simulation has it, the back axle follows.
+			var last: Vector2 = _drawn_way.get(key, way)
+			var most: float = TOW_TURN * match_speed * delta
+			var turn: float = clampf(last.angle_to(at - _towed[key]), -most, most)
+			lock = clampf(last.angle_to(way) * 2.0, -1.0, 1.0)
+			way = last.rotated(turn)
+		_towed[key] = at - way * TOW_M
+		_drawn_way[key] = way
+		var ride: VehicleRide = _ride(key)
+		ride.update(at, way, Traffic.half_size(m[0]) * CARD_CAR_SCALE / CAR_SCALE, true, lock, CARD_CAR_SCALE, _field, _mpc, delta if match_speed > 0.0 else 0.0)
 		cars_at.append(xf.origin)
-		_batch(UnitModels.car(m[0], _far_cars).hull).add(_xform(xf.origin * _mpc, -xf.y, CARD_CAR_SCALE * _zoom), Color.WHITE, side)
+		var stands: Transform3D = _xform(at, way, CARD_CAR_SCALE * _zoom, ride.up())
+		stands.origin.y += ride.lift
+		_car_batch(UnitModels.car(m[0], _far_cars).hull).add(stands, Color.WHITE, ride.custom(m[2]))
+
+
+func _ride(id: int) -> VehicleRide:
+	var r: VehicleRide = _rides.get(id)
+	if r == null:
+		r = VehicleRide.new()
+		_rides[id] = r
+	return r
+
+
+## The paint of vehicle models (vehicle_model.gdshader).
+static func vehicle_material() -> ShaderMaterial:
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = preload("res://shaders/vehicle_model.gdshader")
+	m.set_shader_parameter(&"own_side", Vector3(SIDE_COLORS[0].r, SIDE_COLORS[0].g, SIDE_COLORS[0].b))
+	m.set_shader_parameter(&"foe_side", Vector3(SIDE_COLORS[1].r, SIDE_COLORS[1].g, SIDE_COLORS[1].b))
+	m.set_shader_parameter(&"wreck_side", Vector3(WRECK_SIDE.r, WRECK_SIDE.g, WRECK_SIDE.b))
+	return m
 
 
 ## Where the man or vehicle drawn under the pointer stands (cells), by the ray
@@ -565,11 +614,15 @@ static func _swing(last: Dictionary[int, Vector2], id: int, want: Vector2, follo
 
 
 ## A model standing on the ground at `at_m` metres, its front along `facing`,
-## `scale` times life size (no trigonometry: the facing vector is the basis).
-func _xform(at_m: Vector2, facing: Vector2, scale: float) -> Transform3D:
+## `scale` times life size (no trigonometry: the facing vector is the basis);
+## `up` tilts it.
+func _xform(at_m: Vector2, facing: Vector2, scale: float, up: Vector3 = Vector3.UP) -> Transform3D:
 	var k: float = scale / _mpc
 	var c: Vector2 = at_m / _mpc
 	var f: Vector2 = facing.normalized() if facing.length_squared() > 0.0001 else Vector2.RIGHT
+	if up != Vector3.UP:
+		var x: Vector3 = up.cross(Vector3(f.x, 0.0, f.y)).normalized()
+		return Transform3D(Basis(x * k, up * k, x.cross(up) * k), Vector3(c.x, _field.stand_at(c), c.y))
 	return Transform3D(Basis(Vector3(f.y, 0.0, -f.x) * k, Vector3.UP * k, Vector3(f.x, 0.0, f.y) * k),
 		Vector3(c.x, _field.stand_at(c), c.y))
 
@@ -589,6 +642,14 @@ func _batch(mesh: ArrayMesh, material: Material = _material) -> Batch:
 	var b: Batch = _batches.get(mesh)
 	if b == null:
 		b = _make_batch(mesh, material, true)
+		_batches[mesh] = b
+	return b
+
+
+func _car_batch(mesh: ArrayMesh) -> Batch:
+	var b: Batch = _batches.get(mesh)
+	if b == null:
+		b = _make_batch(mesh, _car_material, true)
 		_batches[mesh] = b
 	return b
 

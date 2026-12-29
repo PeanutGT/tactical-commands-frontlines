@@ -231,7 +231,7 @@ func _process(delta: float) -> void:
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
 		dir.y += 1.0
 	var speed: float = KEY_PAN_SPEED
-	if dir == Vector2.ZERO and _mouse_inside and not _dragging and not _alt and get_window().has_focus():
+	if dir == Vector2.ZERO and GameSettings.on(&"edge_scroll") and _mouse_inside and not _dragging and not _alt and get_window().has_focus():
 		var m: Vector2 = get_viewport().get_mouse_position()
 		var view: Vector2 = _view()
 		if m.x < EDGE_PX:
@@ -245,6 +245,7 @@ func _process(delta: float) -> void:
 		speed = EDGE_PAN_SPEED
 	if Input.is_physical_key_pressed(KEY_SHIFT):
 		speed *= FAST_PAN
+	speed *= GameSettings.number(&"pan_speed") / 100.0
 	_pan_vel = CameraMath.smooth_pan(_pan_vel, dir.normalized() * speed, delta)
 	if _pan_vel != Vector2.ZERO:
 		pan_screen(-_pan_vel * delta)

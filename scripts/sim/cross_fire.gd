@@ -35,7 +35,7 @@ var targets: Dictionary[int, int] = {}
 ## Squad or vehicle id -> the spot (metres) it aims at on that card unit.
 var _aims: Dictionary[int, Vector2] = {}
 ## Card unit guns on the soldiers' scale, by card id (never run out).
-var _guns: Dictionary[StringName, SoldierWeapon] = {}
+var _guns: Dictionary[Weapon, SoldierWeapon] = {}
 
 
 func _init(sim: Simulation) -> void:
@@ -244,9 +244,9 @@ func _card_scale(u: SimUnit) -> float:
 
 
 func _gun(t: UnitType) -> SoldierWeapon:
-	if not _guns.has(t.id):
-		_guns[t.id] = SoldierWeapon.from_card(t.weapon)
-	return _guns[t.id]
+	if not _guns.has(t.weapon):
+		_guns[t.weapon] = SoldierWeapon.from_card(t.weapon)
+	return _guns[t.weapon]
 
 
 # --- Support shells ------------------------------------------------------------

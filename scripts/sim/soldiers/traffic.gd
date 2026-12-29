@@ -51,6 +51,8 @@ const CROSS_M: float = 12.0
 ## Most a vehicle is pushed in one update.
 const PUSH_MAX_M: float = 1.6
 const WALL_PUSH_M: float = 1.0
+## Off walls it only edges over while it rolls, by this share of the way.
+const WALL_EDGE: float = 0.3
 ## Vehicles off their line go on to the next waypoint once this close.
 const CUT_M: float = 30.0
 ## A vehicle's straight legs keep this far off house corners (at most this
@@ -80,10 +82,6 @@ const TRIES: int = 2
 const STUCK_SEC: float = 5.0
 const GAIN_M: float = 3.0
 const SLIP_SEC: float = 4.0
-
-## Off its line it need not point its way first; it crawls at no less
-## than this share of its speed until the hull has turned.
-const CRAB: float = 0.3
 
 ## Spots round a place as (across, back) steps, nearest first, for cars and squads.
 static var _rings: Array[PackedVector2Array] = [PackedVector2Array(), PackedVector2Array()]
@@ -271,10 +269,13 @@ static func _follow_line(world: SoldierWorld, v: CombatVehicle) -> void:
 					return
 	var left: float = at.distance_to(v.path[v.path_index])
 	if v.gain_index != v.path_index or left < v.gain_left - GAIN_M:
+		# A new way to the same spot (index -1) is no gain yet.
+		var gained: bool = v.gain_index >= 0
 		v.gain_index = v.path_index
 		v.gain_left = left
 		v.gain_tick = world.tick
-		v.tries = 0
+		if gained:
+			v.tries = 0
 	elif world.tick - v.gain_tick > STUCK_SEC * SoldierRules.TICK_RATE:
 		v.tries += 1
 		if v.tries <= TRIES or v.tries > TRIES + 1:
@@ -291,7 +292,7 @@ static func _follow_line(world: SoldierWorld, v: CombatVehicle) -> void:
 	if v.path_index < last or left > CUT_M * 0.5:
 		var off: Vector2 = _off_walls(world, at, v.half.y) - at
 		if off != Vector2.ZERO:
-			world.shove(v, off.limit_length(WALL_PUSH_M))
+			world.shove(v, off.limit_length(minf(WALL_PUSH_M, absf(v.speed) * WALL_EDGE * SoldierRules.VEHICLE_PUSH_TICKS * SoldierRules.TICK_SEC)))
 
 
 ## `at` moved within its cell so that `half` metres to each side stay clear of

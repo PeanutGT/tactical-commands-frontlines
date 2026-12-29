@@ -156,10 +156,10 @@ static func _hulls(world: SoldierWorld, men: Array[Soldier], at: PackedVector2Ar
 			continue
 		var mid: Vector2 = v.ground_pos()
 		var goes: bool = v.under_way() and not v.dead
-		var front: Vector2 = v.facing if not v.reversing else -v.facing
+		var front: Vector2 = v.facing if v.speed >= 0.0 else -v.facing
 		var half: Vector2 = v.half + Vector2(MAN_M, MAN_M)
 		var reach: float = half.x + (AHEAD_M if goes else 0.0)
-		var rolls: bool = goes and v.pace > 0.2
+		var rolls: bool = goes and absf(v.speed) > 1.0
 		var wide: float = half.y + (LET_BY_M if rolls else 0.0)
 		var reach2: float = reach * reach + wide * wide
 		var k: int = order.bsearch(Vector2(mid.x - reach, -1.0))

@@ -1,5 +1,12 @@
 # Progress
 
+## 設定面板與開發模式（2026-12-29，本機分支 `claude/dev-mode`，從 9f98308 開出，未推送）
+- Peanut：做開發模式、設定面板、除錯面板（看效能、自訂物件）
+- 設定（`SettingsPanel`、`GameSettings`，存在 prefs.cfg）：主選單與 Esc 選單都能開；音量、全螢幕、垂直同步、更新率上限、3D 解析度、顯示更新率、邊緣捲動、捲動速度、開發模式（預設關）
+- 除錯面板（`DebugPanel`，開發模式下對戰中按 F12）：效能（`PerfLog`、模擬各部分時間）；放置單位、物件、工事；調整任一單位；全圖視野、暫停 AI、補給 +50
+- `DevTools` 直接改模擬、不經過 `SimCommand`，所以動過的對局不能用命令記錄重播
+- 測試改用自己的設定檔，不讀寫玩家的設定；工具 `tools/shot_dev.gd` 用注入的點擊操作面板並拍截圖
+
 ## 敵方出牌通知、技能牌延後生效（2026-12-28，本機分支 `claude/card-notices`，從 6c79606 開出，未推送）
 - Peanut：對面每張牌都要有通知、可以看效果；延長卡牌生效的間隔。規則與秒數見 `docs/core_redesign.md` 第 7 節，秒數是我抓的起始值
 - 打出的牌記在 `Simulation.card_plays`（`CardPlay`，不含位置與兵種）；`Support.play` 只瞄準並開始等待，`Support.begin` 才生效；空降中的四個班先算進權重
@@ -1111,7 +1118,7 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 - 據點戰線, 雙方士氣 and 摧毀總部 are ticked before a match (`GoalPicker`, at least one); the first one reached wins. Default: 據點戰線 + 摧毀總部, as before. An older saved pick keeps its score and the HQ.
 - The battle panel, results totals and curves show only what is ticked. Without 摧毀總部 the AI never pushes for the HQ, and an HQ destroyed does not end the match.
 
-## 步兵骨架與動作（2026-12-29，本機分支 `claude/infantry-models`，樣本：只有步槍兵）
+## 步兵骨架與動作（2026-12-29，分支 `claude/infantry-models`）
 
 - `tools/blender/make_men.py` → `art/models/men.glb`：一副 19 根骨頭的骨架、每種兵一個網格（近、遠），27 段動作。姿勢只寫臀、腳、武器的位置，手腳自動跟上。新動作加在 `clips()`，新兵種加在 `KINDS`、`gear()`、`weapon()`。
 - 六種步兵都換成有骨架的新模型：步槍兵、班長（無線電、望遠鏡）、機槍手（彈鏈、腰射、長連發）、醫護兵（白盔紅十字）、火箭筒手（扛肩、每發裝填）、狙擊手（闊邊帽、拉槍機）。兵種自己的動作命名為 `<kind>_<stance>_<what>`，沒有就用步槍兵的。全部動作最多 2048 列，現在用了 2011 列，再加動作前要先擴充貼圖的定址方式。
@@ -1119,9 +1126,15 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 - `ManModels` 載入時把所有動作的每一格寫進一張貼圖（約 30 ms），`shaders/man_model.gdshader` 用它動頂點，所以幾百人仍是一種兵一次繪製。
 - `ManMotion` 決定每個人現在放哪一段：待命、瞄準、跑、射擊、換彈、中彈、臥倒與起身、挖掘、倒下、負傷。只在畫面層；模擬只多記 `Soldier.fired_tick`（最後開火的時刻）。
 - 陣亡的步槍兵會倒下，躺 14 秒後沉入地面（`Soldiers3D.DEAD_*`）。
-- 其他兵種還是舊模型（`UnitModels.man`），`ManModels.has` 分流。
 - 看動作：`tools/film_men.gd`；量成本：`tools/measure_men_view.gd`。630 人全在畫面上（420 個新步槍兵），RTX 3050 筆電：一格約 5.7 → 6.9 ms。
 - 細修（Peanut：再細修）：臉、護目鏡、槍的細節、較細的迷彩、袖口接上手套；舉槍前進與邊走邊射（`advance`、`advance_fire`，站與彎腰）；腳步快慢跟著移動速度（`ManMotion.RUN_MPS`、`ADVANCE_MPS`）；站姿中彈會退一步。同場景舊模型 4.7、新模型 6.2 ms。
 - 鏡頭最近改為 128 px／格（Peanut：再近一倍）；俯角在 64 px 時到最低 30 度，再近不變（`CameraRig3D.LOW_PX_PER_CELL`）。
 - 布娃娃（Peanut）：步槍兵倒下時由 `Ragdoll` 即時算：22 個點、長度與關節限制、碰地、膝蓋只往前彎；子彈推上半身，爆炸炸離原地並翻轉，槍會脫手。受力來自 `Soldier.struck`（模擬只記錄、不讀）。每人佔第二張貼圖一列（`ManModels.FALLEN_MOST` 96），靜止後不再計算；同時最多 14 人在倒（`FALLING_MOST`），超過或鏡頭拉遠時改用原本的倒下動作。負傷者救回後從原地融回趴姿。看效果：`tools/film_falls.gd`；成本：`tools/measure_men_view.gd -- --falls`。
 - 布娃娃碰撞（Peanut：先修已知問題）：`RagdollWalls` 收集倒下者附近的東西，換成他自己的座標。房子、矮牆、沙包、車輛與殘骸是方塊，撞到會停下或滑下，矮的可以越過或躺在上面；其他人是圓柱，會撞開或滑到旁邊。戰壕、廢墟、樹籬、樹木和玩家建的物件不擋。火箭筒的筒身不穿過頭。車和人每 0.15 秒重查一次，只在有人倒下時才查。14 人同時倒下時每幀多約 1.7 ms（全部 9.1 ms）。看效果：`tools/film_shell.gd -- 5 0.4 4 7 house`（或 wall、tank、men）。
+
+## Vehicles drive instead of sliding (2026-12-29, local branch `claude/vehicle-motion`)
+
+- `Driving` (scripts/sim/soldiers) moves every vehicle along its hull. Tracked ones turn on the spot when the way is far off their nose, otherwise in a curve. Wheeled ones (scout car, APC, rocket launcher) only turn while rolling, on their turning circle, and back up when there is no room. They gather speed and brake; top speeds are unchanged.
+- `VehicleRide` + `vehicle_model.gdshader` (view only): tracks and wheels turn with the way rolled, front wheels steer, the body tilts with the ground, dips and leans. Which parts move is marked by `tools/blender/make_units.py` in UV2.
+- `Traffic`: a vehicle that got nowhere now really slips through its friends after three tries (a new path used to reset the count).
+- `tools/film_driving.gd` films it, `tools/measure_driving.gd` counts late vehicles and sideways movement.

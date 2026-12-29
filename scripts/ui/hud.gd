@@ -13,7 +13,7 @@ const WATCH_HELP: String = """視野　1 全部　2 藍軍　3 紅軍（單看�
 鏡頭　滾輪縮放；中鍵或空白鍵＋左鍵拖曳；WASD／方向鍵／邊緣捲動；點小地圖跳過去
 　　　旋轉（3D）：按住 Q 或 E；按住 Alt 左右移動滑鼠；Alt＋滾輪；斜線「/」轉回我方在下。拉遠是正上方俯視，越拉近視角越低
 J 跳到下一處交火　M 全圖　L 補給範圍與控制區邊界（看全部時顯示藍軍的）
-G 格線　F9 2D／3D　F10 收起說明　Esc 選單"""
+G 格線　F9 2D／3D　F10 收起說明　Esc 選單與設定　F12 除錯面板（設定裡開啟開發模式後）"""
 @onready var _info: Label = %Info
 @onready var _help: Label = %Help
 @onready var _hint: Label = %Hint
@@ -44,6 +44,10 @@ var _hq_hp: Array[float] = [0.0, 0.0]
 var _difficulty: String = ""
 ## F10 shows map info and the controls.
 var _details: bool = false
+## Frames a second as shown (GameSettings show_fps), and when that was read (ms).
+var _fps: int = 0
+var _fps_ms: int = 0
+const FPS_EVERY_MS: int = 500
 
 
 func _ready() -> void:
@@ -62,6 +66,10 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if GameSettings.on(&"show_fps") and Time.get_ticks_msec() - _fps_ms >= FPS_EVERY_MS:
+		_fps_ms = Time.get_ticks_msec()
+		_fps = roundi(Engine.get_frames_per_second())
+		_refresh()
 	var feed: Rect2 = report_feed.get_rect()
 	var top: float = feed.end.y + 8.0 if report_feed.visible else feed.position.y
 	card_notices.position = Vector2(card_notices.get_viewport_rect().size.x - 12.0 - card_notices.size.x, top)
@@ -145,6 +153,11 @@ func set_zoom(zoom: float) -> void:
 	_refresh()
 
 
+## A setting shown here changed.
+func refresh_settings() -> void:
+	_refresh()
+
+
 ## `cell` outside the map hides the cell line.
 func set_cursor(cell: Vector2i) -> void:
 	_cell = cell
@@ -193,8 +206,15 @@ func _refresh() -> void:
 	if _map == null:
 		return
 	var lines: PackedStringArray = PackedStringArray()
+	var head: PackedStringArray = PackedStringArray()
 	if _difficulty != "":
-		lines.append("AI %s" % _difficulty)
+		head.append("AI %s" % _difficulty)
+	if GameSettings.on(&"show_fps"):
+		head.append("%d FPS" % _fps)
+	if GameSettings.on(&"dev_mode"):
+		head.append("開發模式：F12 除錯面板")
+	if not head.is_empty():
+		lines.append("｜".join(head))
 	if _details:
 		var c: MapConfig = _map.config
 		lines.append("%s  %d×%d 格｜%s 公尺/格｜縮放 %.2f" % [c.name, _map.width, _map.height, String.num(c.meters_per_cell), _zoom])

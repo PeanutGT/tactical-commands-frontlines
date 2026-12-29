@@ -36,6 +36,8 @@ var structure: bool = false
 ## Which field object this building is (FieldObject id); empty for the
 ## HQ and every unit. Objects are hidden by fog, unlike the HQ.
 var object_id: StringName = &""
+## Only developer mode changes this one unit's pace (DevTools).
+var speed_scale: float = 1.0
 
 
 func _init(p_id: StringName = &"", p_name: String = "", p_kind: Kind = Kind.INFANTRY, p_speed_mps: float = 0.0) -> void:
@@ -141,7 +143,7 @@ const FIELD_PACE: float = 1.625
 
 ## Its speed in the soldiers' world (0 for buildings and aircraft).
 func field_mps() -> float:
-	return FIELD_MPS.get(id, 0.0) * FIELD_PACE
+	return FIELD_MPS.get(id, 0.0) * FIELD_PACE * speed_scale
 
 
 ## Artillery that fires over buildings; everything else needs a clear line.

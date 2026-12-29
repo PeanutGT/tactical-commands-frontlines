@@ -102,7 +102,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_heard_close = lerpf(closeness, _heard_close, exp(-delta / ZOOM_SEC))
 	var bus: int = AudioServer.get_bus_index(BATTLE_BUS)
-	AudioServer.set_bus_volume_db(bus, BattleSounds.zoom_db(_heard_close))
+	AudioServer.set_bus_volume_db(bus, BattleSounds.zoom_db(_heard_close) + GameSettings.volume_db(&"battle_volume"))
 	(AudioServer.get_bus_effect(bus, 0) as AudioEffectLowPassFilter).cutoff_hz = BattleSounds.zoom_cutoff(_heard_close)
 	for i: int in _battle_players.size():
 		var p: AudioStreamPlayer = _battle_players[i]

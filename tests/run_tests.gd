@@ -28,6 +28,8 @@ func _initialize() -> void:
 	var failed: int = 0
 	var errors: ScriptErrors = ScriptErrors.new()
 	OS.add_logger(errors)
+	# Never the player's own settings.
+	GameSettings.path = "user://test_settings.cfg"
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var only: String = args[0] if args.size() > 0 else ""
 	for file: String in DirAccess.get_files_at(TEST_DIR):

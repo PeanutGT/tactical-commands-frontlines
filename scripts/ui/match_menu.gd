@@ -8,6 +8,7 @@ signal resume_requested
 signal rematch_requested
 signal menu_requested
 signal start_screen_requested
+signal settings_requested
 signal quit_requested
 ## Any of its buttons, for the click sound.
 signal button_pressed
@@ -66,6 +67,7 @@ func _ready() -> void:
 	_again = _button(buttons, "再來一局", rematch_requested)
 	_back = _button(buttons, "回組牌畫面", menu_requested)
 	_button(buttons, "回主選單", start_screen_requested)
+	_button(buttons, "設定", settings_requested)
 	_button(buttons, "離開遊戲", quit_requested)
 
 

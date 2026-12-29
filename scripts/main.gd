@@ -31,6 +31,8 @@ const REACH_COLORS: Array[Color] = [Color(0.8, 0.95, 1.0, 0.6), Color(1.0, 0.75,
 const VIEW_SETTING: String = "tcf/view/mode"
 const TOGGLE_VIEW_KEY: Key = KEY_F9
 const FIT_KEY: Key = KEY_M
+## The debug panel, in developer mode only.
+const DEBUG_KEY: Key = KEY_F12
 ## On a wide map (at least WIDE_ASPECT times as wide as deep) the match opens
 ## on the player's HQ with this many cells across the screen, not the whole map.
 const WIDE_ASPECT: float = 2.0
@@ -122,6 +124,9 @@ var blue_ai: AiPlayer
 var _watch_hud: WatchHud
 var _fight: int = -1
 var _menu: MatchMenu
+var _settings: SettingsPanel
+## Made the first time it is opened in a match.
+var _debug: DebugPanel
 ## Top-centre tag: 暫停 or the game speed when it is not 1×.
 var _speed_tag: Label
 var sfx: Sfx
@@ -168,6 +173,7 @@ const FIGHT_VIEW_CELLS: float = 60.0
 
 
 func _ready() -> void:
+	GameSettings.apply_all()
 	map_loaded.connect(_hud.show_map)
 	cursor_cell_changed.connect(_hud.set_cursor)
 	_selection.selection_changed.connect(_hud.set_selection)
@@ -240,6 +246,7 @@ func _build_start_screens() -> void:
 	_start_menu.setup(map, view, style.cell_px)
 	_start_menu.play_requested.connect(show_formation)
 	_start_menu.watch_requested.connect(show_watch_setup)
+	_start_menu.settings_requested.connect(open_settings)
 	_start_menu.quit_requested.connect(func() -> void: get_tree().quit())
 	_start_menu.button_pressed.connect(click)
 	_watch_setup = WatchSetup.new()
@@ -362,8 +369,15 @@ func _build_menu() -> void:
 	_menu.rematch_requested.connect(rematch)
 	_menu.menu_requested.connect(back_to_menu)
 	_menu.start_screen_requested.connect(func() -> void: _reload(Opening.START))
+	_menu.settings_requested.connect(open_settings)
 	_menu.quit_requested.connect(func() -> void: get_tree().quit())
 	_menu.button_pressed.connect(func() -> void: sfx.play(&"click"))
+	_settings = SettingsPanel.new()
+	_settings.name = "SettingsPanel"
+	_hud.add_child(_settings)
+	_settings.button_pressed.connect(func() -> void: sfx.play(&"click"))
+	_settings.changed.connect(_on_setting_changed)
+	_settings.closed.connect(_on_settings_closed)
 	_speed_tag = Label.new()
 	_speed_tag.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_speed_tag.position = Vector2(-300, 118)
@@ -375,6 +389,66 @@ func _build_menu() -> void:
 	_speed_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speed_tag.visible = false
 	_hud.add_child(_speed_tag)
+
+
+func open_settings() -> void:
+	_hud.move_child(_settings, -1)
+	# Else Enter would still press what is behind.
+	get_viewport().gui_release_focus()
+	_settings.open()
+
+
+func _on_settings_closed() -> void:
+	if _start_menu.visible:
+		_start_menu.open()
+
+
+func _on_setting_changed(_id: StringName) -> void:
+	_hud.refresh_settings()
+	if _debug != null and not GameSettings.on(&"dev_mode"):
+		_debug.shut_down()
+
+
+## Shows or hides the debug panel (developer mode, in a match).
+func toggle_debug() -> void:
+	if sim == null or not GameSettings.on(&"dev_mode"):
+		return
+	if _debug == null:
+		_debug = DebugPanel.new()
+		_debug.name = "DebugPanel"
+		_hud.add_child(_debug)
+		_debug.setup(sim, _selection, view, style.cell_px)
+		_debug.edited.connect(_after_debug_edit)
+		_debug.see_all_changed.connect(_see_all)
+		# Under the menu, over everything else.
+		_hud.move_child(_debug, _menu.get_index())
+		_debug.position = Vector2(get_viewport_rect().size.x - DebugPanel.WIDTH - 24.0, 118.0)
+	_debug.toggle()
+
+
+## The debug panel changed the match: shows it, also while the clock stands still.
+func _after_debug_edit() -> void:
+	# Those of the last tick have been shown.
+	sim.shots.clear()
+	sim.deaths.clear()
+	_units.capture_tick()
+	_battle3d.units.capture_tick()
+	_show_changed_ground()
+	_selection.prune_dead()
+	_hud.set_battle(sim)
+	if setting_up:
+		_setup.refresh()
+
+
+## The whole map without fog, or the player's own view again.
+func _see_all(on: bool) -> void:
+	if is_watching():
+		return
+	var viewer: int = Viewer.ALL if on else GameMap.Side.PLAYER
+	_units.view_side = viewer
+	_fog.view_side = viewer
+	_markers.view_side = viewer
+	_hud.minimap.view_side = viewer
 
 
 ## Same map, 編成 and difficulty again (or the same two AIs).
@@ -707,6 +781,9 @@ func _frame_start() -> void:
 func _process(delta: float) -> void:
 	if map == null:
 		return
+	var measured: bool = _debug != null and _debug.visible
+	if measured:
+		_debug.perf.frame(Time.get_ticks_usec())
 	if _start_menu.visible:
 		_drift()
 	sfx.closeness = _closeness()
@@ -721,11 +798,16 @@ func _process(delta: float) -> void:
 		_tick_time += delta * SPEEDS[speed_index]
 		var ticks: int = 0
 		while _tick_time >= Simulation.TICK_SEC and ticks < MAX_TICKS_PER_FRAME and sim.winner == Simulation.NO_WINNER:
+			var t0: int = Time.get_ticks_usec()
 			sim.step()
-			if blue_ai != null:
-				blue_ai.update()
-			if ai != null:
-				ai.update()
+			var t1: int = Time.get_ticks_usec()
+			if _debug == null or not _debug.ai_stopped:
+				if blue_ai != null:
+					blue_ai.update()
+				if ai != null:
+					ai.update()
+			if measured:
+				_debug.perf.tick(t1 - t0, Time.get_ticks_usec() - t1)
 			_units.capture_tick()
 			_battle3d.units.capture_tick()
 			_tick_time -= Simulation.TICK_SEC
@@ -734,14 +816,7 @@ func _process(delta: float) -> void:
 			_selection.prune_dead()
 			_tick_feedback()
 			_hud.set_battle(sim)
-			if sim.map_revision != _map_revision:
-				_map_revision = sim.map_revision
-				# The 2D ground is rebaked only when it shows (or when F9 shows it).
-				_terrain_2d_stale = true
-				if not is_3d:
-					_rebuild_terrain_2d()
-				_battle3d.refresh_ground()
-				_works_2d.refresh()
+			_show_changed_ground()
 			if sim.winner != Simulation.NO_WINNER:
 				_show_result()
 		if ticks == MAX_TICKS_PER_FRAME:
@@ -760,6 +835,18 @@ func _process(delta: float) -> void:
 	if cell != _cursor:
 		_cursor = cell
 		cursor_cell_changed.emit(cell)
+
+
+func _show_changed_ground() -> void:
+	if sim.map_revision == _map_revision:
+		return
+	_map_revision = sim.map_revision
+	# The 2D ground is rebaked only when it shows (or when F9 shows it).
+	_terrain_2d_stale = true
+	if not is_3d:
+		_rebuild_terrain_2d()
+	_battle3d.refresh_ground()
+	_works_2d.refresh()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -796,12 +883,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				view.center_on(_alert_cell * float(style.cell_px))
 		TOGGLE_VIEW_KEY:
 			set_view_3d(not is_3d)
+		DEBUG_KEY:
+			toggle_debug()
 
 
 ## Esc backs out of whatever is half done first (a card in hand, a convoy
 ## or barrage waiting for its second click, an order mode); otherwise it
 ## opens or closes the menu.
 func _on_escape() -> void:
+	if _settings.visible:
+		_settings.close()
+		get_viewport().set_input_as_handled()
+		return
 	if _formation.visible:
 		_leave_formation()
 	elif _watch_setup.visible:
@@ -818,6 +911,8 @@ func _on_escape() -> void:
 		_cancel_deploy_pick()
 	elif not _convoy.is_empty():
 		_cancel_second_click()
+	elif _debug != null and _debug.disarm():
+		pass
 	elif _hud.card_notices.close():
 		pass
 	elif _selection.busy():
@@ -944,7 +1039,9 @@ func _update_cursor() -> void:
 	var mode: int = Cursors.Mode.NORMAL
 	var mouse: Vector2 = get_viewport().get_mouse_position()
 	var over_ui: Control = get_viewport().gui_get_hovered_control()
-	if sim == null or is_watching() or _menu.visible or sim.winner != Simulation.NO_WINNER:
+	if _debug != null and _debug.armed() and over_ui == null:
+		mode = Cursors.Mode.TARGET
+	elif sim == null or is_watching() or _menu.visible or sim.winner != Simulation.NO_WINNER:
 		mode = Cursors.Mode.NORMAL
 	elif _hand.dragging_slot >= 0:
 		var c: Vector2i = _screen_cell(mouse)

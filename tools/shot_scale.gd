@@ -30,6 +30,7 @@ var _frame: int = 0
 var _font: SystemFont = SystemFont.new()
 var _paint: ShaderMaterial = ShaderMaterial.new()
 var _army: ShaderMaterial = ShaderMaterial.new()
+var _cars: ShaderMaterial = Soldiers3D.vehicle_material()
 
 
 func _initialize() -> void:
@@ -112,9 +113,9 @@ func _model(what: String, at: Vector3) -> void:
 		return
 	if what.begins_with("car:"):
 		var car: UnitModels.Car = UnitModels.car(StringName(what.trim_prefix("car:")))
-		_unit(car.hull, at, K)
+		_unit(car.hull, at, K, true)
 		if car.turret != null:
-			_unit(car.turret, at + Vector3(car.mount.z, car.mount.y, -car.mount.x) * K, K)
+			_unit(car.turret, at + Vector3(car.mount.z, car.mount.y, -car.mount.x) * K, K, true)
 		return
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	if what.begins_with("mark:"):
@@ -139,7 +140,7 @@ func _model(what: String, at: Vector3) -> void:
 
 
 ## The unit shader takes its side from the instance, so even one is a batch.
-func _unit(mesh: Mesh, at: Vector3, k: float) -> void:
+func _unit(mesh: Mesh, at: Vector3, k: float, car: bool = false) -> void:
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -148,10 +149,10 @@ func _unit(mesh: Mesh, at: Vector3, k: float) -> void:
 	mm.instance_count = 1
 	mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, PI * 0.5).scaled(Vector3.ONE * k), at))
 	mm.set_instance_color(0, Color.WHITE)
-	mm.set_instance_custom_data(0, Color(Soldiers3D.SIDE_COLORS[0], 0.0))
+	mm.set_instance_custom_data(0, Color(0.0, 0.0, 0.0, 0.0) if car else Color(Soldiers3D.SIDE_COLORS[0], 0.0))
 	var node: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	node.multimesh = mm
-	node.material_override = _army
+	node.material_override = _cars if car else _army
 	root.add_child(node)
 
 
