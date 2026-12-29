@@ -263,7 +263,7 @@ func _add_men(follow: float, delta: float) -> void:
 			var shade: Color = WOUNDED_SHADE if s.state == Soldier.State.WOUNDED else Color.WHITE
 			var kind: UnitModels.Man = UnitModels.man_of(s)
 			if ManModels.has(kind):
-				_batch(ManModels.mesh(kind, _far_men), ManModels.material()).add(xf, shade, _motion(s, delta * match_speed, walks, works).custom(sq.side))
+				_batch(ManModels.mesh(kind, _far_men), ManModels.material()).add(xf, shade, _motion(s, delta * match_speed, walks, works, at).custom(sq.side))
 			else:
 				var beat: float = 0.05 + fposmod(s.id * 0.37, 0.9)
 				side.a = beat if running else (-beat if works else 0.0)
@@ -279,12 +279,12 @@ func _add_men(follow: float, delta: float) -> void:
 
 
 ## What `s` is seen doing now, `dt` seconds of the match later.
-func _motion(s: Soldier, dt: float, walks: bool, works: bool) -> ManMotion:
+func _motion(s: Soldier, dt: float, walks: bool, works: bool, at: Vector2) -> ManMotion:
 	var m: ManMotion = _motions.get(s.id)
 	if m == null:
 		m = ManMotion.of(s)
 		_motions[s.id] = m
-	m.step(s, dt, walks, works)
+	m.step(s, dt, walks, works, at)
 	return m
 
 

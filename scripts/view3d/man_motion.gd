@@ -14,11 +14,21 @@ const BLEND_SEC: float = 0.16
 ## Shots to a magazine, and how long after the last one he keeps aiming.
 const MAGAZINE: int = 7
 const AIM_AFTER_SEC: float = 1.2
+## How long a burst on the move shows.
+const BURST_SEC: float = 0.45
 ## The shortest time changing the magazine may be squeezed into: it has to
 ## fit between two shots.
 const RELOAD_LEAST_SEC: float = 0.8
 ## Loss of health that makes him flinch.
 const FLINCH_HP: float = 1.0
+## Speeds (metres a second) at which running and advancing play as made, and how
+## far from that they may go.
+const RUN_MPS: float = 7.0
+const ADVANCE_MPS: float = 7.0
+const RATE_LEAST: float = 0.6
+const RATE_MOST: float = 1.35
+## Steps are timed by the speed of the last moments, not of one frame.
+const SPEED_FOLLOW: float = 6.0
 const PRONE: int = Soldier.Stance.PRONE
 
 ## [stance][what] -> clip.
@@ -38,14 +48,17 @@ var _shots: int = 0
 var _since_shot: float = INF
 var _hp: float = 0.0
 var _down: bool = false
+var _at: Vector2 = Vector2.INF
+var _speed: float = RUN_MPS
 
 
-## The clip for `what` (ready, aim, run, fire, reload, hit) in `stance`.
+## The clip for `what` (ready, aim, run, advance, advance_fire, fire, reload,
+## hit) in `stance`; null when there is none (nobody advances on his belly).
 static func clip_of(stance: int, what: StringName) -> ManModels.Clip:
 	if _table.is_empty():
 		for s: String in STANCES:
 			var row: Dictionary[StringName, ManModels.Clip] = {}
-			for w: StringName in [&"ready", &"aim", &"run", &"fire", &"reload", &"hit"] as Array[StringName]:
+			for w: StringName in [&"ready", &"aim", &"run", &"advance", &"advance_fire", &"fire", &"reload", &"hit"] as Array[StringName]:
 				row[w] = ManModels.clip(StringName("%s_%s" % [s, w]))
 			_table.append(row)
 	return _table[stance][what]
@@ -66,8 +79,13 @@ static func of(s: Soldier) -> ManMotion:
 
 
 ## Moves on by `dt` seconds of the match. `walks` and `works`: Soldiers3D has
-## him walk to, or dig at, his squad's building site.
-func step(s: Soldier, dt: float, walks: bool, works: bool) -> void:
+## him walk to, or dig at, his squad's building site. `at`: where he is
+## drawn, metres; his steps keep up with it.
+func step(s: Soldier, dt: float, walks: bool, works: bool, at: Vector2 = Vector2.INF) -> void:
+	if dt > 0.0:
+		if at.is_finite() and _at.is_finite():
+			_speed = lerpf(_speed, at.distance_to(_at) / dt, 1.0 - exp(-SPEED_FOLLOW * dt))
+		_at = at
 	time += dt * rate
 	_since_shot += dt
 	_mixed = maxf(0.0, _mixed - dt / BLEND_SEC)
@@ -96,7 +114,7 @@ func step(s: Soldier, dt: float, walks: bool, works: bool) -> void:
 		return
 	if walks or s.moving:
 		_stance = Soldier.Stance.STAND if walks else s.stance as int
-		_keep(clip_of(_stance, &"run"))
+		_move(s, walks)
 		return
 	if s.stance != _stance:
 		var drop: bool = s.stance == PRONE
@@ -118,6 +136,21 @@ func step(s: Soldier, dt: float, walks: bool, works: bool) -> void:
 			play(reload, clampf(reload.seconds / maxf(s.cooldown, RELOAD_LEAST_SEC), 1.0, 2.0))
 		else:
 			_keep(clip_of(_stance, &"aim" if s.aim != Vector2.ZERO or _since_shot < AIM_AFTER_SEC else &"ready"))
+
+
+## Runs, or walks with the weapon up while he has a target; the steps go on
+## when he changes from one walk to the other.
+func _move(s: Soldier, walks: bool) -> void:
+	var what: StringName = &"run"
+	if not walks and _stance != PRONE and (s.aim != Vector2.ZERO or _since_shot < AIM_AFTER_SEC):
+		what = &"advance_fire" if _since_shot < BURST_SEC else &"advance"
+	var next: ManModels.Clip = clip_of(_stance, what)
+	var again: bool = clip.loops and clip.frames == next.frames
+	var t: float = time
+	_keep(next)
+	if again:
+		time = t
+	rate = clampf(_speed / (RUN_MPS if what == &"run" else ADVANCE_MPS), RATE_LEAST, RATE_MOST)
 
 
 ## Dead: falls unless he lies already.
@@ -150,6 +183,7 @@ func custom(side: int) -> Color:
 func _keep(loop: ManModels.Clip) -> void:
 	if clip != loop:
 		play(loop)
+	rate = 1.0
 
 
 func _over() -> bool:

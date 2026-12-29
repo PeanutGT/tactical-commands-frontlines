@@ -10,7 +10,8 @@ const GAP: Vector2 = Vector2(2.5, 4.6)
 
 const NAMES: Dictionary[StringName, String] = {
 	&"stand_run": "跑步", &"crouch_run": "彎腰跑", &"prone_run": "匍匐前進", &"stand_fire": "站姿射擊", &"crouch_fire": "跪姿射擊",
-	&"prone_fire": "臥姿射擊", &"stand_reload": "換彈匣", &"go_prone": "臥倒", &"dig": "挖掘", &"stand_hit": "中彈",
+	&"prone_fire": "臥姿射擊", &"stand_reload": "換彈匣", &"go_prone": "臥倒", &"dig": "挖掘", &"stand_hit": "中彈", &"crouch_hit": "跪姿中彈",
+	&"stand_advance": "舉槍前進", &"stand_advance_fire": "邊走邊射擊", &"crouch_advance": "彎腰舉槍前進", &"crouch_advance_fire": "彎腰邊走邊射",
 	&"die_back": "向後倒下", &"die_front": "向前倒下", &"wounded": "負傷", &"stand_ready": "待命", &"stand_aim": "瞄準",
 }
 

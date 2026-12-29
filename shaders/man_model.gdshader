@@ -23,7 +23,9 @@ uniform vec3 own_blotch = vec3(0.34, 0.4, 0.28);
 uniform vec3 foe_camo = vec3(0.74, 0.62, 0.43);
 uniform vec3 foe_blotch = vec3(0.47, 0.35, 0.24);
 // Blotches per model metre, roughly.
-uniform float blotches : hint_range(0.2, 12.0) = 5.0;
+uniform float blotches : hint_range(0.2, 20.0) = 11.0;
+// How much lighter the small flecks between the blotches are.
+uniform float flecks : hint_range(0.0, 1.0) = 0.3;
 
 varying flat float foe;
 varying vec3 spot;
@@ -61,7 +63,11 @@ void fragment() {
 		vec2 p = (spot.xz + spot.y * vec2(0.6, 0.9)) * blotches;
 		float n = sin(p.x * 1.7 + sin(p.y * 1.3) * 1.4) + sin(p.y * 1.9 + sin(p.x * 1.1 + 2.0) * 1.6);
 		float dark = step(0.35, n);
-		tint = foe > 0.5 ? mix(foe_camo, foe_blotch, dark) : mix(own_camo, own_blotch, dark);
+		vec2 q = p.yx * 1.9 + 7.0;
+		float fleck = step(1.05, sin(q.x * 1.3 + sin(q.y * 1.7) * 1.5) + sin(q.y * 1.6 + sin(q.x * 0.9) * 1.8));
+		vec3 ground = foe > 0.5 ? foe_camo : own_camo;
+		vec3 blotch = foe > 0.5 ? foe_blotch : own_blotch;
+		tint = mix(mix(ground, blotch, dark), ground * 0.78 + blotch * 0.05 + flecks * 0.2, fleck * 0.7);
 	}
 	ALBEDO = mix(paint, paint * pow(tint, vec3(contrast)), abs(UV.x));
 	EMISSION = ALBEDO * glow;

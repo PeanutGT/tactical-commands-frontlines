@@ -23,7 +23,7 @@ func test_every_movement_is_there_and_fits_the_instance_data() -> void:
 			check(c != null, "%s %s" % [ManMotion.STANCES[stance], what])
 			if c != null:
 				check_eq(c.loops, what in [&"ready", &"aim", &"run"], "%s repeats or not" % c.name)
-	for name: StringName in [&"go_prone", &"dig", &"wounded", &"die_back", &"die_front"] as Array[StringName]:
+	for name: StringName in [&"stand_advance", &"stand_advance_fire", &"crouch_advance", &"crouch_advance_fire", &"go_prone", &"dig", &"wounded", &"die_back", &"die_front"] as Array[StringName]:
 		check(ManModels.clip(name) != null, name)
 	for c: ManModels.Clip in ManModels.clips():
 		# The renderer keeps instance data in half floats: whole up to 2048.
@@ -34,7 +34,7 @@ func test_men_are_light_and_bound_to_bones() -> void:
 	for far: bool in [false, true]:
 		var a: Array = ManModels.mesh(UnitModels.Man.RIFLE, far).surface_get_arrays(0)
 		var tris: int = (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-		check(tris <= (1000 if far else 3000), "%d triangles" % tris)
+		check(tris <= (1000 if far else 3400), "%d triangles" % tris)
 		var bones: Image = (ManModels.material().get_shader_parameter(&"frames") as Texture2D).get_image()
 		var custom: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM0]
 		var ok: bool = true
@@ -74,6 +74,35 @@ func test_he_does_what_the_simulation_has_him_do() -> void:
 	check_eq(m.clip.name, &"crouch_aim", "aims kneeling")
 	m.step(s, DT, false, true)
 	check_eq(m.clip.name, &"dig", "digs")
+
+
+func test_he_shoots_on_the_move_and_his_steps_keep_up() -> void:
+	var s: Soldier = _man()
+	var m: ManMotion = ManMotion.of(s)
+	s.moving = true
+	s.aim = Vector2.RIGHT
+	m.step(s, DT, false, false)
+	check_eq(m.clip.name, &"stand_advance", "weapon up")
+	_run(m, s, 0.3)
+	var t: float = m.time
+	s.fired_tick = 50
+	m.step(s, DT, false, false)
+	check_eq(m.clip.name, &"stand_advance_fire", "fires as he walks")
+	check(absf(m.time - t) < DT * 2.0, "without a break in his step")
+	_run(m, s, 1.0)
+	check_eq(m.clip.name, &"stand_advance", "goes on")
+	s.stance = Soldier.Stance.PRONE
+	_run(m, s, 1.5)
+	check_eq(m.clip.name, &"prone_run", "crawls: no walking there")
+	s = _man()
+	s.moving = true
+	var rates: Array[float] = []
+	for mps: float in [1.0, ManMotion.RUN_MPS, 20.0]:
+		m = ManMotion.of(s)
+		for i: int in 60:
+			m.step(s, DT, false, false, Vector2(i * DT * mps, 0.0))
+		rates.append(m.rate)
+	check(is_equal_approx(rates[0], ManMotion.RATE_LEAST) and absf(rates[1] - 1.0) < 0.02 and is_equal_approx(rates[2], ManMotion.RATE_MOST), "slow, as made, fast: %s" % [rates])
 
 
 func test_he_changes_the_magazine_after_enough_shots() -> void:

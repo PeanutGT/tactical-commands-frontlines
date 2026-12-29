@@ -27,9 +27,11 @@ const KEY_TURN_SPEED: float = 90.0
 const DRAG_TURN: float = 0.3
 const WHEEL_TURN: float = 15.0
 const HOME_TURN_SPEED: float = 540.0
-## Screen pixels per standard cell (20 m) at the closest zoom (as the 2D view's MAX_ZOOM ×
-## cell_px).
-const MAX_PX_PER_CELL: float = 64.0
+## Screen pixels per standard cell (20 m) at the closest zoom, twice as close as
+## the 2D view goes: near enough to see what single men do.
+const MAX_PX_PER_CELL: float = 128.0
+## The same from which on the view is at its lowest; closer in it stays so.
+const LOW_PX_PER_CELL: float = 64.0
 ## Zooming out stops a little past "whole map fits".
 const MIN_ZOOM_FACTOR: float = 0.9
 const WHEEL_STEP: float = 1.15
@@ -144,9 +146,10 @@ func zoom_2d() -> float:
 ## of it, and the whole map is always seen from straight above.
 func tilt_at(ppc: float) -> float:
 	var top: float = TOP_PX_PER_CELL * max_px_per_cell / MAX_PX_PER_CELL
+	var low: float = LOW_PX_PER_CELL * max_px_per_cell / MAX_PX_PER_CELL
 	if map_size != Vector2.ZERO:
-		top = clampf(_fit_ppc(), top, max_px_per_cell * 0.5)
-	return lerpf(TILT_FAR, TILT_NEAR, clampf(log(ppc / top) / log(max_px_per_cell / top), 0.0, 1.0))
+		top = clampf(_fit_ppc(), top, low * 0.5)
+	return lerpf(TILT_FAR, TILT_NEAR, clampf(log(ppc / top) / log(low / top), 0.0, 1.0))
 
 
 ## Zooms to `next_ppc` at once, keeping the ground under `screen` where it is.
