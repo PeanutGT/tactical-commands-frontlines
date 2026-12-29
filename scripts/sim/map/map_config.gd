@@ -113,6 +113,8 @@ var mask_file: String = ""
 var cover_file: String = ""
 ## What the ground of towns is paved with, PNG (version 3); empty = nothing.
 var paving_file: String = ""
+## How high the 3D view shows each cell, PNG (version 3); empty = its level.
+var relief_file: String = ""
 var weight_cap: int = 0
 var deck_size: int = 0
 var hand_size: int = 0
@@ -168,6 +170,7 @@ static func from_dict(d: Dictionary) -> MapConfig:
 		c.mask_file = str(files.get("mask", "mask.png"))
 		c.cover_file = str(files.get("cover", "cover.json"))
 		c.paving_file = str(files.get("paving", ""))
+		c.relief_file = str(files.get("relief", ""))
 	c.weight_cap = int(d.get("weightCap", 0))
 	c.deck_size = int(d.get("deckSize", 0))
 	c.hand_size = int(d.get("handSize", 0))

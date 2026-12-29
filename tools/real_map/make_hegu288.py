@@ -18,6 +18,8 @@ docs/map_remake/mountains.py; grey 85 in mask.png).
     python tools/lay_hedges.py hegu288
     (Godot import)
 
+Then the relief: tools/shape_relief.py hegu288 --tidy, and Godot import.
+
 Shapes (c) OpenStreetMap contributors, ODbL 1.0; heights EU-DEM (Copernicus).
 """
 from pathlib import Path

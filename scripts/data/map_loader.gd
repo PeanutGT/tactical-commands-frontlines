@@ -58,6 +58,15 @@ static func load_map(dir: String) -> GameMap:
 			push_error("%s: not one pixel per cell" % paving_path)
 			return null
 		map.set_paving(paving_img.get_data())
+	var relief_path: String = dir.path_join(config.relief_file)
+	if config.relief_file != "" and ResourceLoader.exists(relief_path):
+		var relief_img: Image = _read_rgba(relief_path)
+		if relief_img == null:
+			return null
+		if relief_img.get_size() != Vector2i(map.width, map.height):
+			push_error("%s: not one pixel per cell" % relief_path)
+			return null
+		map.set_relief(relief_img.get_data())
 	var cover_path: String = dir.path_join(config.cover_file)
 	if config.cover_file != "" and FileAccess.file_exists(cover_path):
 		var errors: PackedStringArray = PackedStringArray()

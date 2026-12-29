@@ -36,6 +36,10 @@ var play_area: PlayArea
 ## Paving of each cell (map format v3, "files.paving"); empty = none. Only looks.
 enum Paving { NONE, BRICK, CONCRETE }
 var paving: PackedByteArray = PackedByteArray()
+## Height of each cell as the 3D view shows it, in levels (map format v3,
+## "files.relief", tools/shape_relief.py); empty = `elevation`. Only looks: the
+## rules know levels and ramps alone.
+var relief: PackedFloat32Array = PackedFloat32Array()
 ## 1 where a cell is in play, row-major; units never stand or path elsewhere.
 var playable: PackedByteArray = PackedByteArray()
 ## 1 where a mountain stands in the battle zone (PlayArea.rock), row-major;
@@ -312,6 +316,14 @@ func _largest(type: int) -> CellGroup:
 		if best == null or g.cells.size() > best.cells.size():
 			best = g
 	return best
+
+
+## Reads the relief picture (RGBA, one pixel per cell): red and green are the
+## high and low byte of the height, 0-65535 for level 0 to the highest.
+func set_relief(rgba: PackedByteArray) -> void:
+	relief.resize(width * height)
+	for i: int in relief.size():
+		relief[i] = (rgba[i * 4] * 256 + rgba[i * 4 + 1]) / 65535.0 * (Terrain.HEIGHT_LEVELS.size() - 1)
 
 
 ## Reads the paving picture (RGBA, one pixel per cell): red is brick, any

@@ -8,7 +8,8 @@
     "works": "works.png",
     "cover": "cover.json",
     "mask": "mask.png",
-    "paving": "paving.png"
+    "paving": "paving.png",
+    "relief": "relief.png"
   },
   "cliffs": "ramps",
   "tileM": 20,

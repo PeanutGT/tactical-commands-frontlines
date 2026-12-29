@@ -13,6 +13,9 @@ extends RefCounted
 ## water (GroundMasks). Where the fine cells end their edges are straight, so
 ## they meet their plain neighbours without gaps.
 ##
+## A map may bring its own relief (GameMap.relief), hills in place of the short
+## ramps; cliffs still follow the levels.
+##
 ## Mountains (GameMap.mountain) rise above all that in ridges, highest far from
 ## the ground in play.
 ##
@@ -103,9 +106,13 @@ func refresh(rect: Rect2i) -> void:
 			_refine(x, y)
 
 
-## Ground height of `cell` itself (its flat level).
+## Ground height of `cell` itself: its level, or what the relief says.
 func cell_height(cell: Vector2i) -> float:
-	return _map.elevation[cell.y * width + cell.x] * ViewMath3D.LEVEL_H
+	return _levels(cell.y * width + cell.x) * ViewMath3D.LEVEL_H
+
+
+func _levels(i: int) -> float:
+	return float(_map.elevation[i]) if _map.relief.is_empty() else _map.relief[i]
 
 
 func is_building(cell: Vector2i) -> bool:
@@ -248,7 +255,7 @@ func _grid_height(x: int, y: int) -> float:
 	var n: int = 0
 	for cy: int in range(maxi(0, y - 1), mini(height, y + 1)):
 		for cx: int in range(maxi(0, x - 1), mini(width, x + 1)):
-			sum += _map.elevation[cy * width + cx]
+			sum += _levels(cy * width + cx)
 			n += 1
 	return sum / n * ViewMath3D.LEVEL_H
 

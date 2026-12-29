@@ -21,6 +21,8 @@ game's own world (docs/world_story.md).
 "landmarks" stands the fort and the other landmarks on the ground kept free
 for them; it can be run again at will.
 
+Then the relief: tools/shape_relief.py heyi --tidy, and Godot import.
+
 Shapes (c) OpenStreetMap contributors, ODbL 1.0; heights EU-DEM (Copernicus).
 """
 from pathlib import Path
@@ -318,6 +320,7 @@ def map_json(marks: list, roads: list) -> dict:
     d = json.loads((ROOT / "maps" / "hewan" / "map.json").read_text(encoding="utf-8"))
     d.update(id="heyi", name="合議城")
     d["files"]["mask"] = "mask.png"
+    d["files"]["relief"] = "relief.png"
     d["points"] = [{"x": x, "y": y, "name": name, "value": value, "home": home} for (x, y), name, value, home in POINTS]
     d["districts"] = [{"x": 253, "y": 82, "r": 22, "kind": "industry"}, {"x": 129, "y": 201, "r": 14, "kind": "mid"}]
     d["roads"] = roads

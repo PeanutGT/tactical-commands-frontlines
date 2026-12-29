@@ -125,3 +125,9 @@
 
 ![道路與河流前後](screenshots/roads_river.jpg)
 ![細修前後](screenshots/map_cleanup.jpg)
+
+## Relief
+
+`tools/shape_relief.py` turns the short steep ramps of a map into hills (`relief.png`, named in map.json "files"), for the 3D view only; the rules keep reading height.png. Run it again after any change of heights, houses or points.
+
+Contour maps: `tools/dump_heights.gd`, then `tools/draw_contours.py`; before and after in `docs/relief/`.
