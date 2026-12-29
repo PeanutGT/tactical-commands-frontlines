@@ -80,10 +80,10 @@ const TOPPLE: float = 7.0
 const STEEPEST: float = 0.7
 ## Speeds given by a bullet, and by a blast close by: away from it and up, and
 ## the turn (radians a second) that goes with it.
-const SHOT_MPS: float = 2.3
-const BLAST_MPS: float = 2.6
-const BLAST_UP: float = 3.6
-const BLAST_TURN: float = 5.0
+const SHOT_MPS: float = 3.8
+const BLAST_MPS: float = 4.4
+const BLAST_UP: float = 5.4
+const BLAST_TURN: float = 8.0
 
 static var _pairs_a: PackedInt32Array = PackedInt32Array()
 static var _pairs_b: PackedInt32Array = PackedInt32Array()
@@ -194,7 +194,7 @@ func _push(speed: Vector3, struck: Vector3, luck: int) -> void:
 		way = Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU)
 		hit *= 0.4
 	if blast > 0.0:
-		turn += Vector3.UP.cross(way) * BLAST_TURN * blast * rng.randf_range(-0.6, 1.0)
+		turn += Vector3.UP.cross(way) * BLAST_TURN * (0.3 + 0.7 * blast) * rng.randf_range(0.7, 1.2) * (1.0 if rng.randf() < 0.7 else -1.0)
 	_over = way.rotated(Vector3.UP, rng.randf_range(-0.7, 0.7))
 	# A bullet pushes one shoulder more than the other.
 	var side: float = rng.randf_range(-0.8, 0.8)
