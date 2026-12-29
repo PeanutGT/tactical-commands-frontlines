@@ -12,7 +12,7 @@ var cell: Vector2i = Vector2i.ZERO
 var delay: int = 0
 ## Ticks the effect still runs once begun; at 0 it ends.
 var ticks_left: int = 0
-## Unit the card was played on (附加裝甲), 0 for none.
+## Unit the card was played on (加焊鋼板), 0 for none.
 var target_id: int = 0
 ## What the card was aimed at when it was played: the enemy unit a 精準飛彈
 ## follows or the own card unit to repair or armour (0 for none), the own

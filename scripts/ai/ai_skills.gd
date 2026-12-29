@@ -3,7 +3,7 @@ extends RefCounted
 ## When the AI wants the three big skill cards (docs/core_redesign.md
 ## sections 7 and 8); AiPlayer plays them from its hand like any other card:
 ## - 緊急撤退 for a group mostly cut off from supply with enemies near it;
-## - 線狀砲擊 on a seen cluster of enemies (only what its side sees now);
+## - 攔阻砲擊 on a seen cluster of enemies (only what its side sees now);
 ## - 空降增援 ahead of the front when the weight allows.
 ## Difficulty sets how big a cluster it shells and whether it drops
 ## paratroopers (AiPlayer).

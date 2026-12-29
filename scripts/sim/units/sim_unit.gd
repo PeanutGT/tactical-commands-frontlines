@@ -70,7 +70,7 @@ var convoy_cells: float = 0.0
 ## goal (driven part kept on a re-plan); it carries supply (SupplyNet).
 var convoy_route: Array[Vector2i] = []
 ## Support effects on the unit: ticks of 主動防護系統 and 裝甲突擊 left, and
-## the 附加裝甲 shield soaking up damage first.
+## the 加焊鋼板 shield soaking up damage first.
 var aps_ticks: int = 0
 var boost_ticks: int = 0
 ## 火力壓制: ticks left firing faster.

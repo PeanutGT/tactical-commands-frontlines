@@ -1138,3 +1138,8 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 - `VehicleRide` + `vehicle_model.gdshader` (view only): tracks and wheels turn with the way rolled, front wheels steer, the body tilts with the ground, dips and leans. Which parts move is marked by `tools/blender/make_units.py` in UV2.
 - `Traffic`: a vehicle that got nowhere now really slips through its friends after three tries (a new path used to reset the count).
 - `tools/film_driving.gd` films it, `tools/measure_driving.gd` counts late vehicles and sideways movement.
+
+## Skill cards fit the story (2026-12-30, local branch `claude/skill-card-story`)
+
+- Renamed: 戰地修復 → 戰地整補, 線狀砲擊 → 攔阻砲擊, 戰場維修 → 戰車搶修, 附加裝甲 → 加焊鋼板. Card ids, costs, values and waits are unchanged, so saved loadouts still work. The world has drones, guided missiles, electronic protection and transport planes (Peanut), so those cards keep their names.
+- Every skill card has a one-line origin (`Card.STORY`), shown under the effect in the tooltip only.

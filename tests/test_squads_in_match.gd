@@ -553,4 +553,4 @@ func test_ai_sees_squads_for_its_shells() -> void:
 	var plan: Array = ai._plan_support(&"artillery", ai.seen_enemies())
 	check(not plan.is_empty(), "artillery has a target")
 	check((Vector2(plan[0]) - Vector2(12.5, 4.5)).length() < 2.5, "on the squads: %s" % plan[0])
-	check_eq(AiSkills.cluster_spot(ai.enemy_spots(), 3).x >= 0.0, true, "a cluster for 線狀砲擊")
+	check_eq(AiSkills.cluster_spot(ai.enemy_spots(), 3).x >= 0.0, true, "a cluster for 攔阻砲擊")

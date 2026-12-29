@@ -30,7 +30,7 @@ var back_off_next: int = 0
 ## Since when it has had something to shoot at on its way.
 var stand_since: int = 0
 var hp: float = SoldierRules.VEHICLE_HP
-## 附加裝甲 left: soaks damage before the hull.
+## 加焊鋼板 left: soaks damage before the hull.
 var shield: float = 0.0
 var max_hp: float = SoldierRules.VEHICLE_HP
 ## When it was last hit (updates), and until which tick it is at work on
