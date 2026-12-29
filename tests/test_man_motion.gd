@@ -246,6 +246,86 @@ func test_a_blast_throws_further_than_a_bullet() -> void:
 	check(blast > shot + 8.0 * 0.6, "%.2f against %.2f metres" % [blast / 8.0, shot / 8.0])
 
 
+## Thrown with a box of half size `half` at `mid` in his way.
+func _against(mid: Vector2, half: Vector2, top: float, struck: Vector3, luck: int) -> Ragdoll:
+	var r: Ragdoll = Ragdoll.start(ManModels.clip(&"stand_aim").first, Vector2.ZERO, Vector3.ZERO, struck, luck)
+	r.walls = RagdollWalls.new(Transform3D.IDENTITY)
+	r.walls.still_boxes.append(r.walls.box(mid, Vector2.RIGHT, half, top))
+	for i: int in 330:
+		r.step(1.0 / 60.0)
+	return r
+
+
+func test_a_house_stops_him() -> void:
+	for luck: int in 12:
+		var r: Ragdoll = _against(Vector2(3.2, 0.0), Vector2(2.0, 6.0), INF, Vector3(1.0, 1.0, 0.0), luck)
+		for i: int in Ragdoll.P.size():
+			check(r.point(i).x < 1.2 + 0.03, "%d: point %d is outside the house: %.2f" % [luck, i, r.point(i).x])
+		check(r.point(Ragdoll.P.HEAD).y < 0.8, "%d is down" % luck)
+
+
+func test_a_low_wall_stops_him_or_he_goes_over_it() -> void:
+	for luck: int in 12:
+		var r: Ragdoll = _against(Vector2(1.0, 0.0), Vector2(0.08, 6.0), 1.0, Vector3(1.0, 0.0, 0.0), luck)
+		for i: int in Ragdoll.P.size():
+			var p: Vector3 = r.point(i)
+			check(absf(p.x - 1.0) > 0.08 - 0.02 or p.y > 0.95, "%d: point %d is not in the wall: %s" % [luck, i, p])
+
+
+func test_he_slides_off_other_men() -> void:
+	for luck: int in 6:
+		var alone: Ragdoll = _thrown(Vector3(1.0, 0.0, 0.0), luck)
+		var on: Vector3 = alone.point(Ragdoll.P.CHEST)
+		var r: Ragdoll = Ragdoll.start(ManModels.clip(&"stand_aim").first, Vector2.ZERO, Vector3.ZERO, Vector3(1.0, 0.0, 0.0), luck)
+		r.walls = RagdollWalls.new(Transform3D.IDENTITY)
+		r.walls.add_man(Vector2(on.x, on.z), 0.35)
+		for i: int in 330:
+			r.step(1.0 / 60.0)
+		var c: Vector3 = r.point(Ragdoll.P.CHEST)
+		check(Vector2(c.x - on.x, c.z - on.z).length() > 0.25, "%d lies beside him: %.2f" % [luck, Vector2(c.x - on.x, c.z - on.z).length()])
+
+
+func test_a_standing_man_stops_him() -> void:
+	for luck: int in 6:
+		var r: Ragdoll = Ragdoll.start(ManModels.clip(&"stand_aim").first, Vector2.ZERO, Vector3.ZERO, Vector3(1.0, 0.0, 0.0), luck)
+		r.walls = RagdollWalls.new(Transform3D.IDENTITY)
+		r.walls.add_man(Vector2(0.75, 0.0), 1.7)
+		for i: int in 330:
+			r.step(1.0 / 60.0)
+			var c: Vector3 = r.point(Ragdoll.P.CHEST)
+			check(Vector2(c.x - 0.75, c.z).length() > RagdollWalls.MAN, "%d: his chest is never in him" % luck)
+
+
+func test_a_launcher_does_not_lie_through_his_head() -> void:
+	for luck: int in 12:
+		var r: Ragdoll = Ragdoll.start(ManModels.clip(&"launcher_stand_aim").first, Vector2.ZERO, Vector3.ZERO, Vector3(0.0, luck % 2, -1.0), luck)
+		r.tube = true
+		for i: int in 330:
+			r.step(1.0 / 60.0)
+		var gun: Transform3D = r._bones[ManModels.bone(&"weapon")]
+		var a: Vector3 = gun * Vector3(0.0, Ragdoll.TUBE_UP, -0.7)
+		var b: Vector3 = gun * Vector3(0.0, Ragdoll.TUBE_UP, 0.7)
+		var d: float = Geometry3D.get_closest_point_to_segment(r.point(Ragdoll.P.HEAD), a, b).distance_to(r.point(Ragdoll.P.HEAD))
+		check(d > Ragdoll.TUBE + Ragdoll.HELMET - 0.05, "%d: %.2f from his head" % [luck, d])
+
+
+func test_what_stands_round_him_is_found() -> void:
+	var map: GameMap = preload("res://tests/test_squads.gd").open_map()
+	var mpc: float = map.config.meters_per_cell
+	map.terrain[map.index_of(Vector2i(6, 5))] = Terrain.Type.BUILDING
+	map.cover_objects.append(CoverObject.make(CoverObject.Kind.LOW_WALL, Vector2(5.5, 6.0) * mpc))
+	map.cover_objects.append(CoverObject.make(CoverObject.Kind.TRENCH, Vector2(5.5, 5.0) * mpc))
+	var w: SoldierWorld = SoldierWorld.new(map, 1)
+	var k: float = Soldiers3D.MAN_SCALE / mpc
+	var place: Transform3D = Transform3D(Basis.from_scale(Vector3.ONE * k), Vector3(5.5, 0.0, 5.5))
+	var walls: RagdollWalls = RagdollWalls.new(place)
+	walls.look_round(w, HeightField.new(map), Vector2(5.5, 5.5))
+	check_eq(walls.still_boxes.size(), 2, "the house and the wall, not the trench")
+	check(absf(walls.still_boxes[0].mid.x - 1.0 / k) < 0.01, "in his own metres")
+	check(absf(walls.still_boxes[1].top - RoundFlight.HEIGHT[CoverObject.Kind.LOW_WALL]) < 0.01, "as high as shots find it")
+	w.dispose()
+
+
 func test_rows_come_back_and_run_out() -> void:
 	var men: Array[Ragdoll] = []
 	for i: int in ManModels.FALLEN_MOST:

@@ -1124,3 +1124,4 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 - 細修（Peanut：再細修）：臉、護目鏡、槍的細節、較細的迷彩、袖口接上手套；舉槍前進與邊走邊射（`advance`、`advance_fire`，站與彎腰）；腳步快慢跟著移動速度（`ManMotion.RUN_MPS`、`ADVANCE_MPS`）；站姿中彈會退一步。同場景舊模型 4.7、新模型 6.2 ms。
 - 鏡頭最近改為 128 px／格（Peanut：再近一倍）；俯角在 64 px 時到最低 30 度，再近不變（`CameraRig3D.LOW_PX_PER_CELL`）。
 - 布娃娃（Peanut）：步槍兵倒下時由 `Ragdoll` 即時算：22 個點、長度與關節限制、碰地、膝蓋只往前彎；子彈推上半身，爆炸炸離原地並翻轉，槍會脫手。受力來自 `Soldier.struck`（模擬只記錄、不讀）。每人佔第二張貼圖一列（`ManModels.FALLEN_MOST` 96），靜止後不再計算；同時最多 14 人在倒（`FALLING_MOST`），超過或鏡頭拉遠時改用原本的倒下動作。負傷者救回後從原地融回趴姿。看效果：`tools/film_falls.gd`；成本：`tools/measure_men_view.gd -- --falls`。
+- 布娃娃碰撞（Peanut：先修已知問題）：`RagdollWalls` 收集倒下者附近的東西，換成他自己的座標。房子、矮牆、沙包、車輛與殘骸是方塊，撞到會停下或滑下，矮的可以越過或躺在上面；其他人是圓柱，會撞開或滑到旁邊。戰壕、廢墟、樹籬、樹木和玩家建的物件不擋。火箭筒的筒身不穿過頭。車和人每 0.15 秒重查一次，只在有人倒下時才查。14 人同時倒下時每幀多約 1.7 ms（全部 9.1 ms）。看效果：`tools/film_shell.gd -- 5 0.4 4 7 house`（或 wall、tank、men）。

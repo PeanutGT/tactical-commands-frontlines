@@ -6,7 +6,8 @@ extends RefCounted
 ## He is a handful of points held together by lengths (Verlet), in the space of
 ## his model: metres, y up, z the way he faced. The bones follow the points, and
 ## their matrices go into a row of ManModels' second texture, so he is
-## drawn like everybody else. Once he lies still he costs nothing more; the row
+## drawn like everybody else. Houses, walls, vehicles and other men stop or
+## part him when he is given them (`walls`). Once he lies still he costs nothing more; the row
 ## is his until nobody holds the Ragdoll any longer.
 
 enum P { HIPS, CHEST, HIP_L, HIP_R, SHOULDER_L, SHOULDER_R, NECK, HEAD, ELBOW_L, ELBOW_R, HAND_L, HAND_R,
@@ -59,6 +60,16 @@ const LIMBS: Array[Array] = [
 ## Bones that go stiffly with another one.
 const CARRIED: Array[Array] = [[&"hand.L", &"fore.L"], [&"hand.R", &"fore.R"], [&"mag", &"weapon"], [&"tool", &"chest"]]
 
+## Limbs whose middles do not go through walls either.
+const SPANS: Array[Vector2i] = [Vector2i(P.HIPS, P.CHEST), Vector2i(P.HIP_L, P.KNEE_L), Vector2i(P.HIP_R, P.KNEE_R),
+	Vector2i(P.KNEE_L, P.ANKLE_L), Vector2i(P.KNEE_R, P.ANKLE_R), Vector2i(P.GUN_A, P.GUN_B)]
+## The tube of a launcher: how far over the hands its middle is and how thick
+## it is (metres), and its ends as shares of the way from GUN_A to GUN_B.
+const TUBE_UP: float = 0.13
+const TUBE: float = 0.09
+const TUBE_ENDS: Vector2 = Vector2(-0.6, 1.3)
+const HELMET: float = 0.17
+
 const STEP: float = 1.0 / 60.0
 ## Steps in one frame at most: at high speed of the match he falls slower.
 const STEPS_MOST: int = 3
@@ -92,6 +103,13 @@ static var _most: PackedFloat32Array = PackedFloat32Array()
 
 ## His row in ManModels' second texture.
 var row: int = -1
+## What he can bump into; null: only the ground.
+var walls: RagdollWalls
+## From his space to the world, and whose body he is (Soldier.id).
+var place: Transform3D = Transform3D.IDENTITY
+var id: int = -1
+## Carries a launcher.
+var tube: bool = false
 var still: bool = false
 var age: float = 0.0
 var _at: PackedVector3Array = PackedVector3Array()
@@ -225,6 +243,10 @@ func _move() -> void:
 		var pull: Vector3 = lean.normalized() * TOPPLE * STEP * STEP
 		for i: int in [P.NECK, P.HEAD, P.SHOULDER_L, P.SHOULDER_R, P.CHEST] as Array[int]:
 			at[i] += pull
+	var shut: bool = walls != null and not walls.is_empty()
+	var lies: PackedByteArray = PackedByteArray()
+	lies.resize(at.size())
+	var over: Vector3 = _bones[ManModels.bone(&"weapon")].basis.y.normalized() * TUBE_UP if tube else Vector3.ZERO
 	for pass_no: int in PASSES:
 		for i: int in _pairs_a.size():
 			var a: int = _pairs_a[i]
@@ -241,12 +263,18 @@ func _move() -> void:
 		for i: int in at.size():
 			var p: Vector3 = at[i]
 			var floor_y: float = p.x * _slope.x + p.z * _slope.y + THICK[i]
+			if tube and (i == P.GUN_A or i == P.GUN_B):
+				floor_y = maxf(floor_y, floor_y - THICK[i] + TUBE - over.y)
 			if p.y < floor_y:
 				at[i].y = floor_y
+		if tube:
+			_off_the_head(at, over)
+		if shut:
+			_keep_out(at, was, lies)
 	var fastest: float = 0.0
 	for i: int in at.size():
 		var p: Vector3 = at[i]
-		if p.y < p.x * _slope.x + p.z * _slope.y + THICK[i] + 0.003:
+		if p.y < p.x * _slope.x + p.z * _slope.y + THICK[i] + 0.003 or lies[i] == 1:
 			# On the ground: no bounce, and he soon stops sliding.
 			var v: Vector3 = (p - was[i]) * SLIDE
 			v.y = minf(v.y, 0.0) if v.y < 0.0 else v.y * 0.2
@@ -254,9 +282,67 @@ func _move() -> void:
 		fastest = maxf(fastest, p.distance_squared_to(was[i]))
 	_at = at
 	_was = was
+	if walls != null and not walls.men.is_empty():
+		_make_room()
 	age += STEP
 	_quiet = _quiet + STEP if not sits and fastest < STILL_MPS * STILL_MPS * STEP * STEP else 0.0
 	still = _quiet >= STILL_SEC or age >= LONGEST_SEC
+
+
+## No point, and no middle of a limb, in a wall.
+func _keep_out(at: PackedVector3Array, was: PackedVector3Array, lies: PackedByteArray) -> void:
+	for i: int in at.size():
+		var by: Vector3 = walls.out_of(at[i], was[i], THICK[i])
+		if by != Vector3.ZERO:
+			at[i] += by
+			if walls.rests:
+				lies[i] = 1
+			else:
+				_stop(at, was, i, by)
+	for s: Vector2i in SPANS:
+		var by: Vector3 = walls.out_of((at[s.x] + at[s.y]) * 0.5, (was[s.x] + was[s.y]) * 0.5, THICK[s.y])
+		if by != Vector3.ZERO:
+			for i: int in [s.x, s.y] as Array[int]:
+				at[i] += by
+				if not walls.rests:
+					_stop(at, was, i, by)
+
+
+## Point `i` was moved by `by` out of something: it does not move into that,
+## and does not fly off it either.
+func _stop(at: PackedVector3Array, was: PackedVector3Array, i: int, by: Vector3) -> void:
+	var n: Vector3 = by.normalized()
+	was[i] += n * (at[i] - was[i]).dot(n)
+
+
+## Slides off other men; that is no speed of his own.
+func _make_room() -> void:
+	var moved: bool = false
+	for i: int in _at.size():
+		var by: Vector3 = walls.aside(_at[i], _was[i], THICK[i])
+		if by != Vector3.ZERO:
+			_at[i] += by
+			if walls.hit:
+				_stop(_at, _was, i, by)
+			else:
+				_was[i] += by
+			moved = moved or by.length_squared() > 0.00001
+	if moved:
+		_quiet = 0.0
+
+
+## A launcher's tube, `over` his hands, does not go through his head.
+func _off_the_head(at: PackedVector3Array, over: Vector3) -> void:
+	var a: Vector3 = at[P.GUN_A] + over
+	var way: Vector3 = at[P.GUN_B] - at[P.GUN_A]
+	var t: float = clampf((at[P.HEAD] - a).dot(way) / maxf(way.length_squared(), 0.0001), TUBE_ENDS.x, TUBE_ENDS.y)
+	var gap: Vector3 = at[P.HEAD] - (a + way * t)
+	var d: float = gap.length()
+	if d < TUBE + HELMET and d > 0.0001:
+		gap *= (TUBE + HELMET - d) / d
+		at[P.HEAD] += gap * 0.3
+		at[P.GUN_A] -= gap * 0.7
+		at[P.GUN_B] -= gap * 0.7
 
 
 ## Knees bend one way only: they stay in front of the line from hip to ankle.
