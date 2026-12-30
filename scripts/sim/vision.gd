@@ -60,6 +60,8 @@ var reveal: PackedInt32Array = PackedInt32Array([0, 0])
 
 ## Cells lit by the last recompute, per side, to dim them on the next one.
 var _eyes: Array[Eye] = []
+## Per side, its card units the other has not seen in this recompute.
+var _cards: Array[Array] = [[], []]
 ## Side → bucket → eyes there (_bucket_eyes).
 var _eye_buckets: Array[Dictionary] = [{}, {}]
 ## Side of a bucket of eyes, in cells.
@@ -103,6 +105,22 @@ class Eye:
 	## Fired within FLASH_SEC.
 	var flash: bool
 	var mods: UnitMods
+	## Filled in by Vision._bucket_eyes, for Vision._spot_eyes: its cell's index
+	## and height; closer than `reveal` cells anybody finds it; in forest or
+	## smoke (`clouded`) nobody does from further off; `veiled`, it is found
+	## only from `veil` x `hide` of a viewer's sight. `hides`: hidden().
+	var index: int
+	var level: int
+	var hide: float
+	var reveal: float
+	var veil: float
+	var veiled: bool
+	var clouded: bool
+	var smokeless: bool
+	var hides: bool
+	## Already in `seen` and `marked` of the other side.
+	var noticed: bool
+	var marked: bool
 
 	func hidden() -> bool:
 		return recon and not moving and not flash
@@ -262,6 +280,19 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = [], eyes: Array[Eye] 
 			for e: Eye in eyes:
 				if e.side != side:
 					seen[side][e.id] = true
+					e.noticed = true
+	# Card units of each side nobody on the other has seen yet.
+	_cards = [[], []]
+	for t: SimUnit in units:
+		if t.on_map() and t.is_alive() and not seen[1 - t.side].has(t.id):
+			var e: Eye = Eye.new()
+			e.id = t.id
+			e.pos = at_of(t)
+			e.cell = t.cell()
+			e.infantry = t.type.kind == UnitType.Kind.INFANTRY
+			e.mods = t.mods
+			_note_cover(e)
+			_cards[t.side].append(e)
 	for u: SimUnit in units:
 		if not u.on_map() or not u.is_alive() or u.type.kind == UnitType.Kind.AIR:
 			continue
@@ -272,9 +303,7 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = [], eyes: Array[Eye] 
 		var sight: float = sight_cells(u)
 		var at: Vector2 = Vector2(u.pos) / Simulation.SUBCELL
 		_light_view(u.side, _view(u.cell(), sight, 0))
-		for t: SimUnit in units:
-			if t.side != u.side and t.on_map() and t.is_alive() and not seen[u.side].has(t.id) and _spots(u, t):
-				seen[u.side][t.id] = true
+		_spot_cards(u.side, at, u.cell(), sight)
 		_spot_eyes(u.side, at, u.cell(), sight)
 	# Eyes of one side in one cell seeing as far (a section's vehicles, squads
 	# side by side) see the same: only the first looks.
@@ -286,10 +315,7 @@ func update(units: Array[SimUnit], poi_owner: Array[int] = [], eyes: Array[Eye] 
 		looked[key] = true
 		_serial += 1
 		_light_view(e.side, _view(e.cell, e.sight, 0))
-		for t: SimUnit in units:
-			if t.side != e.side and t.on_map() and t.is_alive() and not seen[e.side].has(t.id) \
-					and _spots_at(at_of(t), t.cell(), t.type.kind == UnitType.Kind.INFANTRY, t.mods, e.pos, e.cell, e.sight):
-				seen[e.side][t.id] = true
+		_spot_cards(e.side, e.pos, e.cell, e.sight)
 		_spot_eyes(e.side, e.pos, e.cell, e.sight, e.recon)
 
 
@@ -298,7 +324,9 @@ static func at_of(u: SimUnit) -> Vector2:
 
 
 ## Squads and vehicles of the other side a viewer of `side` at `at` picks out;
-## a `recon` one marks them too.
+## a `recon` one marks them too. _spots_at, written out flat with what only
+## depends on the target worked out beforehand (_bucket_eyes): this runs for
+## every pair within reach.
 func _spot_eyes(side: int, at: Vector2, cell: Vector2i, sight: float, recon: bool = false) -> void:
 	# Beyond sight (and the forest reveal) nothing is picked out: only the
 	# buckets within reach are looked through.
@@ -307,20 +335,51 @@ func _spot_eyes(side: int, at: Vector2, cell: Vector2i, sight: float, recon: boo
 	var lo: Vector2i = Vector2i(((at - Vector2(reach, reach)) / EYE_BUCKET).floor())
 	var hi: Vector2i = Vector2i(((at + Vector2(reach, reach)) / EYE_BUCKET).floor())
 	var foes: Dictionary = _eye_buckets[1 - side]
+	var now: Dictionary = seen[side]
+	var mark: Dictionary = marked[side]
+	var hidden_from: float = sight * RECON_SPOT
+	var level: int = map.elevation_at(cell)
+	var high: float = map.meters_to_cells(HIGH_GROUND_REVEAL_M)
 	for by: int in range(lo.y, hi.y + 1):
 		for bx: int in range(lo.x, hi.x + 1):
 			var b: Vector2i = Vector2i(bx, by)
 			if not foes.has(b):
 				continue
 			for t: Eye in foes[b]:
-				if t.pos.distance_squared_to(at) > reach2 or (marked[side] if recon else seen[side]).has(t.id):
+				if t.marked if recon else t.noticed:
 					continue
-				if t.hidden() and t.pos.distance_to(at) > sight * RECON_SPOT:
+				var d2: float = t.pos.distance_squared_to(at)
+				if d2 > reach2:
 					continue
-				if _spots_at(t.pos, t.cell, t.infantry, t.mods, at, cell, sight) or (recon and t.flash and _lit_up(t.cell)):
-					seen[side][t.id] = true
+				var d: float = t.pos.distance_to(at)
+				if (t.hides and d > hidden_from) or (d > t.reveal and _stamp[t.index] != _serial):
+					continue
+				var got: bool = d <= t.reveal
+				if not got and _stamp[t.index] == _serial and not t.clouded:
+					got = not (t.veiled and d > sight * t.veil * t.hide) and not (t.level - level >= HIGH_GROUND_LEVELS and d > high)
+					got = got or (recon and t.flash and t.smokeless)
+				elif not got and recon and t.flash:
+					got = t.smokeless and _stamp[t.index] == _serial
+				if got:
+					now[t.id] = true
+					t.noticed = true
 					if recon:
-						marked[side][t.id] = true
+						mark[t.id] = true
+						t.marked = true
+
+
+## Card units of the other side the current viewer picks out.
+func _spot_cards(side: int, at: Vector2, cell: Vector2i, sight: float) -> void:
+	var foes: Array = _cards[1 - side]
+	var k: int = 0
+	while k < foes.size():
+		var t: Eye = foes[k]
+		var d: float = t.pos.distance_to(at)
+		if (d <= t.reveal or _stamp[t.index] == _serial) and _spots_at(t.pos, t.cell, t.infantry, t.mods, at, cell, sight):
+			seen[side][t.id] = true
+			foes.remove_at(k)
+		else:
+			k += 1
 
 
 ## Eyes of each side by EYE_BUCKET-cell square, for _spot_eyes.
@@ -332,6 +391,30 @@ func _bucket_eyes() -> void:
 		if not d.has(b):
 			d[b] = []
 		d[b].append(e)
+		_note_cover(e)
+
+
+## Works out what hides `e` from everybody.
+func _note_cover(e: Eye) -> void:
+	e.index = map.index_of(e.cell)
+	e.level = map.elevation[e.index]
+	var ground: int = map.terrain[e.index]
+	var works: int = map.works[e.index]
+	var in_crops: bool = e.infantry and ground == Terrain.Type.CROPS
+	var covered: bool = in_crops or ground == Terrain.Type.FOREST or works != Works.Type.NONE
+	e.hide = e.mods.mult(UnitMods.Stat.SPOTTED_IN_COVER) if covered else 1.0
+	e.reveal = map.meters_to_cells(FOREST_REVEAL_M) * e.hide
+	e.smokeless = smoke[e.index] == 0
+	e.clouded = ground == Terrain.Type.FOREST or not e.smokeless
+	e.veil = 1.0
+	if e.infantry and (works == Works.Type.TRENCH or ground == Terrain.Type.BUILDING):
+		e.veil = FieldWorks.TRENCH_SPOT
+	if in_crops:
+		e.veil = minf(e.veil, Terrain.CROPS_SPOT)
+	e.veiled = e.veil < 1.0 or e.hide < 1.0
+	e.hides = e.hidden()
+	e.noticed = false
+	e.marked = false
 
 
 ## Whether the current viewer looks at `cell` and no smoke lies on it.
@@ -359,19 +442,14 @@ func _watch(side: int, cells: PackedInt32Array, units: Array[SimUnit], at: Vecto
 		var j: int = map.index_of(e.cell)
 		if _stamp[j] == _serial and map.terrain_at(e.cell) != Terrain.Type.FOREST and smoke[j] == 0:
 			seen[side][e.id] = true
+			e.noticed = true
 
 
-## Whether `viewer` picks out `t`: very close always; otherwise its cell must be
+## Whether a viewer at `v_at` (cell `v_cell`) seeing `v_sight` cells picks out
+## a target at `t_at` (cell `c`): very close always; otherwise its cell must be
 ## in view, and forest or much higher ground hides it until close. A unit
 ## whose group hides well in cover (游擊) is picked out in forest or on field
 ## works only from that much closer.
-func _spots(viewer: SimUnit, t: SimUnit) -> bool:
-	return _spots_at(at_of(t), t.cell(), t.type.kind == UnitType.Kind.INFANTRY, t.mods, at_of(viewer), viewer.cell(),
-		sight_cells(viewer))
-
-
-## `_spots` on positions: a target at `t_at` (cell `c`) seen from `v_at`
-## (cell `v_cell`) by a viewer seeing `v_sight` cells.
 func _spots_at(t_at: Vector2, c: Vector2i, t_infantry: bool, t_mods: UnitMods, v_at: Vector2, v_cell: Vector2i, v_sight: float) -> bool:
 	var d: float = t_at.distance_to(v_at)
 	var in_crops: bool = t_infantry and map.terrain_at(c) == Terrain.Type.CROPS

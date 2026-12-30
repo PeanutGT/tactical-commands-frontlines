@@ -73,7 +73,7 @@ var _battle_next: int = 0
 var _battle_cues: Array[BattleSounds.Cue] = []
 var _heard: Callable
 ## Engines being heard, by vehicle and sound: [sound, player].
-var _engines: Dictionary[String, Array] = {}
+var _engines: Dictionary[Vector2i, Array] = {}
 var _engine_players: Array[AudioStreamPlayer] = []
 
 
@@ -150,18 +150,19 @@ func play_battle(cues: Array[BattleSounds.Cue], heard: Callable) -> void:
 
 
 ## Keeps the loudest engines among `cues` running and fades the others out;
-## call it every frame, with none to fall silent.
+## call it a few times a second, with none to fall silent, and glide_engines
+## in the frames between.
 func play_engines(cues: Array[BattleSounds.Cue], heard: Callable, delta: float) -> void:
 	var wanted: Array[Array] = []
 	if not muted:
 		for c: BattleSounds.Cue in cues:
 			var h: Vector2 = heard.call(c)
 			if h.x > BattleSounds.SILENT_DB:
-				var key: String = "%d %s" % [c.voice, c.id]
+				var key: Vector2i = Vector2i(c.voice, EngineSounds.IDS.find(c.id))
 				var db: float = _level(c, h.x)
 				wanted.append([db + (ENGINE_KEEP_DB if _engines.has(key) else 0.0), key, c, db, h.y])
 	wanted.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0] or (a[0] == b[0] and a[1] < b[1]))
-	var keep: Dictionary[String, bool] = {}
+	var keep: Dictionary[Vector2i, bool] = {}
 	for w: Array in wanted.slice(0, ENGINE_VOICES):
 		var c: BattleSounds.Cue = w[2]
 		keep[w[1]] = true
@@ -169,23 +170,31 @@ func play_engines(cues: Array[BattleSounds.Cue], heard: Callable, delta: float) 
 			var free: AudioStreamPlayer = _free_engine()
 			if free == null:
 				continue
-			_engines[w[1]] = [c.id, free]
+			_engines[w[1]] = [c.id, free, BattleSounds.SILENT_DB]
 			free.stream = choose(_streams[c.id], c.voice, null)
 			free.pitch_scale = c.pitch
 			free.volume_db = BattleSounds.SILENT_DB
 			if free.is_inside_tree():
 				free.play(randf() * free.stream.get_length())
 		var p: AudioStreamPlayer = _engines[w[1]][1]
-		p.volume_db = move_toward(p.volume_db, w[3], ENGINE_DB_PER_SEC * delta)
+		_engines[w[1]][2] = w[3]
 		var bus: StringName = BATTLE_BUSES[0 if w[4] < -0.33 else (2 if w[4] > 0.33 else 1)]
 		if p.bus != bus:
 			p.bus = bus
-	for key: String in _engines.keys():
-		if keep.has(key):
-			continue
+	for key: Vector2i in _engines:
+		if not keep.has(key):
+			_engines[key][2] = BattleSounds.SILENT_DB
+	glide_engines(delta)
+
+
+## Brings each engine nearer to the loudness it should have, and stops those
+## that have faded out.
+func glide_engines(delta: float) -> void:
+	for key: Vector2i in _engines.keys():
 		var p: AudioStreamPlayer = _engines[key][1]
-		p.volume_db = move_toward(p.volume_db, BattleSounds.SILENT_DB, ENGINE_DB_PER_SEC * delta)
-		if p.volume_db <= BattleSounds.SILENT_DB:
+		var want: float = _engines[key][2]
+		p.volume_db = move_toward(p.volume_db, want, ENGINE_DB_PER_SEC * delta)
+		if want <= BattleSounds.SILENT_DB and p.volume_db <= BattleSounds.SILENT_DB:
 			p.stop()
 			_engines.erase(key)
 

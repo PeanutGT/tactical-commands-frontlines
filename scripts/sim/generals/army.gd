@@ -66,6 +66,8 @@ var report_state: PackedByteArray = PackedByteArray()
 ## effects (CommandSkill.effects) end.
 var skill_ready_tick: PackedInt32Array = PackedInt32Array()
 var skill_until_tick: PackedInt32Array = PackedInt32Array()
+## Bonuses worked out so far (_kept_mods). Nobody writes to them.
+var _mods_kept: Dictionary[Array, UnitMods] = {}
 
 
 ## Whether a side may start with these generals.
@@ -427,9 +429,15 @@ func _mods(u: GroupUnit, active: Array[FormationBonus.Kind], tick: int) -> UnitM
 ## safe.
 func refresh(units: Array[GroupUnit], tick: int) -> void:
 	var alive: Dictionary[int, bool] = {}
+	# This side's, and which of them can be in a group.
+	var mine: Array[GroupUnit] = []
+	var joins: PackedByteArray = PackedByteArray()
 	for u: GroupUnit in units:
-		if u.side == side and u.is_alive():
-			alive[u.id] = true
+		if u.side == side:
+			mine.append(u)
+			joins.append(1 if u.can_join_group() else 0)
+			if joins[joins.size() - 1] == 1 or u.is_alive():
+				alive[u.id] = true
 	for id: int in group_of.keys():
 		if not alive.has(id):
 			group_of.erase(id)
@@ -440,8 +448,9 @@ func refresh(units: Array[GroupUnit], tick: int) -> void:
 				d.erase(id)
 	var counts: PackedInt32Array = PackedInt32Array()
 	counts.resize(group_count() * FormationBonus.ROLE_COUNT)
-	for u: GroupUnit in units:
-		if alive.has(u.id) and group_of.has(u.id) and is_settled(u.id, tick) and u.can_join_group():
+	for k: int in mine.size():
+		var u: GroupUnit = mine[k]
+		if joins[k] == 1 and is_settled(u.id, tick):
 			counts[group_of[u.id] * FormationBonus.ROLE_COUNT + FormationBonus.role_of(u.type)] += 1
 	var active: Array = []
 	for g: int in group_count():
@@ -450,22 +459,38 @@ func refresh(units: Array[GroupUnit], tick: int) -> void:
 		active.append(list)
 	var shared: Dictionary[int, UnitMods] = {}
 	var empty: UnitMods = UnitMods.new()
-	for u: GroupUnit in units:
-		if u.side != side:
-			continue
-		var g: int = group(u.id)
-		if not u.can_join_group():
+	for k: int in mine.size():
+		var u: GroupUnit = mine[k]
+		var g: int = group_of.get(u.id, IDLE)
+		if joins[k] == 0:
 			u.set_mods(empty)
 			continue
 		var armor: bool = u.type.kind == UnitType.Kind.ARMOR
 		var settled: bool = is_settled(u.id, tick)
 		var key: int = g * 4 + (2 if armor else 0) + (1 if settled else 0)
-		if not shared.has(key):
+		var m: UnitMods = shared.get(key)
+		if m == null:
 			var list: Array[FormationBonus.Kind] = []
 			if g != IDLE:
 				list.assign(active[g])
-			shared[key] = _mods(u, list, tick)
-		u.set_mods(shared[key])
+			m = _kept_mods(u, armor, settled, list, tick)
+			shared[key] = m
+		if u.mods != m:
+			u.set_mods(m)
+
+
+## _mods, kept from tick to tick for as long as what it depends on stays the
+## same (armour or not, the skills running, the plan, the formations).
+func _kept_mods(u: GroupUnit, armor: bool, settled: bool, active: Array[FormationBonus.Kind], tick: int) -> UnitMods:
+	var skills: int = 0
+	for i: int in generals.size():
+		if skill_active(i, tick):
+			skills |= 1 << i
+	var g: int = group(u.id)
+	var key: Array = [armor, skills, active_plan(g, tick) if g != IDLE else -1, active.duplicate() if settled else []]
+	if not _mods_kept.has(key):
+		_mods_kept[key] = _mods(u, active, tick)
+	return _mods_kept[key]
 
 
 func hash_parts() -> Array:

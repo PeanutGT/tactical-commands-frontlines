@@ -713,8 +713,9 @@ func _fly(r: Round) -> bool:
 	# The first thing in its way.
 	var car: CombatVehicle = null
 	var room2: float = (run + _hull_most) * (run + _hull_most) + 0.01
-	for i: int in _hull_at.size():
-		if a.distance_squared_to(_hull_at[i]) > room2:
+	var hulls: PackedVector2Array = _hull_at
+	for i: int in hulls.size():
+		if a.distance_squared_to(hulls[i]) > room2:
 			continue
 		var v: CombatVehicle = _cars[i]
 		if v.flat or (not v.dead and v.side == r.side and not r.everyone):

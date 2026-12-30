@@ -96,6 +96,8 @@ var is_3d: bool = false
 var _view_2d: View2D
 var _cursor: Vector2i = Vector2i(-1, -1)
 var _tick_time: float = 0.0
+## Until the engines being heard are chosen again, seconds.
+var _engines_in: float = 0.0
 var _map_revision: int = 0
 ## The map changed while the 2D ground was hidden.
 var _terrain_2d_stale: bool = false
@@ -166,6 +168,8 @@ var _panel_px: Vector2 = Vector2.ZERO
 ## Gap between under-attack alerts, and how far from the last one a new one
 ## must be to sound sooner.
 const ALERT_GAP_MS: int = 8000
+## How often the engines to hear are chosen.
+const ENGINES_SEC: float = 0.1
 const ALERT_NEW_PLACE_CELLS: float = 20.0
 const ALERT_KEY: Key = KEY_J
 ## Behind the start screen the camera goes slowly round the middle of the
@@ -796,10 +800,15 @@ func _process(delta: float) -> void:
 	if _start_menu.visible:
 		_drift()
 	sfx.closeness = _closeness()
-	var engines: Array[BattleSounds.Cue] = []
-	if sim != null and not paused and not setting_up and sim.winner == Simulation.NO_WINNER:
-		engines = EngineSounds.running(sim, _units.view_side)
-	sfx.play_engines(engines, _heard, delta)
+	_engines_in -= delta
+	if _engines_in <= 0.0:
+		_engines_in = ENGINES_SEC
+		var engines: Array[BattleSounds.Cue] = []
+		if sim != null and not paused and not setting_up and sim.winner == Simulation.NO_WINNER:
+			engines = EngineSounds.running(sim, _units.view_side)
+		sfx.play_engines(engines, _heard, delta)
+	else:
+		sfx.glide_engines(delta)
 	_battle3d.match_speed = SPEEDS[speed_index] if not paused else 0.0
 	_fire_lines.match_speed = _battle3d.match_speed
 	_scale_lines()

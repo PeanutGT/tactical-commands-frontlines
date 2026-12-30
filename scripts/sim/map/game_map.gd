@@ -156,11 +156,11 @@ func index_of(cell: Vector2i) -> int:
 
 
 func terrain_at(cell: Vector2i) -> int:
-	return terrain[index_of(cell)]
+	return terrain[cell.y * width + cell.x]
 
 
 func elevation_at(cell: Vector2i) -> int:
-	return elevation[index_of(cell)]
+	return elevation[cell.y * width + cell.x]
 
 
 func is_mountain(cell: Vector2i) -> bool:
@@ -280,7 +280,7 @@ func cover_index() -> CoverIndex:
 
 
 func works_at(cell: Vector2i) -> int:
-	return works[index_of(cell)]
+	return works[cell.y * width + cell.x]
 
 
 ## Cell under a point given in world metres (x east, y south).

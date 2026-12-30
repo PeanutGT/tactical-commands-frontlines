@@ -54,16 +54,27 @@ func under_attack(i: int, side: int) -> bool:
 ## and the side in z.
 func update(units: Array[SimUnit], others: Array[Vector3] = []) -> void:
 	var r: float = radius_cells * Simulation.SUBCELL
+	var takers: Array[SimUnit] = []
+	for u: SimUnit in units:
+		if u.on_map() and u.is_alive() and not u.routing and not u.is_convoy() and not u.type.structure:
+			takers.append(u)
+	# Every squad and vehicle against every point, each tick: places apart.
+	var spots: PackedVector2Array = PackedVector2Array()
+	for o: Vector3 in others:
+		spots.append(Vector2(o.x, o.y))
+	var reach2: float = radius_cells * radius_cells
 	for i: int in map.pois.size():
 		var centre: Vector2 = map.pois[i].center * Simulation.SUBCELL
 		var present: Array[bool] = [false, false]
-		for u: SimUnit in units:
-			if u.on_map() and u.is_alive() and not u.routing and not u.is_convoy() and not u.type.structure \
-					and Vector2(u.pos).distance_squared_to(centre) <= r * r:
+		for u: SimUnit in takers:
+			if Vector2(u.pos).distance_squared_to(centre) <= r * r:
 				present[u.side] = true
-		for o: Vector3 in others:
-			if Vector2(o.x, o.y).distance_squared_to(map.pois[i].center) <= radius_cells * radius_cells:
-				present[int(o.z)] = true
+		var middle: Vector2 = map.pois[i].center
+		var k: int = 0
+		for p: Vector2 in spots:
+			if p.distance_squared_to(middle) <= reach2:
+				present[int(others[k].z)] = true
+			k += 1
 		presence[i] = (1 if present[0] else 0) | (2 if present[1] else 0)
 		if present[0] and present[1]:
 			continue

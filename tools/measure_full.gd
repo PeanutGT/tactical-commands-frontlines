@@ -121,22 +121,27 @@ func _top_up() -> void:
 	if _sim.tick < _next:
 		return
 	_next = _sim.tick + TOP_UP
-	var map: GameMap = _sim.map
-	var mid: Vector2 = Vector2(map.width, map.height) * 0.5
 	for side: int in 2:
 		_weights.append(float(_sim.field_weight(side)))
 		var squads: Array[Squad] = _sim.squads_of(side)
 		_fighting.append(100.0 * squads.filter(func(q: Squad) -> bool: return q.in_contact).size() / maxi(1, squads.size()))
-		var back: Vector2 = mid.direction_to(_sim.home_centre(side))
+	top_up(_sim, _weight)
+
+
+static func top_up(sim: Simulation, weight: int) -> void:
+	var map: GameMap = sim.map
+	var mid: Vector2 = Vector2(map.width, map.height) * 0.5
+	for side: int in 2:
+		var back: Vector2 = mid.direction_to(sim.home_centre(side))
 		var n: int = 0
-		while _sim.field_weight(side) < _weight and n < 200:
+		while sim.field_weight(side) < weight and n < 200:
 			var t: UnitType = UnitType.of(MIX[n % MIX.size()])
 			var at: Vector2i = Vector2i(mid + back * (APART + (n / 10) * 2.0) + back.orthogonal() * ((n % 10) * 3.0 - 13.5))
 			at = at.clamp(Vector2i.ONE, Vector2i(map.width - 2, map.height - 2))
-			_sim.field_card(t.id, side, TestCase.passable_near(map, at, t.vehicle), _emptiest(side))
+			sim.field_card(t.id, side, TestCase.passable_near(map, at, t.vehicle), _emptiest(sim, side))
 			n += 1
-		for g: int in _sim.armies[side].group_count():
-			_sim.issue(SimCommand.group_order(side, g, GroupOrder.Kind.ATTACK, Vector2i(mid)))
+		for g: int in sim.armies[side].group_count():
+			sim.issue(SimCommand.group_order(side, g, GroupOrder.Kind.ATTACK, Vector2i(mid)))
 
 
 ## Names what a frame over HITCH_MS spent its time on in the simulation, and
@@ -163,9 +168,9 @@ func _note_hitch(span: float) -> void:
 	_phases = world.phase_us.duplicate()
 
 
-func _emptiest(side: int) -> int:
-	var a: Army = _sim.armies[side]
-	var units: Array[GroupUnit] = _sim.group_units()
+static func _emptiest(sim: Simulation, side: int) -> int:
+	var a: Army = sim.armies[side]
+	var units: Array[GroupUnit] = sim.group_units()
 	var best: int = 0
 	for g: int in a.group_count():
 		if a.card_count(g, units) < a.card_count(best, units):

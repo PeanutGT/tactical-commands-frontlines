@@ -12,16 +12,20 @@ const CLIFF_STEP: int = 2
 
 
 static func passable(map: GameMap, cell: Vector2i, vehicle: bool) -> bool:
-	if not map.in_bounds(cell) or map.playable[map.index_of(cell)] == 0:
+	# Asked thousands of times a tick: no calls in here, nor in can_step.
+	if cell.x < 0 or cell.y < 0 or cell.x >= map.width or cell.y >= map.height:
 		return false
-	var t: int = map.terrain_at(cell)
+	var i: int = cell.y * map.width + cell.x
+	if map.playable[i] == 0:
+		return false
+	var t: int = map.terrain[i]
 	return Terrain.VEHICLE_OK[t] if vehicle else Terrain.INFANTRY_OK[t]
 
 
 ## Terrain speed multiplier of `cell` (1.0 = plain); barbed wire slows
 ## infantry further (FieldWorks).
 static func terrain_speed(map: GameMap, cell: Vector2i, vehicle: bool) -> float:
-	var i: int = map.index_of(cell)
+	var i: int = cell.y * map.width + cell.x
 	var t: int = map.terrain[i]
 	if vehicle:
 		return Terrain.SPEED_VEHICLE[t]
@@ -33,9 +37,16 @@ static func terrain_speed(map: GameMap, cell: Vector2i, vehicle: bool) -> float:
 ## steps also need both cells they squeeze between, so units never cut a
 ## corner of a building or a cliff.
 static func can_step(map: GameMap, from: Vector2i, to: Vector2i, vehicle: bool) -> bool:
-	if not passable(map, to, vehicle):
+	var w: int = map.width
+	if to.x < 0 or to.y < 0 or to.x >= w or to.y >= map.height:
 		return false
-	if map.cliff_between(from, to):
+	var it: int = to.y * w + to.x
+	if map.playable[it] == 0:
+		return false
+	var t: int = map.terrain[it]
+	if not (Terrain.VEHICLE_OK[t] if vehicle else Terrain.INFANTRY_OK[t]):
+		return false
+	if map.elevation[from.y * w + from.x] != map.elevation[it] and map.cliff_between(from, to):
 		return false
 	if from.x != to.x and from.y != to.y:
 		for side: Vector2i in [Vector2i(to.x, from.y), Vector2i(from.x, to.y)]:

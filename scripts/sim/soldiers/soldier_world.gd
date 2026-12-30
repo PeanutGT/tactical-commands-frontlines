@@ -216,6 +216,7 @@ func section(id: int) -> Array[CombatVehicle]:
 func remove_vehicle(v: CombatVehicle) -> void:
 	_unload(v, false)
 	vehicles.erase(v)
+	_listed.x = -1
 	_path_queue.erase(v)
 	_forget_search(v)
 
@@ -226,6 +227,7 @@ func remove_squad(sq: Squad) -> void:
 	for s: Soldier in sq.soldiers:
 		soldiers.erase(s)
 	squads.erase(sq)
+	_listed.x = -1
 	_gone.append(sq)
 	_path_queue.erase(sq)
 	_forget_search(sq)
@@ -267,6 +269,9 @@ func dispose() -> void:
 
 var _manned: Array[Squad] = []
 var _standing: Array[CombatVehicle] = []
+## Everyone by id (group_unit), and the tick, squads and vehicles it was made at.
+var _by_id: Dictionary[int, GroupUnit] = {}
+var _listed: Vector3i = Vector3i(-1, 0, 0)
 ## Tick, squads and vehicles the two lists were made at.
 var _counted: Vector3i = Vector3i(-1, 0, 0)
 
@@ -323,13 +328,15 @@ func group_units() -> Array[GroupUnit]:
 
 ## Squad or vehicle `id`, or null.
 func group_unit(id: int) -> GroupUnit:
-	for sq: Squad in squads:
-		if sq.id == id:
-			return sq
-	for v: CombatVehicle in vehicles:
-		if v.id == id:
-			return v
-	return null
+	var now: Vector3i = Vector3i(tick, squads.size(), vehicles.size())
+	if now != _listed:
+		_listed = now
+		_by_id.clear()
+		for v: CombatVehicle in vehicles:
+			_by_id[v.id] = v
+		for sq: Squad in squads:
+			_by_id[sq.id] = sq
+	return _by_id.get(id)
 
 
 ## Moves squad or vehicle `id` of `side` to group `g` (Army.IDLE for the
@@ -690,6 +697,9 @@ func step() -> void:
 	_update_scenery()
 	t = _lap(1, t)
 	var back: bool = _last_first()
+	# Nobody moves or falls while they think: one list of everyone does.
+	_list_foes()
+	_foes_listed = true
 	for k: int in squads.size():
 		var sq: Squad = squads[squads.size() - 1 - k if back else k]
 		if (tick + sq.id) % _think_ticks == 0:
@@ -698,6 +708,7 @@ func step() -> void:
 		var v: CombatVehicle = vehicles[vehicles.size() - 1 - k if back else k]
 		if (tick + v.id) % _think_ticks == 0:
 			_think_vehicle(v)
+	_foes_listed = false
 	t = _lap(2, t)
 	_build_hash()
 	t = _lap(3, t)
@@ -1362,6 +1373,41 @@ func _think_vehicle(v: CombatVehicle) -> void:
 
 
 var _last_scan_near: bool = false
+## Per side, its squads on foot and vehicles as _scan goes through them: who,
+## where, in which cell and whether the other side has eyes on it.
+var _foes: Array[Foes] = [Foes.new(), Foes.new()]
+## The lists stand for the whole thinking phase of a tick.
+var _foes_listed: bool = false
+
+
+class Foes:
+	var squads: Array[Squad] = []
+	var squad_at: PackedVector2Array = PackedVector2Array()
+	var squad_known: PackedByteArray = PackedByteArray()
+	var squad_cell: PackedInt32Array = PackedInt32Array()
+	var vehicles: Array[CombatVehicle] = []
+	var vehicle_at: PackedVector2Array = PackedVector2Array()
+	var vehicle_known: PackedByteArray = PackedByteArray()
+	var vehicle_cell: PackedInt32Array = PackedInt32Array()
+
+
+func _list_foes() -> void:
+	for side: int in 2:
+		_foes[side] = Foes.new()
+	for o: Squad in manned():
+		if o.riding == null and not o.is_wiped_out():
+			var f: Foes = _foes[o.side]
+			f.squads.append(o)
+			f.squad_at.append(o.center)
+			f.squad_known.append(1 if _known(1 - o.side, o) else 0)
+			f.squad_cell.append(map.index_of(map.cell_of_m(o.center)))
+	for o: CombatVehicle in standing():
+		if not o.dead:
+			var f: Foes = _foes[o.side]
+			f.vehicles.append(o)
+			f.vehicle_at.append(o.ground_pos())
+			f.vehicle_known.append(1 if _known(1 - o.side, o) else 0)
+			f.vehicle_cell.append(map.index_of(map.cell_of_m(o.ground_pos())))
 
 
 ## Enemy squads and vehicles within `reach` of `at` (further downhill) that
@@ -1372,24 +1418,46 @@ func _scan(side: int, at: Vector2, reach: float, out_squads: Array[Squad], out_v
 	var most2: float = most * most
 	_last_scan_near = false
 	var far2: float = maxf(most2, near2)
-	for o: Squad in manned():
-		if o.side == side or o.riding != null:
-			continue
-		var d2: float = at.distance_squared_to(o.center)
-		if d2 > far2 or o.is_wiped_out():
+	if not _foes_listed:
+		_list_foes()
+	var foes: Foes = _foes[1 - side]
+	var reach2: float = reach * reach
+	var known: PackedByteArray = foes.squad_known
+	var cells: PackedInt32Array = foes.squad_cell
+	# line_of_sight's answers of earlier, looked up here when no smoke can matter.
+	var home: int = map.index_of(map.cell_of_m(at))
+	var n: int = map.width * map.height
+	var clear_air: bool = vision == null or vision.smoke_zones.is_empty()
+	var k: int = -1
+	for p: Vector2 in foes.squad_at:
+		k += 1
+		var d2: float = at.distance_squared_to(p)
+		if d2 > far2:
 			continue
 		if d2 < near2:
 			_last_scan_near = true
-		if d2 <= most2 and in_reach(at, o.center, reach) and _known(side, o) and (_spotted(side, o) if lob else line_of_sight(at, o.center)):
-			out_squads.append(o)
-	for o: CombatVehicle in standing():
-		if o.side == side or o.dead:
+		if known[k] == 0 or d2 > most2 or (d2 > reach2 and not in_reach(at, p, reach)):
 			continue
-		var d2: float = at.distance_squared_to(o.ground_pos())
+		var there: int = cells[k]
+		var key: int = home * n + there if home < there else there * n + home
+		if _spotted(side, foes.squads[k]) if lob else (_los[key] if clear_air and _los.has(key) else line_of_sight(at, p)):
+			out_squads.append(foes.squads[k])
+	known = foes.vehicle_known
+	cells = foes.vehicle_cell
+	k = -1
+	for p: Vector2 in foes.vehicle_at:
+		k += 1
+		var d2: float = at.distance_squared_to(p)
+		if d2 > far2:
+			continue
 		if d2 < near2:
 			_last_scan_near = true
-		if d2 <= most2 and in_reach(at, o.ground_pos(), reach) and _known(side, o) and (_spotted(side, o) if lob else line_of_sight(at, o.ground_pos())):
-			out_vehicles.append(o)
+		if known[k] == 0 or d2 > most2 or (d2 > reach2 and not in_reach(at, p, reach)):
+			continue
+		var there: int = cells[k]
+		var key: int = home * n + there if home < there else there * n + home
+		if _spotted(side, foes.vehicles[k]) if lob else (_los[key] if clear_air and _los.has(key) else line_of_sight(at, p)):
+			out_vehicles.append(foes.vehicles[k])
 
 
 ## Elevation levels `a_m` stands above `b_m`.
@@ -1567,8 +1635,9 @@ func _update_soldier(s: Soldier, dt: float) -> void:
 			goal = _seek_cover(s, goal, SoldierRules.COVER_SEARCH_M)
 			to_cover = true
 		elif not sq.moving and tactics[s.side]:
-			goal = _seek_cover(s, goal, Tactics.MAN_COVER_M)
-			to_cover = goal != sq.slot_world(s.slot)
+			var slot: Vector2 = goal
+			goal = _seek_cover(s, slot, Tactics.MAN_COVER_M)
+			to_cover = goal != slot
 			to_slot = true
 		else:
 			s.cover_think = -1

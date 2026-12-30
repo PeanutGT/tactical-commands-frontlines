@@ -1143,3 +1143,10 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 
 - Renamed: 戰地修復 → 戰地整補, 線狀砲擊 → 攔阻砲擊, 戰場維修 → 戰車搶修, 附加裝甲 → 加焊鋼板. Card ids, costs, values and waits are unchanged, so saved loadouts still work. The world has drones, guided missiles, electronic protection and transport planes (Peanut), so those cards keep their names.
 - Every skill card has a one-line origin (`Card.STORY`), shown under the effect in the tooltip only.
+
+## Faster big fights (2026-12-30, local branch `claude/battle-fps`)
+
+- 合議城 with 200 weight a side, offscreen: about 112 → 65 ms a frame measured back to back (9 → 15 FPS). The simulation went from about 65 to 45 ms a tick, the rest came from drawing and sound. A tick has 50 ms, so past that every frame has to run more ticks and slows down further.
+- Rules unchanged: state hashes over 40 s are the same as before on heyi (200 a side), hegu288 and hewan (120).
+- Where: spotting (`Vision._spot_eyes`), contacts (`SoldierWorld._scan`, lists made once per thinking phase), path search (heap written into the loop), group bonuses (`Army.refresh`), cross fire, ground heights for figures. The engines to hear are chosen ten times a second instead of every frame.
+- `tools/measure_sim.gd` times the simulation alone, part by part, and prints state hashes: run it before and after any speed-up.

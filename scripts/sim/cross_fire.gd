@@ -192,6 +192,42 @@ func _card_hit(side: int, strike: Array) -> void:
 
 # --- Card units shooting the soldiers' world -----------------------------------
 
+## While all card units fire (Simulation._fire) nobody moves and nobody comes
+## into or out of sight: who each side sees is listed once.
+var _open: bool = false
+var _seen_squads: Array[Array] = [[], []]
+var _seen_vehicles: Array[Array] = [[], []]
+
+
+func open_fire() -> void:
+	if _sim.soldier_world != null:
+		_list_seen(_sim.soldier_world)
+		_open = true
+
+
+func cease_fire() -> void:
+	_open = false
+
+
+func _list_seen(w: SoldierWorld) -> void:
+	_seen_squads = [[], []]
+	_seen_vehicles = [[], []]
+	for sq: Squad in w.squads:
+		if sq.riding == null and _sim.vision.sees_id(1 - sq.side, sq.id, sq.side):
+			_seen_squads[1 - sq.side].append(sq)
+	for v: CombatVehicle in w.vehicles:
+		if not v.dead and _sim.vision.sees_id(1 - v.side, v.id, v.side):
+			_seen_vehicles[1 - v.side].append(v)
+
+
+## Whether one of `parts` has a clear line to `at`.
+static func _clear_to_any(w: SoldierWorld, at: Vector2, parts: PackedVector2Array) -> bool:
+	for p: Vector2 in parts:
+		if w.line_of_sight(at, p):
+			return true
+	return false
+
+
 ## Card unit `u` fires its gun at the nearest soldier or vehicle in reach
 ## and in a clear line; false when there is none.
 func card_unit_fire(u: SimUnit) -> bool:
@@ -205,25 +241,27 @@ func card_unit_fire(u: SimUnit) -> bool:
 	var r2: float = reach * reach
 	var man: Soldier = null
 	var best_d2: float = r2
+	if not _open:
+		_list_seen(w)
+	var parts: PackedVector2Array = _parts_m(u)
 	if gun.vs_soldiers:
-		for sq: Squad in w.squads:
-			if sq.side == u.side or sq.riding != null or here.distance_to(sq.center) > reach + SoldierRules.COHESION_M \
-					or not _sim.vision.sees_id(u.side, sq.id, sq.side):
+		for sq: Squad in _seen_squads[u.side]:
+			if here.distance_to(sq.center) > reach + SoldierRules.COHESION_M:
 				continue
 			for s: Soldier in sq.soldiers:
 				if s.state != Soldier.State.OK or s.mounted:
 					continue
 				var d2: float = here.distance_squared_to(s.ground_pos())
-				if d2 <= best_d2 and _aim_at(w, u, s.ground_pos(), INF) != Vector2.INF:
+				if d2 <= best_d2 and _clear_to_any(w, s.ground_pos(), parts):
 					man = s
 					best_d2 = d2
 	var car: CombatVehicle = null
 	if gun.vs_vehicles:
-		for v: CombatVehicle in w.vehicles:
-			if v.side == u.side or v.dead or not _sim.vision.sees_id(u.side, v.id, v.side):
+		for v: CombatVehicle in _seen_vehicles[u.side]:
+			if v.dead:
 				continue
 			var d2: float = here.distance_squared_to(v.ground_pos())
-			if d2 <= best_d2 and _aim_at(w, u, v.ground_pos(), INF) != Vector2.INF:
+			if d2 <= best_d2 and _clear_to_any(w, v.ground_pos(), parts):
 				car = v
 				best_d2 = d2
 	if car != null:

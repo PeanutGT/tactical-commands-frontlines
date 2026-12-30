@@ -2310,6 +2310,7 @@ func _nudge(u: SimUnit, by: Vector2i) -> void:
 ## not decide who shoots first.
 func _fire() -> void:
 	_land_shells()
+	cross_fire.open_fire()
 	var hits: Array = []  # [shooter, target, impact, hit]
 	for u: SimUnit in units:
 		if u.type.weapon == null:
@@ -2356,6 +2357,7 @@ func _fire() -> void:
 		s.hit = hit
 		s.big = u.type.vehicle
 		shots.append(s)
+	cross_fire.cease_fire()
 	for h: Array in hits:
 		var u: SimUnit = h[0]
 		if u.type.weapon.is_area():

@@ -201,9 +201,15 @@ func ground_at(p: Vector2) -> float:
 ## Where a unit at `p` stands: the ground, or the deck on a bridge and its ends.
 func stand_at(p: Vector2) -> float:
 	var c: Vector2i = Vector2i(floori(p.x), floori(p.y))
-	if not has(c):
+	if c.x < 0 or c.y < 0 or c.x >= width or c.y >= height:
 		return ground_at(p)
-	var k: int = _deck_at[c.y * width + c.x]
+	# Called for every figure in every frame, so spelt out.
+	var i: int = c.y * width + c.x
+	var k: int = _deck_at[i]
+	if k < 0 and _fine_at[i] < 0 and _map.terrain[i] != Terrain.Type.BRIDGE:
+		var u: float = p.x - c.x
+		i *= 4
+		return lerpf(lerpf(corners[i], corners[i + 1], u), lerpf(corners[i + 3], corners[i + 2], u), p.y - c.y)
 	# Where the bridge is broken its cells are water.
 	if (k >= 0 or is_bridge(c)) and _map.terrain_at(c) not in [Terrain.Type.WATER, Terrain.Type.FORD]:
 		var h: float = decks[k].height_over(p) if k >= 0 else NAN

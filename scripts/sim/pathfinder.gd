@@ -125,43 +125,115 @@ class Search:
 		_best = _start
 		_best_h = Pathfinder._heuristic(from, goal)
 
-	## Closes up to `budget` cells (all, when negative); true once done.
+	## Closes up to `budget` cells (all, when negative); true once done. The
+	## heap and the heuristic are written out in the loop, which is most of
+	## what orders cost; order and path are those of _Heap and _heuristic.
 	func run(budget: int) -> bool:
 		var left: int = budget
 		spent = 0
-		while not _heap.is_empty() and left != 0:
-			var cur: int = _heap.pop()
-			if _closed[cur] == 1:
+		# Packed arrays are values: change local copies and put them back.
+		var g: PackedFloat64Array = _g
+		var came: PackedInt32Array = _came
+		var closed: PackedByteArray = _closed
+		var pri: PackedFloat64Array = _heap._pri
+		var val: PackedInt32Array = _heap._val
+		_g = PackedFloat64Array()
+		_came = PackedInt32Array()
+		_closed = PackedByteArray()
+		_heap._pri = PackedFloat64Array()
+		_heap._val = PackedInt32Array()
+		var steps: PackedInt32Array = PackedInt32Array()
+		for d: Vector2i in DIRS:
+			steps.append(d.y * _w + d.x)
+		var size: int = val.size()
+		while size > 0 and left != 0:
+			# Pop.
+			var cur: int = val[0]
+			size -= 1
+			var lp: float = pri[size]
+			var lv: int = val[size]
+			pri.resize(size)
+			val.resize(size)
+			if size > 0:
+				var i: int = 0
+				while true:
+					var m: int = 2 * i + 1
+					if m >= size:
+						break
+					var mp: float = pri[m]
+					if m + 1 < size:
+						var rp: float = pri[m + 1]
+						if rp < mp or (rp == mp and val[m + 1] < val[m]):
+							m += 1
+							mp = rp
+					if mp < lp or (mp == lp and val[m] < lv):
+						pri[i] = mp
+						val[i] = val[m]
+						i = m
+					else:
+						break
+				pri[i] = lp
+				val[i] = lv
+			if closed[cur] == 1:
 				continue
 			left -= 1
 			spent += 1
-			_closed[cur] = 1
+			closed[cur] = 1
 			if cur == _goal_i:
 				_best = cur
 				done = true
-				return true
-			var cell: Vector2i = Vector2i(cur % _w, cur / _w)
-			var h: float = Pathfinder._heuristic(cell, _goal)
+				break
+			var x: int = cur % _w
+			var y: int = cur / _w
+			var dx: int = absi(x - _goal.x)
+			var dy: int = absi(y - _goal.y)
+			var h: float = (float(dx - dy) + DIAGONAL * float(dy) if dx > dy else float(dy - dx) + DIAGONAL * float(dx)) / MAX_TERRAIN_SPEED
 			if h < _best_h:
 				_best_h = h
 				_best = cur
 			var bits: int = _mask[cur]
-			for k: int in DIRS.size():
+			var inv: float = _inv[cur]
+			var level: int = _elev[cur]
+			var gone: float = g[cur]
+			for k: int in 8:
 				if bits & (1 << k) == 0:
 					continue
-				var d: Vector2i = DIRS[k]
-				var ni: int = cur + d.y * _w + d.x
-				if _closed[ni] == 1:
+				var ni: int = cur + steps[k]
+				if closed[ni] == 1:
 					continue
-				var t: float = (DIAGONAL if k >= 4 else 1.0) * 0.5 * (_inv[cur] + _inv[ni])
-				if _elev[ni] > _elev[cur]:
+				var t: float = (DIAGONAL if k >= 4 else 1.0) * 0.5 * (inv + _inv[ni])
+				if _elev[ni] > level:
 					t /= Movement.UPHILL_FACTOR
-				var cost: float = _g[cur] + t
-				if cost < _g[ni]:
-					_g[ni] = cost
-					_came[ni] = cur
-					_heap.push(cost + Pathfinder._heuristic(cell + d, _goal) * _weight, ni)
-		if _heap.is_empty():
+				var cost: float = gone + t
+				if cost < g[ni]:
+					g[ni] = cost
+					came[ni] = cur
+					var to: Vector2i = DIRS[k]
+					dx = absi(x + to.x - _goal.x)
+					dy = absi(y + to.y - _goal.y)
+					var p: float = cost + (float(dx - dy) + DIAGONAL * float(dy) if dx > dy else float(dy - dx) + DIAGONAL * float(dx)) / MAX_TERRAIN_SPEED * _weight
+					# Push.
+					pri.append(p)
+					val.append(ni)
+					var i: int = size
+					size += 1
+					while i > 0:
+						var up: int = (i - 1) >> 1
+						var pp: float = pri[up]
+						if p < pp or (p == pp and ni < val[up]):
+							pri[i] = pp
+							val[i] = val[up]
+							i = up
+						else:
+							break
+					pri[i] = p
+					val[i] = ni
+		_g = g
+		_came = came
+		_closed = closed
+		_heap._pri = pri
+		_heap._val = val
+		if size == 0:
 			done = true
 		return done
 
