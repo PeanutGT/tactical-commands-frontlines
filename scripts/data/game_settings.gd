@@ -7,9 +7,10 @@ extends RefCounted
 
 const SECTION: String = "settings"
 ## Every setting and what it is until the player changes it. Shares are percent.
+## scale_3d and smooth_edges (samples a pixel) start as project.godot has them.
 const DEFAULTS: Dictionary[StringName, Variant] = {
 	&"master_volume": 100, &"battle_volume": 100,
-	&"fullscreen": false, &"vsync": true, &"max_fps": 0, &"scale_3d": 100, &"show_fps": false,
+	&"fullscreen": false, &"vsync": true, &"max_fps": 0, &"scale_3d": 150, &"smooth_edges": 4, &"show_fps": false,
 	&"slim_panels": false,
 	&"edge_scroll": true, &"pan_speed": 100,
 	&"dev_mode": false,
@@ -17,7 +18,7 @@ const DEFAULTS: Dictionary[StringName, Variant] = {
 ## Lowest and highest of the numbers.
 const LIMITS: Dictionary[StringName, Vector2i] = {
 	&"master_volume": Vector2i(0, 100), &"battle_volume": Vector2i(0, 100),
-	&"max_fps": Vector2i(0, 240), &"scale_3d": Vector2i(50, 100), &"pan_speed": Vector2i(25, 200),
+	&"max_fps": Vector2i(0, 240), &"scale_3d": Vector2i(50, 200), &"smooth_edges": Vector2i(0, 4), &"pan_speed": Vector2i(25, 200),
 }
 const SILENT_DB: float = -80.0
 
@@ -113,3 +114,8 @@ static func _apply(id: StringName) -> void:
 			var tree: SceneTree = Engine.get_main_loop() as SceneTree
 			if tree != null and tree.root != null:
 				tree.root.scaling_3d_scale = number(id) / 100.0
+		&"smooth_edges":
+			var tree: SceneTree = Engine.get_main_loop() as SceneTree
+			if tree != null and tree.root != null:
+				var samples: int = number(id)
+				tree.root.msaa_3d = Viewport.MSAA_4X if samples >= 4 else (Viewport.MSAA_2X if samples >= 2 else Viewport.MSAA_DISABLED)

@@ -1,6 +1,6 @@
 class_name Support
 extends RefCounted
-## What each skill card does (SkillPlay has 線狀砲擊, 緊急撤退 and 空降增援).
+## What each skill card does (SkillPlay has 攔阻砲擊, 緊急撤退 and 空降增援).
 ## Distances are standard
 ## cells (20 m) and scale with the map; damage takes the pacing ×0.7 in
 ## Simulation.support_strike. Durations and penetration/suppression
@@ -51,7 +51,7 @@ const MARCH_TIRED_SEC: float = 5.0
 ## 火力壓制: fire rate for RAPID_FIRE_SEC.
 const RAPID_FIRE_RATE: float = 1.6
 const RAPID_FIRE_SEC: float = 20.0
-## 戰地修復: back this share of full strength (HP).
+## 戰地整補: back this share of full strength (HP).
 const MEND_SHARE: float = 0.35
 
 
@@ -298,7 +298,7 @@ static func _land(sim: Simulation, e: SupportEffect) -> void:
 	at = e.at
 	var half: float = e.half
 	var w: float = sim.std_cells(LINE_HALF_WIDTH)
-	# 線狀砲擊 is a longer, heavier 彈幕射擊.
+	# 攔阻砲擊 is a longer, heavier 彈幕射擊.
 	var dmg: float = (SkillPlay.LINE_DAMAGE if e.card == &"line_barrage" else BARRAGE_DAMAGE) * power
 	for u: SimUnit in sim.ground_units():
 		var near: float = _line_distance(Vector2(u.pos) / Simulation.SUBCELL, at, e.dir, half)
@@ -535,7 +535,7 @@ static func _per_vehicle(v: CombatVehicle, card_amount: float) -> float:
 	return card_amount * SoldierRules.CARD_DAMAGE_SCALE / maxi(1, v.type.figures)
 
 
-## 戰地修復 and 空投補給 on a squad: up to `share` of its men (at least one)
+## 戰地整補 and 空投補給 on a squad: up to `share` of its men (at least one)
 ## who are down come back, the wounded before the dead (Peanut, 2026-12-27),
 ## and the rest heal `share` of their health.
 static func mend_squad(w: SoldierWorld, sq: Squad, share: float = MEND_SHARE) -> void:

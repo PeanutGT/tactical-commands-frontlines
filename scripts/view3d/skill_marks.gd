@@ -6,7 +6,7 @@ extends RefCounted
 ## squad. Reads the simulation, changes nothing; Overlay3D draws it.
 
 ## SPEED: 強行軍、裝甲突擊、緊急撤退、突破. RAPID: 火力壓制. APS: 主動防護.
-## SHIELD: 附加裝甲. AMBUSH: 伏擊. MEND: 戰地修復、空投補給、戰場維修.
+## SHIELD: 加焊鋼板. AMBUSH: 伏擊. MEND: 戰地整補、空投補給、戰車搶修.
 enum Kind { SPEED, RAPID, APS, SHIELD, AMBUSH, MEND }
 
 const COLORS: Array[Color] = [Color("9cf06a"), Color("ffb04a"), Color("6fc8ff"), Color("d8e4f0"), Color("d79bff"), Color("6af0b4")]

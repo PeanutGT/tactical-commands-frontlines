@@ -2533,7 +2533,7 @@ func support_strike(side: int, v: SimUnit, damage: float, penetration: int, supp
 
 
 ## `dmg` and `sup` before `v`'s cover. A building never loses organization;
-## a 附加裝甲 shield soaks damage first.
+## a 加焊鋼板 shield soaks damage first.
 func _strike(side: int, v: SimUnit, dmg: float, sup: float, anti_armor: bool, from: Vector2i) -> void:
 	if not v.is_alive():
 		return

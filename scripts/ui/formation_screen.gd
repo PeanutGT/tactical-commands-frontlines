@@ -359,7 +359,8 @@ static func card_details(id: StringName) -> String:
 	if Card.is_deploy(id):
 		return Card.text(id) + "\n一直可用；打出後選群組與兵種"
 	if not Card.is_unit(id):
-		return Card.text(id) + "\n效果結束回牌庫底部"
+		var story: String = Card.story(id)
+		return Card.text(id) + "\n效果結束回牌庫底部" + ("\n\n" + story if story != "" else "")
 	var t: UnitType = UnitType.of(id)
 	var text: String = "血 %d｜裝甲 %d｜速度 %.1f m/s｜視野 %d m" % [t.max_hp, t.armor, t.field_mps(), roundi(t.vision_m * Vision.VISION_SCALE)]
 	if t.weapon != null:

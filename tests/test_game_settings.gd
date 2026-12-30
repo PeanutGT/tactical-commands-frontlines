@@ -35,6 +35,19 @@ func test_panels_are_small_unless_set_to_strips() -> void:
 	_done()
 
 
+func test_picture_starts_as_the_project_has_it() -> void:
+	_fresh()
+	check_eq(GameSettings.number(&"scale_3d"), roundi(100.0 * float(ProjectSettings.get_setting("rendering/scaling_3d/scale"))), "3D resolution")
+	check_eq(GameSettings.number(&"smooth_edges"), 1 << int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")), "samples a pixel")
+	_done()
+
+
+func test_text_of_small_panels_is_made_at_twice_its_size() -> void:
+	var view: Vector2 = Vector2(1600, 900)
+	check_eq(Hud.text_oversampling(view, Vector2(1920, 1080), 0.75), 1.8, "small panels")
+	check_eq(Hud.text_oversampling(view, Vector2(1920, 1080), 1.0), 0.0, "full size: left to the engine")
+
+
 func test_other_preferences_stay() -> void:
 	_fresh()
 	var cfg: ConfigFile = ConfigFile.new()
