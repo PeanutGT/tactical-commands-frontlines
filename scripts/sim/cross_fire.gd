@@ -154,6 +154,7 @@ func _vehicle_fire(v: CombatVehicle) -> void:
 	w.rounds.shooter = v.id
 	if v.weapon != null and v.weapon.can_fire() and w.laid(v, v.weapon, at) and v.cooldown <= 0.0 and _shoot_card_unit(v.weapon, v.mods, v.ground_pos(), Gunnery.CAR_MUZZLE, 0.0, v.side, t, at, v.fire_scale * GeneralSkills.ambush_mult(v, _sim.tick)):
 		GeneralSkills.fired(v, _sim.tick)
+		v.gun_tick = _sim.tick
 		v.cooldown = v.weapon.cooldown_sec * (0.75 + 0.5 * _sim.rng.next_float())
 	if v.mg != null and v.mg.can_fire() and w.laid(v, v.mg, at) and v.mg_cooldown <= 0.0 and _shoot_card_unit(v.mg, v.mods, v.ground_pos(), Gunnery.CAR_MUZZLE, 0.0, v.side, t, at, v.fire_scale * GeneralSkills.ambush_mult(v, _sim.tick)):
 		GeneralSkills.fired(v, _sim.tick)

@@ -31,6 +31,9 @@ const BURN_SEC: float = 16.0
 const SMOKE_SEC: float = 45.0
 const BURN_GAP: float = 0.16
 const BURN_MOST: int = 10
+## Rounds of vehicles that do not fly flat leave the drawn muzzle and are back
+## on the way the simulation has them after this many cells.
+const JOIN_CELLS: float = 7.0
 const EARTH: Color = Color(0.5, 0.42, 0.31)
 const SPARK: Color = Color(1.0, 0.85, 0.55)
 
@@ -64,6 +67,8 @@ var _ppc: float = 26.0
 var _now: float = 0.0
 ## Missile id -> where its smoke has got to.
 var _trail: Dictionary[int, Vector3] = {}
+## Round id -> from where the simulation fires it to the drawn muzzle.
+var _aside: Dictionary[int, Vector3] = {}
 ## Vehicle id -> how its guns are drawn (Soldiers3D.tops).
 var tops: Dictionary[int, VehicleTop] = {}
 var _burn_next: float = 0.0
@@ -82,6 +87,7 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	_mpc = world.map.config.meters_per_cell
 	_read = _flight.event_count
 	_burn_next = 0.0
+	_aside.clear()
 	_blown.clear()
 	_now = world.tick * SoldierRules.TICK_SEC
 	craters.setup(world.map, field)
@@ -369,11 +375,22 @@ func _add(xf: Transform3D, color: Color, custom: Color) -> void:
 func _draw_flying() -> void:
 	var f: float = clampf(_now / SoldierRules.TICK_SEC - (_world.tick - 1), 0.0, 1.0)
 	var seen: Dictionary[int, Vector3] = {}
+	var aside: Dictionary[int, Vector3] = {}
 	for r: Round in _flight.flying:
 		if not _sees(r.pos, r.side):
 			continue
 		var at: Vector3 = place(r.last.lerp(r.pos, f))
 		var behind: Vector3 = place(r.last.lerp(r.pos, f) - r.vel * 0.02)
+		var out: float = INF  # how far it is from the drawn muzzle
+		if r.weapon.flight != SoldierWeapon.Flight.SHELL and tops.has(r.by):
+			var from: Vector3 = place(r.from)
+			if not _aside.has(r.id):
+				var muzzle: Vector3 = tops[r.by].muzzle(false)
+				_aside[r.id] = muzzle - from if muzzle.is_finite() else Vector3.ZERO
+			aside[r.id] = _aside[r.id]
+			behind += _aside[r.id] * maxf(0.0, 1.0 - behind.distance_to(from) / JOIN_CELLS)
+			at += _aside[r.id] * maxf(0.0, 1.0 - at.distance_to(from) / JOIN_CELLS)
+			out = at.distance_to(from + _aside[r.id])
 		var way: Vector3 = (at - behind).normalized()
 		if way == Vector3.ZERO:
 			continue
@@ -381,17 +398,22 @@ func _draw_flying() -> void:
 			SoldierWeapon.Flight.SHELL:
 				# Nothing of it shows before it is out of the barrel.
 				var muzzle: Vector3 = tops[r.by].muzzle(false) if tops.has(r.by) else Vector3.INF
-				var out: float = (at - muzzle).dot(way) if muzzle.is_finite() else INF
+				out = (at - muzzle).dot(way) if muzzle.is_finite() else INF
 				if out > 0.0:
 					_streak(at, way, minf(1.5, out), 0.13, TRACER[r.side].lightened(0.3), 0.9)
 			SoldierWeapon.Flight.LOB:
-				_streak(at, way, 0.7, 0.12, Color(0.16, 0.15, 0.14), 0.0)
-				_streak(at, way, 1.6, 0.05, Color(PALE, 0.5), 0.0)
+				_streak(at, way, minf(0.7, out), 0.12, Color(0.16, 0.15, 0.14), 0.0)
+				if tops.has(r.by) and tops[r.by].rockets:
+					_streak(at - way * minf(0.5, out), way, minf(0.8, out), 0.22, FIRE.lightened(0.3), 1.0)
+					_smoke_trail(r.id, at - way * minf(0.8, out), seen)
+				else:
+					_streak(at, way, minf(1.6, out), 0.05, Color(PALE, 0.5), 0.0)
 			_:
 				_streak(at, way, 0.55, 0.12, Color(0.85, 0.85, 0.8), 0.0)
 				_streak(at - way * 0.4, way, 0.6, 0.2, FIRE.lightened(0.3), 1.0)
 				_smoke_trail(r.id, at - way * 0.6, seen)
 	_trail = seen
+	_aside = aside
 
 
 func _smoke_trail(id: int, at: Vector3, seen: Dictionary[int, Vector3]) -> void:

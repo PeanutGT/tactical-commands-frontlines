@@ -1,7 +1,7 @@
 extends SceneTree
-## Films the detailed main battle tank in short scenes of a match (see also
+## Films a detailed vehicle (the main battle tank by default) in short scenes of a match (see also
 ## film_tank.gd):
-##   godot --path . --resolution 1280x720 --fixed-fps 30 --write-movie <out>.avi --script res://tools/film_tank_scenes.gd -- <scene>
+##   godot --path . --resolution 1280x720 --fixed-fps 30 --write-movie <out>.avi --script res://tools/film_tank_scenes.gd -- <scene> [vehicle]
 ## Scenes: drive (a winding way, close to the tracks), hatch (the commander
 ## goes in when an enemy comes and out again after), gun (the main gun close
 ## up), battle (tanks of both sides), zoom (from far away to close up).
@@ -13,6 +13,7 @@ var _main: Node
 var _frames: int = 0
 var _time: float = 0.0
 var _scene: String = "drive"
+var _card: StringName = &"tank"
 var _cars: Array[CombatVehicle] = []
 var _foes: Array[CombatVehicle] = []
 var _way: Array[Vector2] = []
@@ -25,6 +26,8 @@ func _initialize() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	if args.size() > 0:
 		_scene = args[0]
+	if args.size() > 1:
+		_card = StringName(args[1])
 	_main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	_main.practice = true
 	_main.map_dir = CombatLab.MAP_DIR
@@ -37,7 +40,7 @@ func _initialize() -> void:
 
 ## A lone tank of `side` at `at` (cells), looking along `way`.
 func _tank(side: int, at: Vector2, way: Vector2) -> CombatVehicle:
-	var section: Array[CombatVehicle] = _world.add_section(side, at * _mpc, &"tank")
+	var section: Array[CombatVehicle] = _world.add_section(side, at * _mpc, _card)
 	for i: int in range(1, section.size()):
 		_world.vehicles.erase(section[i])
 	var v: CombatVehicle = section[0]

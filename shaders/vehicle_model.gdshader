@@ -15,7 +15,9 @@ render_mode diffuse_lambert, specular_disabled;
 // the barrel has run back (0..1), .g how far the hatch is open (0..1) and .b
 // how far the roof gun is turned, right above 0. UV.y there: 9 slides back
 // with the gun (UV2 = how far), 10 hatch lid (UV2 = its hinge), 11 the man in
-// the hatch, 12 turns with the roof gun (its pivot's x in UV.x, z in UV2.x).
+// the hatch, 12 turns with the roof gun (its pivot's x in UV.x, z in UV2.x),
+// 13 a man always in sight until the vehicle is lost (hulls too), 14 as 9 for
+// the second of two barrels. .r below 0: the second barrel is the one back.
 
 #include "unit_paint.gdshaderinc"
 
@@ -41,7 +43,13 @@ void vertex() {
 	if (kind >= 9) {
 		bool lost = INSTANCE_CUSTOM.a > 1.5;
 		if (kind == 9) {
-			VERTEX.zy += UV2 * INSTANCE_CUSTOM.r;
+			VERTEX.zy += UV2 * max(INSTANCE_CUSTOM.r, 0.0);
+		} else if (kind == 14) {
+			VERTEX.zy += UV2 * max(-INSTANCE_CUSTOM.r, 0.0);
+		} else if (kind == 13) {
+			if (lost) {
+				VERTEX = vec3(0.0);  // no body is shown
+			}
 		} else if (kind == 10) {
 			float a = LID_OPEN * (lost ? 1.0 : INSTANCE_CUSTOM.g);
 			mat2 swing = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));

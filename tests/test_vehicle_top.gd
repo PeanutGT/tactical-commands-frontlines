@@ -37,13 +37,51 @@ func test_an_old_shot_does_not_kick_when_first_seen() -> void:
 	check(not VehicleTop.new().update(v, v.turret, 60, DT), "old shot")
 
 
-func test_bullet_guns_do_not_run_back() -> void:
+func test_bullet_guns_do_not_rock_the_vehicle() -> void:
 	var v: CombatVehicle = _tank(_world())
 	check(VehicleTop.kicks(v), "a tank gun does")
 	v.weapon = SoldierWeapon.vehicle_mg()
 	check(not VehicleTop.kicks(v), "a machine gun does not")
 	v.weapon = null
 	check(not VehicleTop.kicks(v), "nor does no gun")
+
+
+func test_bullet_guns_run_back_only_briefly() -> void:
+	var v: CombatVehicle = _tank(_world())
+	v.weapon = SoldierWeapon.vehicle_mg()
+	var top: VehicleTop = VehicleTop.new()
+	top.update(v, v.turret, 0, DT)
+	v.gun_tick = 1
+	var most: float = 0.0
+	for i: int in 12:
+		check(not top.update(v, v.turret, 1, DT), "does not rock it")
+		most = maxf(most, top.recoil)
+	check(most > 0.5 and top.recoil == 0.0, "back %s and home after 0.2 s: %s" % [most, top.recoil])
+
+
+func test_two_barrels_fire_in_turn() -> void:
+	var v: CombatVehicle = _tank(_world())
+	var model: UnitModels.Car = UnitModels.close_car(&"breakthrough_tank")
+	var top: VehicleTop = VehicleTop.new()
+	top.update(v, v.turret, 0, DT)
+	var at: Array[Vector3] = []
+	var back: Array[float] = []
+	for i: int in 2:
+		v.gun_tick = 1 + i
+		top.update(v, v.turret, 1 + i, DT)
+		top.update(v, v.turret, 1 + i, DT)
+		top.draw(model, Transform3D.IDENTITY)
+		at.append(top.muzzle(false))
+		back.append(top.custom(0).r)
+	check(absf(at[0].x - at[1].x) > 0.9, "from one muzzle, then the other: %s" % [at])
+	check(back[0] * back[1] < 0.0, "each barrel runs back itself: %s" % [back])
+
+
+func test_a_vehicle_without_a_roof_gun_fires_all_from_its_main_one() -> void:
+	var model: UnitModels.Car = UnitModels.close_car(&"apc")
+	var top: VehicleTop = VehicleTop.new()
+	top.draw(model, Transform3D.IDENTITY)
+	check(model.gun != Vector3.ZERO and top.muzzle(true).is_equal_approx(model.gun), "at %s" % top.muzzle(true))
 
 
 func test_hatch_shuts_in_contact_and_opens_in_quiet() -> void:
@@ -100,8 +138,20 @@ func test_thrown_turret_lands_beside_the_hull_and_others_stay_on() -> void:
 	check_eq(VehicleTop.lost(4, 10.0, mount).origin, Vector3.ZERO, "stays on")
 
 
+func test_a_tall_launcher_falls_on_its_side() -> void:
+	var model: UnitModels.Car = UnitModels.close_car(&"mrl")
+	var wide: float = VehicleTop.falls_over(&"mrl", model)
+	check(wide > 1.0, "the rocket launcher is tall: %s" % wide)
+	check_eq(VehicleTop.falls_over(&"tank", UnitModels.close_car(&"tank")), 0.0, "a tank's turret is not")
+	var by: Transform3D = VehicleTop.lost(3, 10.0, model.mount.y, VehicleTop.clear_of(model), wide)
+	check(by.basis.y.y < 0.3, "on its side: %s" % by.basis.y)
+	check(by.origin.y + model.mount.y > 1.0, "on the ground, not in it")
+
+
 func test_detailed_models_take_the_place_of_the_ordinary_ones() -> void:
-	check(UnitModels.has_close(&"tank"), "the main battle tank has one")
+	for id: StringName in UnitModels.CARS:
+		if id != &"aa_vehicle" and id != &"bridge_layer":  # not in the game for now
+			check(UnitModels.has_close(id), "%s has one" % id)
 	check(UnitModels.close_car(&"truck") == UnitModels.car(&"truck"), "others keep theirs")
 	for id: StringName in UnitModels.CARS:
 		if not UnitModels.has_close(id):
@@ -112,4 +162,5 @@ func test_detailed_models_take_the_place_of_the_ordinary_ones() -> void:
 		var size_b: Vector3 = b.hull.get_aabb().size
 		check(absf(size_a.x - size_b.x) < 0.3 and absf(size_a.z - size_b.z) < 0.35, "%s hull %s, was %s" % [id, size_b, size_a])
 		check(a.mount.distance_to(b.mount) < 0.05, "%s turret mount %s, was %s" % [id, b.mount, a.mount])
-		check(b.gun != Vector3.ZERO, "%s knows its muzzle" % id)
+		check((a.turret == null) == (b.turret == null), "%s has a turret if it had one" % id)
+		check(b.turret == null or b.gun != Vector3.ZERO, "%s knows its muzzle" % id)

@@ -536,7 +536,7 @@ func _add_cars(follow: float, delta: float) -> void:
 			top.basis.y *= high
 			top.origin = xf * model.mount
 			if v.dead and UnitModels.has_close(v.type.id):
-				top = _lost_top(v, top, xf, model.mount)
+				top = _lost_top(v, top, xf, UnitModels.close_car(v.type.id))
 			gun.draw(model, top)
 			_car_batch(model.turret).add(top, shade, gun.custom(2 if v.dead else v.side))
 		_drawn += 1
@@ -548,9 +548,9 @@ func _add_cars(follow: float, delta: float) -> void:
 
 
 ## Where the turret of the lost `v` is, which stood at `top` on hull `xf`.
-func _lost_top(v: CombatVehicle, top: Transform3D, xf: Transform3D, mount: Vector3) -> Transform3D:
-	var by: Transform3D = VehicleTop.lost(v.id, (_world.tick - v.dead_tick) * SoldierRules.TICK_SEC, mount.y)
-	return Transform3D(xf.basis * by.basis * xf.basis.inverse() * top.basis, xf * (mount + by.origin))
+func _lost_top(v: CombatVehicle, top: Transform3D, xf: Transform3D, model: UnitModels.Car) -> Transform3D:
+	var by: Transform3D = VehicleTop.lost(v.id, (_world.tick - v.dead_tick) * SoldierRules.TICK_SEC, model.mount.y, VehicleTop.clear_of(model), VehicleTop.falls_over(v.type.id, model))
+	return Transform3D(xf.basis * by.basis * xf.basis.inverse() * top.basis, xf * (model.mount + by.origin))
 
 
 ## Vehicles that are still card units (supply trucks), placed by Units3D.
@@ -575,7 +575,7 @@ func _add_card_vehicles(delta: float) -> void:
 		cars_at.append(xf.origin)
 		var stands: Transform3D = _xform(at, way, CARD_CAR_SCALE * _zoom, ride.up())
 		stands.origin.y += ride.lift
-		_car_batch(UnitModels.car(m[0], _far_cars).hull).add(stands, Color.WHITE, ride.custom(m[2]))
+		_car_batch((UnitModels.close_car(m[0]) if _close_cars else UnitModels.car(m[0], _far_cars)).hull).add(stands, Color.WHITE, ride.custom(m[2]))
 
 
 func _ride(id: int) -> VehicleRide:

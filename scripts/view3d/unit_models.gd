@@ -8,7 +8,7 @@ extends RefCounted
 ## and gun length for vehicles, headgear, pack and weapon for soldiers. They
 ## are painted in their army's camouflage; the side's own colour is on roofs,
 ## the back ends of the track guards, helmets and arms. Each has a simpler
-## model for the camera far away (`far`). Some vehicles have a detailed one for
+## model for the camera far away (`far`). Most vehicles have a detailed one for
 ## the camera close up in art/models/cars.glb (tools/blender/make_cars.py),
 ## of the same size and with its turret in the same place.
 
@@ -39,6 +39,8 @@ class Car:
 	## Of detailed models, in the turret's space: the main gun's muzzle, the
 	## roof gun's pivot and its muzzle; ZERO for what it has not.
 	var gun: Vector3 = Vector3.ZERO
+	## A second muzzle that fires in turn with it.
+	var gun2: Vector3 = Vector3.ZERO
 	var mg: Vector3 = Vector3.ZERO
 	var mg_end: Vector3 = Vector3.ZERO
 
@@ -108,6 +110,7 @@ static func close_car(id: StringName) -> Car:
 		c.turret = _close_meshes.get(id + "_turret")
 		c.mount = _close_places.get(id + "_turret", Vector3.ZERO)
 		c.gun = _close_places.get(id + "_gun", Vector3.ZERO)
+		c.gun2 = _close_places.get(id + "_gun2", Vector3.ZERO)
 		c.mg = _close_places.get(id + "_mg", Vector3.ZERO)
 		c.mg_end = _close_places.get(id + "_mg_end", Vector3.ZERO)
 		_cars[key] = c
