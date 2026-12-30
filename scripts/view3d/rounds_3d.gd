@@ -71,6 +71,8 @@ var _trail: Dictionary[int, Vector3] = {}
 var _aside: Dictionary[int, Vector3] = {}
 ## Vehicle id -> how its guns are drawn (Soldiers3D.tops).
 var tops: Dictionary[int, VehicleTop] = {}
+## Blows of thrown turrets to show (Soldiers3D.thuds).
+var thuds: Array[Array] = []
 var _burn_next: float = 0.0
 ## Vehicles whose end has been shown.
 var _blown: Dictionary[int, bool] = {}
@@ -134,6 +136,9 @@ func refresh(delta: float) -> void:
 	_now = clampf(_now + delta, tick_at - SoldierRules.TICK_SEC * 1.5, tick_at)
 	_take_events()
 	_burn(delta)
+	for t: Array in thuds:
+		_thud(t[0], t[1])
+	thuds.clear()
 	_used = 0
 	var left: Array[Bit] = []
 	for b: Bit in _bits:
@@ -170,6 +175,19 @@ func _take_events() -> void:
 		var born: float = e.tick * SoldierRules.TICK_SEC
 		if _sees(e.at, e.side) or _sees(e.to, e.side):
 			_show(e, born)
+
+
+## Dust and clods where a turret strikes the ground, `speed` metres a second.
+func _thud(at: Vector3, speed: float) -> void:
+	if _bits.size() > MOST - 200:
+		return
+	var hard: float = clampf(speed / 8.0, 0.25, 1.0)
+	for k: int in 7:
+		var out: Vector2 = Vector2.from_angle(TAU * (k + randf()) / 7.0)
+		var dust: Bit = _puff(at, _now, randf_range(0.7, 1.3), Vector2(0.12, 0.7) * (0.5 + hard), Color(EARTH.lightened(0.15), 0.5 * hard))
+		dust.vel = Vector3(out.x, 0.25, out.y) * 1.3 * hard
+		dust.stop = 0.7
+	_burst_out(at, _now, int(8 * hard), 1.6 * hard, EARTH, 0.0, 0.5)
 
 
 ## Fire and smoke over vehicles lost lately.

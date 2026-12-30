@@ -129,23 +129,50 @@ func test_firing_is_noted_by_the_world() -> void:
 	check(v.gun_tick > 0, "main gun fired at %d" % v.gun_tick)
 
 
-func test_thrown_turret_lands_beside_the_hull_and_others_stay_on() -> void:
-	var mount: float = UnitModels.close_car(&"tank").mount.y
-	var thrown: Transform3D = VehicleTop.lost(3, 10.0, mount)
-	check(VehicleTop.is_thrown(3) and absf(thrown.origin.x) > 1.8, "clear of the middle: %s" % thrown.origin)
-	check(thrown.origin.y + mount > 0.0 and thrown.origin.y + mount < 1.0, "on the ground: %s" % thrown.origin)
-	check(VehicleTop.lost(3, VehicleTop.FLY_SEC * 0.5, mount).origin.y > 1.5, "through the air")
-	check_eq(VehicleTop.lost(4, 10.0, mount).origin, Vector3.ZERO, "stays on")
+func _flight(id: int, thrown: bool, card: StringName) -> TurretFlight:
+	var model: UnitModels.Car = UnitModels.close_car(card)
+	return TurretFlight.new(id, thrown, model, Transform3D(Basis.IDENTITY, model.mount))
 
 
-func test_a_tall_launcher_falls_on_its_side() -> void:
-	var model: UnitModels.Car = UnitModels.close_car(&"mrl")
-	var wide: float = VehicleTop.falls_over(&"mrl", model)
-	check(wide > 1.0, "the rocket launcher is tall: %s" % wide)
-	check_eq(VehicleTop.falls_over(&"tank", UnitModels.close_car(&"tank")), 0.0, "a tank's turret is not")
-	var by: Transform3D = VehicleTop.lost(3, 10.0, model.mount.y, VehicleTop.clear_of(model), wide)
-	check(by.basis.y.y < 0.3, "on its side: %s" % by.basis.y)
-	check(by.origin.y + model.mount.y > 1.0, "on the ground, not in it")
+func test_thrown_turrets_fall_like_heavy_things_and_come_to_rest() -> void:
+	for card: StringName in [&"tank", &"breakthrough_tank", &"scout_car", &"spg", &"mrl", &"mortar"]:
+		for id: int in range(3, 21, 3):
+			var f: TurretFlight = _flight(id, true, card)
+			var heights: Array[float] = []
+			while f._sec < 12.0 and not f.resting:
+				f.run_to(f._sec + DT)
+				heights.append(f._at.y)
+			var name: String = "%s %d" % [card, id]
+			check(f.resting and f._sec < TurretFlight.LONGEST_SEC, "%s lies still after %.1f s" % [name, f._sec])
+			var top: int = heights.find(heights.max())
+			check(top > 10, "%s goes up for a while: %d" % [name, top])
+			# Slow at the top, fast on the way down.
+			check(heights[top] - heights[top + 6] < heights[top + 12] - heights[top + 18], "%s falls faster and faster" % name)
+			var low: float = INF
+			for p: Vector3 in f._points:
+				low = minf(low, (f.pose * p).y)
+			check(low > -0.12 and low < f._hull.end.y + 0.1, "%s lies on something: %.2f" % [name, low])
+
+
+func test_a_lifted_turret_drops_back_on_its_hull() -> void:
+	for id: int in [1, 2, 4, 5, 7]:
+		var f: TurretFlight = _flight(id, false, &"tank")
+		var most: float = 0.0
+		while not f.resting:
+			f.run_to(f._sec + DT)
+			most = maxf(most, f.pose.origin.y)
+		check(most > f._hull.end.y + 0.05, "%d hops: %.2f" % [id, most])
+		check(absf(f.pose.origin.y - f._hull.end.y) < 0.35 and Vector2(f.pose.origin.x, f.pose.origin.z).length() < 1.0, "%d is still on: %s" % [id, f.pose.origin])
+
+
+func test_a_turret_goes_the_same_way_every_time() -> void:
+	var a: TurretFlight = _flight(3, true, &"tank")
+	var b: TurretFlight = _flight(3, true, &"tank")
+	for i: int in 700:
+		a.run_to(i * DT)
+	for i: int in 200:
+		b.run_to(12.0)
+	check(a.pose.is_equal_approx(b.pose), "%s and %s" % [a.pose.origin, b.pose.origin])
 
 
 func test_detailed_models_take_the_place_of_the_ordinary_ones() -> void:

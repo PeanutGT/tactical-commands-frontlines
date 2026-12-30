@@ -21,21 +21,16 @@ const LID_RATE: float = 1.4
 const LID_SHUT_RATE: float = 3.5
 ## Roof guns turn at most this fast, radians a second.
 const PIVOT_RATE: float = 2.6
-## One in so many lost vehicles throws its turret off: for how long it flies,
-## how high, how far away it lands (model metres) and how far it tips.
+## One in so many lost vehicles throws its turret off; the others only have it
+## lifted (TurretFlight).
 const THROWN_ONE_IN: int = 3
-const FLY_SEC: float = 1.1
-const FLY_HIGH: float = 3.2
-const FLY_FAR: float = 3.4
-const FLY_TIP: float = 0.42
-## Rocket launchers, which are tall, end up on their side.
-const TALL_TIP: float = 1.45
-## Others are left with it this much askew.
-const ASKEW: float = 0.07
 
 ## Types whose main gun throws rockets high up.
 const ROCKET_CARS: Array[StringName] = [&"mrl"]
 
+## How its turret goes once it is lost; null until then.
+var flight: TurretFlight = null
+var _lost_sec: float = 0.0
 var recoil: float = 0.0
 var open: float = 0.0
 var pivot: float = 0.0
@@ -101,31 +96,16 @@ static func is_thrown(id: int) -> bool:
 	return id % THROWN_ONE_IN == 0
 
 
-## Where the turret of lost vehicle `id` is, `sec` after it was lost, on top
-## of standing at its mount, `mount_y` metres up, and `far` to the side if it
-## is thrown off (all in model metres). `wide`: half the width of a tall one
-## that falls on its side, 0 for others.
-static func lost(id: int, sec: float, mount_y: float, far: float = FLY_FAR, wide: float = 0.0) -> Transform3D:
-	var turn: float = float(id * 37 % 100) / 100.0 * TAU
-	if not is_thrown(id):
-		return Transform3D(Basis(Vector3(cos(turn), 0.0, sin(turn)), ASKEW * clampf(sec * 4.0, 0.0, 1.0)), Vector3.ZERO)
-	var f: float = clampf(sec / FLY_SEC, 0.0, 1.0)
-	# To one side or the other, where it lies clear of the hull.
-	var side: float = 1.0 if id % 2 == 0 else -1.0
-	var to: Vector3 = Vector3(side * far, maxf(0.35, wide) - mount_y, sin(turn) * 1.2)
-	var at: Vector3 = Vector3(to.x * f, to.y * f * f + FLY_HIGH * 4.0 * f * (1.0 - f), to.z * f)
-	var tip: Basis = Basis(Vector3.BACK, -side * ((TALL_TIP if wide > 0.0 else FLY_TIP) * f + sin(f * PI) * 0.9))
-	return Transform3D(tip * Basis(Vector3.UP, side * 1.3 * f), at)
-
-
-## How far to the side the turret of `model` lies clear of its hull.
-static func clear_of(model: UnitModels.Car) -> float:
-	return (model.hull.get_aabb().size.x + model.turret.get_aabb().size.x) * 0.5
-
-
-## Half the width of the turret of type `id` if it falls on its side, else 0.
-static func falls_over(id: StringName, model: UnitModels.Car) -> float:
-	return model.turret.get_aabb().size.x * 0.5 if ROCKET_CARS.has(id) else 0.0
+## Where the turret of the lost `v` is in the space of its hull, `sec` after it
+## was lost by the world's clock, which goes in ticks; `delta` of match time
+## has passed since the last call. It stood at `start`.
+func lost(v: CombatVehicle, model: UnitModels.Car, start: Transform3D, sec: float, delta: float) -> Transform3D:
+	if flight == null:
+		flight = TurretFlight.new(v.id, is_thrown(v.id), model, start)
+		_lost_sec = sec - SoldierRules.TICK_SEC
+	_lost_sec = clampf(_lost_sec + delta, sec - SoldierRules.TICK_SEC, sec)
+	flight.run_to(_lost_sec)
+	return flight.pose
 
 
 ## Its turret is drawn at `top` as `model`.

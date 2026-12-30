@@ -1157,3 +1157,4 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 - 射擊卡牌單位時也記 `gun_tick`。
 - 效能（RTX 3050 筆電，1080p，3D 150%，12 種混合）：40 輛近看每格 15.3 到 16.4 ms，舊模型 12.8 ms；15 輛沒有量得出的差別。
 - 工具：`film_tank.gd [vehicle] …` 可拍任何一種，`measure_cars_view.gd mix`。
+- 被擊毀的砲塔改用剛體計算（`TurretFlight`，只在畫面層）：爆炸給初速和翻滾，之後受重力、撞地面或車身、彈跳、磨擦、停下；三分之一炸飛，其餘頂起一下再掉回車上。同一輛車每次結果相同。原因：Peanut 覺得固定曲線的起落很假。

@@ -175,6 +175,9 @@ var _rides: Dictionary[int, VehicleRide] = {}
 var _towed: Dictionary[int, Vector2] = {}
 ## Vehicle id -> what its gun and hatches are doing.
 var tops: Dictionary[int, VehicleTop] = {}
+## Turrets that struck something since they were last taken: [where in cells,
+## how hard].
+var thuds: Array[Array] = []
 ## Height of each crushed wreck as drawn, share of the whole one.
 var _scrap: Dictionary[int, float] = {}
 var _drawn: int = 0
@@ -200,6 +203,7 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	_scrap.clear()
 	_rides.clear()
 	tops.clear()
+	thuds.clear()
 	_towed.clear()
 	if _material == null:
 		_material = ShaderMaterial.new()
@@ -536,7 +540,7 @@ func _add_cars(follow: float, delta: float) -> void:
 			top.basis.y *= high
 			top.origin = xf * model.mount
 			if v.dead and UnitModels.has_close(v.type.id):
-				top = _lost_top(v, top, xf, UnitModels.close_car(v.type.id))
+				top = _lost_top(v, gun, top, xf, delta * match_speed)
 			gun.draw(model, top)
 			_car_batch(model.turret).add(top, shade, gun.custom(2 if v.dead else v.side))
 		_drawn += 1
@@ -548,9 +552,13 @@ func _add_cars(follow: float, delta: float) -> void:
 
 
 ## Where the turret of the lost `v` is, which stood at `top` on hull `xf`.
-func _lost_top(v: CombatVehicle, top: Transform3D, xf: Transform3D, model: UnitModels.Car) -> Transform3D:
-	var by: Transform3D = VehicleTop.lost(v.id, (_world.tick - v.dead_tick) * SoldierRules.TICK_SEC, model.mount.y, VehicleTop.clear_of(model), VehicleTop.falls_over(v.type.id, model))
-	return Transform3D(xf.basis * by.basis * xf.basis.inverse() * top.basis, xf * (model.mount + by.origin))
+func _lost_top(v: CombatVehicle, gun: VehicleTop, top: Transform3D, xf: Transform3D, delta: float) -> Transform3D:
+	var sec: float = (_world.tick - v.dead_tick) * SoldierRules.TICK_SEC
+	var by: Transform3D = gun.lost(v, UnitModels.close_car(v.type.id), xf.affine_inverse() * top, sec, delta)
+	if gun.flight.thud > TurretFlight.THUD:
+		thuds.append([xf * gun.flight.thud_at, gun.flight.thud])
+	gun.flight.thud = 0.0
+	return xf * by
 
 
 ## Vehicles that are still card units (supply trucks), placed by Units3D.
