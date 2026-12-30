@@ -28,11 +28,15 @@ const ZOOM_MAX: float = 1.7
 ## Below this many the simpler models of soldiers and vehicles do.
 const NEAR_MEN_PPC: float = 32.0
 const NEAR_CARS_PPC: float = 20.0
+## From this many on vehicles are drawn in detail (UnitModels.close_car).
+const CLOSE_CARS_PPC: float = 32.0
 const SIDE_COLORS: Array[Color] = [Color(0.42, 0.62, 0.92), Color(0.92, 0.4, 0.34)]
 const WOUNDED_SHADE: Color = Color(0.45, 0.45, 0.45)
 ## The same for kinds with a skeleton, whose pose tells it already.
 const DOWN_SHADE: Color = Color(0.72, 0.7, 0.68)
 const WRECK_SHADE: Color = Color(0.42, 0.39, 0.36)
+## Of detailed models, which have more dark parts.
+const WRECK_SHADE_CLOSE: Color = Color(0.56, 0.54, 0.54)
 const SCRAP_SHADE: Color = Color(0.55, 0.5, 0.45)
 ## A crushed wreck keeps this share of its height, and sinks to it this fast.
 const SCRAP_HIGH: float = 0.24
@@ -151,6 +155,9 @@ var _mpc: float = 20.0
 var _zoom: float = 1.0
 var _far_men: bool = false
 var _far_cars: bool = false
+var _close_cars: bool = false
+## Tools only: no detailed vehicles, to compare.
+static var plain_cars: bool = false
 var _material: ShaderMaterial
 var _car_material: ShaderMaterial
 var _batches: Dictionary[ArrayMesh, Batch] = {}
@@ -166,6 +173,8 @@ var _drawn_turret: Dictionary[int, Vector2] = {}
 ## the back axle of each card vehicle was drawn (metres).
 var _rides: Dictionary[int, VehicleRide] = {}
 var _towed: Dictionary[int, Vector2] = {}
+## Vehicle id -> what its gun and hatches are doing.
+var tops: Dictionary[int, VehicleTop] = {}
 ## Height of each crushed wreck as drawn, share of the whole one.
 var _scrap: Dictionary[int, float] = {}
 var _drawn: int = 0
@@ -190,6 +199,7 @@ func setup(world: SoldierWorld, field: HeightField) -> void:
 	_drawn_turret.clear()
 	_scrap.clear()
 	_rides.clear()
+	tops.clear()
 	_towed.clear()
 	if _material == null:
 		_material = ShaderMaterial.new()
@@ -209,6 +219,7 @@ func set_zoom(px_per_cell: float) -> void:
 	_zoom = clampf(ZOOM_REF_PPC / maxf(px_per_cell, 0.001), 1.0, ZOOM_MAX)
 	_far_men = px_per_cell < NEAR_MEN_PPC
 	_far_cars = px_per_cell < NEAR_CARS_PPC
+	_close_cars = px_per_cell >= CLOSE_CARS_PPC and not plain_cars
 
 
 ## Writes every batch again from the world (call once per frame). `delta` 0
@@ -496,12 +507,20 @@ func _add_cars(follow: float, delta: float) -> void:
 		if shown.is_valid() and not shown.call(v.id, v.side):
 			continue
 		var at: Vector2 = _glide(v.id, v.ground_pos(), follow)
-		var model: UnitModels.Car = UnitModels.car(v.type.id, _far_cars)
-		var shade: Color = WRECK_SHADE if v.dead else Color.WHITE
+		var model: UnitModels.Car = UnitModels.close_car(v.type.id) if _close_cars else UnitModels.car(v.type.id, _far_cars)
+		var burnt: Color = WRECK_SHADE_CLOSE if _close_cars and UnitModels.has_close(v.type.id) else WRECK_SHADE
+		var shade: Color = burnt if v.dead else Color.WHITE
 		var way: Vector2 = _swing(_drawn_way, v.id, v.facing, follow)
 		var ride: VehicleRide = _ride(v.id)
 		ride.update(at, way, v.half, v.wheels.x > 0.0, v.lock, CAR_SCALE, _field, _mpc, delta if match_speed > 0.0 else 0.0)
 		var side: Color = ride.custom(2 if v.dead else v.side)
+		var turret: Vector2 = _swing(_drawn_turret, v.id, v.turret, follow)
+		var gun: VehicleTop = tops.get(v.id)
+		if gun == null:
+			gun = VehicleTop.new()
+			tops[v.id] = gun
+		if gun.update(v, turret, _world.tick, delta * match_speed):
+			ride.kick(turret, VehicleTop.ROCK)
 		var up: Vector3 = ride.up()
 		var xf: Transform3D = _xform(at, way, k, up)
 		xf.origin.y += ride.lift
@@ -509,20 +528,29 @@ func _add_cars(follow: float, delta: float) -> void:
 		if v.flat:
 			high = lerpf(_scrap.get(v.id, 1.0), SCRAP_HIGH, 1.0 - exp(-SCRAP_RATE * delta)) if delta > 0.0 else SCRAP_HIGH
 			_scrap[v.id] = high
-			shade = SCRAP_SHADE.lerp(WRECK_SHADE, inverse_lerp(SCRAP_HIGH, 1.0, high))
+			shade = SCRAP_SHADE.lerp(burnt, inverse_lerp(SCRAP_HIGH, 1.0, high))
 			xf.basis.y *= high
 		_car_batch(model.hull).add(xf, shade, side)
 		if model.turret != null:
-			var top: Transform3D = _xform(at, _swing(_drawn_turret, v.id, v.turret, follow), k, up)
+			var top: Transform3D = _xform(at, turret, k, up)
 			top.basis.y *= high
 			top.origin = xf * model.mount
-			_car_batch(model.turret).add(top, shade, side)
+			if v.dead and UnitModels.has_close(v.type.id):
+				top = _lost_top(v, top, xf, model.mount)
+			gun.draw(model, top)
+			_car_batch(model.turret).add(top, shade, gun.custom(2 if v.dead else v.side))
 		_drawn += 1
 		cars_at.append(at / _mpc)
 		if selected.has(v.id) and not v.dead:
 			_add_ring(xf.origin, CAR_RING_M * k / _mpc, RING)
 		elif inspected.has(v.id) and not v.dead:
 			_add_ring(xf.origin, CAR_RING_M * k / _mpc, RING_ENEMY)
+
+
+## Where the turret of the lost `v` is, which stood at `top` on hull `xf`.
+func _lost_top(v: CombatVehicle, top: Transform3D, xf: Transform3D, mount: Vector3) -> Transform3D:
+	var by: Transform3D = VehicleTop.lost(v.id, (_world.tick - v.dead_tick) * SoldierRules.TICK_SEC, mount.y)
+	return Transform3D(xf.basis * by.basis * xf.basis.inverse() * top.basis, xf * (mount + by.origin))
 
 
 ## Vehicles that are still card units (supply trucks), placed by Units3D.

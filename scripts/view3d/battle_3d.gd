@@ -228,6 +228,7 @@ func _refresh_soldiers(delta: float) -> void:
 		add_child(_rounds)
 		_rounds.shown = _sees_round
 		_rounds.setup(_sim.soldier_world, terrain.field)
+		_rounds.tops = _soldiers.tops
 	_soldiers.set_zoom(camera.px_per_cell * map.std_cells(1.0))
 	_soldiers.seen = camera.seen()
 	_soldiers.match_speed = match_speed
