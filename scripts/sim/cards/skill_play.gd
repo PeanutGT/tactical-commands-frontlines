@@ -1,9 +1,9 @@
 class_name SkillPlay
 extends RefCounted
-## The skill cards that do more than a plain effect: 線狀砲擊, 緊急撤退 and
+## The skill cards that do more than a plain effect: 攔阻砲擊, 緊急撤退 and
 ## 空降增援. Part of the simulation: Support.play runs them.
 
-## 線狀砲擊: line length (300 m) and its shells (as 彈幕射擊's, heavier).
+## 攔阻砲擊: line length (300 m) and its shells (as 彈幕射擊's, heavier).
 const LINE_LENGTH: float = 15.0
 const LINE_DAMAGE: float = 180.0
 ## 緊急撤退: speed (Support.ASSAULT_SPEED) for this long.
@@ -13,7 +13,7 @@ const AIRBORNE_SQUADS: int = 4
 const AIRBORNE_UNIT: StringName = &"infantry"
 
 
-## 線狀砲擊: like 彈幕射擊 laid across the line from the side's home to the
+## 攔阻砲擊: like 彈幕射擊 laid across the line from the side's home to the
 ## effect's cell, LINE_LENGTH long.
 static func aim_line(sim: Simulation, e: SupportEffect) -> void:
 	e.at = Vector2(e.cell) + Vector2(0.5, 0.5)

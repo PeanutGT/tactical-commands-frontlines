@@ -200,6 +200,12 @@ func test_deck_columns_keep_cards_without_a_known_faction() -> void:
 
 func test_card_details_by_kind() -> void:
 	check(FormationScreen.card_details(&"forced_march").contains("回牌庫"), "skill cards say when they come back")
+	check_eq(Card.STORY.size(), Card.pool().size(), "a story for the skill cards only")
+	for id: StringName in Card.pool():
+		check(Card.story(id) != "", "%s has a story" % id)
+		check(FormationScreen.card_details(id).begins_with(Card.text(id)), "%s: the effect comes first" % id)
+		check(FormationScreen.card_details(id).ends_with(Card.story(id)), "%s: the story comes last" % id)
+		check(not FormationScreen.card_button_text(id).contains(Card.story(id)), "%s: no story on the card itself" % id)
 	check(FormationScreen.card_details(&"deploy_light").contains("一直可用"), "deploy orders are always there")
 	for id: StringName in Card.pool():
 		check(FormationScreen.card_button_text(id).contains(Card.display_name(id)), "%s named" % id)

@@ -224,17 +224,72 @@ func refresh(cells: Array[Vector2i]) -> void:
 		var inv: PackedFloat64Array = _inv_speed[cls]
 		_step_mask[cls] = PackedByteArray()
 		_inv_speed[cls] = PackedFloat64Array()
+		# Steps shut (a bridge fell) may part an area; steps opened (a house
+		# fell) only add to one, or join two.
+		var opened: Dictionary[int, bool] = {}
+		var shut: bool = false
 		for c: Vector2i in cells:
 			for y: int in range(-1, 2):
 				for x: int in range(-1, 2):
 					var n: Vector2i = c + Vector2i(x, y)
 					if _map.in_bounds(n):
 						var i: int = _map.index_of(n)
+						var had: int = mask[i]
+						var stood: bool = inv[i] != INF
 						inv[i] = _inv_of(n, cls == 1)
 						mask[i] = _mask_of(n, cls == 1)
+						var stands: bool = inv[i] != INF
+						if (stood and not stands) or (stood and had & ~mask[i] != 0):
+							shut = true
+						elif stands and (not stood or mask[i] != had):
+							opened[i] = true
 		_step_mask[cls] = mask
 		_inv_speed[cls] = inv
-		_region[cls] = PackedInt32Array()
+		if shut or not _open_in_regions(cls, opened):
+			_region[cls] = PackedInt32Array()
+
+
+## Adds the cells of `opened` (indices) to the areas they now touch; false
+## when that joins two areas, which takes labelling them all again.
+func _open_in_regions(cls: int, opened: Dictionary[int, bool]) -> bool:
+	if _region[cls].is_empty() or opened.is_empty():
+		return true
+	var region: PackedInt32Array = _region[cls]
+	_region[cls] = PackedInt32Array()
+	var mask: PackedByteArray = _step_mask[cls]
+	for i: int in opened:
+		if region[i] != -1:
+			continue
+		# The new cells that hang together with this one, and the area next to them.
+		var patch: PackedInt32Array = PackedInt32Array([i])
+		var seen: Dictionary[int, bool] = {i: true}
+		var label: int = -1
+		var at: int = 0
+		while at < patch.size():
+			var cur: int = patch[at]
+			at += 1
+			for k: int in DIRS.size():
+				if mask[cur] & (1 << k) == 0:
+					continue
+				var ni: int = cur + DIRS[k].y * _map.width + DIRS[k].x
+				if region[ni] != -1:
+					if label != -1 and region[ni] != label:
+						return false
+					label = region[ni]
+				elif not seen.has(ni):
+					seen[ni] = true
+					patch.append(ni)
+		if label == -1:
+			return false  # An area of its own: rare enough to label them all.
+		for c: int in patch:
+			region[c] = label
+	# A way opened between two cells that could be stood on before.
+	for i: int in opened:
+		for k: int in DIRS.size():
+			if mask[i] & (1 << k) != 0 and region[i + DIRS[k].y * _map.width + DIRS[k].x] != region[i]:
+				return false
+	_region[cls] = region
+	return true
 
 
 func _ensure_tables(cls: int) -> void:

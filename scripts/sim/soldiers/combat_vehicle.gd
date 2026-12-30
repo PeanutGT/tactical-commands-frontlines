@@ -32,7 +32,7 @@ var stand_since: int = 0
 var hp: float = SoldierRules.VEHICLE_HP
 ## When its main gun fired last (updates); for the view only.
 var gun_tick: int = -100000
-## 附加裝甲 left: soaks damage before the hull.
+## 加焊鋼板 left: soaks damage before the hull.
 var shield: float = 0.0
 var max_hp: float = SoldierRules.VEHICLE_HP
 ## When it was last hit (updates), and until which tick it is at work on

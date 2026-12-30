@@ -39,9 +39,9 @@ const SUPPORT: Array = [
 	[&"smoke", "煙幕掩護", &"common", 4, Aim.ANYWHERE],
 	[&"forced_march", "強行軍", &"common", 5, Aim.OWN_UNITS],
 	[&"fire_suppression", "火力壓制", &"common", 6, Aim.OWN_UNITS],
-	[&"field_mend", "戰地修復", &"common", 6, Aim.OWN_UNITS],
+	[&"field_mend", "戰地整補", &"common", 6, Aim.OWN_UNITS],
 	[&"artillery", "砲擊", &"common", 7, Aim.SEEN],
-	[&"line_barrage", "線狀砲擊", &"common", 9, Aim.SEEN],
+	[&"line_barrage", "攔阻砲擊", &"common", 9, Aim.SEEN],
 	[&"emergency_withdraw", "緊急撤退", &"common", 6, Aim.OWN_GROUP],
 	[&"airborne_reinforce", "空降增援", &"common", 10, Aim.SEEN],
 	[&"drone_recon", "無人機偵察", &"alliance", 4, Aim.ANYWHERE],
@@ -50,8 +50,8 @@ const SUPPORT: Array = [
 	[&"call_reserves", "召集預備隊", &"federation", 5, Aim.TRAINING],
 	[&"barrage", "彈幕射擊", &"federation", 8, Aim.SEEN],
 	[&"armored_assault", "裝甲突擊", &"armor_corps", 6, Aim.ANYWHERE],
-	[&"field_repair", "戰場維修", &"armor_corps", 4, Aim.OWN_ARMOR],
-	[&"addon_armor", "附加裝甲", &"armor_corps", 6, Aim.OWN_ARMOR],
+	[&"field_repair", "戰車搶修", &"armor_corps", 4, Aim.OWN_ARMOR],
+	[&"addon_armor", "加焊鋼板", &"armor_corps", 6, Aim.OWN_ARMOR],
 ]
 ## Seconds from playing a skill card to its effect, the same for both sides,
 ## so that the other side can answer it (Peanut, 2026-12-28; the values are
@@ -85,6 +85,29 @@ const SUPPORT_TEXT: Dictionary[StringName, String] = {
 	&"armored_assault": "{wait} 秒後，半徑 200 m 友軍裝甲移速 +70%，20 秒",
 	&"field_repair": "指定友軍裝甲 {wait} 秒後回 700 血",
 	&"addon_armor": "指定友軍裝甲 {wait} 秒後獲得 450 護盾，打破或 45 秒後消失",
+}
+
+## A line on where a card comes from in the game's world, under its effect in
+## the tooltip only (Peanut, 2026-12-29: cards fit the story). No faction is
+## named in full, so renaming one leaves these alone.
+const STORY: Dictionary[StringName, String] = {
+	&"supply_convoy": "橋斷了以後，卡車都得繞遠路。司機不怕遠，怕半路被人看見。",
+	&"smoke": "發煙罐是從舊工廠搬來的，又黑又臭，不過沒有人嫌它太濃。",
+	&"forced_march": "大壩炸掉那一夜，有人背著機槍一路走到天亮。眼前這段路，他們沒放在心上。",
+	&"fire_suppression": "軍械士說這樣打，槍管會燒壞。班長說，那就燒壞再換。",
+	&"field_mend": "餐桌拿來開刀，隔壁的鐵匠修履帶，缺的人從後面的隊伍補上來。",
+	&"artillery": "砲兵看不到目標，全靠前面的人用無線電報座標。報錯了，他們也照打。",
+	&"line_barrage": "幾個砲兵連對好錶一起開火，在路上打出一道沒人想穿過去的牆。",
+	&"emergency_withdraw": "指揮院還在的時候，撤退要等公文。現在喊一聲就能走。",
+	&"airborne_reinforce": "還能飛的運輸機沒剩幾架，飛行員說好只飛一趟。四個班擠進去，沒人問怎麼回來。",
+	&"drone_recon": "操作的人坐在卡車後面，盯著巴掌大的螢幕。飛機丟了不要緊，人還在。",
+	&"precision_missile": "北岸的倉庫裡只剩幾枚，每一枚都有編號，發射前要兩個人簽名。",
+	&"aps": "車身四周的小盒子會把飛來的火箭彈打下來，可惜裡面的彈藥撐不了多久。",
+	&"call_reserves": "春耕到了，農戶不肯再交人。名冊上剩下的名字，今天全叫來了。",
+	&"barrage": "南岸什麼都缺，砲彈倒是還有。在地圖上畫條線，砲兵就沿著線打過去。",
+	&"armored_assault": "工程軍團的駕駛自己修過路，知道哪一段可以把油門踩到底。",
+	&"field_repair": "以前修大壩閘門的那班人，現在趴在戰車底下，工具還是同一箱。",
+	&"addon_armor": "鋼板是從斷橋上拆下來的，焊得很醜。先擋過這一陣再說。",
 }
 
 const FACTIONS: Array[StringName] = [&"common", &"alliance", &"federation", &"armor_corps"]
@@ -175,6 +198,11 @@ static func faction(id: StringName) -> StringName:
 static func text(id: StringName) -> String:
 	return SUPPORT_TEXT.get(id, "").replace("{sec}", str(roundi(Training.seconds(id)))) \
 		.replace("{wait}", str(roundi(wait_sec(id))))
+
+
+## Where the card comes from in the world, "" for none.
+static func story(id: StringName) -> String:
+	return STORY.get(id, "")
 
 
 ## Seconds from playing `id` to its effect; 0 for what works at once.
