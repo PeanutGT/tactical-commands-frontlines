@@ -1939,12 +1939,16 @@ func _vehicle_gun(v: CombatVehicle, w: SoldierWeapon, vehicles_first: bool) -> f
 				return _lay_wait(v, w)
 			_shoot_soldier(w, v.mods, here, 0.0, v.side, man, v.fire_scale * GeneralSkills.ambush_mult(v, tick), v.under_way(), Gunnery.CAR_MUZZLE)
 			GeneralSkills.fired(v, tick)
+			if w == v.weapon:
+				v.gun_tick = tick
 			return _reload(w, v)
 	if veh != null:
 		if not laid(v, w, veh.ground_pos()):
 			return _lay_wait(v, w)
 		_shoot_vehicle(w, v.mods, here, 0.0, veh, v.fire_scale * GeneralSkills.ambush_mult(v, tick), v.under_way(), Gunnery.CAR_MUZZLE)
 		GeneralSkills.fired(v, tick)
+		if w == v.weapon:
+			v.gun_tick = tick
 		return _reload(w, v)
 	return SoldierRules.THINK_SEC
 

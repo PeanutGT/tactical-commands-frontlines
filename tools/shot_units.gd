@@ -1,10 +1,11 @@
 extends SceneTree
 ## Pictures of every soldier and vehicle model as the match draws them, from
 ## the game's camera angle and from low down (not headless):
-##   godot --path . --resolution 1600x1000 --script res://tools/shot_units.gd -- --out=<folder> [--far] [--only=tank,apc]
+##   godot --path . --resolution 1600x1000 --script res://tools/shot_units.gd -- --out=<folder> [--far] [--close] [--only=tank,apc]
 
 var _out: String = "user://units"
 var _far: bool = false
+var _close: bool = false
 var _only: PackedStringArray = PackedStringArray()
 var _frame: int = 0
 var _cam: Camera3D = Camera3D.new()
@@ -17,6 +18,8 @@ func _initialize() -> void:
 			_out = arg.trim_prefix("--out=")
 		elif arg.begins_with("--only="):
 			_only = arg.trim_prefix("--only=").split(",")
+		elif arg == "--close":
+			_close = true
 		elif arg == "--far":
 			_far = true
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -61,7 +64,7 @@ func _cars() -> void:
 	for id: StringName in UnitModels.CARS:
 		if not _only.is_empty() and not _only.has(id):
 			continue
-		var c: UnitModels.Car = UnitModels.car(id, _far)
+		var c: UnitModels.Car = UnitModels.close_car(id) if _close else UnitModels.car(id, _far)
 		var at: Transform3D = Transform3D(Basis(Vector3.UP, 0.5 if i % 2 else 0.9), Vector3((i % 5) * 9.5 - 19.0, 0.0, (i / 5) * 10.0 - 10.0))
 		_put(c.hull, at, i % 2, true)
 		if c.turret != null:

@@ -95,6 +95,11 @@ func up() -> Vector3:
 	return Vector3(-_way.x * s.x + _way.y * s.y, 1.0, -_way.y * s.x - _way.x * s.y).normalized()
 
 
+## A shot along `gun` rocks it back by `amount` (rise per run).
+func kick(gun: Vector2, amount: float) -> void:
+	sway += Vector2(gun.dot(_way), gun.dot(_way.orthogonal() * -1.0)) * amount
+
+
 ## INSTANCE_CUSTOM of vehicle_model.gdshader; `side` 0 own, 1 enemy, 2 wreck.
 func custom(side: int) -> Color:
 	return Color(left, right, steer, side)

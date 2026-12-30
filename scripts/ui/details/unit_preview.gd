@@ -99,7 +99,7 @@ func show_type(id: StringName) -> void:
 
 ## Both return how far the models reach from the middle, metres.
 func _add_car(id: StringName) -> float:
-	var c: UnitModels.Car = UnitModels.car(id)
+	var c: UnitModels.Car = UnitModels.close_car(id)
 	_put(c.hull, Transform3D.IDENTITY, _car_paint)
 	var box: AABB = c.hull.get_aabb()
 	if c.turret != null:

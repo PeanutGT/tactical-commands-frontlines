@@ -1139,6 +1139,26 @@ After `4310c08` weight 200 on 河谷 runs at about 24 FPS (41 ms a frame), with 
 - `Traffic`: a vehicle that got nowhere now really slips through its friends after three tries (a new path used to reset the count).
 - `tools/film_driving.gd` films it, `tools/measure_driving.gd` counts late vehicles and sideways movement.
 
+## 精緻化載具：主戰坦克樣本（2026-12-30，本機分支 `claude/vehicle-detail`）
+
+- `tools/blender/make_cars.py` → `art/models/cars.glb`：鏡頭拉近（每格 32 像素以上，`Soldiers3D.CLOSE_CARS_PPC`）才用的精細模型，尺寸、砲塔位置和 `units.glb` 的一樣。目前只有 `tank`；其他車照舊。新車加在 `CARS`。
+- 砲塔上會動的零件由 `vehicle_model.gdshader` 處理：砲管後座、艙蓋、車長、車頂機槍；狀態在 `VehicleTop`（只在畫面層）。模擬只多記 `CombatVehicle.gun_tick`（主砲最後開火的時刻）。
+- 6 秒沒有接敵、開火、受擊，車長就開艙探頭；接敵就關艙。主砲開火時砲管後退、車身晃動，火光從砲口出來，機槍火光從車頂機槍出來。
+- 被擊毀：有精細模型的車，三輛中有一輛砲塔炸飛落在車旁，其他的砲塔歪掉；所有載具都會起火 16 秒、冒煙 45 秒（同時最多 10 輛）。
+- 看動作：`tools/film_tank.gd`；量成本：`tools/measure_cars_view.gd`。
+- 效能（RTX 3050 筆電，1080p，3D 150%）：40 輛主戰坦克近看每格 14.1 ms，舊模型 12.4 ms；15 輛 14.6 對 14.0 ms。三角形：車身 12392、砲塔 6324。
+
+### 其他 12 種載具（2026-12-30，Peanut 選 A：照主戰坦克做）
+
+- `make_cars.py` 的 `CARS` 現在有 13 種；防空車和架橋車已移出名單，沒有做，仍用舊模型。
+- 突破坦克兩根砲管輪流開火；開放式車輛（驅逐戰車、迫擊砲車、偵察車）看得到車組員，被擊毀後不顯示。小口徑砲只有短促後座，不晃車身。
+- 火箭砲車的火箭帶火焰和煙，曲射砲彈從畫出來的砲口離開（`Rounds3D.JOIN_CELLS` 內回到模擬的彈道）。被炸飛的砲塔依車寬落地，火箭砲車的發射箱側躺。
+- 補給卡車仍是卡牌單位，拉近時也用精緻模型，沒有戰鬥動畫。
+- 射擊卡牌單位時也記 `gun_tick`。
+- 效能（RTX 3050 筆電，1080p，3D 150%，12 種混合）：40 輛近看每格 15.3 到 16.4 ms，舊模型 12.8 ms；15 輛沒有量得出的差別。
+- 工具：`film_tank.gd [vehicle] …` 可拍任何一種，`measure_cars_view.gd mix`。
+- 被擊毀的砲塔改用剛體計算（`TurretFlight`，只在畫面層）：爆炸給初速和翻滾，之後受重力、撞地面或車身、彈跳、磨擦、停下；三分之一炸飛，其餘頂起一下再掉回車上。同一輛車每次結果相同。原因：Peanut 覺得固定曲線的起落很假。
+
 ## Skill cards fit the story (2026-12-30, local branch `claude/skill-card-story`)
 
 - Renamed: 戰地修復 → 戰地整補, 線狀砲擊 → 攔阻砲擊, 戰場維修 → 戰車搶修, 附加裝甲 → 加焊鋼板. Card ids, costs, values and waits are unchanged, so saved loadouts still work. The world has drones, guided missiles, electronic protection and transport planes (Peanut), so those cards keep their names.
